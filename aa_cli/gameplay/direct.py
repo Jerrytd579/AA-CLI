@@ -11,7 +11,8 @@ from PIL import Image
 
 from .commander import auto_state, enable, switch_offset, switch_state
 from aa_cli.config.fixed import normalized
-from .overview import currency_slots, key
+from .overview import currency_slots
+from aa_cli.vision.text import key
 from aa_cli.config.plan import Plan
 from aa_cli.storage.recording import FORMAT, read_member
 from aa_cli.vision.signals import tower_close_visible

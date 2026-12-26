@@ -83,6 +83,7 @@ from aa_cli.navigation.spawn import (
 from .squad import Manager, Tower, Unit, identify, panel_evidence, terrain_restriction
 from aa_cli.desktop.viewport import describe
 from aa_cli.vision.templates import recognize
+from aa_cli.vision.text import letters
 
 logger = logging.getLogger(__name__)
 
@@ -194,10 +195,10 @@ def ritual_card(frame, reader, slot):
     """Require both lines of the small Ritual card, even when unaffordable."""
     x = 239 + 64 * (slot - 1)
     title = reader.line(frame, (x-15, 558, x+30, 566), .45)
-    if not re.sub("[^a-z]", "", title.lower()).startswith(("shad", "shod", "shot", "shat")):
+    if not letters(title).startswith(("shad", "shod", "shot", "shat")):
         return False
     form = reader.line(frame, (x, 564, x+29, 573), .45)
-    return re.sub("[^a-z]", "", form.lower()).startswith("ritua")
+    return letters(form).startswith("ritua")
 
 
 def printed_unit(name):

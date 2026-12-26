@@ -4,6 +4,7 @@ from math import dist
 import numpy as np
 
 from aa_cli.config.fixed import normalized
+from aa_cli.vision.text import key
 
 # +6.4% SPA: 60 s * 1.064 = 63.84 s. Buff lasts 30 s, cap 100%.
 # All offsets are seconds from the first press. No subsequent manual casts.
@@ -163,7 +164,6 @@ def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
         if not expected:
             return True
         from .direct import read_identity, same_unit
-        from .overview import key
         return same_unit(expected,key(read_identity(run.reader,fresh,expected)))
 
     def wait_until_due():

@@ -2,11 +2,8 @@
 import re
 from aa_cli.vision.ballot import ballot
 from aa_cli.config.fixed import normalized
+from aa_cli.vision.text import key
 
-
-
-def key(text):
-    return re.sub("[^a-z0-9]", "", text.lower())
 
 
 def room(f, reader):

@@ -43,6 +43,7 @@ from aa_cli.vision.signals import (
     region_words,
 )
 from .spawn import countdown, field_wave, gear_visible
+from aa_cli.vision.text import letters
 
 
 def label(words, *names):
@@ -664,7 +665,7 @@ def fixed_start(frame, reader):
 def play_here_visible(frame, reader):
     for y in (356,326):
         text = reader.line(frame,(278,y-17,396,y+17),.70)
-        if re.sub("[^a-z]", "", text.lower()) == "playhere":
+        if letters(text) == "playhere":
             return True
     return False
 
@@ -677,7 +678,7 @@ def public(run):
 def find_match(frame, reader):
     """Return the Find Match click point only when Play Here is visible beside it."""
     def text(left, top, right, bottom):
-        return re.sub("[^a-z]", "", reader.line(frame, (left, top, right, bottom), .70).lower())
+        return letters(reader.line(frame, (left, top, right, bottom), .70))
 
     names = ("findmatch", "findamatch")
     for y in (356, 326):
@@ -1160,7 +1161,7 @@ def reward_prompt(frame, reader):
         return False
     for box in ((300,494,501,517),(295,492,506,522),(295,482,508,514),(285,474,515,526),(301,486,501,507)):
         text = reader.line(frame, box, .60)
-        if re.sub("[^a-z]", "", text.casefold()) == "clickanywheretocontinue":
+        if letters(text) == "clickanywheretocontinue":
             return True
     return False
 
@@ -1174,7 +1175,7 @@ def results_controls(frame, reader):
     if portal_strip(frame, reader):
         return True
     for box in ((140,100,310,141), (230,103,395,141), (430,100,550,141)):
-        label = re.sub("[^a-z]", "", reader.line(frame, box, .60).lower())
+        label = letters(reader.line(frame, box, .60))
         if label in ("pickanotherportal", "chooseanotherportal", "selectanotherportal", "nextportal", "returntolobby", "backtolobby", "retry", "nextfloor", "nextroom", "replay"):
             return True
     return False
@@ -1185,7 +1186,7 @@ def confirmed_lobby(frame, reader):
     if not lobby_icons(frame):
         return False
     for box, expected in (((741,478,792,501), "areas"), ((65,300,108,323), "play")):
-        if re.sub("[^a-z]", "", reader.line(frame, box, .6).casefold()) == expected:
+        if letters(reader.line(frame, box, .6)) == expected:
             return True
     return False
 
@@ -1364,7 +1365,7 @@ def chooser(words):
     if regular_button(menu):
         return True
     text = " ".join(w.text.casefold() for w in menu if w.y < 0.65)
-    compact = re.sub(r"[^a-z]", "", text)
+    compact = letters(text)
     return "pickteleport" in compact or "wheredoyouwanttoplay" in compact or (
         "summerevent" in compact and "mistyvillage" in compact
     )
@@ -1501,7 +1502,7 @@ def fixed_area(frame, reader, destination):
         return None
     box, point = tile
     title = reader.line(frame, box, .65)
-    if re.sub("[^a-z]", "", title.casefold()) == destination.casefold().replace(" ", ""):
+    if letters(title) == destination.casefold().replace(" ", ""):
         return normalized(point)
 
 
@@ -1510,16 +1511,13 @@ def travel_area(run, destination=None):
     desktop = run.desktop
     destination = destination or run.level
 
-    def key(text):
-        return re.sub("[^a-z]", "", text.casefold())
-
     def menu(frame):
-        return compact(frame) and key(run.reader.line(
+        return compact(frame) and letters(run.reader.line(
             frame, (195,132,574,176), .75)) == "areasclicktoteleport"
 
     def card(frame):
         words = region_words(frame, run.reader, (204,184,594,440))
-        hits = [w for w in words if key(w.text) == key(destination) and 195 < w.y*600 < 431]
+        hits = [w for w in words if letters(w.text) == letters(destination) and 195 < w.y*600 < 431]
         return hits[0] if len(hits) == 1 else None
 
     lobby_read(run)
@@ -1743,7 +1741,7 @@ def mansion_close(words, frame):
     if not isinstance(frame, Image.Image) or frame.size != (800, 600):
         return None
     panel = [w for w in words if 0.73 < w.x < 0.98 and 0.34 < w.y < 0.55]
-    compact = re.sub("[^a-z]", "", "".join(w.text.casefold() for w in panel))
+    compact = letters("".join(w.text for w in panel))
     if "dontmissout" not in compact or "infinitymansion" not in compact or not label(panel, "accept"):
         return None
     return normalized((760, 216)) if invite_cross(frame) else None

@@ -1,5 +1,5 @@
 """Temporary Roblox Click to Move, using only the visible controls."""
-from aa_cli.gameplay.overview import key
+from aa_cli.vision.text import key
 
 
 def read_mode(label):

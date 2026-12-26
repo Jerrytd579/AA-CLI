@@ -4,7 +4,7 @@ import re
 import numpy as np
 
 from aa_cli.config.plan import CARD_ORDER, CARD_NAMES
-from aa_cli.gameplay.overview import key
+from aa_cli.vision.text import key
 from aa_cli.navigation.journey import solo_vote
 from aa_cli.vision.field import MatchOver
 

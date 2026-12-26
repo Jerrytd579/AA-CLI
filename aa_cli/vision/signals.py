@@ -6,12 +6,13 @@ import numpy as np
 from PIL import Image
 
 from .field import Card, Word, placement_feedback
+from aa_cli.config.fixed import SIZE
 
 FIELD = Word("Match HUD", 0.905, 0.865)
 
 
 def compact(frame):
-    return isinstance(frame, Image.Image) and frame.size == (800, 600)
+    return isinstance(frame, Image.Image) and frame.size == SIZE
 
 
 def visible_cards(frame):

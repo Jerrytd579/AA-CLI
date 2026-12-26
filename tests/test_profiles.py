@@ -7,7 +7,7 @@ from aa_cli.gui.model import profiles, save_profile, load_priorities, save_prior
 from aa_cli.modes.dungeon import room_rank, chest_inventory, buff_priority
 from aa_cli.gameplay.direct import read_identity, same_unit
 from aa_cli.vision.field import Reader
-from aa_cli.gameplay.overview import key
+from aa_cli.vision.text import key
 from aa_cli.gameplay.live import balance_changed
 
 ROOT=Path(__file__).resolve().parents[1]/"reports"

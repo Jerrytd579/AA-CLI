@@ -1,4 +1,11 @@
-"""Read the English match HUD and rank build sites near a candidate lane."""
+"""Turn screenshots into observations without pressing any controls.
+
+The heads-up display (HUD) is the information drawn over the game world.
+Reader turns pixels into positioned words. hud() combines those words with
+optional hotbar readings. The caller can then wait for a clearer frame,
+handle a result, or use a Hud to decide what to do next. A price or position
+seen here is evidence from one frame, never proof that a click succeeded.
+"""
 
 import re
 from collections import deque
@@ -7,6 +14,7 @@ from itertools import pairwise
 from math import dist
 
 from PIL import Image, ImageFilter
+from .text import key as text_key
 
 
 def blackout(frame):
@@ -17,6 +25,7 @@ def blackout(frame):
 
 
 def loading_text(words):
+    """Check the middle of the picture for a loading message, away from player chat."""
     return any(
         0.18 < word.x < 0.82
         and re.match(
@@ -30,6 +39,9 @@ def loading_text(words):
 
 @dataclass(frozen=True)
 class Word:
+    """A text reading with its center and optional bounding rectangle in fractions of the
+    image.
+    """
     text: str
     x: float
     y: float
@@ -37,7 +49,11 @@ class Word:
 
 
 class Reader:
+    """Convert images to text using optical character recognition (OCR). Use line() for a
+    known location and reader(frame) to locate unknown text.
+    """
     def __init__(self):
+        """Load the recognition model once per reader and limit its worker threads."""
         from rapidocr_onnxruntime import RapidOCR
 
         self.ocr = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
@@ -46,6 +62,8 @@ class Reader:
         """Recognize an already localized text line without running a detector."""
         import numpy as np
 
+        # Pillow gives red, green, blue. The OCR model expects blue, green, red, so reverse
+        # just the channel axis and give the model contiguous memory.
         image = np.asarray(frame.crop(rect).convert("RGB"))[:, :, ::-1].copy()
         items, _ = self.ocr(image, use_det=False, use_cls=False)
         if not items or len(items) != 1 or float(items[0][1]) < threshold:
@@ -53,8 +71,11 @@ class Reader:
         return items[0][0].strip()
 
     def __call__(self, frame):
+        """Detect text regions, discard weak readings and convert corners to Word objects."""
         import numpy as np
 
+        # Average the four pixel corners for the text center and divide by the image
+        # dimensions so 0.5 always means halfway across.
         result, _ = self.ocr(np.asarray(frame)[:, :, ::-1].copy(), use_cls=False)
         return [
             Word(
@@ -74,12 +95,14 @@ class Reader:
 
 
 def amount(text):
+    """Parse a complete currency label. None means unreadable, since zero is a real balance."""
     match = re.fullmatch(r"[¥￥$]?\s*(\d{1,3}(?:,\d{3})+|\d{1,7})\s*[¥￥$]?", text.strip())
     return int(match[1].replace(",", "")) if match else None
 
 
 @dataclass(frozen=True)
 class Card:
+    """A unit button with a relative center, optional price and optional slot number."""
     x: float
     y: float
     cost: int | None
@@ -88,6 +111,7 @@ class Card:
 
 @dataclass
 class Hud:
+    """What one frame shows about the balance, hotbar, selected unit and placement attempt."""
     cash: int | None
     cards: list
     feedback: str
@@ -96,6 +120,7 @@ class Hud:
 
 
 class MatchOver(Exception):
+    """Signal results immediately, even inside a placement or upgrade."""
     pass
 
 
@@ -113,7 +138,7 @@ NUMBERED_CAP = re.compile(
 
 def placement_feedback(text):
     """Read short-lived English placement messages, including joined OCR words."""
-    key = re.sub("[^a-z0-9]", "", text.casefold())
+    key = text_key(text)
     if re.search(
         r"notenough(?:money|yen|cash|funds|currency)|^notenough$|insufficient(?:funds|money|yen|cash)|(?:dont|donot)haveenough(?:money|yen|cash)",
         key,
@@ -147,7 +172,7 @@ def reported_limit(words):
     for word in words:
         if not (0.19 < word.x < 0.81 and 0.06 < word.y < 0.80) or placement_feedback(word.text) != "cap":
             continue
-        key = re.sub("[^a-z0-9]", "", word.text.casefold())
+        key = text_key(word.text)
         match = NUMBERED_CAP.search(key) or re.search(
             r"(?:onlyplace(?:down)?|canonlybeplaced|placementlimitof)([1-9][0-9]?)(?![0-9])", key
         )
@@ -157,6 +182,7 @@ def reported_limit(words):
 
 
 def hud(words, compact=None, *, visual_cards=None):
+    """Combine readings from the same frame, rejecting menus before interpreting prices."""
     # Ignore chat and the player list when looking for match feedback.
     center = " ".join(w.text.casefold() for w in words if 0.19 < w.x < 0.81 and 0.06 < w.y < 0.80)
     top = " ".join(w.text.casefold() for w in words if 0.2 < w.x < 0.8 and w.y < 0.34)
@@ -169,6 +195,8 @@ def hud(words, compact=None, *, visual_cards=None):
         center,
     ):
         raise ValueError("A menu is covering the match.")
+    # Portraits can identify slots before prices have rendered. Keep the balance unknown on
+    # that path.
     if visual_cards is not None:
         if not visual_cards:
             raise HudPending("Waiting for the hotbar portraits.")
@@ -194,6 +222,7 @@ def hud(words, compact=None, *, visual_cards=None):
 
 
 def _ocr_prices(words):
+    """Group numbers by row and require one plausible pairing of prices with a nearby balance."""
     numbers = [(w, amount(w.text)) for w in words if 0.13 < w.x < 0.87 and w.y > 0.67]
     numbers = [(w, n) for w, n in numbers if n is not None]
     rows = []
@@ -227,6 +256,8 @@ def _ocr_prices(words):
 
 def ranked_sites(frame, anchor):
     """Flood-fill the lane color, then favor adjacent spots covering more lane cells."""
+    # Shrink the frame to a coarse grid. A median filter replaces isolated specks with a
+    # typical nearby value, reducing gaps caused by effects.
     cols = 104
     rows = max(24, round(cols * frame.height / frame.width))
     small = (
@@ -237,6 +268,8 @@ def ranked_sites(frame, anchor):
         raise ValueError("Point at the enemy path in the central playfield and keep the camera still.")
     pixels = small.load()
     color = pixels[sx, sy]
+    # Flood fill grows from a road point through connected cells of similar color. Compare
+    # to the original cell to avoid drifting into the grass.
     todo, lane = deque([(sx, sy)]), {(sx, sy)}
     while todo:
         x, y = todo.popleft()
@@ -246,10 +279,14 @@ def ranked_sites(frame, anchor):
             if max(abs(c - d) for c, d in zip(pixels[a, b], color)) <= 36:
                 lane.add((a, b))
                 todo.append((a, b))
+    # A tiny patch could be a decoration. A huge one could be the surrounding ground.
+    # Neither gives a trustworthy road edge.
     if not 10 <= len(lane) <= cols * rows * 0.27:
         raise ValueError(
             "The path edge was unclear. Aim at an unobstructed section of the lane with contrasting terrain."
         )
+    # Prefer sites just off the lane with many road cells nearby. This favors bends where a
+    # tower could reach enemies for longer. Distances below are squared grid distances.
     scores = []
     for y in range(max(int(rows * 0.22), sy - 15), min(int(rows * 0.72), sy + 16), 2):
         for x in range(max(int(cols * 0.19), sx - 15), min(int(cols * 0.81), sx + 16), 2):
@@ -260,6 +297,8 @@ def ranked_sites(frame, anchor):
                 coverage = sum(max(0, 81 - d) for d in nearby)
                 scores.append((coverage / (1 + 0.015 * dist((sx, sy), (x, y))), x, y))
     sites = []
+    # Spread candidates apart to avoid retrying the same footprint. Return the center of
+    # each cell in relative coordinates.
     for _, x, y in sorted(scores, reverse=True):
         if all(dist((x, y), p) >= 4 for p in sites):
             sites.append((x, y))
@@ -269,6 +308,7 @@ def ranked_sites(frame, anchor):
 
 
 def menu_target(words, level):
+    """Return a single world row only when the world selection menu is visible."""
     if not any(w.text.strip().casefold() == "select world" for w in words):
         raise ValueError("Open the Select World menu and scroll the desired world into view.")
     name = re.sub(r"(?: (?:Act [1-6]|Infinite|\(Legend\)|\(Raid\)))+$", "", level).casefold()

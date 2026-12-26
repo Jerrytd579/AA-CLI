@@ -11,6 +11,7 @@ from aa_cli.vision.field import Word
 from aa_cli.config.fixed import normalized
 from aa_cli.vision.ryn import locate
 from aa_cli.vision.signals import FIELD, field_visible, lobby_surface
+from aa_cli.vision.text import letters
 
 GEAR = normalized((28, 574))
 SETTINGS = (0.245, 0.17, 0.77, 0.78)
@@ -58,15 +59,11 @@ def gear_visible(frame):
     return False
 
 
-def compact(text):
-    return re.sub("[^a-z]", "", text.casefold())
-
-
 def has_settings(words):
     return any(
         0.25 < w.x < 0.75
         and 0.14 < w.y < 0.42
-        and compact(w.text) in {"settings", "gamesettings", "options", "settingsx"}
+        and letters(w.text) in {"settings", "gamesettings", "options", "settingsx"}
         for w in words
     )
 
@@ -143,7 +140,7 @@ def same_spawn_action(before, fresh, y, reader):
         if contrast.max() < 22:
             return False
     label = reader.line(fresh, (233, center - 15, 467, center + 5), 0.81)
-    return compact(label) in {"teleportbacktospawn", "teleporttospawn", "returntospawn"}
+    return letters(label) in {"teleportbacktospawn", "teleporttospawn", "returntospawn"}
 
 
 def close_point(frame):
@@ -249,7 +246,7 @@ def ready_view(words):
         or wave_number(words) is not None
         or countdown(words)
         or any(
-            compact(w.text) in {"votestart", "votetostart"} and 0.32 < w.x < 0.68 and w.y < 0.24
+            letters(w.text) in {"votestart", "votetostart"} and 0.32 < w.x < 0.68 and w.y < 0.24
             for w in words
         )
     )
@@ -297,7 +294,7 @@ def spawn_button(words, frame):
     anchors = [
         w
         for w in body
-        if compact(w.text)
+        if letters(w.text)
         in {
             "spawn",
             "tospawn",
@@ -318,8 +315,8 @@ def spawn_button(words, frame):
     anchor = anchors[0]
     same_row = [w for w in body if abs(w.y - anchor.y) < 0.024]
     if any(
-        re.search(r"lobby|leave|quit|shop|buy|robux|respawn|toggle|enabled|disabled", compact(w.text))
-        or compact(w.text) in ("on", "off")
+        re.search(r"lobby|leave|quit|shop|buy|robux|respawn|toggle|enabled|disabled", letters(w.text))
+        or letters(w.text) in ("on", "off")
         for w in same_row
     ):
         return None
@@ -328,7 +325,7 @@ def spawn_button(words, frame):
         for w in same_row
         if w.x > 0.535
         and w.x > anchor.x + 0.02
-        and compact(w.text) in {"teleport", "go", "tp", "return", "warp"}
+        and letters(w.text) in {"teleport", "go", "tp", "return", "warp"}
     ]
     if len(actions) == 1:
         return actions[0].x, actions[0].y
@@ -447,7 +444,7 @@ def position_at_spawn(run):
     ):
         return
     if any(
-        compact(w.text) in {"victory", "defeat", "results", "settings", "purchase"}
+        letters(w.text) in {"victory", "defeat", "results", "settings", "purchase"}
         for w in run.words
         if 0.2 < w.x < 0.8
     ):
@@ -475,7 +472,7 @@ def search_settings(run, words):
     # A clipped Spawn row can leave only Lobby and Vote to Lose visible.
     # These are below Spawn even when the scrollbar is faint or hidden.
     direction = settings_step(run.frame)
-    below_spawn = any(compact(w.text) in {"returntolobby", "teleporttolobby", "votetolose"} for w in words)
+    below_spawn = any(letters(w.text) in {"returntolobby", "teleporttolobby", "votetolose"} for w in words)
     if below_spawn:
         direction = 1
     scans = 18
@@ -490,7 +487,7 @@ def search_settings(run, words):
         if (
             point is None
             and (gray_actions(run.frame) or not close_point(run.frame))
-            and not any("lobby" in compact(w.text) or "votetolose" in compact(w.text) for w in words)
+            and not any("lobby" in letters(w.text) or "votetolose" in letters(w.text) for w in words)
         ):
             # A magnified second pass helps when the title is clear but the
             # list was too small for full-frame recognition.

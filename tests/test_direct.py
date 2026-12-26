@@ -259,7 +259,8 @@ class UnitRecovery(unittest.TestCase):
     def test_wave30_shadow_panel(self):
         from pathlib import Path
         from aa_cli.vision.field import Reader
-        from aa_cli.gameplay.direct import read_identity, key, maximum, upgrade_ready, panel
+        from aa_cli.gameplay.direct import read_identity, maximum, upgrade_ready, panel
+        from aa_cli.vision.text import key
         path = Path(__file__).resolve().parents[1]/"reports"/"daily-shadow-wave30.jpg"
         if not path.exists():
             self.skipTest("Local Daily capture unavailable")

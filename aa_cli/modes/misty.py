@@ -1,7 +1,7 @@
 """Misty Village event menu and repeat route."""
 from aa_cli.vision.field import MatchOver, blackout
 from aa_cli.navigation.journey import confirmed_lobby, travel_area, solo_vote, chooser, click_play
-from aa_cli.gameplay.overview import key
+from aa_cli.vision.text import key
 from aa_cli.navigation.spawn import field_wave
 
 

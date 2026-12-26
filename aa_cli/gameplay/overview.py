@@ -12,6 +12,7 @@ from aa_cli.vision.field import MatchOver, Word, amount
 from aa_cli.config.fixed import normalized
 from aa_cli.vision.match_hud import outlined_price
 from aa_cli.vision.signals import FIELD
+from aa_cli.vision.text import key
 
 TITLE = (550, 49, 774, 88)
 # Roblox draws its own cursor over hovered text. Keep its tip on the
@@ -19,10 +20,6 @@ TITLE = (550, 49, 774, 88)
 AUTO = normalized((614, 463))
 LIST = normalized((664, 308))
 UPGRADE_INTERVAL = 0.18
-
-
-def key(text):
-    return re.sub("[^a-z0-9]", "", text.casefold())
 
 
 def currency_slots(units):

@@ -3,7 +3,7 @@ import re
 import numpy as np
 from aa_cli.vision.field import MatchOver, blackout
 from aa_cli.navigation.journey import confirmed_lobby, reward_prompt, solo_vote
-from aa_cli.gameplay.overview import key
+from aa_cli.vision.text import key
 from aa_cli.navigation.spawn import field_wave
 from aa_cli.config.plan import ROOM_ORDER
 

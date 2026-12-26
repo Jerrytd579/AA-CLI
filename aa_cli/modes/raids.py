@@ -2,6 +2,7 @@
 import numpy as np
 from aa_cli.config.fixed import normalized
 from aa_cli.vision.signals import compact
+from aa_cli.vision.text import key
 
 PROFILE = np.array([.82,.69,.69,.64,.67,.4,0,.23,.12,.09,.49,.46,.22,0,0,.02,
                     .07,.37,.49,.15,.03,0,0,0,0,0,0,0,0,.03,.14,.46,.92,.86])
@@ -70,7 +71,6 @@ def selected(f,y):
 
 
 def choose(run,target):
-    from .mansion import key
     from aa_cli.navigation.journey import scroll_selector, restrict_room, public, await_public
     from aa_cli.vision.signals import region_words
     d,r=run.desktop,run.reader

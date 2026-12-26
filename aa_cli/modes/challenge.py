@@ -9,8 +9,9 @@ from aa_cli.navigation.journey import claim_items, confirmed_lobby, replay_color
 from aa_cli.vision.signals import lobby_icons, region_words
 from aa_cli.config.levels import STORY
 from aa_cli.config.fixed import CHALLENGE_LOBBY, normalized
+from aa_cli.vision.text import letters
 
-WORLDS = {re.sub("[^a-z]", "", name.lower()) for name in STORY}
+WORLDS = {letters(name) for name in STORY}
 
 
 
@@ -22,26 +23,22 @@ def capture(run):
         return run.desktop.capture()
 
 
-def key(word):
-    return re.sub("[^a-z]", "", word.text.lower())
-
-
 def action(words):
-    if any("dailychallenge" in key(w) or key(w) == "daily" for w in words):
+    if any("dailychallenge" in letters(w.text) or letters(w.text) == "daily" for w in words):
         return None
-    if any(key(w) == "playhere" or key(w).startswith("join") for w in words):
+    if any(letters(w.text) == "playhere" or letters(w.text).startswith("join") for w in words):
         # Never keep walking while a chooser obscures the stage sign.
         return None
-    signs = [w for w in words if key(w) in ("challenge", "challenges", "currentchallenge")]
+    signs = [w for w in words if letters(w.text) in ("challenge", "challenges", "currentchallenge")]
     if not signs:
         doors = [w for w in words if .12 < w.y < .65 and
-                 (key(w) in WORLDS or re.fullmatch(r"act\s*[1-6]", w.text.lower()))]
+                 (letters(w.text) in WORLDS or re.fullmatch(r"act\s*[1-6]", w.text.lower()))]
         if doors:
             door = min(doors, key=lambda w: abs(w.x-.5))
             return "approach", (door.x, door.y)
         return None
     for name in ("startchallenge", "enterchallenge"):
-        buttons = [w for w in words if key(w) == name and .18 < w.x < .82 and .35 < w.y < .91]
+        buttons = [w for w in words if letters(w.text) == name and .18 < w.x < .82 and .35 < w.y < .91]
         if buttons:
             if len(buttons) == 1:
                 return name, (buttons[0].x, buttons[0].y)
@@ -52,7 +49,7 @@ def action(words):
 
 def room_action(frame, reader):
     def line(box):
-        return re.sub("[^a-z]", "", reader.line(frame, box, .65).lower())
+        return letters(reader.line(frame, box, .65))
     if line((278,339,396,373)) == "playhere":
         return "playhere", (335/800, 326/600)
     if line((341,444,458,487)) == "start" and line((344,506,456,545)) == "cancel":
@@ -94,7 +91,7 @@ def daily_sign(frame, reader):
         def line(offset):
             mid = int(y + offset)
             crop = ImageOps.autocontrast(frame.crop((center-64, mid-10, center+64, mid+10)).convert("L"))
-            return re.sub("[^a-z]", "", reader.line(crop, (0,0,128,20), .60).lower())
+            return letters(reader.line(crop, (0,0,128,20), .60))
         title = next((d for d in (21, 40, 26, 34, 16, 46) if line(d) == "dailychallenge"), None)
         if title is None:
             continue
@@ -223,7 +220,7 @@ def enter(run):
         def verify(fresh):
             if daily and name in ("start", "startchallenge"):
                 title = run.reader.line(fresh,(23,256,203,282),.60)
-                if re.sub("[^a-z]", "", title.lower()) != "dailychallenge":
+                if letters(title) != "dailychallenge":
                     return False
             again = room_action(fresh, run.reader) or action(run.reader(fresh))
             return again and again[0] == name and dist(point, again[1]) < .025
@@ -237,7 +234,7 @@ def enter(run):
 
 
 def lobby_button(words):
-    hits = [w for w in words if key(w) in ("returntolobby", "backtolobby", "lobby")
+    hits = [w for w in words if letters(w.text) in ("returntolobby", "backtolobby", "lobby")
             and .1 < w.x < .9 and .12 < w.y < .9]
     if len(hits) == 1:
         return hits[0].x, hits[0].y
@@ -247,11 +244,11 @@ def result_lobby(frame, reader):
     # The two-button strip is also used by Mansion and Stadium.
     if hasattr(type(reader), "line") and not replay_colors(frame):
         title = reader.line(frame,(230,103,395,141),.70)
-        if re.sub("[^a-z]", "", title.lower()) in ("returntolobby","backtolobby"):
+        if letters(title) in ("returntolobby","backtolobby"):
             return normalized((311,120))
     if replay_colors(frame) and hasattr(type(reader), "line"):
         title = reader.line(frame, (142,104,307,137), .65)
-        if re.sub("[^a-z]", "", title.lower()) in ("returntolobby", "backtolobby"):
+        if letters(title) in ("returntolobby", "backtolobby"):
             return normalized(CHALLENGE_LOBBY)
     return lobby_button(reader(frame))
 

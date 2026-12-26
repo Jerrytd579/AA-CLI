@@ -3,46 +3,54 @@ import re
 from aa_cli.vision.ballot import pair
 from aa_cli.config.fixed import normalized
 from aa_cli.navigation.spawn import (GEAR, gear_visible, panel_visible, fast_panel, has_settings,
-                    gray_actions, settings_step, close_settings, settings_words, compact)
+                    gray_actions, settings_step, close_settings, settings_words)
+from aa_cli.vision.text import letters
 
 
 def wave(frame, reader, alternate=False):
+    """Read the current wave number. A second, slightly shifted box checks the first reading."""
     rect = (153,55,252,81) if alternate else (150,52,252,80)
     match = re.fullmatch(r"wave\s*[:#-]?\s*(\d{1,4})", reader.line(frame, rect, .8).strip(), re.I)
     return int(match[1]) if match else None
 
 
 def settings(frame, reader):
+    """Require both the panel outline and a recognizable settings title."""
     return panel_visible(frame) and has_settings(fast_panel(frame, reader, closing=True) or [])
 
 
 def lose_title(frame, reader, y):
+    """Confirm the text beside a possible menu action."""
     return (settings(frame, reader) and
-            compact(reader.line(frame, (238,y-17,370,y+6), .75)) == "votetolose")
+            letters(reader.line(frame, (238,y-17,370,y+6), .75)) == "votetolose")
 
 
 def lose_row(frame, reader):
+    """Accept exactly one visible row with the requested label."""
     rows = [y for y in gray_actions(frame) if 190 < y < 404 and lose_title(frame, reader, y)]
     return rows[0] if len(rows) == 1 else None
 
 
 def loss_dialog(frame, reader):
-    return (compact(reader.line(frame,(290,237,510,277),.8)) == "votetolose"
-            and compact(reader.line(frame,(268,325,379,365),.8)) == "vote"
-            and compact(reader.line(frame,(418,324,542,364),.8)) == "cancel")
+    """Require the heading and both options before selecting Vote."""
+    return (letters(reader.line(frame,(290,237,510,277),.8)) == "votetolose"
+            and letters(reader.line(frame,(268,325,379,365),.8)) == "vote"
+            and letters(reader.line(frame,(418,324,542,364),.8)) == "cancel")
 
 
 def lose_ballot(frame, reader):
+    """Return the Yes position only for the loss vote, never a wave skip or start."""
     center = pair(frame)
     if center:
         x,y = center
         title = reader.line(frame, (302,y-65,498,y-39), .78)
         yes = reader.line(frame, (x-35,y-10,x+36,y+10), .78)
-        if compact(title) in ("votetolose", "votelose") and yes.strip().lower() == "yes":
+        if letters(title) in ("votetolose", "votelose") and yes.strip().lower() == "yes":
             return center
 
 
 def vote(run):
+    """Locate the setting and open its ballot, leaving the actual vote to check_goal()."""
     d, reader = run.desktop, run.reader
     run.note(f"Wave {run.wave_goal} complete. Looking for Vote to Lose")
     # Hover enlarges the gear, whose unhovered outline was checked just before aiming.
@@ -61,13 +69,14 @@ def vote(run):
         run.note(f"Settings scan {tick+1} | actions {gray_actions(run.frame)} | loss row {y}")
         if y:
             def still_loss(f):
+                """Recheck the same row after the cursor moves and the menu settles."""
                 if not settings(f, reader):
                     return False
                 # The menu slides a few pixels while opening. A neighboring
                 # action is a full row away and must never authorize a click.
                 for offset in (0,-4,4,-8,8):
                     text = reader.line(f,(238,y+offset-17,370,y+offset+6),.75)
-                    if compact(text) == "votetolose":
+                    if letters(text) == "votetolose":
                         return True
                 return False
             if not d.confirmed_click(normalized((521,y)), still_loss):
@@ -87,6 +96,7 @@ def vote(run):
 
 
 def check_goal(run, obs):
+    """Advance one step of an optional stop request without interrupting a placement."""
     if (not run.wave_goal or obs.panel or obs.feedback or obs.placement_hint
             or run.preview_base is not None or run.clock() < run.goal_next):
         return False
@@ -108,6 +118,8 @@ def check_goal(run, obs):
         return True
     run.goal_next = run.clock() + 2
     value = wave(run.frame, run.reader)
+    # The displayed wave is in progress. Seeing wave 51 proves the requested wave 50
+    # finished. Seeing 50 alone would end the run too soon.
     if value is None or value <= run.wave_goal:
         return False
     if not gear_visible(run.frame):

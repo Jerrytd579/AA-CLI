@@ -1,5 +1,5 @@
 """Free reward claims. Never use coins, event currency, gems or Robux."""
-from aa_cli.gameplay.overview import key
+from aa_cli.vision.text import key
 from aa_cli.vision.field import blackout
 from aa_cli.navigation.journey import confirmed_lobby
 

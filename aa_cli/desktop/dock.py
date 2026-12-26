@@ -6,9 +6,9 @@ from ctypes import wintypes as w
 from .driver import DockLink, MonitorInfo
 from .viewport import large_enough, proportional
 from .windows import WindowsCapture
+from aa_cli.config.fixed import SIZE
 
 # Windows always measures these in physical pixels on our per-monitor-aware UI thread.
-SIZE = (800, 600)
 NOACTIVATE = 0x10
 NOZORDER = 0x04
 NOMOVE = 0x02

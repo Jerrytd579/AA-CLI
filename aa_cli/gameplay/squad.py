@@ -12,6 +12,7 @@ from .commander import SupportSchedule
 from aa_cli.vision.field import amount, blackout
 from aa_cli.navigation.journey import label
 from aa_cli.vision.ryn import locate
+from aa_cli.vision.text import key
 
 SUPPORTS = {
     "commander": "physical",
@@ -206,9 +207,6 @@ def same_action(reader, frame, fresh, button):
         marker = locate(fresh, "AutoOff") if button.text == "Auto Off" else None
         return bool(marker and dist((marker.x, marker.y), (button.x, button.y)) < 0.013)
     left, top, right, bottom = [round(v * n) for v, n in zip(button.bounds, frame.size * 2, strict=True)]
-
-    def key(text):
-        return re.sub(r"[^a-z0-9]", "", text.casefold())
 
     if not key(button.text):
         return False
