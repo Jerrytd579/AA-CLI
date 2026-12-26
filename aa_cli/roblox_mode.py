@@ -1,0 +1,71 @@
+"""Temporary Roblox Click to Move, using only the visible controls."""
+from .overview import key
+
+
+def read_mode(label):
+    mode=key(label)
+    return "clicktomove" if mode in ("licktomove","clicktomov") else mode
+
+
+def movement_mode(run, click):
+    desktop = run.desktop
+    def press(x,y,delay=.18):
+        desktop.click((x/800,y/600))
+        run.wait(delay)
+    def line(box):
+        value = key(run.reader.line(desktop.capture(),box,.42))
+        return value
+    def menu():
+        return "resume" in line((661,505,726,530))
+    if not menu():
+        press(37,36,.62)
+    if not menu():
+        run.wait(.25)
+    if not menu():
+        raise ValueError("Roblox menu not verified")
+    try:
+        if "settings" not in line((223,79,292,103)):
+            raise ValueError("Roblox Settings tab not found")
+        press(247,90,.23)
+        for n in range(7):
+            frame = desktop.capture()
+            if n == 1 and key(run.reader.line(frame,(15,292,149,322),.60))=="movementmode":
+                row = 307
+                break
+            labels = run.reader(frame.crop((8,138,190,476))) if n else []
+            names = [(key(w.text),round(138+w.y*338)) for w in labels]
+            row = next((y for name,y in names if name=="movementmode" and 150<y<466),None)
+            if row:
+                run.note(f"Movement Mode row {row} after {n} scrolls")
+                break
+            if not menu():
+                raise ValueError("Roblox menu closed")
+            if any(name in ("shiftlockswitch","camerainverted") for name,y in names) and n>1:
+                ticks = 1 if any(name=="shiftlockswitch" for name,y in names) else -1
+            else:
+                ticks = -15 if n==0 else -2
+            desktop.aim((.53,.52))
+            desktop.nudge()
+            for _ in range(abs(ticks)):
+                desktop.scroll((.53,.52),1 if ticks>0 else -1)
+                run.wait(.027)
+            run.wait(.24)
+        else:
+            raise ValueError(f"Movement Mode row not found {names}")
+        for _ in range(3):
+            if "movementmode" not in line((15,row-15,149,row+15)):
+                raise ValueError("Movement Mode row shifted")
+            mode = read_mode(line((478,row-13,635,row+13)))
+            if mode not in ("defaultkeyboard","keyboardmouse","clicktomove"):
+                run.wait(.2)
+                mode = read_mode(line((459,row-15,653,row+15)))
+            run.note(f"Roblox movement | {mode}")
+            if mode == ("clicktomove" if click else "defaultkeyboard"):
+                return
+            if mode not in ("defaultkeyboard","keyboardmouse","clicktomove"):
+                raise ValueError(f"Unknown movement mode {mode}")
+            press(770 if click else 338,row)
+        raise ValueError("Movement Mode change unconfirmed")
+    finally:
+        if menu():
+            press(689,518,.27)

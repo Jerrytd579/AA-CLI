@@ -1,0 +1,37 @@
+"""Bounded recovery for unattended Infinite repeats in the original game window."""
+from math import dist
+
+from .journey import confirmed_lobby
+
+
+def reconnect_target(words):
+    def find(label):
+        matches = [w for w in words if w.text.strip().casefold() == label
+                   and .15 < w.x < .85 and .16 < w.y < .84]
+        return matches[0] if len(matches) == 1 else None
+
+    title, leave, reconnect = map(find, ("disconnected", "leave", "reconnect"))
+    if not (title and leave and reconnect):
+        return None
+    if (abs(title.x-.5) < .14 and title.y + .08 < reconnect.y
+            and abs(leave.y-reconnect.y) < .03 and leave.x < .5 < reconnect.x):
+        return reconnect.x, reconnect.y
+
+
+def reconnect(run, point):
+    def verify(frame):
+        fresh = reconnect_target(run.reader(frame))
+        return fresh is not None and dist(fresh, point) < .018
+
+    run.note("Disconnected. Checking Reconnect and Leave controls")
+    if not run.desktop.confirmed_click(point, verify):
+        raise ValueError("Reconnect dialog changed. Click withheld.")
+    deadline = run.clock() + 90
+    confirmed = 0
+    while run.clock() < deadline:
+        run.wait(.75)
+        frame = run.desktop.capture()
+        confirmed = confirmed + 1 if confirmed_lobby(frame, run.reader) else 0
+        if confirmed == 2:
+            return
+    raise ValueError("Reconnect sent once. Lobby not confirmed, old coordinates discarded.")

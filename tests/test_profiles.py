@@ -1,0 +1,132 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from PIL import Image
+from aa_cli.plan import Plan, ROOM_ORDER
+from aa_cli.gui_model import profiles, save_profile, load_priorities, save_priorities, Order
+from aa_cli.dungeon import room_rank, chest_inventory, buff_priority
+from aa_cli.direct import read_identity, same_unit
+from aa_cli.field import Reader
+from aa_cli.overview import key
+from aa_cli.live import balance_changed
+
+ROOT=Path(__file__).resolve().parents[1]/"reports"
+
+
+class ProfilesTest(TestCase):
+    def test_roundtrip(self):
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/"teams.json"
+            plan=Plan(((2,3),(1,None)),(1,2),True,False,False).edit(["rooms","shop"])
+            names=["Carry","Farm","","","",""]
+            self.assertEqual(save_profile(path," Team ",plan,names),"Team")
+            with self.assertRaises(FileExistsError):
+                save_profile(path,"team",Plan(),names)
+            self.assertEqual(profiles(path)["Team"],(plan,names))
+            self.assertEqual(Order.from_plan(plan).plan(plan),plan)
+            save_profile(path,"Other",Plan(),names)
+            save_profile(path,"team",Plan(),names,overwrite=True)
+            self.assertEqual(len(profiles(path)),2)
+            self.assertEqual(profiles(path)["Team"][0],Plan())
+            path=Path(tmp)/"priorities.json"
+            save_priorities(path,plan,names)
+            self.assertEqual(load_priorities(path),(plan,names))
+
+    def test_room_order(self):
+        order=Plan().edit(["rooms","shop","chest"]).rooms
+        self.assertGreater(room_rank({"shop","curse"},order),room_rank({"rarechest"},order))
+        self.assertEqual(Plan(rooms=order).edit(["rooms","reset"]).rooms,ROOM_ORDER)
+        for args in (["shop","shop"],["invalid"],[]):
+            with self.assertRaises(ValueError):
+                Plan().edit(["rooms",*args])
+
+    def test_zombie(self):
+        self.assertFalse(same_unit("shadowsorcererritual","zombierisen"))
+        self.assertTrue(same_unit("zombiorison","zombierisen"))
+        if not (ROOT/"zombie35.png").exists():
+            self.skipTest("Local Zombie capture missing")
+        with Image.open(ROOT/"zombie35.png") as f:
+            self.assertTrue(same_unit("zombiorison",key(read_identity(Reader(),f,"zombiorison"))))
+
+    def test_hoard_receipt(self):
+        from unittest.mock import Mock
+        from aa_cli.dungeon import verify_purchase
+        from aa_cli.field import Word
+        run=Mock()
+        run.reader.return_value=[Word("Dungeon Shop",.4,.4),Word("Hoard 25",.5,.5)]
+        verify_purchase(run,75,50,hoard=True)
+        with self.assertRaises(ValueError):
+            verify_purchase(run,75,10,hoard=True)
+
+    def test_offer_text(self):
+        self.assertEqual(buff_priority("","20chostluck",3),100)
+        self.assertEqual(buff_priority("","30enemyspood",3),80)
+        self.assertEqual(buff_priority("","curse20chostluck",3),0)
+
+    def test_animated_reward(self):
+        from aa_cli.journey import reward_prompt
+        frames=list(ROOT.glob("d35-179791622*.png"))
+        if not frames:
+            self.skipTest("Local reward frames unavailable")
+        reader=Reader()
+        for path in frames:
+            with Image.open(path) as frame:
+                self.assertTrue(reward_prompt(frame,reader),path.name)
+
+    def test_future_city_is_a_field(self):
+        from aa_cli.signals import field_visible, lobby_surface
+        if not (ROOT/"future35.png").exists():
+            self.skipTest("Local Future City capture missing")
+        with Image.open(ROOT/"future35.png") as frame:
+            self.assertFalse(lobby_surface(frame))
+            self.assertTrue(field_visible(frame))
+
+    def test_checkpoint_multi_reward(self):
+        from aa_cli.dungeon import route
+        path=ROOT/"green35.png"
+        if not path.exists():
+            self.skipTest("Live checkpoint missing")
+        with Image.open(path) as frame:
+            self.assertEqual(route(frame,Reader(),True)[0],"openchest")
+
+        with Image.open(ROOT/"preview35.png") as frame:
+            self.assertEqual(route(frame,Reader(),True),("enterroom",(539/800,409/600)))
+
+    def test_saved_chests(self):
+        if not (ROOT/"d29chests.png").exists():
+            self.skipTest("Local checkpoint missing")
+        with Image.open(ROOT/"d29chests.png") as f:
+            self.assertEqual(chest_inventory(f,Reader()),(0,2))
+
+    def test_narrow_full_counter(self):
+        from aa_cli.signals import selection_count
+        if not (ROOT/"bulby35.png").exists():
+            self.skipTest("Local Bulby capture missing")
+        from threading import Event
+        from unittest.mock import Mock
+        from aa_cli.live import Run
+        from aa_cli.squad import Unit
+        run=Run(None,"Dungeon",Event())
+        run.visual_mode=True
+        run.reader=Reader()
+        run.desktop=Mock()
+        run.units={6:Unit("Bulby","ground")}
+        run.phase="placing"
+        run.entering=False
+        with Image.open(ROOT/"future35.png") as before, Image.open(ROOT/"bulby35.png") as frame:
+            self.assertEqual(selection_count(frame,run.reader,6),(1,1))
+            run.desktop.capture.return_value=frame
+            run.unresolved_click=(6,(.735,.55333),(0,1))
+            self.assertTrue(run.check_counter(6,(.4,.4),before,frame))
+            self.assertEqual(run.placed[6],1)
+            self.assertEqual(run.reported_limits[6],1)
+            run.desktop.click.assert_not_called()
+            run.desktop.confirmed_click.assert_not_called()
+
+    def test_cash_gate(self):
+        if not all((ROOT/n).exists() for n in ("misty-field.png","zombie35.png")):
+            self.skipTest("Local currency captures missing")
+        with Image.open(ROOT/"misty-field.png") as a, Image.open(ROOT/"zombie35.png") as b:
+            box=(365,489,436,508)
+            self.assertFalse(balance_changed(a.crop(box),a.crop(box)))
+            self.assertTrue(balance_changed(a.crop(box),b.crop(box)))

@@ -1,0 +1,152 @@
+from fixture_support import gameplay_image
+from unittest import TestCase
+from aa_cli.board import walk_target
+
+
+class LaneWalkTests(TestCase):
+    def test_vertical_steps_avoid_hud(self):
+        for row in (5, 72):
+            x,y = walk_target({(52,row)},(104,78))
+            self.assertTrue(.2 < y < .75)
+            self.assertEqual(y < .5,row < 39)
+
+    def test_stays_near_lane(self):
+        self.assertIsNone(walk_target({(52,39),(88,22)},(104,78)))
+        self.assertIsNone(walk_target(set(),(104,78)))
+
+    def test_nearest_edge_and_standoff(self):
+        x,y=walk_target({(72,39),(85,30)},(104,78))
+        self.assertAlmostEqual(x*800,72.5*800/104-44,delta=1)
+        self.assertAlmostEqual(y*600,300,delta=5)
+
+    def test_isolated_speck_does_not_hide_distant_lane(self):
+        lane = {(84,y) for y in range(33,45)}
+        self.assertEqual(walk_target(lane|{(52,39)},(104,78)), walk_target(lane,(104,78)))
+
+    def test_movement_mode_clipped_by_settings(self):
+        from aa_cli.roblox_mode import read_mode
+        for name in ("ClickToMov","Click to Move","licktomove"):
+            self.assertEqual(read_mode(name),"clicktomove")
+        self.assertNotEqual(read_mode("click"),"clicktomove")
+
+    def test_spawn_at_end_walks_inward(self):
+        lane={(x,39) for x in range(52,83)}
+        x,y=walk_target(lane,(104,78))
+        self.assertTrue(.62<x<.72)
+        self.assertAlmostEqual(y,.5,delta=.02)
+        self.assertIsNone(walk_target(lane|{(x,39) for x in range(23,52)},(104,78)))
+
+    def test_minimap_base_needs_a_walk_even_when_on_the_road(self):
+        from pathlib import Path
+        from PIL import Image
+        from aa_cli.minimap import approach
+        for name in ("ant", "snow"):
+            frame=Image.new("RGB",(800,600))
+            with gameplay_image(Path(__file__).parent/"fixtures"/f"lane-{name}.png") as crop:
+                frame.paste(crop,(640,440))
+            step=approach(frame)
+            self.assertLess(step.progress,.05)
+            x,y=step.target
+            self.assertEqual(x<.5,name=="ant")
+            self.assertEqual(y>.5,name=="ant")
+            frame.paste("black",(660,443,780,451))
+            self.assertIsNone(approach(frame))
+
+    def test_walk_past_heart_without_reusing_position(self):
+        from pathlib import Path
+        from PIL import Image
+        from aa_cli.minimap import approach
+        def view(name):
+            frame=Image.new("RGB",(800,600))
+            with gameplay_image(Path(__file__).parent/"fixtures"/f"lane-{name}.png") as crop:
+                frame.paste(crop,(640,440))
+            return frame
+        start,crossing=view("ant"),view("crossing")
+        self.assertIsNone(approach(crossing))
+        live=approach(crossing,reference=start)
+        self.assertNotEqual(live.marker,approach(start).marker)
+        self.assertIsNotNone(live.target)
+        self.assertIsNone(approach(crossing,reference=view("snow")))
+        bend=approach(view("bend"),reference=start)
+        self.assertAlmostEqual(bend.progress,.31,delta=.02)
+        self.assertIsNone(bend.target)
+
+    def test_ant_kingdom_dark_battle_does_not_trigger_camera_stop(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        from PIL import Image, ImageChops
+        from aa_cli.live import Run
+        root=Path(__file__).parent/"fixtures"
+        with gameplay_image(root/"ant-opening.png") as opening, gameplay_image(root/"ant-battle.png") as battle:
+            run=SimpleNamespace(visual_mode=True,level="Ant Kingdom Infinite",map_frame=opening)
+            self.assertFalse(Run.field_shift(run,battle))
+            self.assertTrue(Run.field_shift(run,ImageChops.offset(battle,12,0)))
+
+    def test_back_out_of_tree_before_vote(self):
+        from pathlib import Path
+        from unittest.mock import Mock, patch
+        from PIL import Image
+        from aa_cli.live import Run
+        from aa_cli.minimap import Approach
+        def center(name):
+            frame=Image.new("RGB",(800,600),"gray")
+            with gameplay_image(Path(__file__).parent/"fixtures"/f"ant-{name}.png") as crop:
+                frame.paste(crop,(345,245))
+            return frame
+        clear,tree=center("clear"),center("tree")
+        run=Mock(covered_view=Run.covered_view,early_route=None)
+        run.clock.return_value=0
+        run.desktop.capture.side_effect=[tree,tree,clear]
+        step=Approach(.28,(.30,.50),(100,85))
+        with patch("aa_cli.live.pair",return_value=True):
+            self.assertIs(Run.follow_minimap(run,clear,step),clear)
+        self.assertEqual([c.args for c in run.desktop.walk.call_args_list],[("A",.4),("D",.4)])
+
+    def test_cross_short_canopy_with_live_route(self):
+        from pathlib import Path
+        from unittest.mock import Mock, patch
+        from PIL import Image
+        from aa_cli.live import Run
+        from aa_cli.minimap import approach
+        def view(name,detail):
+            frame=Image.new("RGB",(800,600),"gray")
+            root=Path(__file__).parent/"fixtures"
+            with gameplay_image(root/f"lane-{name}.png") as crop:
+                frame.paste(crop,(640,440))
+            with gameplay_image(root/f"ant-{detail}.png") as crop:
+                frame.paste(crop,(345,245))
+            return frame
+        start,tree,end=view("ant","clear"),view("canopy","tree"),view("bend","clear")
+        run=Mock(covered_view=Run.covered_view,early_route=None)
+        run.clock.return_value=0
+        second=view("canopy2","tree")
+        run.desktop.capture.side_effect=[tree,tree,second,second,end]
+        with patch("aa_cli.live.pair",return_value=True):
+            self.assertIs(Run.follow_minimap(run,start,approach(start)),end)
+        self.assertEqual([c.args[0] for c in run.desktop.walk.call_args_list],["AS","AS","AS"])
+
+    def test_fixed_edges_survive_summons_but_reject_camera_motion(self):
+        from pathlib import Path
+        from PIL import Image, ImageChops
+        from aa_cli.pose import fixed_edges
+        root=Path(__file__).parent/"fixtures"
+        with gameplay_image(root/"ant-flank0.png") as before, gameplay_image(root/"ant-flank1.png") as after:
+            self.assertTrue(fixed_edges(before,after))
+            self.assertFalse(fixed_edges(before,ImageChops.offset(after,8,0)))
+            self.assertFalse(fixed_edges(before,ImageChops.offset(after,0,15)))
+            after.paste("black",(500,0,800,600))
+            self.assertFalse(fixed_edges(before,after))
+
+    def test_saved_terrain_drift_and_shared_hud(self):
+        from pathlib import Path
+        from PIL import Image, ImageChops
+        from aa_cli.pose import aligned, terrain_pose, close_view
+        root=Path(__file__).resolve().parents[1]/"reports"
+        paths=[root/name for name in ("trial-Snowy-Town1.jpg","trial-Shibuya-District1.jpg")]
+        if not all(p.exists() for p in paths):
+            self.skipTest("Local opening captures unavailable")
+        with gameplay_image(paths[0]) as f, gameplay_image(paths[1]) as other:
+            self.assertFalse(aligned(terrain_pose(f,other)))
+            for dx,expected in [(6,True),(18,False)]:
+                shifted=ImageChops.offset(f,dx,0)
+                self.assertEqual(close_view(f,shifted,terrain_pose(f,shifted)),expected)

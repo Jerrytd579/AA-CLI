@@ -1,0 +1,87 @@
+from unittest import TestCase
+from unittest.mock import Mock, patch
+from pathlib import Path
+from PIL import Image
+
+from aa_cli import audit
+from aa_cli.direct import same_unit
+from aa_cli.field import HudPending
+
+
+class UpgradeAudit(TestCase):
+    def test_overlapping_pages_with_clipped_and_hidden_cards(self):
+        # Button centers from Magic Town, including the hovered top page.
+        centers = [(129,217,305,393), (117,205,293,381), (193,281,369),
+                   (181,269,357), (115,203,291,379)]
+        pages = [[(x,y) for y in ys for x in (624,754)
+                  if (p,x,y) not in {(0,754,305),(4,754,379)}]
+                 for p,ys in enumerate(centers)]
+        run = Mock(recording=None, audit_capture=False)
+        run.manager.towers = [None]*15
+        run.placed = {1:15}
+        run.overview.drawer.return_value = 0
+        with patch.object(audit, 'scroll', side_effect=[0,1,2,3,4,4]*3), patch.object(
+                audit,'same_page',side_effect=lambda a,b:a==b), patch.object(
+                audit,'rows',side_effect=pages.__getitem__), patch.object(
+                audit,'available',return_value=False), patch.object(
+                audit,'upgrade_cost',return_value=0) as price:
+            self.assertTrue(audit.scan(run))
+            self.assertEqual(price.call_count,15)
+            price.side_effect = lambda p,r,x,y: None if audit.card_index(x,y,p,15)==4 else 0
+            self.assertFalse(audit.scan(run))
+            price.side_effect = None
+            pages[-1].pop()
+            self.assertFalse(audit.scan(run))
+
+    def test_unsettled_scroll(self):
+        with self.assertRaises(HudPending):
+            audit.card_index(624,155,1,15)
+
+    def test_live_names(self):
+        self.assertTrue(same_unit("zombiorisan","zombierisen"))
+        self.assertFalse(same_unit("zombiorisan","abyssaleel"))
+        self.assertFalse(same_unit("shadowsorcererritual","shadowsorcerer"))
+
+    def test_available_card_prevents_completion(self):
+        run = Mock(recording=None, audit_capture=False)
+        run.manager.towers = [None]
+        run.placed = {1:1}
+        with patch.object(audit,'scroll'), patch.object(audit,'same_page',return_value=True), patch.object(
+                audit,'rows',return_value=[(624,129)]), patch.object(
+                audit,'available',return_value=True), patch.object(audit,'upgrade_cost',return_value=None), patch.object(audit,'buy') as buy:
+            self.assertFalse(audit.scan(run))
+            buy.assert_called_once()
+
+    def test_magic_town_captures(self):
+        paths = [Path(__file__).resolve().parents[1]/"reports"/f"audit28-{n}.png" for n in range(5)]
+        if not all(p.exists() for p in paths):
+            self.skipTest("Local Magic Town frames unavailable")
+        seen = set()
+        for i,path in enumerate(paths):
+            with Image.open(path) as frame:
+                seen.update(audit.card_index(x,y,i,15) for x,y in audit.rows(frame))
+        self.assertEqual(seen,set(range(15)))
+
+    def test_ritual_cyan_hover(self):
+        from aa_cli.direct import upgrade_ready
+        path = Path(__file__).resolve().parents[1]/"reports"/"magic-fusion.jpg"
+        if not path.exists():
+            self.skipTest("Local Ritual capture unavailable")
+        with Image.open(path) as frame:
+            self.assertTrue(upgrade_ready(frame.crop((1,31,801,631))))
+
+    def test_magic_town_final_max_labels(self):
+        from aa_cli.field import Reader
+        root = Path(__file__).resolve().parents[1]/"reports"
+        paths = {0: root/"verified28-32.png", 4: root/"verified28-29.png"}
+        if not all(p.exists() for p in paths.values()):
+            self.skipTest("Local final frames unavailable")
+        # The first eight and final seven cards are disjoint for this roster.
+        reader = Reader()
+        seen = set()
+        for page in (0,4):
+            with Image.open(paths[page]) as frame:
+                for x,y in audit.rows(frame):
+                    self.assertEqual(audit.upgrade_cost(frame,reader,x,y),0)
+                    seen.add(audit.card_index(x,y,page,15))
+        self.assertEqual(seen,set(range(15)))

@@ -1,0 +1,249 @@
+"""Synthetic minimaps and playfields. All input is mocked."""
+
+import math
+import threading
+import unittest
+from unittest.mock import MagicMock, patch
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+from test_spawn import WAVE, game, panel
+
+from aa_cli.board import detect_board
+from aa_cli.field import HudPending, Word
+from aa_cli.live import Run
+from aa_cli.minimap import green_route, read_route, route_lane
+from aa_cli.viewport import analysis_frame
+
+SIZE = (104, 78)
+BOUNDS = (16, 15, 88, 58)
+POS = (709, 522)
+PATH = [(689, 563), (689, 530), (722, 530), (722, 503), (770, 503)]
+
+
+def arrow(draw, center, turns):
+    x, y = center
+    for j, row in enumerate(("...#...", "..###..", ".#####.", "###.###", "##...##")):
+        for i, ch in enumerate(row):
+            if ch == "#":
+                a, b = i - 3, j - 2
+                for _ in range(turns):
+                    a, b = -b, a
+                draw.point((x + a, y + b), fill="white")
+
+
+def project(point, turns, scale=9):
+    dx, dy = point[0] - POS[0], point[1] - POS[1]
+    for _ in range(turns):
+        dx, dy = dy, -dx
+    return 400 + dx * scale, 300 + dy * scale
+
+
+def field(turns=0, *, terrain=True, chevron=True, scale=9):
+    f = game()
+    d = ImageDraw.Draw(f)
+    if terrain:
+        d.line([project(p, turns, scale) for p in PATH], fill="#bca58d", width=26)
+    d.rectangle((646, 445, 793, 591), fill="#182e4b", outline="#43d3db", width=2)
+    d.line(PATH, fill="#28ef15", width=3)
+    d.ellipse((766, 497, 774, 505), fill="white")
+    if chevron:
+        arrow(d, POS, turns)
+    return f
+
+
+def lane_for(f, early=None):
+    small = f.resize(SIZE, Image.Resampling.BOX).filter(ImageFilter.MedianFilter(3))
+    return route_lane(read_route(f, early), small, BOUNDS)
+
+
+class Minimap(unittest.TestCase):
+    def test_turns_and_scale(self):
+        for turn in range(4):
+            for scale in (8, 10, 12):
+                with self.subTest(turn=turn, scale=scale):
+                    frame = field(turn, scale=scale)
+                    r = read_route(frame)
+                    self.assertIsNotNone(r)
+                    self.assertAlmostEqual(r.heading, turn * math.pi / 2, places=2)
+                    self.assertLess(math.dist((r.x, r.y), POS), 1)
+                    report = {}
+                    with patch("aa_cli.board.terrain_lane", side_effect=AssertionError("slow fallback")):
+                        ground, hills, lane, size = detect_board([frame] * 2, report=report)
+                    self.assertEqual(report["source"], "Minimap + terrain")
+                    self.assertTrue(ground and hills)
+                    for point in [(709, 530), (719, 530), (722, 519)]:
+                        x, y = project(point, turn, scale)
+                        if not BOUNDS[1] <= int(y * size[1] / 600) < BOUNDS[3]:
+                            continue
+                        self.assertIn((int(x * size[0] / 800), int(y * size[1] / 600)), lane)
+                    for x, y in ground + hills:
+                        self.assertNotIn((int(x * size[0]), int(y * size[1])), lane)
+                        self.assertTrue(0.15 < x < 0.85 and 0.19 < y < 0.74)
+
+    def test_normalized_large_windows(self):
+        for size in [(960, 720), (1024, 768), (1600, 1200)]:
+            im = analysis_frame(field().resize(size, Image.Resampling.LANCZOS))
+            self.assertTrue(lane_for(im))
+
+    def test_require_marker_and_reject_two_arrows_or_solid_dot(self):
+        f = field(chevron=False)
+        self.assertIsNone(read_route(f))
+        d = ImageDraw.Draw(f)
+        d.ellipse((706, 519, 711, 524), fill="white")
+        self.assertIsNone(read_route(f))
+        f = field()
+        arrow(ImageDraw.Draw(f), (745, 545), 2)
+        self.assertIsNone(read_route(f))
+
+    def test_green_line_without_minimap_border_uses_terrain(self):
+        f = field()
+        ImageDraw.Draw(f).rectangle((645, 441, 794, 450), fill="black")
+        self.assertIsNone(green_route(f))
+        info = {}
+        self.assertTrue(detect_board([f] * 2, report=info)[0])
+        self.assertEqual(info["source"], "Terrain")
+
+    def test_nothing_on_ground_or_wrong_position(self):
+        f = field(terrain=False)
+        self.assertFalse(lane_for(f))
+        ImageDraw.Draw(f).line((130, 145, 660, 145), fill="white", width=25)
+        self.assertFalse(lane_for(f))
+        with self.assertRaises(ValueError):
+            detect_board([field(terrain=False)] * 2)
+
+    def test_icons_obscure_the_route_but_not_the_live_heading(self):
+        early = green_route(field())
+        f = field(1)
+        d = ImageDraw.Draw(f)
+        for x, y in [(701, 530), (708, 530), (722, 519), (722, 512)]:
+            d.ellipse((x - 4, y - 4, x + 4, y + 4), fill="#ec404c")
+        r = read_route(f, early)
+        self.assertTrue(r.used_early)
+        self.assertEqual(r.heading, math.pi / 2)
+        self.assertTrue(lane_for(f, early))
+        self.assertTrue(lane_for(f))
+        self.assertFalse(read_route(f, np.roll(early, 18, axis=0)).used_early)
+        self.assertIsNone(read_route(field(chevron=False), early))
+
+    def test_missing_or_flooded_map(self):
+        self.assertIsNone(read_route(None))
+        self.assertIsNone(read_route(game()))
+        for color in ("lime", "black", "white"):
+            f = field()
+            ImageDraw.Draw(f).rectangle((654, 454, 786, 584), fill=color)
+            self.assertIsNone(read_route(f))
+
+
+class MappingFlow(unittest.TestCase):
+    def setUp(self):
+        r = self.r = Run(None, "Planet Greenie Infinite", threading.Event())
+        r.desktop = MagicMock()
+        r.desktop.capture.return_value = field()
+        r.reader = MagicMock(return_value=[WAVE])
+        r.phase = "opening"
+        r.entering = False
+        r.read_hud = MagicMock()
+        r.wait = MagicMock()
+
+    def test_fresh_zoom_before_mapping_without_spawn(self):
+        r = self.r
+        first = field(1)
+        second = field()
+        r.desktop.capture.side_effect = [first, second, second]
+        r.words = [Word("Wave 5", 0.24, 0.11)]
+        r.frame = first
+        r.prepare_view()
+        with patch("aa_cli.live.detect_board", wraps=detect_board) as detect:
+            r.board()
+        r.desktop.zoom_out.assert_not_called()
+        r.desktop.top_down.assert_called_once()
+        r.desktop.orbit.assert_not_called()
+        self.assertEqual(r.desktop.capture.call_count, 3)
+        self.assertEqual([id(f) for f in detect.call_args.args[0]], [id(second)] * 2)
+        self.assertIn("Minimap + terrain", r.path_status())
+        self.assertIn("1 view", r.path_status())
+        self.assertEqual(r.path_info["heading"], 0)
+
+    def test_one_tilt_only_then_stop(self):
+        r = self.r
+        with patch("aa_cli.live.detect_board", side_effect=ValueError("ambiguous lane")) as detect:
+            with self.assertRaisesRegex(ValueError, "ambiguous"):
+                r.board()
+        self.assertEqual(detect.call_count, 2)
+        r.desktop.top_down.assert_called_once()
+        r.desktop.orbit.assert_called_once_with(0, 145)
+        r.desktop.scroll.assert_not_called()
+        r.desktop.click.assert_not_called()
+        self.assertEqual(r.path_info["views"], 2)
+
+    def test_preview_uses_no_input_even_when_uncertain(self):
+        r = self.r
+        r.mode = "preview"
+        r.board()
+        r.desktop.capture.return_value = field(terrain=False)
+        with self.assertRaises(ValueError):
+            r.board()
+        r.desktop.zoom_out.assert_not_called()
+        r.desktop.top_down.assert_not_called()
+        r.desktop.orbit.assert_not_called()
+        r.desktop.click.assert_not_called()
+
+    def test_opening_cache_and_replay_reset(self):
+        r = self.r
+        r.zoom_tried = True
+        r.reader.side_effect = [[Word("Starts in: 3", 0.5, 0.22)], [WAVE]]
+        r.board()
+        self.assertTrue(r.path_info["early"])
+        self.assertIn("opening route", r.path_status())
+        r.reset_match()
+        self.assertFalse(r.path_status())
+        self.assertIsNone(r.early_route)
+        self.assertFalse(r.zoom_tried)
+
+    def test_no_double_zoom_after_overhead_view(self):
+        r = self.r
+        r.words = [WAVE]
+        r.frame = field()
+        with patch("aa_cli.live.position_at_spawn", return_value=True):
+            r.prepare_view()
+        r.board()
+        r.desktop.zoom_out.assert_not_called()
+        r.desktop.top_down.assert_called_once()
+        self.assertEqual(r.desktop.capture.call_count, 2)
+
+    def test_defer_zoom_on_covered_or_unknown_screen(self):
+        r = self.r
+        r.words = [WAVE]
+        for r.frame in (panel(), Image.new("RGB", (800, 600)), None):
+            self.assertFalse(r.widen_view())
+        r.frame = field()
+        for r.words in ([], [Word("Loading", 0.5, 0.5)], [WAVE, Word("Settings", 0.4, 0.23)]):
+            self.assertFalse(r.widen_view())
+        r.desktop.zoom_out.assert_not_called()
+
+    def test_hud_wait_is_not_a_view_retry(self):
+        r = self.r
+        r.zoom_tried = True
+        r.read_hud.side_effect = [
+            HudPending("Waiting for slot 3"),
+            HudPending("Waiting for balance"),
+            object(),
+        ]
+        with patch.object(r, "note", wraps=r.note) as note:
+            r.board()
+        self.assertEqual(
+            [c.args[0] for c in note.call_args_list[:2]], ["Waiting for slot 3", "Waiting for balance"]
+        )
+        self.assertEqual(r.path_info["views"], 1)
+        r.desktop.orbit.assert_not_called()
+
+    def test_unstable_camera_is_bounded(self):
+        r = self.r
+        r.zoom_tried = True
+        with patch("aa_cli.live.moved", return_value=True), patch("aa_cli.live.detect_board") as detect:
+            with self.assertRaisesRegex(ValueError, "still moving"):
+                r.board()
+        self.assertEqual(r.desktop.capture.call_count, 12)
+        detect.assert_not_called()
+        r.desktop.orbit.assert_not_called()

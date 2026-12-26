@@ -1,0 +1,442 @@
+"""Small visual checks on the normalized client. No desktop input here."""
+
+import re
+
+import numpy as np
+from PIL import Image
+
+from .field import Card, Word, placement_feedback
+
+FIELD = Word("Match HUD", 0.905, 0.865)
+
+
+def compact(frame):
+    return isinstance(frame, Image.Image) and frame.size == (800, 600)
+
+
+def visible_cards(frame):
+    """Use the level strip, name strip and portrait. Ignore the amount shown."""
+    if not compact(frame):
+        return []
+    row = np.asarray(frame.crop((206, 512, 590, 574)).convert("RGB"))
+    cards = []
+    for i in range(6):
+        tile = row[:, i * 64 : (i + 1) * 64]
+        white = tile.min(axis=2)
+        level = (white[5:18, 7:37] >= 174).sum()
+        name = (white[47:60, 9:60] >= 168).sum()
+        portrait = tile[16:47, 9:56].max(axis=2)
+        detail = portrait.std() > 25 and (portrait > 165).sum() > 60
+        # Unaffordable units dim to half brightness. Look for gray ink in
+        # BOTH text rows, a dark tile, and a colored portrait between them.
+        dim = False
+        if level < 8 or name < 12:
+            ink = (white > 75) & (np.ptp(tile, axis=2) < 28)
+            dim = (ink[5:18,7:37].sum() >= 18 and ink[47:60,9:60].sum() >= 36
+                   and np.ptp(tile[16:47,9:56],axis=2).mean() > 13
+                   and np.median(white[5:18,7:37]) < 65)
+        if dim or (level >= 8 and name >= 12) or (detail and name >= 24 and level >= 3):
+            cards.append(Card((239 + 64 * i) / 800, 543 / 600, None, i + 1))
+    return cards
+
+
+def lobby_sidebar(frame):
+    """The left Play and Servers tiles are absent once a level loads."""
+    if not compact(frame):
+        return False
+    patch = np.asarray(frame.crop((62, 274, 111, 429)).convert("RGB"))
+    r, g, b = np.moveaxis(patch[:48], 2, 0)
+    if ((r < 125) & (g > 148) & (b > 153)).sum() < 165:
+        return False
+
+    def label_ink(tile):
+        return (tile.min(axis=2) > 165).sum() >= 36 and (tile.max(axis=2) < 117).sum() >= 28
+
+    if not (label_ink(patch[28:47]) and label_ink(patch[132:155])):
+        return False
+    # Future City buildings match both lobby tile colors. The minimap
+    # outline and gold field tab together identify the actual battle HUD.
+    return not (minimap_frame(frame) and field_tab(frame))
+
+
+def lobby_surface(frame, words=()):
+    """A lobby or stage picker overrides inferred wave and minimap cues."""
+    for w in words:
+        title = "".join(w.text.casefold().split()).strip("?:")
+        if (title == "play" and w.x < 0.2) or (title in {"area", "areas"} and w.x > 0.8):
+            return True
+        if title in {
+            "regularstages",
+            "pickteleport",
+            "regularstage",
+            "wheredoyouwanttoplay",
+            "playhere",
+            "selectworld",
+            "selectstage",
+            "selectact",
+            "selectaworld",
+            "selectalevel",
+            "selectastage",
+            "selectanact",
+            "selectlevel",
+        }:
+            return True
+    return lobby_sidebar(frame)
+
+
+def minimap_frame(frame):
+    """The minimap has thin straight edges. Broad blue scenery is not a rim."""
+    if not compact(frame):
+        return False
+    a = np.asarray(frame.crop((640, 440, 800, 598)).convert("RGB"), dtype=np.int16)
+    r, g, b = np.moveaxis(a, 2, 0)
+    cyan = (g > 138) & (b > 138) & (g - r > 32) & (b - r > 32)
+
+    def edge(band):
+        # Each row here runs along an edge. Check the falloff inwards, too.
+        counts = band.mean(axis=1)
+        return counts.max() >= 0.64 and (counts >= 0.58).sum() <= 6 and counts.min() < 0.34
+
+    top = edge(cyan[:13, 22:138])
+    bottom = edge(cyan[-14:, 22:138])
+    left = edge(cyan[22:136, :15].T)
+    right = edge(cyan[22:136, -14:].T)
+    return bool(top and bottom and (left or right))
+
+
+def field_tab(frame):
+    r, g, b = np.moveaxis(np.asarray(frame.crop((753, 275, 796, 325)).convert("RGB")), 2, 0)
+    gold = (r > 159) & (g > 146) & (b < 130)
+    return 145 <= gold.sum() <= 650 and (np.min(np.stack([r, g, b]), axis=0) > 178).sum() >= 20
+
+
+def field_visible(frame, gear=False):
+    """A match needs independent HUD landmarks, even when the balance is zero."""
+    if not compact(frame) or lobby_sidebar(frame):
+        return False
+    rim = minimap_frame(frame)
+    tab = field_tab(frame)
+    if not (rim or tab):
+        return False
+    r, g, b = np.moveaxis(np.asarray(frame.crop((210, 38, 591, 60)).convert("RGB"), dtype=np.int16), 2, 0)
+    green = ((g > 138) & (g - r > 50) & (g - b > 42)).sum(axis=1)
+    bar = green.max() >= 126 and (green >= 126).sum() <= 14
+    if rim and (tab or bar):
+        return True
+    # Gear and portraits are shared by the lobby and field. They can only
+    # supplement two unique controls or a map with a visible path.
+    if not gear or not visible_cards(frame):
+        return False
+    if tab and bar:
+        return True
+    if rim:
+        from .minimap import green_route
+
+        return green_route(frame) is not None
+    return False
+
+
+def groups(indices, gap=1):
+    if indices.size:
+        yield from np.split(indices, np.flatnonzero(np.diff(indices) > gap) + 1)
+
+
+def player_profile(frame, reader, *, hovered=False):
+    """Recognize the settled right-hand player card in normalized client pixels."""
+    if not compact(frame) or not hasattr(type(reader), "line"):
+        return False
+    badge = np.asarray(frame.crop((704, 200, 733, 225)).convert("RGB"))
+    r, g, b = np.moveaxis(badge, 2, 0)
+    if ((r > 160) & (g < 115) & (b < 145)).sum() < (90 if hovered else 190):
+        return False
+    if not hovered and (badge.min(axis=2) > 200).sum() < 28:
+        return False
+    for x, expected in ((554, "units"), (618, "titles")):
+        tab = np.asarray(frame.crop((x-29, 287, x+29, 304)).convert("RGB"))
+        if ((tab[:,:,1] > 165) & (tab[:,:,0] < 140) & (tab[:,:,2] < 145)).sum() < 160:
+            return False
+        if not any(reader.line(frame, (x-w, 288, x+w, 304), .70).strip().lower() == expected
+                   for w in (25, 29, 22)):
+            return False
+    return True
+
+
+def invitation(frame):
+    """Find the event ad by its specific panel layout, including shifted copies.
+
+    Look for the red close badge, both white diagonal strokes, a dark body,
+    yellow heading and green CTA below. Never return the CTA itself.
+    """
+    if not compact(frame):
+        return None
+    left, top = 470, 84
+    crop = np.asarray(frame.crop((left, top, 800, 412)).convert("RGB"))
+    r, g, b = np.moveaxis(crop, 2, 0)
+    red = (r > 163) & (g < 112) & (b < 130)
+
+    # Check the original badge area independently. A red floor or player
+    # effect anywhere else in the same row must not hide the X.
+    def candidates():
+        fixed = red[203 - top : 230 - top, 746 - left : 776 - left]
+        if fixed.sum() >= 148 and (fixed.sum(axis=1) >= 8).sum() >= 12:
+            # Scaling can divide the red fill into two islands at the white X.
+            # Test the known center itself before considering other locations.
+            yield 760, 216
+        for ys in groups(np.flatnonzero(red.sum(axis=1) >= 10), 2):
+            if not 12 <= len(ys) <= 68:
+                continue
+            for xs in groups(np.flatnonzero(red[ys].sum(axis=0) >= 7), 4):
+                if not 14 <= len(xs) <= 43:
+                    continue
+                used = ys[red[ys][:, xs].sum(axis=1) >= 8]
+                if len(used) >= 12:
+                    yield left + int((xs[0] + xs[-1]) / 2), top + int((used[0] + used[-1]) / 2)
+
+    for x, y in candidates():
+        if x > 790 or y < 98:
+            continue
+        patch = np.asarray(frame.crop((x - 12, y - 12, x + 13, y + 13)).convert("RGB"))
+        light = patch.min(axis=2) > 170
+        if not any(
+            all(
+                sum(bool(light[cy + j * k, cx + i * k]) for k in range(2, 8)) >= 3
+                for i, j in ((-1, -1), (-1, 1), (1, -1), (1, 1))
+            )
+            for cx in range(10, 15)
+            for cy in range(10, 15)
+        ):
+            continue
+        body = np.asarray(frame.crop((x - 160, y + 5, x - 7, y + 110)).convert("RGB"))
+        rr, gg, bb = np.moveaxis(body, 2, 0)
+        yellow = ((rr[:26] > 174) & (gg[:26] > 142) & (bb[:26] < 115)).sum()
+        accept = ((gg[71:] > 147) & (rr[71:] < 116) & (bb[71:] < 128)).sum()
+        dark = (body.max(axis=2) < 94).mean()
+        if dark > 0.33 and yellow > 75 and accept > 700:
+            return x / 800, y / 600
+    return None
+
+
+def invitation_hover(before, fresh, point):
+    """Only accept a cursor-obscured X on the same previously identified ad."""
+    if not compact(fresh) or invitation(before) != point:
+        return False
+    x, y = round(point[0] * 800), round(point[1] * 600)
+    body = (x-160, y+32, x-25, y+113)
+    delta = np.asarray(before.crop(body).convert("RGB"), dtype=int) - np.asarray(
+        fresh.crop(body).convert("RGB"))
+    if np.abs(delta).mean() > 6:
+        return False
+    badge = np.asarray(fresh.crop((x-12, y-12, x+13, y+13)).convert("RGB"), dtype=int)
+    r, g, b = np.moveaxis(badge, 2, 0)
+    return bool(((r > 140) & (r > g+55) & (r > b+25)).sum() >= 160
+                and (badge.min(axis=2) > 150).sum() >= 30)
+
+
+def region_words(frame, reader, box):
+    """Return recognizer locations relative to the full client."""
+    left, top, right, bottom = box
+    crop = frame.crop(box)
+    return [
+        Word(w.text, (left + w.x * crop.width) / frame.width, (top + w.y * crop.height) / frame.height)
+        for w in reader(crop)
+    ]
+
+
+def lower_notice(frame, reader):
+    """Read the centered red toast just above the balance, below the map view."""
+    region = np.asarray(frame.crop((155, 444, 645, 486)).convert("RGB"), dtype=np.int16)
+    r, g, b = np.moveaxis(region, 2, 0)
+    red = (r > 163) & (r - g > 54) & (r - b > 44)
+    # Restrict OCR to a line of lettering, excluding isolated health bars,
+    # hotbar outlines and large red overlays during placement.
+    # Effects left and right of the toast can obscure its horizontal bounds.
+    # Only read the newest row. Old low-funds notices move up on wave payout.
+    center = red[8:32,135:355]
+    if all(85 < part.sum() < 1000 for part in np.array_split(center,3,axis=1)):
+        text = reader.line(frame,(280,448,520,482),.68)
+        if placement_feedback(text)=="funds":
+            return Word(text,.5,464/600)
+    for band in groups(np.flatnonzero(red[:, 160:330].sum(axis=1) >= 9), 2):
+        if not 8 <= len(band) <= 27:
+            continue
+        xs = np.flatnonzero(red[band].sum(axis=0) >= 2)
+        if len(xs) < 65 or abs(int(xs[0]) + int(xs[-1]) - 490) > 80:
+            continue
+        a, b = int(band[0]), int(band[-1])
+        line = (150 + int(xs[0]), 440 + a, 161 + int(xs[-1]), 449 + b)
+        text = reader.line(frame, line, 0.64)
+        if placement_feedback(text):
+            return Word(text, 0.5, (444 + (a + b) / 2) / 600)
+    return None
+
+
+def cursor_controls(frame, reader, slot, site):
+    """A faint ghost can still show the three placement commands at the cursor."""
+    if not compact(frame) or not hasattr(type(reader), "line") or red_counter(frame, slot):
+        return False
+    x, y = round(800 * site[0]), round(600 * site[1])
+    if x + 113 >= 800 or y + 91 >= 513:
+        return False
+    matches = 0
+    for dy, expected in ((29, "place"), (50, "rotate"), (72, "cancel")):
+        text = reader.line(frame, (x + 29, y + dy, x + 113, y + dy + 19), 0.72)
+        matches += text.strip().casefold() == expected
+    if matches < 2:
+        return False
+    count = selection_count(frame, reader, slot)
+    return bool(count and count[0] < count[1])
+
+
+def selection_count(frame, reader, slot):
+    """Read the selected card's fraction above its level, never the price."""
+    if not compact(frame) or not hasattr(type(reader), "line"):
+        return None
+    x = 239 + 64 * (slot - 1)
+    readings = []
+    red = red_counter(frame, slot)
+    for dx, top, bottom in ((18, 506, 524), (16, 505, 524), (22, 505, 524),
+                            (20, 504, 525), (19, 507, 523)):
+        value = reader.line(frame, (x - dx, top, x + dx + 1, bottom), 0.78)
+        # Parts of the selected border read as trailing punctuation on e.g.
+        # "6/6-". Never reconstruct a missing slash or guess a digit.
+        if red:
+            value = value.rstrip(" :-")
+        match = re.fullmatch(r"(\d{1,2})\s*/\s*([1-9]\d?)", value)
+        if match:
+            used, limit = map(int, match.groups())
+            if used <= limit:
+                readings.append((used, limit))
+        if len(readings) == 2:
+            return readings[0] if readings[0] == readings[1] else None
+    # The glowing border on a narrow 1/1 can add dashes on both sides.
+    # Require an intact full-width reading before tightening the crop.
+    if readings == [(1, 1)]:
+        for dx,top,bottom in ((14,506,523),(15,507,522)):
+            value = reader.line(frame,(x-dx,top,x+dx+1,bottom),.78)
+            if re.fullmatch(r"1\s*/\s*1",value):
+                return (1,1)
+    return None
+
+
+def full_counter(frame, slot, count):
+    """The selected fraction changes from white to red at the limit."""
+    return bool(count and count[0] == count[1] and red_counter(frame, slot))
+
+
+def red_counter(frame, slot):
+    """Cheap candidate test only. Always verify the printed fraction too."""
+    if not compact(frame):
+        return False
+    x = 239 + 64 * (slot - 1)
+    a = np.asarray(frame.crop((x - 17, 508, x + 18, 521)).convert("RGB"))
+    red = (a[:, :, 0] > 185) & (a[:, :, 1] < 130) & (a[:, :, 2] < 155)
+    return bool(red.sum() >= 100 and red[:, :12].sum() >= 25 and red[:, -12:].sum() >= 25)
+
+
+def tower_close_visible(frame):
+    """Fixed left unit panel on the normalized Greenie client."""
+    if not compact(frame):
+        return False
+    a = np.asarray(frame.crop((140, 215, 293, 340)).convert("RGB"))
+    badge = a[:25, 125:]
+    r, g, b = np.moveaxis(badge, 2, 0)
+    white = badge.min(axis=2) > 175
+    # SDR preserves the long gold rule but its green channel can fall
+    # below 120. Keep the brighter legacy rule for washed-out captures.
+    gold = a[11:20, :115].astype(np.int16)
+    gr, gg, gb = np.moveaxis(gold, 2, 0)
+    border = ((gr > 170) & (gg > 170)) | ((gr > 145) & (gg > 95) & (gg > gb + 55))
+    # Red badge with four white arms, dark upgrade body and yellow border.
+    return bool(
+        ((r > 165) & (g < 105) & (b < 125)).sum() >= 145
+        and all(
+            sum(bool(white[12 + i*k, 12 + j*k]) for k in range(2, 8)) >= 3
+            for i in (-1, 1) for j in (-1, 1)
+        )
+        and (a[35:115, 8:118].max(axis=2) < 105).mean() > 0.55
+        and border.any(axis=0).sum() > 65
+    )
+
+
+def horizon_visible(frame):
+    """Detect a persistently sky-heavy opening like the supplied Greenie view."""
+    if not compact(frame):
+        return False
+    a = np.asarray(frame.crop((120, 76, 665, 390)).resize((120, 72), Image.Resampling.BOX), dtype=np.int16)
+    r, g, b = np.moveaxis(a, 2, 0)
+    sky = (b > 202) & (g > 161) & (r > 87) & (b - r > 16) & (b >= g)
+    return bool(
+        sky[:24].mean() > 0.58
+        and sky[50:].mean() < 0.23
+        and sky[:24, :37].mean() > 0.38
+        and sky[:24, -37:].mean() > 0.38
+    )
+
+
+def feedback_lines(frame, reader, before=None):
+    """Try short, centered colored messages before invoking the text detector."""
+    notice = lower_notice(frame, reader)
+    if notice:
+        return [notice]
+    a = np.asarray(frame.crop((174, 77, 626, 461)).convert("RGB"))
+    r, g, b = np.moveaxis(a, 2, 0)
+    ink = (r > 179) & (g < 181) & (b < 152) & (r.astype(np.int16) - g > 42)
+    # White and gold messages need to be new. Static bright path markers,
+    # floating names and objects in the scene are poor OCR candidates.
+    if compact(before):
+        old = np.asarray(before.crop((174, 77, 626, 461)).convert("RGB"))
+        bright = (r > 200) & (g > 181) & ((b < 129) | (b > 192))
+        added = bright & ((old[:, :, 0] < 160) | (old[:, :, 1] < 145))
+        if added[:, 166:286].sum() >= 88:
+            for lines in groups(np.flatnonzero(added[:, 166:286].sum(axis=1) >= 9), 2):
+                if not 7 <= len(lines) <= 25:
+                    continue
+                y0, y1 = int(lines[0]), int(lines[-1] + 1)
+                xs = np.flatnonzero(added[y0:y1].sum(axis=0) >= 2)
+                if len(xs) < 70 or abs(int(xs[0]) + int(xs[-1]) - 452) > 55:
+                    continue
+                text = reader.line(frame, (171 + int(xs[0]), 74 + y0, 178 + int(xs[-1]), 81 + y1), 0.64)
+                if placement_feedback(text):
+                    return [Word(text, 0.5, (77 + (y0 + y1) / 2) / 600)]
+                break
+    # A banner must cross the center. Reject thin red enemy health bars.
+    for lines in list(groups(np.flatnonzero(ink[:, 166:286].sum(axis=1) >= 5), 2))[:5]:
+        if not 7 <= len(lines) <= 27:
+            continue
+        y0, y1 = int(lines[0]), int(lines[-1] + 1)
+        xs = np.flatnonzero(ink[y0:y1].any(axis=0))
+        if len(xs) < 58 or abs(int(xs[0]) + int(xs[-1]) - 452) > 100:
+            continue
+        text = reader.line(frame, (171 + int(xs[0]), 74 + y0, 178 + int(xs[-1]), 80 + y1), 0.65)
+        if placement_feedback(text) or re.search(r"victory|defeat|purchase|select a card", text, re.I):
+            return [Word(text, 0.5, (77 + (y0 + y1) / 2) / 600)]
+    return []
+
+
+def persistent_unit(before, first, second, site):
+    """A new, localized visible object must outlast cancellation of the preview."""
+    x, y = round(site[0] * 800), round(site[1] * 600)
+    box = (x - 32, y - 50, x + 32, y + 24)
+    a, b, c = [np.asarray(f.crop(box).convert("RGB"), dtype=np.int16) for f in (before, first, second)]
+    changed = (np.max(abs(a - b), axis=2) > 50) & (np.max(abs(a - c), axis=2) > 50)
+    stable = changed & (np.max(abs(b - c), axis=2) < 32)
+    core = stable[15:58, 17:47]
+    return (
+        core.sum() >= 90
+        and (core.sum(axis=1) >= 4).sum() >= 10
+        and (core.sum(axis=0) >= 4).sum() >= 7
+        and core[21:].sum() >= 24
+        and core.mean() > stable[:, :8].mean() + 0.03
+        and core.mean() > stable[:, -8:].mean() + 0.03
+    )
+
+
+def lobby_icons(frame):
+    if not compact(frame):
+        return False
+
+    def cyan(box):
+        r, g, b = np.moveaxis(np.asarray(frame.crop(box).convert("RGB")), 2, 0)
+        return ((r < 113) & (g > 154) & (b > 165)).sum() > 135
+
+    return cyan((58, 270, 114, 325)) and cyan((735, 446, 793, 504))

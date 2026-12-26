@@ -1,0 +1,121 @@
+from prompt_toolkit import PromptSession
+from prompt_toolkit.completion import Completer, Completion
+from prompt_toolkit.key_binding import KeyBindings
+from .levels import AREAS, RUN_MODES
+
+COMMANDS = (
+    "modes",
+    "plan",
+    "area",
+    *RUN_MODES,
+    "checkplay",
+    "checkwalk",
+    "repeat",
+    "record",
+    "replay",
+    "preview",
+    "pick",
+    "levels",
+    "status",
+    "stats",
+    "stop",
+    "demo",
+    "team",
+    "limits",
+    "pause",
+    "resume",
+    "step",
+    "lookup",
+    "window",
+    "capture",
+    "teach",
+    "hotbar",
+    "portrait",
+    "inspect",
+    "paths",
+    "help",
+    "quit",
+)
+
+
+class Menu(Completer):
+    def __init__(self, levels):
+        self.levels = levels
+
+    def get_completions(self, document, complete_event):
+        if document.text_after_cursor:
+            return
+        line = document.text_before_cursor.lstrip()
+        command, space, query = line.partition(" ")
+        if not space:
+            for cmd in COMMANDS:
+                if cmd.startswith(command.casefold()):
+                    yield Completion(cmd, start_position=-len(command))
+        elif command.lower() == "plan":
+            for name in ("place ", "upgrade ", "reset"):
+                if name.startswith(query):
+                    yield Completion(name, start_position=-len(query))
+        elif command.lower() == "area":
+            for name in AREAS:
+                if name.startswith(query.casefold()):
+                    yield Completion(name, start_position=-len(query))
+        elif command.lower() in ("pick", "preview"):
+            for name in self.levels.suggestions(query.strip('"')):
+                yield Completion(name, start_position=-len(query))
+        elif command.lower() in (*RUN_MODES, "repeat", "record", "levels"):
+            mode = command.lower()
+            if mode == "levels":
+                for route in self.levels.routes():
+                    if query.casefold() in route.casefold():
+                        yield Completion(route, start_position=-len(query))
+                return
+            if mode in ("repeat", "record"):
+                mode, sep, tail = query.partition(" ")
+                if not sep:
+                    for name in RUN_MODES:
+                        if name.startswith(mode.casefold()):
+                            yield Completion(name + ("" if name in ("challenge","mansion","dungeon","misty") else " "), start_position=-len(mode))
+                    return
+                mode, query = mode.casefold(), tail
+            for route in self.levels.routes():
+                category, _, name = route.partition(" ")
+                if category != mode or not name:
+                    continue
+                if query.casefold().startswith(name.casefold() + " "):
+                    flags = query[len(name)+1:].split()
+                    if mode in ("story", "legend", "infinite", "stadium") and "--solo" not in flags:
+                        if query.endswith(" "):
+                            yield Completion("--solo")
+                    if (query.endswith(" ") and mode not in ("area", "dungeon")
+                            and not {"--solo", "--wave", "--multiplayer"} & set(flags)):
+                        yield Completion("--multiplayer")
+                    if query.endswith(" ") and mode == "infinite" and not {"--wave", "--multiplayer"} & set(flags):
+                        yield Completion("--wave ", display_meta="Stop after completing a wave")
+                    if query.endswith(" ") and mode == "stadium" and "--hordes" not in flags:
+                        yield Completion("--hordes")
+                elif query.casefold() in name.casefold():
+                    yield Completion(name, start_position=-len(query))
+
+
+def interactive_prompt(levels, live_bar=None):
+    keys = KeyBindings()
+
+    @keys.add("tab")
+    def complete(event):
+        buf = event.current_buffer
+        state = buf.complete_state
+        if state and state.completions:
+            choice = state.current_completion or state.completions[0]
+            buf.apply_completion(choice)
+        else:
+            buf.start_completion(select_first=False)
+
+    return PromptSession(
+        "aa> ",
+        completer=Menu(levels),
+        complete_while_typing=True,
+        bottom_toolbar=live_bar,
+        refresh_interval=0.5 if live_bar else None,
+        reserve_space_for_menu=8,
+        key_bindings=keys,
+    ).prompt

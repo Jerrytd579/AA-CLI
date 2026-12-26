@@ -1,0 +1,209 @@
+# AA-CLI · Anime Adventures
+
+**Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
+
+**0.46.0rc8** is a release candidate. This build improves monitor switching and recognizes Summer Hunt votes while the cards are still appearing. See the [changelog](CHANGELOG.md).
+
+[Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development)
+
+> [!IMPORTANT]
+> **Press F8 to stop.** AA-CLI uses the real mouse and keyboard. Keep Roblox visible and in front while it runs. Start with one supervised match before enabling Repeat. Some modes use in-game keys, portals, or shop currency. Check the rules of the game and platform before using automation.
+
+## Quick start
+
+### Requirements
+
+- Windows 10 or 11 and the desktop Roblox Player in windowed mode. Use the English game interface.
+- [Python for Windows](https://www.python.org/downloads/windows/) 3.11 or newer with the `py` launcher and Tcl/Tk. Python 3.12 x64 is a good starting point.
+- Internet access for the first launch. The launcher creates a local `.venv` and installs the image processing, text recognition, and terminal dependencies.
+- Space for a game client of at least 800 × 600 physical pixels plus its borders. The dock also needs room for the controls.
+
+### Start a match
+
+1. Download the [source ZIP](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip) and extract it into a writable folder. Alternatively, clone the repository with Git.
+2. Open Anime Adventures in one Roblox Player window. Start in the lobby with the usual camera view and WASD movement.
+3. Double-click **Start-GUI.cmd**. Wait for **Roblox docked**. If the game is full screen, press **F11** in Roblox first.
+4. In **Run**, choose **Infinite**, **Planet Greenie**, **Solo**, and **Once**. Leave the wave cutoff empty for a normal Infinite run.
+5. Click **Start run**. Watch the first placements and confirm that the selected team and upgrade order look right. Use **Stop** or **F8** to cancel.
+
+For a terminal session, open **Start-AA.cmd** instead. Start only one interface at a time so it can register F8. You can also use the GUI's **Console** tab.
+
+```powershell
+git clone https://github.com/Jerrytd579/AA-CLI.git
+Set-Location AA-CLI
+.\Start-GUI.cmd
+```
+
+### Docking and monitors
+
+The GUI starts on the display containing the player. Drag the companion by its title bar or header. On short, high-scaling displays, the compact layout can hide the companion title bar. Drag the status text in the compact sidebar to move it.
+
+The player remains a separate Windows window. The GUI measures the game area, borders, scaling, and usable space on the destination display. It fits an 800 × 600 client or a larger 4∶3 size when Roblox enforces a higher minimum. The screen readers work in 800 × 600 coordinates and map inputs back to physical pixels.
+
+During a move, the GUI waits for active input to finish. The worker checks the new client position before continuing. Let both windows settle. A second monitor does **not** give the macro an independent pointer or keyboard.
+
+Use **Detach** while idle to restore the original player position. **Dock player** links it again. For a separate control window from startup, run `.\Start-GUI.cmd --detached`. If both windows cannot fit, move the companion to a larger display or use detached mode.
+
+## Game modes
+
+Enter the following commands **inside AA-CLI**. Type `modes` for categories, `levels` for exact commands, or `levels Shibuya` to filter the catalog. In the terminal, type a mode followed by a space, browse with the arrow keys, and press Tab to complete a choice.
+
+| Goal | Example command | Behavior |
+| --- | --- | --- |
+| Infinite | `infinite Ant Kingdom --solo` | Continues until defeat or a manual stop. |
+| Wave mission | `infinite Walled City --wave 50` | Requests Vote to Lose after completing wave 50. |
+| Story | `story Walled City 2` | Selects the specified act. |
+| Legend | `legend Magic Hills 1` | Requires the act number and an unlocked stage. |
+| Raid | `raid Sand Village 2` | Uses the raid route and specified act. |
+| Portal | `portal Puppet` | Searches the inventory for a matching portal. Check available uses first. |
+| Challenge | `repeat challenge` | Returns to the lobby and re-enters continuously. No half-hour delay. |
+| Daily Challenge | `repeat daily challenge` | Attempts the daily stage until cleared or stopped. |
+| Heaven's Stadium | `stadium climb --solo --hordes` | Enables Auto Hordes after a confirmed placement. |
+| Infinity Mansion | `repeat mansion` | Advances when the next-room control is confirmed. |
+| Dungeon | `repeat dungeon --keys 1` | Follows the room plan with a limit on new key requests. |
+| Free Dungeon Keys | `dungeon keys` | Checks available free claims. |
+| Misty Village | `misty day` | Selects Day. Use `misty night` for Night or `misty` to prefer Night. |
+| Summer Hunt | `repeat summer` | Starts solo and uses Replay at results. |
+| Lobby navigation | `area mansion` | Travels to the destination without starting a match. |
+
+The catalog lists recognized routes. Unlocks, team strength, map layout, menu changes, and event availability still determine whether a run succeeds. `levels add NAME` adds an entry under `other NAME`. A saved name alone does not teach the macro a new menu sequence.
+
+### Run type and party
+
+- **Once** runs the selected destination once. For a Dungeon, the basic `dungeon` command plays one combat room.
+- **Repeat** prefixes a destination with `repeat`. The GUI has an optional duration in minutes. Leave it blank to run until stopped, a mode-specific limit is reached, or recovery fails.
+- **Record** prefixes a destination with `record` and saves a local diagnostic replay for one run.
+- **Solo** adds `--solo` for Story, Infinite, Legend, and Stadium. It checks for a one-player room. Summer uses the solo route by default.
+- **Multiplayer** adds `--multiplayer` to supported match routes. The worker waits for other players after its ready vote. It cannot be combined with `--solo`, `--wave`, or Dungeon mode.
+- **Wave cutoff** accepts 1–9998 on Infinite. It requests a vote, so the run ends only if the game accepts it.
+
+## Team priorities
+
+Use **Priority** to enable slots, change placement order, cap copies, or reorder upgrades. Use **Profiles** to save and load named plans. A profile describes slot preferences. Equip the corresponding team in Roblox before starting. The GUI remembers the active plan locally. Terminal plans apply to the current session.
+
+```text
+plan place 2:1 1 4 5
+plan upgrade --focus 2 1
+plan economy-first on
+plan supports-last on
+plan
+```
+
+This plan places one copy of slot 2 first, then fills slots 1, 4, and 5 up to their game limits. **Slots omitted from a placement plan are disabled.** An upgrade order works differently. It puts the listed slots first within their groups and keeps remaining towers eligible. Focus mode works on one damage tower until it reaches Max or stalls.
+
+By default, AA-CLI tries to fill all detected slots before upgrading. Confirmed CEO and Bulby units get the first upgrade group. Commander and Windsong get the last group. Turn either rule off independently. Use `plan reset` to clear the entire plan, including card and room preferences.
+
+### Placement, upgrades, and abilities
+
+1. The worker checks Spawn and the lane, positions the camera, and attempts to move closer to usable terrain before voting to start when the opening allows it.
+2. Placement uses the hotbar, placement preview, visible limits, and confirmation signals. Hill units need eligible terrain. On crowded maps the planner also considers spaces beside occupied circles.
+3. When a slot repeatedly fails, the worker can upgrade confirmed towers and retry the missing copies between upgrades. A stalled slot is not counted as full.
+4. Upgrades revisit saved tower positions. Confirmed Max copies leave the rotation. A final audit can check unresolved copies. If terrain becomes obscured or a camera change cannot be verified, the worker can pause or stop instead of guessing.
+5. Ordinary active abilities use the unit panel. Four confirmed copies are required for a coordinated Commander or Windsong sequence. These units continue through normal upgrades.
+
+| Support | First | Second | Third | Fourth |
+| --- | ---: | ---: | ---: | ---: |
+| Commander | 0.00 s | 5.00 s | 31.92 s | 36.92 s |
+| Windsong | 0.00 s | 5.00 s | 32.01 s | 37.01 s |
+
+These are target offsets for enabling Auto, measured from the start of each sequence. Actual clicks depend on game response. The offsets are editable in [commander.py](aa_cli/commander.py). Different unit modifiers can change buff coverage.
+
+## Summer Hunt
+
+Choose **Run → Summer Event → Summer Hunt**. Use `summer` for one solo run or `repeat summer` for solo replays. `repeat summer --multiplayer` uses Find Match for entry and rejoining.
+
+In **Profiles → Summer cards**, move a card above **Highest pearl bonus** to give it priority regardless of payout. For cards below that row, the largest readable pearl bonus wins. Row order breaks ties.
+
+The default standard-card order follows the Ryn preset, read left to right.
+
+| Rank | Cards |
+| --- | --- |
+| 1–4 | Shield, Regen, Health, Speed |
+| 5–8 | Range, Cooldown, Attack, Yen |
+| 9–12 | Explosive, Resistant, Spellproof, Plated |
+| 13–16 | Random Curses, Random Blessings, Active Cooldown, Boss Damage |
+
+```text
+plan cards leyline pearls health speed
+repeat summer
+```
+
+This example always chooses Leyline when offered. Otherwise it favors the largest pearl bonus, with Health and Speed first among ties. Use `plan cards reset` to restore the preset.
+
+When the vote appears, the worker closes any selected unit panel, cancels the placement preview, waits for three card counters, and rechecks its choice before voting. It reads the field again after the vote. If none of the offers can be read, the game may choose.
+
+## Dungeon farming
+
+The default preference is **Rare chest → Shop → Chest → Hoard → Shrine → Relic**. Change the order in Profiles or use the terminal.
+
+```text
+plan rooms shop rarechest chest
+repeat dungeon --keys 1
+```
+
+Unlisted room types keep their relative order after your choices. `plan rooms reset` restores the defaults. Shop choices use readable item effects and available in-run currency. The worker tries to preserve chests until the final boss and checks chest counts during collection.
+
+The default limit is one new key request. `--keys 0` prevents new key requests and is useful when resuming an existing run. The accepted range is 0–999. A key budget is separate from the number of rooms cleared.
+
+## Diagnostics and privacy
+
+| Command | Use |
+| --- | --- |
+| `status`, `team`, `limits` | Inspect the current task, recognized units, and remembered limits. |
+| `stats` | Read the last ten local match summaries. |
+| `paths` | Locate the current data folders. |
+| `window` | List visible Roblox Player windows. |
+| `checkplay`, `checkwalk` | Perform a single live lobby interaction to diagnose clicking or walking. |
+| `capture lobby 2` | Save two local frames after the countdown. |
+| `record infinite Ant Kingdom` | Save selected frames and actions from a live attempt. |
+| `replay "path to recording.zip"` | Review a recording offline without sending game input. |
+| `demo strategy manual` | Start a local simulation. Use `step`, `resume`, `pause`, and `stop`. |
+
+The default data directory is `%LOCALAPPDATA%\AA-CLI`. It contains configuration, team profiles, logs, captures, local knowledge, and match history. Launchers store diagnostic recordings in `reports\`. Drag an AA-Run ZIP onto **Replay-Run.cmd** or run it without an argument for the newest recording.
+
+**Review files before sharing.** Screenshots and recordings can contain chat, player names, and other visible information. For a bug report, include the build number, mode, stage, display resolution and scaling, last successful action, and a redacted image of the failure.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| The launcher closes or reports missing Python | Run `py -3 --version` in PowerShell. Install Python 3.11+ with Tk and the launcher. Open the extracted folder before running the command file. |
+| The GUI says it is waiting for Roblox | Restore one desktop player, leave full screen, and check `window` in Console. |
+| The dock is misaligned after a display change | Let the resize finish. If it persists, press F8, detach, move the GUI to the intended display, and dock again. |
+| F8 is unavailable | Close other instances of the macro or applications that already registered that shortcut. |
+| A unit cannot be placed | Check the slot plan, terrain type, game placement cap, available money, and whether a panel covers the field. |
+| A run is blocked | Read the last status and inspect the saved capture. Clear unexpected dialogs or reconnect in Roblox before starting again. |
+| An event or stage cannot be found | Check `levels`, unlocks, available inventory, language, and whether the event is still active. |
+
+## Development
+
+The project uses Python, Tkinter, Pillow, NumPy, prompt_toolkit, and RapidOCR on Windows. Dependencies and the package version are defined in [pyproject.toml](pyproject.toml).
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m aa_cli --gui
+.\.venv\Scripts\python.exe -m unittest discover -s tests -q
+```
+
+The public suite includes generated simulator images. Tests that depend on local gameplay captures are skipped when the private capture pack is absent. To run the optional Windows docking test with a temporary stand-in window, close the macro first and run the following in PowerShell.
+
+```powershell
+$env:AA_TEST_UI = "1"
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_gui_desktop.py -v
+Remove-Item Env:AA_TEST_UI
+```
+
+| Area | Starting points |
+| --- | --- |
+| Interface and commands | [gui.py](aa_cli/gui.py), [cli.py](aa_cli/cli.py), [levels.py](aa_cli/levels.py) |
+| Window alignment and input | [dock.py](aa_cli/dock.py), [desktop.py](aa_cli/desktop.py), [viewport.py](aa_cli/viewport.py) |
+| Match lifecycle | [live.py](aa_cli/live.py), [journey.py](aa_cli/journey.py) |
+| Placement and upgrades | [placement.py](aa_cli/placement.py), [preview.py](aa_cli/preview.py), [direct.py](aa_cli/direct.py) |
+| Priorities and abilities | [plan.py](aa_cli/plan.py), [commander.py](aa_cli/commander.py), [ritual.py](aa_cli/ritual.py) |
+| Event logic | [summer.py](aa_cli/summer.py), [dungeon.py](aa_cli/dungeon.py), [misty.py](aa_cli/misty.py) |
+| Diagnostics | [recording.py](aa_cli/recording.py), [history.py](aa_cli/history.py) |
+
+## Credits
+
+AA-CLI is an independent community project. The bundled UI recognition markers are adapted from [itsRynsRoblox/anime-adventures-multi-use](https://github.com/itsRynsRoblox/anime-adventures-multi-use). Their [MIT notice](aa_cli/ryn_assets/LICENSE.txt) is included with the assets.

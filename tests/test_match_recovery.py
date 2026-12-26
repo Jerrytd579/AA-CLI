@@ -1,0 +1,105 @@
+from fixture_support import gameplay_image
+import unittest
+from unittest.mock import Mock, patch
+from threading import Event
+from pathlib import Path
+from PIL import Image
+
+from aa_cli.field import Word
+from aa_cli.ritual import choice, adapt
+from aa_cli.portal import result_button, repeat_portal
+from aa_cli.board import open_ground
+from aa_cli.live import Run
+from aa_cli.squad import Unit
+
+
+class Recovery(unittest.TestCase):
+    def test_saved_challenges(self):
+        for slot, unit in ((4, "Idol (Star)"), (6, "Bulby")):
+            run = Run(None, "Challenge", Event())
+            run.visual_mode = True
+            run.units = {slot: Unit(unit, "ground")}
+            with gameplay_image(Path(__file__).parents[1]/"reports"/f"challenge{slot}.png") as f:
+                sites = open_ground(f, [], [(.5,.5)])
+            run.sites = sites
+            run.extra_sites[slot] = sites
+            run.placement_stalls[slot] = 6
+            run.crowded_sites.add(sites[0])
+            picks = set()
+            for _ in range(12):
+                p = run.next_site(slot, picks)
+                self.assertIn(p, sites)
+                self.assertNotIn(p, run.crowded_sites | picks)
+                picks.add(p)
+            run.refusal(slot, p, "funds")
+            self.assertEqual(run.placement_stalls[slot], 5)
+
+    def test_wheels(self):
+        from aa_cli.field import Reader
+        reader = Reader()
+        root = Path(__file__).parents[1]/"reports"
+        with gameplay_image(root/"adaptation.png") as frame, gameplay_image(root/"after-adapt.png") as cleared:
+            self.assertEqual(choice(frame,reader), ("Divine Wings",(183/800,359/600)))
+            self.assertIsNone(choice(cleared,reader))
+            run = Run(None,"Shibuya District Infinite",Event())
+            run.reader = reader
+            run.refresh_priority_unit(5,frame)
+            self.assertEqual(run.units[5].name,"C.E.O.")
+            for stem, label in (("Heavenly", "Heavenly Force"), ("Adapted", "Adapted Slash")):
+                with gameplay_image(root/f"next-{stem}.png") as later:
+                    self.assertEqual(choice(later, reader)[0], label)
+            run = Mock(recording=None, reader=reader)
+            run.desktop.confirmed_click.side_effect = lambda p, check: check(cleared)
+            self.assertFalse(adapt(run, frame))
+
+    def test_auto_transfer(self):
+        from aa_cli.field import Reader
+        from aa_cli.journey import travelling
+        with gameplay_image(Path(__file__).parents[1]/"reports"/"transfer.png") as f:
+            self.assertTrue(travelling(f, Reader()))
+
+    def test_portal_results(self):
+        words = [Word("Return to Lobby",.3,.2), Word("Pick Another Portal",.7,.2)]
+        self.assertEqual(result_button(words), ("pick",(.7,.2)))
+        self.assertIsNone(result_button([Word("Replay",.5,.2)]))
+        run = Mock(mode="play",level="Puppet Portal")
+        repeat_portal(run, result_button(words))
+        run.desktop.confirmed_click.assert_not_called()
+        from aa_cli.field import Reader
+        from aa_cli.portal import portal_strip, verified_select
+        root = Path(__file__).parents[1]/"reports"
+        reader = Reader()
+        run.mode = "repeat"
+        run.reader = reader
+        run.clock.side_effect = range(0,500,5)
+        with (gameplay_image(root/"portal-end.png") as end,
+              gameplay_image(root/"portal-picker.png") as inventory,
+              gameplay_image(root/"portal-picked.png") as picked,
+              gameplay_image(root/"portal-hover.png") as hover):
+            target = (331/800,386/600)
+            self.assertTrue(verified_select(picked, reader, run.level, target))
+            self.assertFalse(verified_select(hover, reader, "Eclipse Portal", target))
+            self.assertFalse(verified_select(inventory, reader, run.level, target))
+            frames = iter([end,hover])
+            run.desktop.confirmed_click.side_effect = lambda p, check: check(next(frames))
+            run.desktop.capture.side_effect = [inventory, end, end]
+            with patch("aa_cli.portal.select_portal", return_value=target) as select, \
+                    patch("aa_cli.ballot.ballot", side_effect=[None,("start",None)]):
+                repeat_portal(run, portal_strip(end, reader))
+                select.assert_called_once_with(run, "Puppet Portal", next_portal=True)
+                self.assertEqual(run.desktop.confirmed_click.call_count,2)
+                self.assertTrue(run.prestart)
+
+    def test_crowded_field_requires_fixed_terrain(self):
+        from PIL import ImageChops
+        for n in (4, 6):
+            run = Run(None, "Challenge", Event())
+            run.visual_mode = True
+            with gameplay_image(Path(__file__).parents[1]/"reports"/f"challenge{n}.png") as f:
+                run.map_frame = f.convert("RGB")
+            run.reference = None
+            with patch("aa_cli.live.stable_preview", return_value=False):
+                self.assertTrue(run.preview_stable(run.map_frame, run.map_frame.copy()))
+                shifted = ImageChops.offset(run.map_frame, 22, 12)
+                self.assertFalse(run.preview_stable(run.map_frame, shifted))
+                self.assertFalse(run.preview_stable(shifted, shifted.copy()))

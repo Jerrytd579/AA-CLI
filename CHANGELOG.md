@@ -1,0 +1,422 @@
+# Changelog
+
+## 0.46.0rc8
+
+- Start the GUI on the player's display and keep the dock aligned during play. Recheck the physical client before input after a move or scaling change.
+- Use a compact frame on short displays and copy only the visible game rectangle when supported.
+- Recognize Summer ballots during the fade on scaled displays, even if the first letter of the vote caption is clipped.
+
+## 0.46.0rc7
+
+- Look for ground just outside occupied circles in the live placement preview, including around previously confirmed farms.
+- In visual play, defer a stalled slot and finish the placement pass. Upgrade confirmed towers between short retries, including after all tracked towers reach Max. A stalled slot never counts as capped.
+- Give match results priority before selecting a card, during its preview and immediately before a placement click. Keep the mode's existing reward and replay behavior.
+
+## 0.46.0rc6
+
+- Fix the Otherworldly Plane Blizzard camera stop during Zombie placement. Check color detail when grayscale terrain lacks enough matches on both sides.
+- Keep a recent clear view verified directly against the opening or last translated view. Wait for temporary obstructions to clear before changing the camera.
+- In Summer Hunt, keep handling votes and results if tower positions cannot be verified. Resume when terrain is recognizable, preserving pending placement counters and upgrade state. Only Repeat starts another match.
+
+## 0.46.0rc5
+
+- Detect Summer ballots as the title fades in and when enemy health bars obscure it. Cancel the active placement preview, clear the unit panel, then read the offers again.
+- Pause direct upgrade clicks when the Summer countdown appears. Preserve clicks already delivered. Interrupted placement previews no longer count as stalls or rule out a site.
+- Add Cosmic Rays to Summer priorities and recognize a recurring Arcane Storm misread. Keep the standard card order.
+
+## 0.46.0rc4
+
+- Check exposed terrain when banners and effects hide the original landmarks. This fixes a false stop on Snowy Kingdom Summer Hunt.
+- Recover a small, consistent camera shift during placement and upgrades. Move saved tower and lane coordinates together and preserve pending placement checks.
+
+## 0.46.0rc3
+
+- Check low-contrast terrain on both sides of the field when snow, lighting or summons hide the usual landmarks. The same check runs across game modes and during camera recovery.
+- Save the original field and the failed view together in the captures directory for gameplay errors.
+
+## 0.46.0rc2
+
+- Restored the supplied 16-card RYN priority order and kept custom profiles. Placement yields to multiplayer and solo Summer ballots. Idle unit panels close before the left card is read.
+- Added pre-vote minimap navigation away from both ends of the track, a fallback for one-sided lanes and extra checks for minor camera drift.
+- Recheck provisional lane sites against two red placement previews even after walking. Check both sides of dark fields when summons obscure the middle.
+- Hold off starting another placement within five seconds of a scheduled support activation.
+- Check both Next caption positions after a match and verify the button again on hover.
+- Dungeon Repeat can recover an unreadable depth from the retry board and recognize truncated Click to Move text. Existing heart checks and key limits apply.
+
+## Unreleased
+
+- Summer Hunt Find Match now applies to the first entry as well as rejoining, for Once and Repeat, and handles the number popup. Not yet verified in live play.
+
+## 0.46.0rc1
+
+- Added Replay solo and Find Match for Summer Repeat, including resuming from the four-button results screen.
+- Fixed compressed card reads and numbered Max headers.
+- Added Summer Hunt solo entry, card and weather voting, and result handling for Once and Repeat.
+- Added per-profile Summer card rankings with a movable pearl bonus rule. Existing profiles inherit the default.
+- Added live capture tests for moving cards, equal rewards, weather choices and separate Arcane Storm and Arcane Ward overrides.
+
+## 0.45.0rc2
+
+Repeat uses the same Enter Dungeon control from the lobby and after Finish. Count the clear when that menu returns. Ignore stale Finish frames and respect the remaining key limit. Both paths passed captured-screen tests. A live uninterrupted boss-to-next-run transition remains unverified.
+
+## 0.45.0rc1
+
+This combined candidate includes work across the roadmap. Individual milestones below are not separate releases.
+
+- 0.38.1 — Check depth and remaining hearts for a single Dungeon retry. Prevent another key request while the previous one is unresolved. Show depth and attempt in the GUI and match history. Prioritize the per-chest Star Remnant over Golden Mushroom and Mage Coat.
+- 0.39.0 — Recheck identity before accepting Max. If the final overview remains inconclusive, retry saved locations once a minute without reopening the manager. Retry one nearby point after an Abyssal summon intercepted selection. Shorten the last farm wait when damage units need upgrades in Dungeons.
+- 0.40.0 — Filter isolated marks when the lane has a coherent set of connected cells. Favor fresh placement sites away from recent misses. Keep known ground units on ground candidates during fallback.
+- 0.41.0 — Check ordinary tower identity before and after switching Auto. Rotate missed selection points and preserve scheduled support priority.
+- 0.42.0 — Handle separate visible free key rows and wait for stable claim disappearance. No quest completion or paid key purchases.
+- 0.43.0 — Recognize an active Misty Village stage and a Stadium floor that has passed the opening vote.
+- 0.44.0 — Optional GUI Repeat countdown. Existing named profiles still apply. The timer can interrupt an active match.
+- 0.45.0 — Bound Dungeon reconnects and prohibit fresh key requests during recovery.
+
+## 0.38.0
+
+- Dungeon follow-up fixes short coin balances, empty shop rows, new buff descriptions, the red final room and loot popups. Recheck both chest counters before Finish and stop at Enter Dungeon when the key budget is exhausted.
+
+- Record activation times, confirmations and resets in match history.
+- Recheck the support identity before accepting Auto On. Public matches use the bounded switch recovery already used in Dungeons.
+- Service scheduled support switches during Shadow Sorcerer replacement waits. Keep the original fixed Commander and Windsong timings.
+
+## 0.37.0
+
+- In automatic placement, yield to another slot for up to 12 seconds when five attempts have stalled and a second fresh check confirms an unchanged counter. Keep the pending click with its original unit. Manual placement order remains strict.
+- Log repeatedly rejected coordinates and counters. A deferred unit still blocks upgrades until deployment completes.
+
+## 0.36.0
+
+- Track remaining offers as rows shift up. Recognize the observed OCR variant of +250% Magic Damage.
+- Retry multi-line shop descriptions one line at a time and recheck affordable offers after purchases. Require both chest counts before opening at the final boss.
+
+## 0.35.2
+
+- Measure the player on the destination display before deciding if its borders fit. Retain compact controls, the 4:3 minimum and the original window position on detach.
+
+## 0.35.1
+
+- Expose Find Match through the Multiplayer option under Lobby and the existing `--multiplayer` flag. Verified in Daily Challenge.
+- Keep public start votes separate from placement retries. Wait for a positive wave or a skip ballot, including after a manual vote. Stop after 180 seconds without start evidence.
+
+## 0.35.0
+
+- Refit the GUI and Roblox after monitor, scaling or resolution changes while idle. Adapt to larger player minimum sizes and retry docking after transient size changes.
+
+- Added the Profiles tab with named hotbar plans and editable Dungeon room order. Profiles include labels, caps, placement and upgrade rules. Loading one leaves scheduling, party settings and key limits unchanged.
+- Show both support chains, progress against known placement targets, Dungeon purchases and session totals. Added `plan rooms` for the terminal.
+
+## 0.32.0
+
+- Confirm narrow 1/1 counters when the glowing card border looks like punctuation. Use the minimap and field tab to distinguish Future City from the lobby.
+- After an insufficient-funds message, check the balance digits before retrying for up to seven seconds. A changed or unreadable balance allows a fresh attempt.
+- Reuse the last productive upgrade point and rotate past mismatched panels. Handle both observed Zombie (Risen) misreads. Yield to team upgrades during prolonged economy stalls.
+- Extend missed-deadline recovery to Windsong, retaining separate fixed schedules and cooldowns. Both chains check their switches before a bounded restart.
+
+## 0.31.1
+
+- Recognize the green multi-reward checkpoint and verify Enter when the Dungeon Room heading is misread.
+- Track shop deductions, recognize additional OCR variants for chest luck and enemy speed, and verify checkpoint counts when readable.
+- Keep the reward animation separate from live wave detection. Check both chest counters before exiting the final panel and keep the new-key limit in effect.
+
+## 0.31.0
+
+- Repeat Dungeon waits for room results after camera mismatch. Allow damage upgrades while farms are waiting to retry.
+- Verify distributed terrain patches on dim Dungeon maps when combat effects obscure the center.
+- Retry unreadable Dungeon buff descriptions at higher magnification. Require falling final chest counts before repeating an opening click.
+- Misty Village now walks to Play Event without adjusting the lobby camera. Verified twice from the default heading. Day launch checks the Friends Only portal and solo 1/6 host. A full repeat cycle and Night remain unverified.
+
+## 0.30.2
+
+- Shorten distant vertical movement targets to stay clear of the HUD. Permit one follow-up when new pre-vote arrows confirm at least 25 pixels of progress and the lane remains distant.
+- Avoid walking to unconfirmed Dungeon terrain. Live solo wave-two checks passed on Magic Hills, Space Center and Haunted Academy.
+
+## 0.30.1
+
+- Ignore dimmed Dungeon cards, check all reward rows and chest art, and recheck the selected room on hover. Show room selection, lane distance and support status in the live GUI.
+
+- Scan and approach the lane before the opening vote. Reuse the lane when the view is stable. Retry unexpected Auto On at another point and check delayed or dim Off labels during recovery before changing probes.
+
+- Added temporary Roblox Click to Move before placement, keyboard restoration and lane remapping. Improved Spawn checks before wave numbers appear.
+
+- Added independent economy-first and support-last upgrade switches. Recognize Speedy Boots, Longbow and Dagger in Dungeon shops. Recheck generic result screens for defeat before repeating.
+
+- Rank Shop above regular chest and Hoard. Compare offers to Dungeon coins and try other rows if a purchase stalls. Recognize Enter when a lobby notice covers the room title.
+
+- Changed the global and GUI stop shortcut to F8.
+- Reserve the mouse earlier in Dungeon rooms. If Commander misses a deadline by more than one second, or a Dungeon Auto press is unconfirmed, verify all four switches Off, wait 63.84 seconds and restart once.
+- Recognize dim Storm Hideout road segments and retry the same Dungeon camera view before giving up. Check stable dark terrain before pose estimation. Skip a redundant observation when the next placement counter must verify a click.
+
+## 0.30.0
+
+- Added Start-GUI.cmd with an optional Roblox dock, Run, Priority and Console tabs, and a live match panel. Kept Start-AA.cmd and the offline tools.
+- Added separate drag ordering for placement and upgrades, slot labels, enabled slots, copy limits and persistent settings. Added `plan upgrade --focus` for damage towers.
+- Included the post-0.29.1 Dungeon changes for blank rooms, retry cards, Elyssia upgrade priority and dim-map landmarks.
+
+## 0.29.1
+
+- Save chests until the depth 20 reward panel. Stop chest actions if depth is unclear.
+- Rank visible shop buffs by reward value, then combat utility. Favor Reaper Scythe above Glacial Axe at depth 19.
+
+## 0.29.0
+
+- Added chest ranking, shop and shrine decisions, checkpoint rewards and key request limits to Dungeon.
+- Added experimental free key collection and Misty Village commands.
+- Updated support unit reset checks and skipped ordinary ability checks for CEO and Bulby.
+
+## 0.28.0
+
+- Check the Unit Overview after direct upgrades. Count each card once across overlapping pages and require Max on every card before declaring completion.
+- Keep all mid-run recovery on saved positions. Run at most one overview pass at the end.
+- Recognize hovered cyan Ritual unlocks and gold upgrade cards.
+- Add experimental dungeon and repeat dungeon commands for labeled rooms.
+- Recognize the Zombie (Risen) hotbar misread observed on Magic Town.
+
+## 0.27.0
+
+- Retry nearby unit positions and alternate title crops when the selected panel does not match a known hotbar unit. Require a second Max selection for Shadow Sorcerer (Ritual).
+- Wait up to 60 seconds for Roblox focus during passive post-Max observation and rescan before acting.
+
+- Preserve initial lobby heading on Mansion, Raid, Challenge and generic door approaches. Keep field camera setup separate.
+- Recover from interrupted Mansion approaches, retry slow NPC dialogue and use an alternate crop for Room 4 confirmation.
+
+## 0.26.0
+
+- Retry delayed portal search results, recheck the named card before clicking and recognize the two-button lobby return strip.
+- Use lateral movement for Challenge entrances and check the daily sign before moving forward.
+
+## 0.25.0
+
+- Prefer buff placements that leave room for the remaining copies within their shared coverage. Sample separate hill regions before filling the candidate list.
+
+## 0.24.0
+
+- Recognize Mansion retry and next-room controls and recheck the same action before clicking.
+- Recheck Unlimited availability and privacy at Raid selection. Verify the solo count for repeated Raid matches.
+
+## 0.23.0
+
+- Show per-slot Max counts in stats and record the completed cutoff after a confirmed vote.
+- Check the actual lobby labels twice during repeat Infinite instead of rejecting lobbies with a Settings gear.
+
+## 0.22.0
+
+- Correct uncertain terrain estimates with two matching red road previews. Ignore broad blocked areas.
+- Read the solo replay count clear of the Settings overlay. Check the count again before clicking.
+
+## 0.21.0
+
+- Add mansion and repeat mansion, Nakimo interaction, Normal room selection, Friends Only and Next Room.
+- Align Raid entry to the red landing, verify world and highlighted act, and recognize the 1/6 Raid host layout.
+
+## 0.19.0 development build
+
+- Use the verified Raids and Infinity Mansion lobby tiles for the existing routes. Recognize alternate Pick Another Portal labels on the replay strip.
+
+- Trace bright arrow cores separately from cyan halos and measure short routes extending across the edge of the playfield.
+- Rank verified green hill positions by lane coverage. Give farms extra room when clear sites are available near the lane.
+- End upgrade bursts early after the button stays disabled away from the cursor. Watch the last farm briefly for available funds.
+- Check the selected Infinite title, mode and enabled control using small regions. Retry sliding selectors before using full-menu recognition.
+- Add local match history, an Infinite wave watchdog and bounded repeat-mode recovery on a verified lobby return.
+
+## 0.18.0
+
+- Added daily challenge and repeat daily challenge. Check the gold board for clearance and retry only confirmed losses in repeat mode.
+
+- Recheck Spawn on hover using local button contrast. Recognize dim gold upgrade panel borders. Use the fast world scroll for short jumps too and retry noisy world names with a narrower text crop.
+
+- Recognize dim hotbar cards, two-line Shadow Sorcerer (Ritual) labels and moving path arrows with HDR off. Prefer sites beside the traced lane before clustering. Keep single-placement receipts pending through obscured counters.
+- Refresh opening state on replay. Scan Settings toward Spawn or Vote to Lose from the remembered scroll position and verify the label before pressing.
+- Shortened common menu, tower selection and upgrade waits with additional checks for slower transitions.
+
+- Ritual retries unreadable vacancy checks without casting again. The summoned unit picks lit adaptations from the verified dialog.
+- Placement checks static map edges on crowded fields, explores additional ground and separates funding waits from rejected terrain.
+- Portal repeat recognizes Pick Next Portal, searches the same inventory name and verifies the blue Select control. One-off play stops at results.
+- Reward clicks use a fixed area with a fresh check for result controls. Recorded runs can use fast world scrolling.
+- Improved short CEO label recognition, Windsong selection retries, Challenge doorway alignment and automatic solo transfers.
+
+- Faster long-distance world scrolling with a final name check.
+- Optional `--solo` for Story, Infinite and Legend, compatible with Infinite wave limits.
+- Added `area` for lobby teleports without starting matches.
+
+## 0.17.0 · December 14, 2026
+
+- Stop live Commander placement at four verified positions and keep their upgrades in the regular queue.
+- Enable Commander Auto once per copy at 0.00, 5.00, 31.92 and 36.92 seconds. Log the press times and leave the switches enabled.
+- Enable ordinary Auto switches during direct upgrades. Preserve currency priority and individual Max tracking.
+- Tap Space every ten minutes while watching a clear field after setup.
+
+## 0.16.4 · December 13, 2026
+
+- Retire each confirmed Max position immediately and store its state in the run ZIP. Display progress in status.
+- Verify the final panel is closed and watch for results without reopening towers by default.
+
+## 0.16.3 · December 13, 2026
+
+- Use the bottom placement counter for every unit, including Bulby and C.E.O. Require an increment before saving a new location. Use saved coordinates for upgrades.
+- Search additional open ground after misses, consider highlighted platforms, prefer nearby support positions and detect red path overlays on brown terrain.
+- Recheck the tournament invitation, the Settings close control and the Unit Overview tab when the cursor hides part of the control.
+- Click the placed tower and repeat presses on its fixed green Upgrade button without reading yen values. Prioritize Bulby and C.E.O. and stop at Max. Add --positions-from for a same-match test restart.
+
+## 0.16.2 · December 13, 2026
+
+- Wait for the moving Regular Stages and Infinite controls. Check the chosen act in the detail pane and host summary. Handle a late Start vote after camera setup.
+- Recheck the Spawn label after a small scroll or blue hover. Compare stationary edges across the field when range circles obscure the center. Deliver cursor motion before reading placement highlights.
+- Read selected-card fractions and verify full red counters twice before advancing. Keep delayed server notices as a separate source of limits. Use a confirmed increase or a matching Unit Overview count to anchor placements.
+- Exclude unsuccessful sites for the current search pass. Prefer another site when a pink circle persists. Rerank from newly verified neighbors before clicking, with terrain constraints and spacing preserved.
+- Improve recognition of short names, clipped rows, compact upgrade prices and the plural Auto Upgs labels. Wait for the confirmation banner to clear.
+- Add optional monitoring and a placement-only stop to `--test-live`. Save card counts, site coordinates and bounded evidence frames in the local recording.
+
+## 0.16.1 · December 13, 2026
+
+- Recognize the maxed C.E.O. panel and verify its close badge before pressing. Reject panel-only visual placement receipts and read delayed limits during dismissal.
+- Rank clusters by nearby copies and allies, space support candidates and retain deferred sites as exclusions during red-area reranking.
+- Keep the camera retry available after a transient sky or refused input. Record scene change and horizon observations in run reports.
+
+## 0.16.0 · December 12, 2026
+
+- Use the complete zoom-in, downward tilt and zoom-out sequence inside the level before the opening vote. Retry once for a persistent sky view. Recognize the Settings gear after scaling a larger client.
+- Read lower placement notices above the balance. Capture numbered limits and link a delayed warning to the recent attempt. Wait for an old warning to clear before moving on.
+- Verify new currency cards with two consistent Unit Overview readings. Use portrait sizes and enlarged names to help identify small tiles. Keep upgrade controls unavailable during placement and exclude recognized supports from the currency list.
+- Search near successful placements, preserving terrain and red-area checks. Add nearby alternatives to the sparse preview grid when the lane is unclear.
+- Include reported placement limits and currency counts in status and recorded reports.
+
+## 0.15.0 · December 12, 2026
+
+- Give visible lobby controls priority over inferred match landmarks. Check the edges of the minimap and reject solid cyan scenery.
+- Recheck the level from a fresh image after the pointer settles and before zoom begins. Require the completed camera step before an opening Yes. Recheck the prompt after zooming.
+- Keep the newer Regular Stages chooser. Follow Ryn’s fixed room diagonals and use its selector positions when the matching layout is visible.
+- Verify the menu and visible rows again at the wheel target. Include the camera and menu hover images in recorded runs.
+
+## 0.14.0 · December 12, 2026
+
+- Add Live-Test.cmd for a single recorded Planet Greenie Infinite run and Replay-Run.cmd to verify saved decisions offline. The terminal supports `record` and `replay`.
+- Recognize the invitation on scaled screenshots, including a red badge split by the X. Verify the panel before dismissing it. Recheck stage lists as they appear and wait through transitions.
+- Allow a match handoff before portraits finish rendering. Wait for stable cards before attempting placement.
+- Read the placement response before Q can clear it. Check new light-colored notices and keep trying the same card after funds or terrain errors.
+- Use an explicit reported limit, when available, to check currency copies that may have been hidden during placement. Require the visible currency targets at Max before team upgrades.
+
+## 0.13.0 · December 12, 2026
+
+- Check smaller screen regions during lobby navigation. Reuse the verified selector view for row selection. Check for launch controls more frequently and limit full-screen text reads during server transfer.
+- Detect the event invitation during navigation and setup. Recheck its red close badge on hover and leave the green action alone.
+- Identify the match by a combination of HUD landmarks. Read occupied hotbar slots independently of price text. Attempt the current card again after insufficient funds or a missing preview.
+- Use local visual confirmation after placement. If the lane remains ambiguous on a verified field, try nearby preview sites. Preserve slot order and the currency-first upgrade sequence.
+- Add invitation and per-slot attempt counts to `status`.
+
+## 0.12.0 · December 12, 2026
+
+- Zoom out farther after Spawn. Allow a wheel-only zoom on a clear match view when resuming a run or when the teleport cannot be confirmed.
+- Match the green minimap route and live white arrow to road edges in the world. Retain the opening route for the current match only and check the match before using it to fill gaps under enemy icons.
+- Share distance calculations across ground and hill candidates. Shorten sampling intervals and limit the search to two views with one optional downward tilt. Preserve the terrain and enemy bar fallbacks.
+- Separate countdown and HUD waits from path scanning in the terminal. Add path source, view count and scan time to `status` and diagnostics. Mark the heading in orange on previews that used the minimap.
+
+## 0.11.0 · December 12, 2026
+
+- Support larger Roblox windows automatically. Preserve 4:3 where possible and measure the actual client area when Roblox enforces a minimum size.
+- Scale live screenshots to 800 × 600 for recognition and use the real window for physical clicks, hovers, menu scrolling and pointer restoration.
+- Recheck the window after teleports. Show the physical and internal dimensions in `status`. Keep diagnostic highlights aligned with the image.
+- Recheck unclear Auto Upg labels using larger color crops. Conflicting readings prevent the toggle.
+
+## 0.10.0 · December 12, 2026
+
+- Reduce lobby scanning and pointer travel time. Watch for the chooser, hall, invitation dismissal, and room menu. Keep loading waits and the continuous walk. Show lobby timing in `status`.
+- Compare the field before and after card selection. Skip persistent new red footprints, rerank the remaining sites, and check the hovered site again before placing. Keep explicit cap and spend checks.
+- Verify team upgrades are paused before each currency purchase. Accept matching price reads from two of three crops. Check a delayed receipt before retrying one unchanged button. Search back up the drawer when needed.
+- Use six additional Ryn markers on individual unit panels. Wait for the panel to open and verify hovered abilities, toggle changes, cooldowns and the Commander cast deadline.
+
+## 0.9.0
+
+- Prepare the camera before the opening vote, including on replay.
+- Fill one hotbar slot at a time using placement feedback. Defer unit interaction until deployment finishes.
+- Upgrade currency units in Unit Overview, verify Max, then activate team Auto Upg and begin ability management.
+
+## 0.8.1
+
+- Locate the Settings X even with a nearby red enemy health bar. Check the button again after hovering, retry a missed press and use the gear as a fallback only while Settings remains visible.
+- Check the panel and require two clear views before the overhead camera sequence. Discard map samples if the panel reappears during scanning. Keep preview free of input.
+
+## 0.8.0
+
+- Recognize punctuated Start and wave Skip prompts. Check the green and red buttons, move to Yes and recheck the prompt at the cursor.
+- Match the gray action on the Teleport back to Spawn row. Recheck the label immediately before pressing. Recover an interrupted Settings search without repeating an uncertain teleport.
+- Begin setup during a recognized countdown. Zoom in, rotate downward and zoom out after the Spawn action and a visible return to the field. Release the right mouse button on interruption.
+- Read small text regions directly. Normalize price brightness per card, defer unfamiliar tooltips until needed and favor an affordable attacker for the opening placement.
+- Record elapsed setup times in status, logs and blocked captures. Preserve fresh entry observations through Replay.
+
+## 0.7.0 · December 11, 2026
+
+- Read the compact balance and all six potential price positions separately. Preserve empty gaps in the hotbar and retry transient unreadable frames. Check current cash for every purchase.
+- Recover a visible lane segment from aligned enemy health bars when terrain detection is ambiguous. Check both sides of a possible bend before joining it to another group.
+- Keep the forward key down through the diagonal turn. Retain cancellation, focus checks, door detection and a bounded retry for a stationary character.
+- Check visible world and act rows before scrolling. Use a settled pointer and a single wheel event per observation. Limit retries when the menu stays still.
+- Look for Teleport to Spawn before mapping a new match or replay. Skip this action in preview and when resuming a match after wave one.
+
+## 0.6.2 · December 11, 2026
+
+- Send WASD holds using checked Windows SendInput events with physical scan codes. Sample the held state and release accepted keys in reverse order on completion, cancellation, focus loss or a failed second press.
+- Compare hall scenery before and after walking. Allow one in-place retry with virtual keys if two holds leave the view unchanged.
+- Add `checkwalk` for one short W test. A stalled route or rejected movement input automatically records the before and after evidence when available.
+
+## 0.6.1 · December 11, 2026
+
+- Recover from temporary focus loss, an unreadable window, a changed client origin or a resize during navigation. Verify the original process, wait for stable bounds, refit where needed, and discard stale observations.
+- Keep the original window and process identity when the caption changes. Verify a replacement window only if the original handle is gone and the same Roblox process owns the replacement.
+- Release held movement keys before recovery. Recheck the menu before resuming a walk. Stop at the first confirmed room.
+- Use readable Empty signs for steering on the first route. Dismiss only the recognized Infinity Mansion invitation through its red X.
+- Show live progress in the terminal, omit idle simulator output for live sessions and include recent window events in diagnostic JSON.
+
+## 0.6.0 · December 11, 2026
+
+- Pause the current step for black frames and loading messages. Allow up to 90 seconds per transition and wait for two visible frames to resume.
+- Use both of Ryn’s timed room routes and check for the Cancel marker during long key holds. Release movement keys on a fade or stop request. Skip walking when the room menu is already open.
+- Recheck the world after scrolling, allow time for a stale title to update and retry a missed row with Ryn’s scroll count. Block a visible conflicting act or world before launch.
+- Follow the launch prompts in order, support both of Ryn’s vote markers during entry and replay, and let the hotbar load before examining the field.
+- Include the last step and completed transitions in blocked-run diagnostics.
+
+## 0.5.1 · December 11, 2026
+
+- Approach Play and Regular Stages in small steps, settle for 160 ms, and verify the actual pointer position before pressing.
+- Check Windows input results and require a recognized stage chooser before clicking Regular Stages.
+- Add `checkplay` for one Play click with a before, hover, and after image. Failed lobby clicks save the same diagnostic automatically.
+
+## 0.5.0 · December 11, 2026
+
+- Fit the visible Roblox client to 800 × 600 physical pixels before play and repeat.
+- Script Story and Legend lobby clicks, room walks, world scrolling, and act selection using an 800 × 600 profile.
+- Remove camera turns from the regular-stage lobby route. An unconfirmed transition stops movement, and a failed room walk re-enters through Play before another route.
+- Hold the left mouse button briefly to let the game register each click.
+
+## 0.4.0 · December 11, 2026
+
+- Added Regular Stages navigation, short diagonal room searches, and Ryn visual markers and world-list scroll hints.
+- Added the repeat command, which waits for a fresh wave before clearing and rebuilding the previous match's state.
+- Extended build-site scoring along the full visible lane and adjusted spending to save for missing units before duplicates.
+- Kept the Commander readiness and recovery rotation and automatic ability and upgrade management.
+
+## 0.3.1 · December 11, 2026
+
+- Added a four-Commander sequence with confirmed 25% and 56% expiry, cast receipts, and monitoring of sustained physical buffs.
+- Added automatic recovery that clears stale timings and checks the ready indicators of all four copies before restarting.
+
+## 0.3.0 · December 11, 2026
+
+- Added lobby-to-match navigation, automatic lane detection and camera search.
+- Added hotbar tooltip reading, terrain-aware placement and post-deployment upgrades.
+- Added ordinary auto-ability handling and independent Commander and Wenda rotations.
+- Added a scripted lobby-to-results regression test with caps, hill placement, ability use and upgrade ordering.
+
+## 0.2.0 · December 11, 2026
+
+- Added a type-ahead terminal level menu, Story act completion and persistent custom entries.
+- Added visible-world picking, placement previews, local HUD OCR and foreground-checked Windows unit placement.
+- Added lane coverage ranking, affordability checks, slot balancing, spend verification, bounded retries and F9 cancellation.
+
+## 0.1.0 · December 11, 2026
+
+- Added an installable Python CLI, Windows launcher, local settings, SQLite storage and rotating logs.
+- Added an offline simulated placement backend, pause/resume/stop, bounded retries and evidence-checked cap discovery.
+- Added experimental read-only Windows capture, capture bursts, PNG/JSON diagnostics and a global F9 stop on Windows.
+- Added reusable labeled visual regions and a calibrated hotbar portrait gallery for screenshot recognition.
+- Seeded two attributed community reference records and isolated them from observed simulator evidence.
+- Added screenshot fixtures, automated tests, a source audit, Windows verification instructions and a development roadmap.

@@ -1,0 +1,74 @@
+"""Local summaries. No screenshots, player names or saved mouse coordinates."""
+import json
+from datetime import datetime, timezone
+from collections import deque
+
+
+def save_match(run, result):
+    towers = run.manager.towers
+    slots = {}
+    for tower in towers:
+        slot = getattr(tower, "slot", None)
+        if slot is None:
+            continue
+        counts = slots.setdefault(str(slot), {"tracked": 0, "maxed": 0})
+        counts["tracked"] += 1
+        counts["maxed"] += int(bool(tower.maxed))
+    entry = dict(slots=slots, time=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                 level="Infinity Mansion" if run.level=="Infinity Castle" else run.level, outcome=str(result).split("|")[0].strip()[:80],
+                 seconds=round(run.clock()-run.match_started, 1),
+                 placements=sum(run.placed.values()), attempts=sum(run.attempts.values()),
+                 maxed=sum(bool(t.maxed) for t in towers), tracked=len(towers),
+                 wave=(run.wave_goal if getattr(run, "loss_confirmed", False) else
+                       getattr(run, "last_wave_number", None)),
+                 path=run.path_info.get("source", "unknown"),
+                 camera_recoveries=run.camera_recoveries)
+    schedule = getattr(run.manager,"schedule",None)
+    if schedule and isinstance(schedule.chains,tuple):
+        entry["supports"] = {c.name:c.activations for c in schedule.chains if c.activations}
+    if run.level=="Dungeon":
+        entry["dungeon"] = dict(depth=getattr(run,"dungeon_depth",None),
+                               attempt=2 if getattr(run,"dungeon_retry_played",False) else 1,
+                               keys=getattr(run,"dungeon_keys_used",0),
+                               purchases=getattr(run,"dungeon_purchases",0),
+                               coins=getattr(run,"dungeon_spent",0),
+                               chests=getattr(run,"chest_counts",None))
+    with (run.settings.root/"matches.jsonl").open("a", encoding="utf8") as stream:
+        stream.write(json.dumps(entry)+"\n")
+
+
+def recent(root):
+    path = root/"matches.jsonl"
+    if not path.exists():
+        return "No saved matches yet."
+    lines = []
+    with path.open(encoding="utf8", errors="replace") as stream:
+        for raw in deque(stream, maxlen=10):
+            try:
+                row = json.loads(raw)
+                if not isinstance(row, dict):
+                    continue
+                row["wave"] = row.get("wave") or "?"
+                row.setdefault("camera_recoveries", 0)
+                slots = row.get("slots")
+                detail = ""
+                if isinstance(slots, dict) and slots:
+                    detail = " | Max by slot " + ", ".join(
+                        f"{slot}={counts['maxed']}/{counts['tracked']}"
+                        for slot, counts in sorted(slots.items()))
+                supports = row.get("supports")
+                for name,events in (supports.items() if isinstance(supports,dict) else ()):
+                    if events and isinstance(events,list) and isinstance(events[-1],dict):
+                        latest = [e for e in events if isinstance(e,dict) and e.get("restart")==events[-1].get("restart")]
+                        detail += f" | {name} Auto {sum(bool(e.get('confirmed')) for e in latest)}/4"
+                        if events[-1].get("restart"):
+                            detail += " after reset"
+                dungeon = row.get("dungeon")
+                if isinstance(dungeon,dict):
+                    detail += (" | Dungeon session | {purchases} purchases, {coins} coins spent, "
+                               "{keys} key requests").format(**dungeon)
+                lines.append("{time} | {level} | {outcome} | {seconds}s | {placements} placed "
+                             "in {attempts} attempts | Max {maxed}/{tracked} | Wave {wave} | Camera resets {camera_recoveries} | {path}".format(**row) + detail)
+            except (KeyError, ValueError, TypeError):
+                continue
+    return "\n".join(lines) or "No readable matches."
