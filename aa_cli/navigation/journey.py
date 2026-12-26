@@ -32,8 +32,10 @@ from aa_cli.navigation.party import (
 from aa_cli.navigation.selector import (
     Target,
     act_row,
+    cancel_control,
     check_selection,
     controls_in_menu,
+    empty_room,
     label,
     require_clear,
     room_menu,
@@ -322,7 +324,7 @@ def enter_match(run):
                 run.wait(0.8)
             continue
         menu = controls_in_menu(words)
-        cancel = label([w for w in words if 0.26 < w.x < 0.74 and w.y > 0.74], "cancel")
+        cancel = cancel_control(words)
         heading = world_heading(words, target.name)
         if mapped and heading:
             world_verified = True
@@ -418,18 +420,7 @@ def enter_match(run):
             continue
         visited |= bool(label(words, "areas", "area", "play"))
         controls = [w for w in words if 0.09 < w.x < 0.91 and 0.12 < w.y < 0.88]
-        room = next(
-            (
-                w
-                for w in sorted(controls, key=lambda w: abs(w.x - 0.5))
-                if re.fullmatch(
-                    r"(?:empty(?: room)?(?:\s*\(?0\s*/\s*\d+\)?)?|(?:players?\s*:?\s*)?0\s*/\s*\d+(?: players?)?)",
-                    w.text.strip(),
-                    re.IGNORECASE,
-                )
-            ),
-            None,
-        )
+        room = empty_room(controls)
         if room and last in (None, "play", "travel"):
             visited = True
             last = "travel"

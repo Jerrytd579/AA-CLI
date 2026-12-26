@@ -18,6 +18,29 @@ from tests.support.transitions import Screens
 
 
 class Teleport(unittest.TestCase):
+    def test_custom_stage_approaches_the_nearest_empty_door_instead_of_a_quest(self):
+        # A custom world has no saved menu row. Its route has to read the
+        # same doorway signs as the standard hall before choosing the act.
+        ui = Screens()
+        ui.run.level = "Faraway World Act 2"
+        ui.add(word("0/100", 0.5), word("Players: 0/4", 0.23), word("Empty Room (0/4)", 0.62))
+        ui.add(word("Select World"), word("Faraway World", 0.81))
+        ui.add(word("Select Act"), word("Faraway World", 0.32, 0.24), word("Act 2", 0.34, 0.51))
+        ui.add(word("Confirm")).add(word("Start")).add(word("Wave 1", 0.5, 0.08))
+        ui.enter()
+        ui.desktop.approach.assert_called_once_with(0.62)
+        self.assertTrue(ui.run.launched_match)
+        self.assertEqual(ui.desktop.click.call_count, 4)
+
+    def test_custom_stage_ignores_quest_counters_and_occupied_doors(self):
+        ui = Screens()
+        ui.run.level = "Faraway World Act 2"
+        ui.add(word("0/100"), word("Players: 1/4"), word("Empty", 0.02))
+        ui.add(word("Wave 3", 0.5, 0.08))
+        ui.enter()
+        ui.desktop.approach.assert_not_called()
+        ui.desktop.click.assert_not_called()
+
     def test_infinite_list_row_does_not_verify_the_selected_act(self):
         target = Target.parse("Planet Greenie Infinite")
         choices = [word("Infinite Mode", 0.36, 0.42), word("Start", 0.5, 0.7)]

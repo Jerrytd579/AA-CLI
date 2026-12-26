@@ -635,31 +635,43 @@ def selector_title(words):
     return next((w for w in words if label([w], *titles)), None)
 
 
+def cancel_control(words):
+    """Find one Cancel near the bottom of the room dialog, away from the side menus."""
+    return label([w for w in words if 0.26 < w.x < 0.74 and w.y > 0.74], "cancel")
+
+
 def room_menu(words, frame):
     """Recognize a room by related selector controls or its distinctive Cancel image."""
     if chooser(words):
         return False
     if selector_title(words):
         return True
-    cancel = label([w for w in words if 0.26 < w.x < 0.74 and w.y > 0.74], "cancel")
+    cancel = cancel_control(words)
     world_row = any(w.x > 0.58 and label([w], *STORY, *MAP_ROWS["Legend"]) for w in words)
     act = any(0.15 < w.x < 0.58 and re.match(r"^act\s*[1-6]\b", w.text, re.IGNORECASE) for w in words)
     return bool((cancel and (world_row or act)) or (world_row and act) or locate(frame, "ModeCancel"))
 
 
+# A bare fraction needs a plausible room capacity. "0/100" can be a
+# mission objective in the middle of the screen. An explicit Empty sign
+# already identifies the doorway even if the game changes its capacity.
+_EMPTY_ROOM = re.compile(
+    r"empty(?: room)?(?:\s*\(?0\s*/\s*\d+\)?)?"
+    r"|(?:players?\s*:?\s*)?0\s*/\s*[1-6](?: players?)?",
+    re.IGNORECASE,
+)
+
+
+def empty_room(words):
+    """Return the valid doorway closest to the center of the supplied search area."""
+    signs = (w for w in words if _EMPTY_ROOM.fullmatch(w.text.strip()))
+    return min(signs, key=lambda w: abs(w.x - 0.5), default=None)
+
+
 def room_count(words):
-    """Recognize a small empty-room counter without matching mission totals."""
-    # A generic quest counter such as 0/100 is not a room.
-    return any(
-        0.08 < w.x < 0.92
-        and 0.12 < w.y < 0.86
-        and re.fullmatch(
-            r"(?:empty(?: room)?(?:\s*\(?0\s*/\s*\d+\)?)?|(?:players?\s*:?\s*)?0\s*/\s*[1-6](?: players?)?)",
-            w.text.strip(),
-            re.IGNORECASE,
-        )
-        for w in words
-    )
+    """Check the visible hall for any empty room sign, excluding sidebars and the hotbar."""
+    visible = (w for w in words if 0.08 < w.x < 0.92 and 0.12 < w.y < 0.86)
+    return empty_room(visible) is not None
 
 
 def patch_change(before, after):
