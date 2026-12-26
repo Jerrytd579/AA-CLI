@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 from PIL import Image
 
-from aa_cli.navigation.journey import solo_host, solo_vote, restrict_room
+from aa_cli.navigation.party import solo_host, solo_vote, restrict_room
 
 
 class Solo(unittest.TestCase):
@@ -15,7 +15,7 @@ class Solo(unittest.TestCase):
             reader.line.side_effect = [count, host]
             self.assertEqual(solo_host(self.frame, reader), ok)
 
-    @patch("aa_cli.navigation.journey.ballot")
+    @patch("aa_cli.navigation.party.ballot")
     def test_opening_only(self, ballot):
         reader = Mock()
         for kind, count, ok in [("start", "0/1", True), ("start", "0/2", False),
@@ -24,7 +24,7 @@ class Solo(unittest.TestCase):
             reader.line.return_value = count
             self.assertEqual(solo_vote(self.frame, reader), ok)
 
-    @patch("aa_cli.navigation.journey.friends_only", return_value=None)
+    @patch("aa_cli.navigation.party.friends_only", return_value=None)
     def test_unreadable_checkbox(self, state):
         run = Mock()
         with self.assertRaises(ValueError):

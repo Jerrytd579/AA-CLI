@@ -64,7 +64,7 @@ class ProfilesTest(TestCase):
         self.assertEqual(buff_priority("","curse20chostluck",3),0)
 
     def test_animated_reward(self):
-        from aa_cli.navigation.journey import reward_prompt
+        from aa_cli.vision.results import reward_prompt
         frames=list(ROOT.glob("d35-179791622*.png"))
         if not frames:
             self.skipTest("Local reward frames unavailable")

@@ -29,7 +29,8 @@ def selector(f,r):
 
 
 def approach(run):
-    from aa_cli.navigation.journey import travel_area, confirmed_lobby
+    from aa_cli.navigation.lobby import travel_area
+    from aa_cli.vision.signals import confirmed_lobby
     d,r=run.desktop,run.reader
     if selector(d.capture(),r):
         return
@@ -71,7 +72,8 @@ def selected(f,y):
 
 
 def choose(run,target):
-    from aa_cli.navigation.journey import scroll_selector, restrict_room, public, await_public
+    from aa_cli.navigation.selector import scroll_selector
+    from aa_cli.navigation.party import restrict_room, public, await_public
     from aa_cli.vision.signals import region_words
     d,r=run.desktop,run.reader
     def title(f):
@@ -118,7 +120,7 @@ def choose(run,target):
     if run.mode == "repeat" and key(r.line(f,(351,353,557,383),.55)) != "raidsavailableunlimited":
         raise ValueError("Unlimited Raid availability not confirmed. Attempt withheld.")
     restrict_room(run, private=not public(run))
-    from aa_cli.navigation.journey import friends_only
+    from aa_cli.navigation.party import friends_only
     def launch_ready(f):
         return (ready(f) and friends_only(f,r) is (not public(run))
                 and (run.mode != "repeat" or

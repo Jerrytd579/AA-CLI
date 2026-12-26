@@ -7,7 +7,8 @@ from PIL import Image
 
 from aa_cli.vision.field import Word
 from aa_cli.gameplay.ritual import choice, adapt
-from aa_cli.modes.portal import result_button, repeat_portal
+from aa_cli.vision.results import result_button
+from aa_cli.modes.portal import repeat_portal
 from aa_cli.vision.board import open_ground
 from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.squad import Unit
@@ -54,7 +55,7 @@ class Recovery(unittest.TestCase):
 
     def test_auto_transfer(self):
         from aa_cli.vision.field import Reader
-        from aa_cli.navigation.journey import travelling
+        from aa_cli.navigation.party import travelling
         with gameplay_image(Path(__file__).parents[1]/"reports"/"transfer.png") as f:
             self.assertTrue(travelling(f, Reader()))
 
@@ -66,7 +67,8 @@ class Recovery(unittest.TestCase):
         repeat_portal(run, result_button(words))
         run.desktop.confirmed_click.assert_not_called()
         from aa_cli.vision.field import Reader
-        from aa_cli.modes.portal import portal_strip, verified_select
+        from aa_cli.vision.results import portal_strip
+        from aa_cli.modes.portal import verified_select
         root = Path(__file__).parents[1]/"reports"
         reader = Reader()
         run.mode = "repeat"

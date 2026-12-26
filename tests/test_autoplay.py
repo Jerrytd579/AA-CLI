@@ -9,7 +9,8 @@ from PIL import Image, ImageDraw
 
 from aa_cli.vision.board import detect_board
 from aa_cli.vision.field import Word
-from aa_cli.navigation.journey import Target, enter_match
+from aa_cli.navigation.selector import Target
+from aa_cli.navigation.journey import enter_match
 from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.squad import (
     Manager,

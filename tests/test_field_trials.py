@@ -52,7 +52,7 @@ class LiveEvidence(TestCase):
         self.assertIsNone(reconnect_target(words+[words[-1]]))
 
     def test_portal_strip_matches_replay_labels(self):
-        from aa_cli.modes.portal import portal_strip
+        from aa_cli.vision.results import portal_strip
         frame = Image.new("RGB", (800, 600), "yellow")
         for label in ("Pick Next Portal", "Pick Another Portal", "Select Another Portal"):
             reader = SimpleNamespace(line=lambda *args: label)
@@ -60,7 +60,8 @@ class LiveEvidence(TestCase):
         self.assertIsNone(portal_strip(frame, SimpleNamespace(line=lambda *args: "Replay")))
 
     def test_special_area_labels(self):
-        from aa_cli.navigation.journey import SPECIAL_AREAS, Target
+        from aa_cli.navigation.journey import SPECIAL_AREAS
+        from aa_cli.navigation.selector import Target
         self.assertEqual(SPECIAL_AREAS[Target.parse("Infinity Castle").mode], "Infinity Mansion")
         self.assertEqual(SPECIAL_AREAS[Target.parse("Sand Village (Raid) Act 2").mode], "Raids")
         self.assertNotIn(Target.parse("Sand Village Infinite").mode, SPECIAL_AREAS)
@@ -76,7 +77,7 @@ class LiveEvidence(TestCase):
         self.assertIsNone(preview_road(base, base))
 
     def test_solo_count_refuses_other_party_sizes(self):
-        from aa_cli.navigation.journey import solo_replay
+        from aa_cli.navigation.party import solo_replay
         for count in ("0/2", "1/1", "0/4", ""):
             self.assertFalse(solo_replay(None, SimpleNamespace(
                 line=lambda *args: "Waiting for Players: " + count)))
@@ -84,7 +85,7 @@ class LiveEvidence(TestCase):
     @skipUnless((ROOT/"replay-settings.png").exists(), "Local replay overlay")
     def test_replay_over_settings(self):
         from aa_cli.vision.field import Reader
-        from aa_cli.navigation.journey import solo_replay
+        from aa_cli.navigation.party import solo_replay
         self.assertTrue(solo_replay(Image.open(ROOT/"replay-settings.png"), Reader()))
 
     @skipUnless(all((ROOT/("mansion-"+part+".png")).exists() for part in
@@ -92,7 +93,7 @@ class LiveEvidence(TestCase):
     def test_mansion_transitions(self):
         from aa_cli.vision.field import Reader
         from aa_cli.modes import mansion
-        from aa_cli.navigation.journey import play_here_visible
+        from aa_cli.navigation.party import play_here_visible
         reader = Reader()
         checks = (mansion.dialogue, mansion.room, play_here_visible, mansion.friends, mansion.result)
         for i, part in enumerate(("menu","stage","play","open","result")):
@@ -150,7 +151,7 @@ class LiveEvidence(TestCase):
         from unittest.mock import Mock, patch
         from aa_cli.modes.mansion import walk_to_nakimo
         run = Mock()
-        with patch("aa_cli.navigation.journey.travel_area"), patch("aa_cli.navigation.journey.confirmed_lobby",return_value=True), \
+        with patch("aa_cli.navigation.lobby.travel_area"), patch("aa_cli.vision.signals.confirmed_lobby",return_value=True), \
                 patch("aa_cli.modes.mansion.dialogue",side_effect=[False,True]), patch("aa_cli.modes.mansion.room",return_value=None):
             walk_to_nakimo(run)
         run.desktop.walk.assert_called_once_with("A",3.15)

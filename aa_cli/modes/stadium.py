@@ -5,7 +5,8 @@ from math import cos, sin, tau, hypot
 
 from aa_cli.vision.ballot import ballot
 from aa_cli.config.fixed import normalized
-from aa_cli.navigation.journey import solo_host, travel_area
+from aa_cli.navigation.party import solo_host
+from aa_cli.navigation.lobby import travel_area
 from aa_cli.vision.signals import compact, region_words
 
 LEVEL = "Heaven's Stadium Climb"
@@ -202,7 +203,7 @@ def result_action(f, r):
 
 
 def continue_climb(run, action):
-    from aa_cli.navigation.journey import solo_replay
+    from aa_cli.navigation.party import solo_replay
     def ready(f):
         return (result_action(f,run.reader) == action and
                 (not run.solo or solo_replay(f,run.reader)))
@@ -215,7 +216,7 @@ def continue_climb(run, action):
 
 
 def climb(run):
-    from aa_cli.navigation.journey import public, await_public, join_public
+    from aa_cli.navigation.party import public, await_public, join_public
     d, r = run.desktop, run.reader
     def press(point, guard):
         if not d.confirmed_click(normalized(point), guard):
@@ -296,7 +297,7 @@ def climb(run):
 
 
 def start_room(run, floor):
-    from aa_cli.navigation.journey import public, await_public
+    from aa_cli.navigation.party import public, await_public
     if public(run):
         return await_public(run)
     d, r = run.desktop, run.reader

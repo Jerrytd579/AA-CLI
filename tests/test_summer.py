@@ -85,7 +85,7 @@ class SummerCards(unittest.TestCase):
 
     def test_four_button_results(self):
         from aa_cli.modes.summer import replay_point, find_point
-        from aa_cli.navigation.journey import solo_replay
+        from aa_cli.navigation.party import solo_replay
         with gameplay_image(Path(__file__).parent / "fixtures" / "summer-results.png") as frame:
             self.assertEqual(replay_point(frame, self.reader), (312, 120))
             self.assertTrue(solo_replay(frame, self.reader))
@@ -114,22 +114,23 @@ class SummerCards(unittest.TestCase):
         self.assertEqual(command("summer", "Repeat"), "repeat summer")
 
     def test_select_mode_prompt_from_pc(self):
-        from aa_cli.navigation.journey import find_match
-        from aa_cli.modes.misty import mode_dialog
+        from aa_cli.navigation.party import find_match
+        from aa_cli.vision.signals import mode_dialog
         with gameplay_image(Path(__file__).parent / "fixtures" / "summer-select-mode.png") as frame:
             self.assertTrue(mode_dialog(frame, self.reader))
             self.assertEqual(find_match(frame, self.reader), (400, 326))
 
     def test_public_entry_uses_find_match(self):
         from unittest import mock
-        from aa_cli.navigation import journey
-        from aa_cli.modes import misty, summer
+        from aa_cli.navigation import party
+        from aa_cli.modes import summer
+        from aa_cli.vision import signals
         run = mock.Mock(multiplayer=True)
         run.clock.return_value = 0
         no = mock.patch.multiple(summer, host=mock.Mock(return_value=False),
                                  private=mock.Mock(return_value=False), active=mock.Mock(return_value=False))
-        with no, mock.patch.object(misty, "mode_dialog", return_value=True), \
-                mock.patch.object(journey, "join_public", return_value=True) as join:
+        with no, mock.patch.object(signals, "mode_dialog", return_value=True), \
+                mock.patch.object(party, "join_public", return_value=True) as join:
             summer.enter(run)
         join.assert_called_once_with(run)
         run.desktop.confirmed_click.assert_not_called()

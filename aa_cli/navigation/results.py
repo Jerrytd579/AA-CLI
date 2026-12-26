@@ -1,0 +1,262 @@
+"""Handle a match ending, from the summary through the next destination.
+
+The readers in vision.results only inspect screenshots. These routines
+own the clicks. Next reveals a stack of item cards. The moment action
+buttons appear, reward clicks stop. Only a repeat run may request another
+match, and each mode chooses its own way back into play.
+"""
+
+import re
+import time
+from math import dist
+from .popup import locate_popup, solve_popup
+from .spawn import countdown, gear_visible
+from aa_cli.config.fixed import normalized
+from aa_cli.config.levels import PORTALS
+from aa_cli.desktop.driver import WindowChanged
+from aa_cli.navigation.lobby import navigation_press
+from aa_cli.navigation.party import public, solo_replay
+from aa_cli.navigation.selector import label, vote_button
+from aa_cli.vision.ballot import ballot, pair
+from aa_cli.vision.field import Word, blackout
+from aa_cli.vision.results import (
+    next_label,
+    portal_strip,
+    replay_colors,
+    replay_strip,
+    result_button,
+    result_lobby,
+    result_sheet,
+    results_controls,
+    reward_prompt,
+)
+from aa_cli.vision.signals import FIELD, compact, confirmed_lobby, lobby_surface
+
+
+def capture(run):
+    """Retry a read once after the game window moves or is replaced."""
+    try:
+        return run.desktop.capture()
+    except WindowChanged as change:
+        run.recover_window(change)
+        return run.desktop.capture()
+
+
+def advance_results(run, frame):
+    """Handle one summary frame, returning True even while Next is animating.
+
+    The caller must wait when a summary is still visible. Checking the same
+    frame here keeps other buttons behind the sheet from receiving clicks.
+    """
+    if not result_sheet(frame, run.reader):
+        return False
+    if run.result_advanced or not next_label(frame, run.reader):
+        return True
+
+    def still_ready(fresh):
+        """Check the panel again after moving the cursor, just before clicking."""
+        return bool(result_sheet(fresh, run.reader)) and next_label(fresh, run.reader)
+
+    run.result_advanced = run.desktop.confirmed_click(normalized((362, 395)), still_ready)
+    if run.result_advanced:
+        claim_items(run)
+    return True
+
+
+def return_lobby(run):
+    """Process rewards and select the lobby action once, waiting for visible arrival."""
+    run.phase = "replay"
+    run.navigating = True
+    deadline = run.clock() + 150
+    sent = False
+    while run.clock() < deadline:
+        run.wait(.45)
+        run.frame = frame = capture(run)
+        if blackout(frame):
+            continue
+        if confirmed_lobby(frame, run.reader):
+            run.note(f"{run.level} | lobby confirmed")
+            return
+        if sent:
+            continue
+        if advance_results(run, frame):
+            continue
+        if not results_controls(frame, run.reader) and reward_prompt(frame, run.reader):
+            claim_items(run)
+            continue
+        point = result_lobby(frame, run.reader)
+        if point:
+            def verify(fresh):
+                """Reject the lobby click if its position changed by more than the allowed
+                fraction.
+                """
+                again = result_lobby(fresh, run.reader)
+                return again and dist(point, again) < .025
+            sent = run.desktop.confirmed_click(point, verify)
+    raise ValueError(f"{run.level} lobby return unconfirmed. No Replay sent.")
+
+
+def claim_items(run):
+    """Claim a stack after Next. Never select a result action here."""
+    def clear(frame):
+        """Check the fresh frame for anything that must stop a reward click."""
+        return (compact(frame) and not blackout(frame) and not confirmed_lobby(frame, run.reader)
+                and not results_controls(frame, run.reader)
+                and not pair(frame) and not result_sheet(frame, run.reader) and not portal_finished(frame))
+
+    run.note("Claiming rewards until results controls appear")
+    portal = getattr(run, "level", None) in PORTALS
+    def portal_finished(frame):
+        """Include the portal-specific choice that can replace the normal result row."""
+        if not portal:
+            return False
+        return bool(result_button(run.reader(frame)))
+    # The inventory can show a stack of reward cards in rapid succession. Allow a bounded
+    # burst in the empty lower part of the panel and recheck after every hover.
+    for _ in range(100):
+        run.wait(.09)
+        run.frame = frame = run.desktop.capture()
+        if results_controls(frame, run.reader) or confirmed_lobby(frame, run.reader) or pair(frame) or portal_finished(frame):
+            return
+        if not blackout(frame) and not result_sheet(frame, run.reader):
+            run.desktop.confirmed_click((.33,.825), clear)
+
+
+def replay_match(run):
+    """Collect drops in both modes. Only Repeat can send a Replay click."""
+    repeat = getattr(run, "mode", None) == "repeat"
+    portal = getattr(run, 'level', None) in PORTALS
+    stadium = getattr(run,"level",None) == "Heaven's Stadium Climb"
+    deadline = time.monotonic() + (120 if repeat else 30)
+    clicks = 0
+    rewards = 0
+    popups = 0
+    while time.monotonic() < deadline:
+        words = run.read(scan=lambda f: [FIELD]) if stadium else run.read()
+        if getattr(run,"level",None) == "Infinity Castle":
+            from aa_cli.modes.mansion import result as mansion_result, advance
+            if mansion_result(run.frame,run.reader):
+                return advance(run)
+        if portal:
+            from aa_cli.modes.portal import repeat_portal
+            button = portal_strip(run.frame, run.reader) or result_button(run.reader(run.frame))
+            if button:
+                if repeat:
+                    repeat_portal(run, button)
+                return
+        if (not clicks and reward_prompt(run.frame, getattr(run,"reader",None))
+                and not results_controls(run.frame, run.reader)):
+            if rewards >= 24:
+                raise ValueError("Reward prompt persisted. Stopped before further clicks.")
+            if run.desktop.confirmed_click(normalized((262,495)), lambda f:
+                    not results_controls(f, run.reader) and reward_prompt(f,run.reader)):
+                rewards += 1
+                deadline = max(deadline, time.monotonic()+15)
+                run.note(f"Dismissed item reward {rewards}")
+            run.wait(.6)
+            continue
+        if pair(run.frame) and hasattr(type(getattr(run, "reader", None)), "line"):
+            prompt = ballot(run.frame, run.reader)
+            if prompt and prompt[0] == "start":
+                run.words = [Word("Vote start", .5, .09)]
+                run.prestart = True
+                return
+        if getattr(run,"level",None)=="Summer Hunt":
+            from aa_cli.modes.summer import replay_point, find_point
+            point=replay_point(run.frame,run.reader)
+            if repeat and public(run):
+                if clicks and locate_popup(run.frame):
+                    if popups >= 3:
+                        raise ValueError("Number popup still open after 3 attempts.")
+                    popups += solve_popup(run, run.frame)
+                    continue
+                if not clicks and point:
+                    target=find_point(run.frame,run.reader)
+                    if target and run.desktop.confirmed_click(normalized(target),
+                            lambda f: find_point(f,run.reader)==target):
+                        clicks=1
+                        # Matchmaking can take as long as a first join.
+                        deadline = time.monotonic() + 600
+                        run.note("Summer | Find Match selected. Waiting for the start vote")
+                        run.desktop.aim((.51,.32))
+                if clicks or point:
+                    run.wait(.4)
+                    continue
+            if point:
+                if not repeat:
+                    return
+                if clicks < 4 and solo_replay(run.frame,run.reader) and run.desktop.confirmed_click(
+                        normalized(point), lambda f: replay_point(f,run.reader)==point and solo_replay(f,run.reader)):
+                    clicks+=1
+                    run.note(f"Summer | requested solo replay ({clicks}/4)")
+                    run.desktop.aim((.51,.32))
+                    run.wait(2)
+                else:
+                    run.wait(.4)
+                continue
+        elif not portal and not stadium and replay_strip(run.frame, getattr(run, "reader", None)):
+            if not repeat:
+                return
+            solo = getattr(run,"solo",False) is True or (not public(run) and "(Raid)" in str(getattr(run,"level","")))
+            if solo and not solo_replay(run.frame,run.reader):
+                raise ValueError("Solo replay requires a verified 0/1 player count.")
+            if clicks < 4 and run.desktop.confirmed_click(
+                    normalized((456, 120)), lambda f: (replay_colors(f) or replay_strip(f, run.reader))
+                    and (not solo or solo_replay(f,run.reader))):
+                clicks += 1
+                run.note(f"Replay selected, awaiting new match ({clicks}/4)")
+                run.desktop.aim((.51, .32))
+            run.wait(2)
+            continue
+        if stadium:
+            from aa_cli.modes.stadium import result_action, continue_climb
+            action = result_action(run.frame,run.reader)
+            if action:
+                if repeat:
+                    continue_climb(run,action)
+                return
+            # Stadium must never fall through to generic text-only retry.
+            if label(words,"retry","replay","play again"):
+                raise ValueError("Unverified Stadium result. No retry sent.")
+        if clicks and replay_colors(run.frame):
+            # The previous wave remains visible behind the replay controls.
+            run.wait(.4)
+            continue
+        center = [w for w in words if 0.12 < w.x < 0.88]
+        replay = None if portal else label(center, "replay", "retry", "play again", "replay stage")
+        if replay and not repeat:
+            return
+        result = label(center, "victory", "defeat", "match results", "results")
+        if not replay and getattr(run, "phase", "") == "replay":
+            advanced = getattr(run, "result_advanced", False)
+            if advance_results(run, run.frame):
+                if not advanced and run.result_advanced:
+                    deadline = max(deadline, time.monotonic() + 15)
+                run.wait(.5)
+                continue
+        # A wave label from the previous match often survives behind the buttons. Only
+        # accept a new field once those controls have disappeared.
+        if clicks and not (replay or result or lobby_surface(run.frame, words)):
+            if FIELD in words:
+                run.prestart = bool(pair(run.frame))
+                return
+            if (countdown(words) and gear_visible(run.frame)) or vote_button(center, run.frame):
+                run.prestart = True
+                return
+            if any(
+                w.y < 0.34 and re.search(r"\bwave\s*[:#-]?\s*\d+", w.text, re.IGNORECASE) for w in center
+            ):
+                return
+        elif repeat and replay and clicks < 4:
+            if getattr(run, "level", None) == "Summer Hunt":
+                run.wait(.3)
+                continue
+            if getattr(run,"solo",False) is True or (not public(run) and "(Raid)" in str(getattr(run,"level",""))):
+                run.wait(.3)
+                continue
+            navigation_press(run, (replay.x, replay.y))
+            clicks += 1
+        run.wait(0.22 if clicks else 0.60)
+    if repeat:
+        raise ValueError("Replay did not reach a fresh wave.")
+    run.note("Match ended. Reward dismissal unconfirmed. Replay withheld.")

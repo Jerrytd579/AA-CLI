@@ -1,4 +1,11 @@
-"""Small visual checks on the normalized client. No desktop input here."""
+"""Small visual checks on one frame, with no desktop input.
+
+A mask is an array of True or False values, one per pixel. For example,
+(r < 113) & (g > 154) & (b > 165) marks blue-green pixels. Summing that
+mask counts how much of a region has that color. A color can suggest a
+button. A position, a label or a second feature helps distinguish it from
+similar colors in the world. NumPy arrays index rows before columns.
+"""
 
 import re
 
@@ -7,11 +14,13 @@ from PIL import Image
 
 from .field import Card, Word, placement_feedback
 from aa_cli.config.fixed import SIZE
+from .text import key, letters
 
 FIELD = Word("Match HUD", 0.905, 0.865)
 
 
 def compact(frame):
+    """Check that fixed coordinates are valid for this normalized screenshot."""
     return isinstance(frame, Image.Image) and frame.size == SIZE
 
 
@@ -51,6 +60,7 @@ def lobby_sidebar(frame):
         return False
 
     def label_ink(tile):
+        """Count the distinctive lettering inside a sidebar tile."""
         return (tile.min(axis=2) > 165).sum() >= 36 and (tile.max(axis=2) < 117).sum() >= 28
 
     if not (label_ink(patch[28:47]) and label_ink(patch[132:155])):
@@ -94,6 +104,7 @@ def minimap_frame(frame):
     cyan = (g > 138) & (b > 138) & (g - r > 32) & (b - r > 32)
 
     def edge(band):
+        """Test a narrow band for the border around the corner map."""
         # Each row here runs along an edge. Check the falloff inwards, too.
         counts = band.mean(axis=1)
         return counts.max() >= 0.64 and (counts >= 0.58).sum() <= 6 and counts.min() < 0.34
@@ -106,6 +117,7 @@ def minimap_frame(frame):
 
 
 def field_tab(frame):
+    """Look for the gold and white markings on the match information tab."""
     r, g, b = np.moveaxis(np.asarray(frame.crop((753, 275, 796, 325)).convert("RGB")), 2, 0)
     gold = (r > 159) & (g > 146) & (b < 130)
     return 145 <= gold.sum() <= 650 and (np.min(np.stack([r, g, b]), axis=0) > 178).sum() >= 20
@@ -138,6 +150,7 @@ def field_visible(frame, gear=False):
 
 
 def groups(indices, gap=1):
+    """Split sorted pixel positions at gaps to separate neighboring shapes."""
     if indices.size:
         yield from np.split(indices, np.flatnonzero(np.diff(indices) > gap) + 1)
 
@@ -178,6 +191,7 @@ def invitation(frame):
     # Check the original badge area independently. A red floor or player
     # effect anywhere else in the same row must not hide the X.
     def candidates():
+        """Propose centers for the close button from connected bands of red."""
         fixed = red[203 - top : 230 - top, 746 - left : 776 - left]
         if fixed.sum() >= 148 and (fixed.sum(axis=1) >= 8).sum() >= 12:
             # Scaling can divide the red fill into two islands at the white X.
@@ -433,11 +447,30 @@ def persistent_unit(before, first, second, site):
 
 
 def lobby_icons(frame):
+    """Look for blue-green icon backgrounds at both sides of the lobby."""
     if not compact(frame):
         return False
 
     def cyan(box):
+        """Check that a rectangle contains enough pixels in the expected color range."""
         r, g, b = np.moveaxis(np.asarray(frame.crop(box).convert("RGB")), 2, 0)
         return ((r < 113) & (g > 154) & (b > 165)).sum() > 135
 
     return cyan((58, 270, 114, 325)) and cyan((735, 446, 793, 504))
+
+
+def confirmed_lobby(frame, reader):
+    """Require a matching label as well as icon colors to exclude blue maps."""
+    # Planet Greenie's blue terrain can satisfy both cyan icon masks.
+    if not lobby_icons(frame):
+        return False
+    for box, expected in (((741,478,792,501), "areas"), ((65,300,108,323), "play")):
+        if letters(reader.line(frame, box, .6)) == expected:
+            return True
+    return False
+
+
+def mode_dialog(f,r):
+    """Recognize the shared event selector by its heading and local play option."""
+    return (key(r.line(f,(278,211,536,265),.58))=="selectmode" and
+            key(r.line(f,(236,344,337,377),.55))=="playhere")

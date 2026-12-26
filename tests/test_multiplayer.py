@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from aa_cli.navigation import journey
+from aa_cli.navigation import party
 from aa_cli.modes import stadium
 from aa_cli.cli import words
 from aa_cli.gui.model import command
@@ -19,14 +19,14 @@ class Multiplayer(unittest.TestCase):
     def test_two_button_prompt(self):
         for y in (356, 326):
             reader = Reader({(278, y): "Play Here", (405, y): "Find Match"})
-            self.assertEqual(journey.find_match(None, reader), (465, y))
+            self.assertEqual(party.find_match(None, reader), (465, y))
 
     def test_misty_three_button_prompt_clicks_middle(self):
         reader = Reader({(236, 360): "Play Here", (350, 360): "Find Match"})
-        self.assertEqual(journey.find_match(None, reader), (400, 326))
+        self.assertEqual(party.find_match(None, reader), (400, 326))
 
     def test_both_labels_required(self):
-        self.assertIsNone(journey.find_match(None, Reader({(405, 356): "Find Match"})))
+        self.assertIsNone(party.find_match(None, Reader({(405, 356): "Find Match"})))
 
     def test_flag_and_gui(self):
         self.assertEqual(words("raid Some Map Act 1 --multiplayer")[-1], "--multiplayer")
@@ -35,7 +35,7 @@ class Multiplayer(unittest.TestCase):
 
     def test_stadium_never_starts_locally(self):
         run = mock.Mock(multiplayer=True)
-        with mock.patch.object(journey, "find_match", return_value=None):
+        with mock.patch.object(party, "find_match", return_value=None):
             with self.assertRaisesRegex(ValueError, "Nothing was started"):
                 stadium.start_room(run, 3)
         run.desktop.confirmed_click.assert_not_called()

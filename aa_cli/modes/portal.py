@@ -8,6 +8,7 @@ from aa_cli.config.fixed import PORTAL_SELECT, normalized
 from aa_cli.vision.signals import player_profile, region_words
 from aa_cli.config.levels import PORTALS
 from aa_cli.vision.text import letters
+from aa_cli.vision.results import portal_strip, result_button
 
 
 def search_word(name):
@@ -155,7 +156,7 @@ def open_portal(run, name):
                 and img.getpixel((346, 351))[1] > 190
                 and img.getpixel((346, 351))[2] < 100)
 
-    from aa_cli.navigation.journey import public, await_public
+    from aa_cli.navigation.party import public, await_public
 
     def confirm(img):
         """Accept only the original prompt, since a second Use might consume another item."""
@@ -176,37 +177,12 @@ def open_portal(run, name):
     return await_public(run) if public(run) else confirm(screen())
 
 
-PICK_LABELS = {"picknextportal", "pickanotherportal", "selectanotherportal", "chooseanotherportal", "nextportal"}
-
-
-def portal_strip(frame, reader):
-    """Read the special pick-another-portal action along the top of the results."""
-    if getattr(frame, 'size', None) != (800,600):
-        return None
-    r,g,b = frame.getpixel((567,109))[:3]
-    if r > 155 and g > 155 and b < 120 and letters(reader.line(
-            frame, (410,105,575,137), .68)) in PICK_LABELS:
-        # Hover in the bottom padding so the pointer leaves the text clear.
-        return "pick", normalized((490,135))
-
-
-def result_button(words):
-    """Identify portal results independently of the normal Replay strip."""
-    for action, names in (
-        ("pick", PICK_LABELS),
-        ("lobby", {"returntolobby", "backtolobby"}),
-    ):
-        hits = [(w.x, w.y) for w in words if .08 < w.x < .92 and .1 < w.y < .88
-                and letters(w.text) in names]
-        if len(hits) == 1:
-            return action, hits[0]
-
-
 def repeat_portal(run, button):
     """Follow the portal results action only for an explicit repeat request."""
     from math import dist
-    from aa_cli.navigation.journey import confirmed_lobby, enter_match
-    from .challenge import capture
+    from aa_cli.vision.signals import confirmed_lobby
+    from aa_cli.navigation.journey import enter_match
+    from aa_cli.navigation.results import capture
     if run.mode != "repeat" or run.level not in PORTALS:
         return
     action, point = button

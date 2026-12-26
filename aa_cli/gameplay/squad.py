@@ -10,7 +10,7 @@ from PIL import Image, ImageChops, ImageStat
 
 from .commander import SupportSchedule
 from aa_cli.vision.field import amount, blackout
-from aa_cli.navigation.journey import label
+from aa_cli.navigation.selector import label
 from aa_cli.vision.ryn import locate
 from aa_cli.vision.text import key
 

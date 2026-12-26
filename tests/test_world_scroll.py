@@ -8,7 +8,7 @@ from unittest.mock import Mock
 from PIL import Image
 
 from aa_cli.vision.field import Reader
-from aa_cli.navigation.journey import Target, fast_seek, quick_world, world_thumb
+from aa_cli.navigation.selector import Target, fast_seek, quick_world, world_thumb
 from aa_cli.config.levels import STORY
 
 

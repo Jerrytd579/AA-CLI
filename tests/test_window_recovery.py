@@ -13,7 +13,8 @@ from aa_cli.cli import Shell
 from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.vision.field import Word
 from aa_cli.config.fixed import PLAY, PLAY_HERE, REGULAR, SELECT, START, normalized
-from aa_cli.navigation.journey import enter_match, mansion_close, signed_direction, walk_to_room
+from aa_cli.navigation.journey import enter_match
+from aa_cli.navigation.lobby import mansion_close, signed_direction, walk_to_room
 from aa_cli.gameplay.live import Run
 from aa_cli.vision.ryn import STORY_WALKS
 from aa_cli.config.settings import Settings
@@ -153,7 +154,7 @@ class WindowRecovery(unittest.TestCase):
     def setUp(self):
         self.m = m = Machine()
         clock = SimpleNamespace(monotonic=lambda: m.time)
-        for module in ('gameplay.live', 'navigation.journey', 'desktop.driver'):
+        for module in ('gameplay.live', 'navigation.journey', 'navigation.lobby', 'desktop.driver'):
             self.enterContext(patch(f"aa_cli.{module}.time", clock))
         self.enterContext(patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture))
 
@@ -302,7 +303,7 @@ class WindowRecovery(unittest.TestCase):
         m.d.lobby_click = MagicMock()
         m.d.click = MagicMock()
         m.d.walk = MagicMock(return_value=False)
-        from aa_cli.navigation.journey import fixed_hall
+        from aa_cli.navigation.lobby import fixed_hall
 
         fixed_hall(m.run, HALL + PROMPT)
         m.d.lobby_click.assert_not_called()

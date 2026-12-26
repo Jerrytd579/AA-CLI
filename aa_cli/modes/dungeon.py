@@ -2,7 +2,9 @@
 import re
 import numpy as np
 from aa_cli.vision.field import MatchOver, blackout
-from aa_cli.navigation.journey import confirmed_lobby, reward_prompt, solo_vote
+from aa_cli.vision.signals import confirmed_lobby
+from aa_cli.vision.results import reward_prompt
+from aa_cli.navigation.party import solo_vote
 from aa_cli.vision.text import key
 from aa_cli.navigation.spawn import field_wave
 from aa_cli.config.plan import ROOM_ORDER
@@ -391,6 +393,14 @@ def entry_menu(frame, reader):
         return "startdungeon",(400/800,386/600)
 
 
+
+def dismiss_reward(run):
+    """Dismiss a reward only while it still covers the dungeon room choices."""
+    return run.desktop.confirmed_click(
+        (.42, .75), lambda fresh: reward_prompt(fresh, run.reader) and not board(fresh, run.reader)
+    )
+
+
 def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER):
     entry = entry_menu(frame, reader)
     if entry:
@@ -494,7 +504,7 @@ def enter_room(run, after_battle):
             # Wave 15 remains on screen under animated reward flashes.
             # Once rewards start, never reattach to the completed field.
             after_battle = True
-            run.desktop.confirmed_click((.42,.75), lambda f: reward_prompt(f,run.reader) and not board(f,run.reader))
+            dismiss_reward(run)
             run.wait(.35)
             continue
         if (not after_battle and not board(frame,run.reader) and field_wave(frame,run.reader)
@@ -513,7 +523,7 @@ def enter_room(run, after_battle):
             choice = entry_menu(frame, run.reader)
             if not choice:
                 if reward_prompt(frame,run.reader):
-                    run.desktop.confirmed_click((.42,.75),lambda f: reward_prompt(f,run.reader) and not board(f,run.reader))
+                    dismiss_reward(run)
                 run.wait(.25)
                 continue
             awaiting_entry = False
@@ -715,7 +725,7 @@ def enter_room(run, after_battle):
 
 
 def wait_for_room_result(run):
-    from aa_cli.gameplay.live import result_sheet
+    from aa_cli.vision.results import result_sheet
     run.note("Dungeon | camera uncertain. Waiting for room results without tower input")
     deadline = run.clock()+600
     while run.clock()<deadline:

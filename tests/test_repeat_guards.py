@@ -5,14 +5,42 @@ from unittest.mock import Mock, patch
 from PIL import Image
 
 from aa_cli.gameplay.live import Run
-from aa_cli.navigation.journey import claim_items, replay_match, replay_colors
+from aa_cli.navigation.results import advance_results, claim_items, replay_match
+from aa_cli.vision.results import replay_colors
 from aa_cli.vision.field import Word
 from aa_cli.modes.wave_goal import check_goal
 
 
 class RepeatGuards(unittest.TestCase):
+    def test_summary_changes_between_detection_and_click(self):
+        summary, changed = object(), object()
+        run = Mock(result_advanced=False)
+        run.desktop.confirmed_click.side_effect = lambda point, verify: verify(changed)
+        with patch("aa_cli.navigation.results.result_sheet", side_effect=lambda f, r: f is summary), \
+                patch("aa_cli.navigation.results.next_label", return_value=True), \
+                patch("aa_cli.navigation.results.claim_items") as claim:
+            self.assertTrue(advance_results(run, summary))
+            self.assertFalse(run.result_advanced)
+            claim.assert_not_called()
+            self.assertFalse(advance_results(run, changed))
+            run.desktop.confirmed_click.assert_called_once()
+
+    def test_next_and_claim_happen_only_once_per_summary(self):
+        run = Mock(result_advanced=False)
+        run.desktop.confirmed_click.side_effect = lambda point, verify: verify(run.frame)
+        with patch("aa_cli.navigation.results.result_sheet", return_value="Victory"), \
+                patch("aa_cli.navigation.results.next_label", side_effect=[False, True, True]), \
+                patch("aa_cli.navigation.results.claim_items") as claim:
+            self.assertTrue(advance_results(run, run.frame))
+            run.desktop.confirmed_click.assert_not_called()
+            self.assertTrue(advance_results(run, run.frame))
+            self.assertTrue(advance_results(run, run.frame))
+            self.assertTrue(run.result_advanced)
+            claim.assert_called_once_with(run)
+            run.desktop.confirmed_click.assert_called_once()
+
     def test_blue_map_does_not_count_as_lobby(self):
-        from aa_cli.navigation.journey import confirmed_lobby
+        from aa_cli.vision.signals import confirmed_lobby
         frame = Image.new("RGB", (800,600), "cyan")
         reader = Mock()
         reader.line.return_value = ""
@@ -77,8 +105,8 @@ class RepeatGuards(unittest.TestCase):
                               read=lambda: [], prestart=False)
         run.mode = "repeat"
         run.reader = type("Reader", (), {"line": Mock(return_value="")})()
-        with patch("aa_cli.navigation.journey.pair", return_value=(350, 105)), patch(
-                "aa_cli.navigation.journey.ballot", return_value=("start", None)):
+        with patch("aa_cli.navigation.results.pair", return_value=(350, 105)), patch(
+                "aa_cli.navigation.results.ballot", return_value=("start", None)):
             replay_match(run)
         self.assertTrue(run.prestart)
 

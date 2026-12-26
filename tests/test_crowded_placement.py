@@ -191,7 +191,7 @@ class CrowdedPlacement(unittest.TestCase):
                     self.assertFalse(run.placement_retries)
                     run.play_field.side_effect = None
                     run.play_field.return_value = "next match"
-            with patch("aa_cli.modes.summer.enter"),patch("aa_cli.navigation.journey.replay_match",side_effect=replay) as end:
+            with patch("aa_cli.modes.summer.enter"),patch("aa_cli.navigation.results.replay_match",side_effect=replay) as end:
                 summer.farm(r)
             self.assertEqual(r.play_field.call_count,2 if mode=="repeat" else 1)
             end.assert_called_once()

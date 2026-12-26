@@ -12,15 +12,10 @@ from aa_cli.vision import ryn
 from aa_cli.desktop.driver import Desktop
 from aa_cli.vision.field import Word, blackout
 from aa_cli.config.fixed import PLAY, PLAY_HERE, REGULAR, SELECT, START, normalized
-from aa_cli.navigation.journey import (
-    Target,
-    check_selection,
-    doorway,
-    enter_match,
-    fixed_hall,
-    replay_match,
-    selected_act,
-)
+from aa_cli.navigation.selector import Target, check_selection, selected_act
+from aa_cli.navigation.lobby import doorway, fixed_hall
+from aa_cli.navigation.journey import enter_match
+from aa_cli.navigation.results import replay_match
 from aa_cli.gameplay.live import Run
 
 
@@ -86,7 +81,8 @@ class Screens:
 
     def enter(self):
         clock = SimpleNamespace(monotonic=lambda: self.time)
-        with patch("aa_cli.gameplay.live.time", clock), patch("aa_cli.navigation.journey.time", clock):
+        with patch("aa_cli.gameplay.live.time", clock), patch("aa_cli.navigation.journey.time", clock), \
+                patch("aa_cli.navigation.lobby.time", clock):
             enter_match(self.run)
 
 
@@ -295,7 +291,7 @@ class Teleport(unittest.TestCase):
         ui.add(word("Regular Stages")).fade(18)
         ui.add(frame=Image.new("RGB", (800, 600), "#777777"), count=55)
         with (
-            patch("aa_cli.navigation.journey.locate", return_value=None),
+            patch("aa_cli.navigation.lobby.locate", return_value=None),
             self.assertRaisesRegex(ValueError, "hall never became visible"),
         ):
             ui.enter()

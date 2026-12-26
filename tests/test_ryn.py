@@ -7,7 +7,10 @@ from PIL import Image
 from aa_cli.vision import ryn
 from aa_cli.vision.board import LaneCoverage
 from aa_cli.vision.field import Word
-from aa_cli.navigation.journey import Target, doorway, enter_match, replay_match
+from aa_cli.navigation.selector import Target
+from aa_cli.navigation.lobby import doorway
+from aa_cli.navigation.journey import enter_match
+from aa_cli.navigation.results import replay_match
 
 
 def word(text, x=.5, y=.5):
@@ -81,7 +84,7 @@ class RynNavigation(unittest.TestCase):
         run.desktop.walk.assert_not_called()
 
     def test_stable_chooser_title_suffices_for_fixed_clicks(self):
-        from aa_cli.navigation.journey import fixed_hall
+        from aa_cli.navigation.lobby import fixed_hall
         run = MagicMock()
         run.read_region.return_value = []
         run.read.side_effect = [[word("Where do you want to play?")]] * 3 + [[word("Players: 0/4")],

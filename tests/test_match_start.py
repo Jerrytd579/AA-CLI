@@ -12,7 +12,8 @@ from test_spawn import GEAR, game, panel
 
 from aa_cli.vision.ballot import ballot, purpose, unchanged_ballot
 from aa_cli.vision.field import Card, Hud, Word
-from aa_cli.navigation.journey import enter_match, vote_button
+from aa_cli.navigation.journey import enter_match
+from aa_cli.navigation.selector import vote_button
 from aa_cli.gameplay.live import Run
 from aa_cli.navigation.spawn import (
     close_point,

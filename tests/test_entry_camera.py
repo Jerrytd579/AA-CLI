@@ -10,7 +10,9 @@ from test_minimap import field
 from test_teleport import Screens, marker, word
 
 from aa_cli.config.fixed import normalized
-from aa_cli.navigation.journey import Target, enter_match, scroll_selector, wait_for_public_match
+from aa_cli.navigation.selector import Target, scroll_selector
+from aa_cli.navigation.journey import enter_match
+from aa_cli.navigation.party import wait_for_public_match
 from aa_cli.gameplay.live import Run
 from aa_cli.vision.signals import (
     FIELD,

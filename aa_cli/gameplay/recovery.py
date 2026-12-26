@@ -1,7 +1,7 @@
 """Bounded recovery for unattended Infinite repeats in the original game window."""
 from math import dist
 
-from aa_cli.navigation.journey import confirmed_lobby
+from aa_cli.vision.signals import confirmed_lobby
 
 
 def reconnect_target(words):

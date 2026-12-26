@@ -8,10 +8,12 @@ from unittest.mock import patch
 from PIL import Image
 
 from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
-from aa_cli.modes.challenge import result_lobby
+from aa_cli.vision.results import result_lobby
 from aa_cli.vision.field import Reader
 from aa_cli.config.fixed import PORTAL_SELECT, START, VOTE_YES, normalized
-from aa_cli.navigation.journey import fixed_area, fixed_start, launch_control, launch_scan
+from aa_cli.navigation.lobby import fixed_area
+from aa_cli.navigation.party import fixed_start
+from aa_cli.navigation.journey import launch_control, launch_scan
 from aa_cli.modes.portal import portal_card, verified_select
 
 

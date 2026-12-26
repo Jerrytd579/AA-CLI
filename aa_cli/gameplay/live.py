@@ -29,18 +29,13 @@ from aa_cli.vision.field import (
     reported_limit,
 )
 from aa_cli.vision.hotbar import portrait_templates
-from aa_cli.navigation.journey import (
-    LobbyScan,
-    check_walk,
-    chooser,
-    click_play,
-    enter_match,
-    confirmed_lobby,
-    replay_match,
-    replay_strip,
-    solo_vote,
-    room_menu,
-)
+from aa_cli.navigation.lobby import LobbyScan, check_walk, click_play
+from aa_cli.navigation.selector import chooser, room_menu
+from aa_cli.navigation.journey import enter_match
+from aa_cli.vision.signals import confirmed_lobby
+from aa_cli.navigation.results import replay_match
+from aa_cli.vision.results import replay_strip, result_sheet, results_controls
+from aa_cli.navigation.party import solo_vote
 from aa_cli.vision.match_hud import CompactHUD
 from aa_cli.vision.minimap import green_route, approach as map_approach
 from aa_cli.navigation.movement import WalkBlocked, WalkMonitor
@@ -109,32 +104,6 @@ class NoPlacementSite(ValueError):
 
 class CameraMismatch(ValueError):
     """The saved tower positions cannot safely be used."""
-
-
-def result_sheet(frame, reader):
-    if not compact(frame) or not hasattr(type(reader), "line"):
-        return None
-    # A selected unit can cover the title and left half of Waves Completed.
-    # Require both exposed result controls before handing off to rewards.
-    if max(frame.getpixel((475,304))[:3]) <= 65 and (
-            max(frame.getpixel((172,302))[:3]) > 65 or
-            frame.getpixel((362,392))[1] > 115):
-        if (reader.line(frame, (289,377,375,414), .75).strip().lower() == "next"
-                and "xpprogress" in reader.line(frame, (567,125,740,164), .65).lower().replace(" ", "")):
-            return "Match results"
-    if any(max(frame.getpixel(p)[:3]) > 65 for p in ((172,302), (475,304))):
-        return None
-    if "waves completed" not in reader.line(frame, (183,293,460,326), .6).casefold():
-        climb = reader.line(frame, (202,214,440,240), .7).lower().replace(" ", "")
-        if not re.search(r"climb:floor\d+[.!]*$", climb):
-            return None
-    title = reader.line(frame, (145,150,495,220), .55).casefold()
-    if "victory" in title:
-        return "Victory"
-    if "defeat" in title or "lost" in title:
-        return "Defeat"
-    if "xp progress" in reader.line(frame, (567,125,740,164), .6).casefold():
-        return "Match results"
 
 
 def balance_changed(before, after):
@@ -699,7 +668,6 @@ class Run:
                 if not result:
                     red, green, blue = frame.getpixel((241,107))[:3]
                     if red < 115 and green > 160 and blue < 110:
-                        from aa_cli.navigation.journey import results_controls
                         if results_controls(frame, self.reader):
                             result = "Match results"
         if result:
@@ -1794,7 +1762,7 @@ class Run:
             self.desktop = RecordDesktop(self.desktop, self.recording)
         self.reader = reader if reader is not None else Reader()
         if self.mode == "area":
-            from aa_cli.navigation.journey import travel_area
+            from aa_cli.navigation.lobby import travel_area
             return travel_area(self)
         if self.mode == "checkwalk":
             return check_walk(self)
@@ -3337,7 +3305,8 @@ class Live:
         self.session.key_limit = key_limit
         self.session.wave_goal = wave_goal
         if solo:
-            from aa_cli.navigation.journey import Target, MAP_ROWS
+            from aa_cli.navigation.selector import Target
+            from aa_cli.config.fixed import MAP_ROWS
             target = Target.parse(level)
             if level != "Heaven's Stadium Climb" and target.name not in MAP_ROWS.get(target.mode, {}):
                 raise ValueError("Solo verification is available on Story, Infinite and Legend stages.")

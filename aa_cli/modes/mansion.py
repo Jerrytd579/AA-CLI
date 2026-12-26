@@ -35,7 +35,8 @@ def approach(run):
 
 
 def walk_to_nakimo(run):
-    from aa_cli.navigation.journey import travel_area, confirmed_lobby
+    from aa_cli.navigation.lobby import travel_area
+    from aa_cli.vision.signals import confirmed_lobby
     d, r = run.desktop, run.reader
     travel_area(run, "Infinity Mansion")
     run.wait(.85)
@@ -71,7 +72,7 @@ def friends(f,r):
 def enter(run):
     d, r = run.desktop, run.reader
     f = d.capture()
-    from aa_cli.navigation.journey import play_here_visible
+    from aa_cli.navigation.party import play_here_visible
     if result(f,r):
         if run.mode != "repeat":
             raise ValueError("Mansion already finished. Use repeat to advance.")
@@ -100,8 +101,8 @@ def enter(run):
 
 
 def launch(run):
-    from aa_cli.navigation.journey import play_here_visible, solo_host, fixed_start
-    from aa_cli.navigation.journey import public, await_public
+    from aa_cli.navigation.party import play_here_visible, solo_host, fixed_start
+    from aa_cli.navigation.party import public, await_public
     if public(run):
         return await_public(run)
     d, r = run.desktop, run.reader
@@ -165,7 +166,7 @@ def advance(run):
             normalized((488,120)),lambda f: action(f,run.reader)==button):
         raise ValueError("Mansion result changed. Continuation withheld.")
     run.note(f"Mansion | {button} selected")
-    from aa_cli.navigation.journey import public, wait_for_public_match
+    from aa_cli.navigation.party import public, wait_for_public_match
     if public(run):
         return wait_for_public_match(run)
     launch(run)

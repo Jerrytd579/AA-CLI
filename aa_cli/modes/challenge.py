@@ -4,23 +4,16 @@ from math import dist
 
 from aa_cli.vision.ballot import ballot
 from aa_cli.vision.field import MatchOver, blackout
-from aa_cli.desktop.driver import WindowChanged
-from aa_cli.navigation.journey import claim_items, confirmed_lobby, replay_colors, reward_prompt, results_controls, travel_area
+from aa_cli.vision.signals import confirmed_lobby
+from aa_cli.vision.results import results_controls
+from aa_cli.navigation.lobby import travel_area
 from aa_cli.vision.signals import lobby_icons, region_words
 from aa_cli.config.levels import STORY
-from aa_cli.config.fixed import CHALLENGE_LOBBY, normalized
 from aa_cli.vision.text import letters
+from aa_cli.navigation.results import capture, return_lobby
 
 WORLDS = {letters(name) for name in STORY}
 
-
-
-def capture(run):
-    try:
-        return run.desktop.capture()
-    except WindowChanged as change:
-        run.recover_window(change)
-        return run.desktop.capture()
 
 
 def action(words):
@@ -161,7 +154,7 @@ def enter(run):
         return False
     steps = 1 if daily else 0
     sent = set()
-    from aa_cli.navigation.journey import public, join_public, NO_FIND_MATCH
+    from aa_cli.navigation.party import public, join_public, NO_FIND_MATCH
     local_prompts = 0
     while run.clock() < deadline:
         run.wait(.27)
@@ -233,68 +226,9 @@ def enter(run):
     raise ValueError("Challenge entrance or opening vote unconfirmed. Check the lobby screen.")
 
 
-def lobby_button(words):
-    hits = [w for w in words if letters(w.text) in ("returntolobby", "backtolobby", "lobby")
-            and .1 < w.x < .9 and .12 < w.y < .9]
-    if len(hits) == 1:
-        return hits[0].x, hits[0].y
-
-
-def result_lobby(frame, reader):
-    # The two-button strip is also used by Mansion and Stadium.
-    if hasattr(type(reader), "line") and not replay_colors(frame):
-        title = reader.line(frame,(230,103,395,141),.70)
-        if letters(title) in ("returntolobby","backtolobby"):
-            return normalized((311,120))
-    if replay_colors(frame) and hasattr(type(reader), "line"):
-        title = reader.line(frame, (142,104,307,137), .65)
-        if letters(title) in ("returntolobby", "backtolobby"):
-            return normalized(CHALLENGE_LOBBY)
-    return lobby_button(reader(frame))
-
-
-def return_lobby(run):
-    from aa_cli.gameplay.live import result_sheet
-
-    def next_ready(frame):
-        return bool(result_sheet(frame, run.reader)) and any(
-            run.reader.line(frame, (left,377,375,414), .75).strip().lower() == "next"
-            for left in (268,289))
-
-    run.phase = "replay"
-    run.navigating = True
-    deadline = run.clock() + 150
-    sent = False
-    while run.clock() < deadline:
-        run.wait(.45)
-        run.frame = frame = capture(run)
-        if blackout(frame):
-            continue
-        if confirmed_lobby(frame, run.reader):
-            run.note("Challenge | lobby confirmed")
-            return
-        if sent:
-            continue
-        if not run.result_advanced and next_ready(frame):
-            run.result_advanced = run.desktop.confirmed_click((362/800,395/600), next_ready)
-            if run.result_advanced:
-                claim_items(run)
-            continue
-        if not results_controls(frame, run.reader) and reward_prompt(frame, run.reader):
-            claim_items(run)
-            continue
-        point = result_lobby(frame, run.reader)
-        if point:
-            def verify(fresh):
-                again = result_lobby(fresh, run.reader)
-                return again and dist(point, again) < .025
-            sent = run.desktop.confirmed_click(point, verify)
-    raise ValueError("Challenge lobby return unconfirmed. No Replay sent.")
-
-
 def await_result(run):
     from aa_cli.gameplay.direct import panel, close_selected
-    from aa_cli.gameplay.live import result_sheet
+    from aa_cli.vision.results import result_sheet
     run.note("Challenge | camera changed. Watching for results without tower clicks")
     while True:
         run.wait(.7)
