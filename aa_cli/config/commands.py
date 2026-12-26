@@ -8,6 +8,7 @@ This module does not import any GUI or desktop code.
 
 import re
 import shlex
+from dataclasses import dataclass
 
 from .levels import RUN_MODES
 
@@ -15,6 +16,51 @@ from .levels import RUN_MODES
 STANDALONE = {"challenge", "mansion", "dungeon", "misty", "summer"}
 SOLO_MODES = {"story", "legend", "infinite", "stadium"}
 LOCAL_ONLY = {"area", "dungeon"}
+
+
+@dataclass(frozen=True)
+class RunOptions:
+    """Keep the requested route settings separate from changes made during a match."""
+
+    solo: bool = False
+    multiplayer: bool = False
+    hordes: bool = False
+    wave_goal: int | None = None
+    key_limit: int = 1
+
+    @classmethod
+    def from_recording(cls, data):
+        """Read only named route options. Earlier recordings can use the defaults."""
+        if not isinstance(data, dict):
+            raise ValueError("Invalid recording options.")
+        try:
+            return cls(**data)
+        except TypeError as exc:
+            raise ValueError("Unknown recording option.") from exc
+
+    def validate(self, level, mode):
+        """Check resolved settings for a live session or an offline recording."""
+        if not all(isinstance(flag, bool) for flag in (self.solo, self.multiplayer, self.hordes)):
+            raise ValueError("Solo, multiplayer and hordes must be true or false.")
+        # In Python a boolean is also an integer. Do not accept True as a
+        # request for wave one or permission to use one Dungeon key.
+        if type(self.key_limit) is not int or not 0 <= self.key_limit <= 999:
+            raise ValueError("Use a Dungeon key limit from 0 to 999.")
+        if self.multiplayer and (
+            self.solo
+            or self.wave_goal is not None
+            or mode not in ("play", "repeat")
+            or level in ("Dungeon", "Dungeon Keys")
+        ):
+            raise ValueError("--multiplayer works with match modes, without --solo, --wave or Dungeon.")
+        if self.wave_goal is not None and (
+            type(self.wave_goal) is not int
+            or not 1 <= self.wave_goal <= 9998
+            or not level.endswith(" Infinite")
+        ):
+            raise ValueError("Use a wave from 1 to 9998 on an Infinite stage.")
+        if self.hordes and level != "Heaven's Stadium Climb":
+            raise ValueError("--hordes applies only to stadium climb.")
 
 
 def words(line):

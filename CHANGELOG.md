@@ -10,6 +10,7 @@
 - Separate navigation, placement verification, upgrades and Dungeon shop purchases into focused modules. Reuse coordinate conversion, text reading, priority rules and file handling.
 - Record and replay additional movement and interaction actions. Check the expected action and image before proceeding through a recording.
 - Load all six priority settings in saved match replays. Earlier recordings with fewer settings still use their original defaults.
+- Preserve party settings, wave goals, Stadium hordes and Dungeon key limits in new recordings. Recognize Dungeon Throne as a normal world when validating a party choice.
 - Publish complete previews, recordings and settings through one file writer. A failed save leaves the previous file intact.
 - Organize tests alongside the same source areas. Add offline examples and explain how observations lead to actions, including how a delayed counter can confirm a placement.
 

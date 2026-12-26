@@ -16,6 +16,7 @@ from math import cos, radians, sin
 
 from PIL import Image, ImageChops, ImageDraw
 
+from aa_cli.config.commands import RunOptions
 from aa_cli.config.fixed import SIZE
 from aa_cli.config.plan import Plan
 from aa_cli.desktop.driver import Desktop, WindowChanged
@@ -59,7 +60,7 @@ logger = logging.getLogger(__name__)
 class Run(ObservationMixin, PositioningMixin, PlacementMixin):
     """State for one command. A repeat command can play many matches on this same worker."""
 
-    def __init__(self, settings, level, cancel, mode="play"):
+    def __init__(self, settings, level, cancel, mode="play", *, options=RunOptions()):
         """Store session options, cumulative dungeon spending and window history before
         starting match one.
         """
@@ -70,11 +71,15 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.dungeon_keys_used = 0
         self.dungeon_clears = self.dungeon_purchases = self.dungeon_spent = 0
         self.chest_counts = None
-        self.key_limit = 1
-        self.wave_goal = None
-        self.solo = False
-        self.multiplayer = False
-        self.hordes = False
+        # Summer can temporarily change the solo flag while processing results.
+        # A recording needs the original choices at both replay entry points.
+        options.validate(level, mode)
+        self.start_options = options
+        self.key_limit = options.key_limit
+        self.wave_goal = options.wave_goal
+        self.solo = options.solo
+        self.multiplayer = options.multiplayer
+        self.hordes = options.hordes
         self.plan = Plan()
         self.placements_only = False
         self.recording = None

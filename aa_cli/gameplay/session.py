@@ -7,6 +7,7 @@ status or request cancellation without issuing its own gameplay clicks.
 
 import threading
 
+from aa_cli.config.commands import RunOptions
 from aa_cli.config.plan import Plan
 from aa_cli.gameplay.live import Run
 
@@ -43,25 +44,9 @@ class Live:
         """Validate combinations and finish attaching options before the worker can read them."""
         if self.active:
             raise ValueError("A live session is already running.")
-        self.session = Run(self.settings, level, threading.Event(), mode)
-        self.session.dock_link = self.dock_link
-        # Plan is immutable. Later edits replace Live.plan and cannot reorder the current
-        # match in the middle of a click.
-        self.session.plan = self.plan
-        self.session.hordes = hordes
-        if multiplayer:
-            if (
-                solo
-                or wave_goal is not None
-                or mode not in ("play", "repeat")
-                or level.startswith("Dungeon")
-            ):
-                raise ValueError("--multiplayer works with match modes, without --solo, --wave or Dungeon.")
-            self.session.multiplayer = True
-        if wave_goal is not None and (not level.endswith(" Infinite") or not 1 <= wave_goal <= 9998):
-            raise ValueError("Use a wave from 1 to 9998 on an Infinite stage.")
-        self.session.key_limit = key_limit
-        self.session.wave_goal = wave_goal
+        options = RunOptions(
+            solo=solo, multiplayer=multiplayer, hordes=hordes, wave_goal=wave_goal, key_limit=key_limit
+        )
         if solo:
             from aa_cli.config.fixed import MAP_ROWS
             from aa_cli.navigation.selector import Target
@@ -69,7 +54,11 @@ class Live:
             target = Target.parse(level)
             if level != "Heaven's Stadium Climb" and target.name not in MAP_ROWS.get(target.mode, {}):
                 raise ValueError("Solo verification is available on Story, Infinite and Legend stages.")
-            self.session.solo = True
+        self.session = Run(self.settings, level, threading.Event(), mode, options=options)
+        self.session.dock_link = self.dock_link
+        # Plan is immutable. Later edits replace Live.plan and cannot reorder the current
+        # match in the middle of a click.
+        self.session.plan = self.plan
         self.session.placements_only = placements_only
         self.session.positions_from = positions_from
         if record_folder is not None:

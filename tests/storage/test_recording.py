@@ -14,6 +14,7 @@ from aa_cli.config.commands import words
 from aa_cli.config.plan import Plan
 from aa_cli.config.settings import Settings
 from aa_cli.gameplay.live import Run
+from aa_cli.gameplay.session import Live
 from aa_cli.offline.replay import Playback, ReplayEnd, replay
 from aa_cli.storage.recording import (
     FIRST,
@@ -202,6 +203,30 @@ class ReplayTests(unittest.TestCase):
         for invalid in (None, "place", ["place"], [["place", 1]], [["place", "8"]], [["reset"]] * 7):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 Plan.from_commands(invalid)
+
+    def test_replay_keeps_original_route_options_even_if_the_mode_changes_solo(self):
+        # Keep the real command-to-session handoff. Suppress the worker so
+        # this check can never operate a game window.
+        for level, options in (
+            ("Snowy Town Infinite", {"solo": True, "wave_goal": 50}),
+            ("Summer Hunt", {"multiplayer": True}),
+            ("Heaven's Stadium Climb", {"hordes": True}),
+            ("Dungeon", {"key_limit": 0}),
+        ):
+            with self.subTest(level=level):
+                live = Live(self.settings)
+                with patch.object(threading.Thread, "start"):
+                    live.start(level, "play", record_folder=self.folder, **options)
+                session = live.session
+                session.recording.event("capture", frame=start_image())
+                session.solo = not session.solo
+                path = session.recording.save("Stopped")
+                with patch.object(Run, "run", autospec=True, return_value="Stopped") as start:
+                    replay(path, self.settings, Lines())
+                restored = start.call_args.args[0]
+                self.assertEqual(restored.solo, options.get("solo", False))
+                for name, value in options.items():
+                    self.assertEqual(getattr(restored, name), value)
 
     def test_long_fade_leaves_room_for_separate_field_replay(self):
         black = Image.new("RGB", (800, 600))

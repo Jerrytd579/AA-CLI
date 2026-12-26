@@ -13,6 +13,7 @@ import re
 import time
 from abc import ABC, abstractmethod
 from collections import deque
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
@@ -147,6 +148,7 @@ class Recording:
             format=FORMAT,
             navigation_inputs=True,
             level=self.run.level,
+            options=asdict(self.run.start_options),
             plan=self.run.plan.commands() if hasattr(self.run, "plan") else [],
             placements_only=self.run.placements_only,
             client=self.client,

@@ -7,14 +7,14 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from aa_cli.cli import Shell
-from aa_cli.config.commands import words
+from aa_cli.config.commands import RunOptions, words
 from aa_cli.config.levels import Levels
 from aa_cli.config.plan import Plan
 from aa_cli.desktop.dock import fit_rect
 from aa_cli.gameplay.commander import CommanderChain
 from aa_cli.gameplay.direct import manage
 from aa_cli.gameplay.squad import Tower, Unit
-from aa_cli.gui.model import ACTIONS, Order, catalog, command, load_priorities, save_priorities
+from aa_cli.gui.model import ACTIONS, PARTIES, Order, catalog, command, load_priorities, save_priorities
 
 
 class GuiModelTest(unittest.TestCase):
@@ -53,14 +53,20 @@ class GuiModelTest(unittest.TestCase):
             platform.environ = {}
             for route, name in self.levels.routes().items():
                 for action, mode in zip(ACTIONS, ("play", "repeat", "play")):
-                    with self.subTest(route=route, action=action):
-                        shell.live.start.reset_mock()
-                        shell.live.start.return_value = "OK"
-                        shell.execute(words(command(route, action)))
-                        self.assertEqual(shell.live.start.call_args.args, (name, mode))
-                        self.assertEqual(
-                            "record_folder" in shell.live.start.call_args.kwargs, action == "Record"
-                        )
+                    for party in PARTIES:
+                        with self.subTest(route=route, action=action, party=party):
+                            shell.live.start.reset_mock()
+                            shell.live.start.return_value = "OK"
+                            # The same form can retain values from previous modes.
+                            # Only options valid on this destination should survive.
+                            line = command(route, action, party, wave="50", keys="0", hordes=True)
+                            shell.execute(words(line))
+                            call = shell.live.start.call_args
+                            self.assertEqual(call.args, (name, mode))
+                            options = dict(call.kwargs)
+                            folder = options.pop("record_folder", None)
+                            self.assertEqual(folder is not None, action == "Record")
+                            RunOptions(**options).validate(name, mode)
 
     def test_options_never_leak_to_other_modes(self):
         cases = [
@@ -102,10 +108,7 @@ class GuiModelTest(unittest.TestCase):
     def test_rules_round_trip(self):
         plan = Plan(((1, 2),), (3, 1), True, False, False)
         self.assertEqual(Order.from_plan(plan).plan(plan), plan)
-        restored = Plan()
-        for args in plan.commands():
-            restored = restored.edit(args)
-        self.assertEqual(restored, plan)
+        self.assertEqual(Plan.from_commands(plan.commands()), plan)
 
     def test_legacy_commands_and_reset(self):
         for cmd in ("plan upgrade 2 1", "plan upgrade --focus 2 1"):

@@ -115,9 +115,9 @@ Commander and Windsong use separate groups of four confirmed towers. [SupportSch
 
 ## Follow a recording back through the code
 
-[RecordDesktop](../aa_cli/storage/recording.py) wraps the live driver. It remembers selected frames and the calls made between them. The recording retains a bounded opening and recent events plus selected evidence. It can have gaps. Saving builds a ZIP with `run.json` and lossless PNG images. [atomic_writer](../aa_cli/storage/files.py) publishes the complete file after the ZIP closes.
+[RecordDesktop](../aa_cli/storage/recording.py) wraps the live driver. It remembers selected frames and the calls made between them. The frozen `RunOptions` stores the original party, wave goal, Stadium hordes and Dungeon key limit. The GUI and replay share `Plan.from_commands` to restore placement, upgrades, the two priority toggles, room order and card order. The recording retains a bounded opening and recent events plus selected evidence. It can have gaps. Saving builds a ZIP with `run.json` and lossless PNG images. [atomic_writer](../aa_cli/storage/files.py) publishes the complete file after the ZIP closes.
 
-[Playback](../aa_cli/offline/replay.py) answers driver calls from that archive. It checks the order and arguments of actions. If a decision diverges, a later frame may belong to a different screen, so playback reports the mismatch. It never falls back to live input. The [simulator](../aa_cli/offline/simulation.py) is a separate tool that generates a small example match without a recording.
+[Playback](../aa_cli/offline/replay.py) answers driver calls from that archive. It checks the order and arguments of actions. If a decision diverges, a later frame may belong to a different screen, so playback reports the mismatch. Older files can lack the original options. In that case replay uses their historical defaults and may stop at a difference. It never falls back to live input. The [simulator](../aa_cli/offline/simulation.py) is a separate tool that generates a small example match without a recording.
 
 The default user directory is `%LOCALAPPDATA%\AA-CLI`. The `--data-dir` option can isolate settings and evidence for testing.
 

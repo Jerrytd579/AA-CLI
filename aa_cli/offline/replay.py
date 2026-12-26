@@ -10,6 +10,7 @@ import math
 import threading
 from zipfile import BadZipFile, ZipFile
 
+from aa_cli.config.commands import RunOptions
 from aa_cli.config.fixed import SIZE
 from aa_cli.config.plan import Plan
 from aa_cli.storage.recording import RecordedActions, event_args, read_frame, read_manifest, walk_args
@@ -187,11 +188,12 @@ def replay(path, settings, reader=None):
             # The opening and field checkpoint belong to the same match.
             # Validate their shared, immutable plan before loading the OCR model.
             plan = Plan.from_commands(meta.get("plan", []))
+            options = RunOptions.from_recording(meta.get("options", {}))
             engine = reader if reader is not None else Reader()
             reports = [f"Original result | {result}"]
             for title, section in parts:
                 backend = Playback(archive, section)
-                run = Run(settings, meta["level"], threading.Event())
+                run = Run(settings, meta["level"], threading.Event(), options=options)
                 run.plan = plan
                 run.placements_only = meta.get("placements_only") is True
                 # Replace both the delay and the time source. A five-second wait advances

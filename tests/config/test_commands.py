@@ -5,13 +5,39 @@ from tempfile import TemporaryDirectory
 
 from prompt_toolkit.document import Document
 
-from aa_cli.config.commands import parse_run, words
+from aa_cli.config.commands import RunOptions, parse_run, words
 from aa_cli.config.levels import Levels
 from aa_cli.gui.model import command
 from aa_cli.terminal import Menu
 
 
 class CommandFlow(unittest.TestCase):
+    def test_route_validation_distinguishes_dungeon_mode_from_dungeon_throne(self):
+        # Dungeon Throne is a world name and can be played as a normal
+        # Infinite match. Only the separate Dungeon routes are local here.
+        options = RunOptions(multiplayer=True)
+        options.validate("Dungeon Throne Infinite", "play")
+        for level in ("Dungeon", "Dungeon Keys"):
+            with self.subTest(level=level), self.assertRaisesRegex(ValueError, "multiplayer"):
+                options.validate(level, "play")
+
+    def test_recording_options_are_limited_to_typed_route_choices(self):
+        self.assertEqual(RunOptions.from_recording({}), RunOptions())
+        for invalid in (
+            None,
+            {"mode": "repeat"},
+            {"positions_from": "unrelated.zip"},
+            {"key_limit": True},
+            {"key_limit": 1000},
+            {"wave_goal": False},
+            {"wave_goal": 9999},
+            {"solo": "False"},
+            {"solo": True, "multiplayer": True},
+            {"hordes": True},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                RunOptions.from_recording(invalid).validate("Snowy Town Infinite", "play")
+
     def test_form_preserves_route_and_filters_stale_fields(self):
         for party, expected in (
             ("Solo", {"solo": True, "wave_goal": 50}),
