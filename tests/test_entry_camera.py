@@ -10,7 +10,7 @@ from test_minimap import field
 from test_teleport import Screens, marker, word
 
 from aa_cli.fixed import normalized
-from aa_cli.journey import Target, enter_match, scroll_selector
+from aa_cli.journey import Target, enter_match, scroll_selector, wait_for_public_match
 from aa_cli.live import Run
 from aa_cli.signals import (
     FIELD,
@@ -37,6 +37,22 @@ def bright_lobby():
 
 
 class EntryCamera(unittest.TestCase):
+    def test_public_entry_accepts_independent_match_controls_without_gear(self):
+        r = self.r
+        match = field()
+        draw = ImageDraw.Draw(match)
+        draw.rectangle((0, 546, 50, 599), fill="black")
+        draw.rectangle((231, 43, 558, 49), fill="lime")
+        match.paste(prompt().crop((298, 30, 502, 126)), (298, 30))
+        draw.rectangle((761, 285, 777, 303), fill="gold")
+        draw.rectangle((766, 289, 772, 297), fill="white")
+        r.desktop.capture.side_effect = [bright_lobby(), match]
+        wait_for_public_match(r)
+        self.assertIs(r.frame, match)
+        self.assertTrue(r.launched_match)
+        self.assertTrue(r.prestart)
+        r.desktop.click.assert_not_called()
+
     def setUp(self):
         self.r = Run(None, "Planet Greenie Infinite", threading.Event())
         self.r.reader = Lines()

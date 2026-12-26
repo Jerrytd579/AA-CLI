@@ -34,24 +34,27 @@ def countdown(words):
     )
 
 
+GEAR_WINDOWS = ((2, 4, 32), (2, 2, 34), (3, 2, 34), (2, 3, 34), (3, 3, 34)) + tuple(
+    (x, y + 2, 32) for y in (2, 1, 3, 0, 4) for x in (2, 1, 3, 0, 4) if (x, y) != (2, 2)
+)
+
+
 def gear_visible(frame):
     if not isinstance(frame, Image.Image) or frame.size != (800, 600):
         return False
     # A white square rim and a cog with a dark gap. Allow small changes in
     # subpixel placement when the window is refitted after teleport.
-    patch = np.asarray(frame.crop((10, 556, 46, 592)).convert("L"))
-    for y in (2, 1, 3, 0, 4):
-        for x in (2, 1, 3, 0, 4):
-            tile = patch[y : y + 32, x : x + 32]
-            # The 1606x1205 client straddles pixels after normalization.
-            # Match each edge over a three-pixel strip, still requiring all
-            # four sides, the dark inset and the inner cog.
-            sides = (tile[:3, 4:28], tile[-3:, 4:28], tile[4:28, :3].T, tile[4:28, -3:].T)
-            if not all((side.max(axis=0) > 145).mean() >= 0.74 for side in sides):
-                continue
-            gap = np.concatenate((tile[3, 4:28], tile[28, 4:28], tile[4:28, 3], tile[4:28, 28]))
-            if (gap < 115).mean() > 0.70 and 0.34 < (tile[6:26, 6:26] > 155).mean() < 0.86:
-                return True
+    patch = np.asarray(frame.crop((10, 554, 49, 593)).convert("L"))
+    # The normalized 1204 x 903 client has a 34-pixel rim. Translating a
+    # 32-pixel square alone cannot see its left and right edges together.
+    for x, y, size in GEAR_WINDOWS:
+        tile = patch[y:y+size, x:x+size]
+        sides = (tile[:3, 4:-4], tile[-3:, 4:-4], tile[4:-4, :3].T, tile[4:-4, -3:].T)
+        if not all((side.max(axis=0) > 145).mean() >= 0.74 for side in sides):
+            continue
+        gap = np.concatenate((tile[3, 4:-4], tile[-4, 4:-4], tile[4:-4, 3], tile[4:-4, -4]))
+        if (gap < 115).mean() > 0.70 and 0.34 < (tile[6:-6, 6:-6] > 155).mean() < 0.86:
+            return True
     return False
 
 

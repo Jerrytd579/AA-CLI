@@ -725,6 +725,15 @@ def wait_for_public_match(run):
             continue
         if blackout(frame):
             continue
+        # A ready vote also has paired green/red buttons. Check the match
+        # first so the lobby dialog handler cannot consume a start vote.
+        words = field_wave(frame, run.reader)
+        if words:
+            run.frame, run.words = frame, words
+            run.launched_match = True
+            run.prestart = bool(pair(frame))
+            run.note("Public match controls detected")
+            return
         if locate_popup(frame):
             if attempts >= 3:
                 raise ValueError("Number popup still open after 3 attempts.")
@@ -733,14 +742,6 @@ def wait_for_public_match(run):
             except WindowChanged as change:
                 run.recover_window(change)
             continue
-        if gear_visible(frame) and not lobby_surface(frame):
-            words = field_wave(frame, run.reader)
-            if words:
-                run.frame, run.words = frame, words
-                run.launched_match = True
-                run.prestart = bool(pair(frame))
-                run.note("Public match controls detected")
-                return
     raise ValueError("Find Match timed out. No local match started.")
 
 

@@ -41,6 +41,17 @@ def panel(close=False):
 
 
 class Positioning(unittest.TestCase):
+    def test_scaled_ant_kingdom_gear_needs_the_full_rim(self):
+        # The 1204 x 903 player leaves a 34-pixel outline after normalization.
+        frame = Image.new("RGB", (800, 600), "#213045")
+        draw = ImageDraw.Draw(frame)
+        draw.rectangle((12, 556, 45, 589), fill="#141414", outline="#dddddd")
+        draw.ellipse((19, 563, 38, 582), fill="white")
+        draw.ellipse((25, 569, 32, 576), fill="#141414")
+        self.assertTrue(gear_visible(frame))
+        draw.line((45, 556, 45, 589), fill="#141414")
+        self.assertFalse(gear_visible(frame))
+
     def setUp(self):
         run = self.run_match = Run(None, "Planet Greenie Infinite", threading.Event())
         run.desktop = MagicMock()
