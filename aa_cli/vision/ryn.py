@@ -85,12 +85,14 @@ def first_page_point(target, world, rows, marker):
 
 @lru_cache(maxsize=32)
 def mask_at_size(name, scale):
+    """Load and resize a small grayscale reference image for the expected UI scale."""
     with Image.open(Path(__file__).with_name("ryn_assets") / (name + ".png")) as image:
         size = tuple(max(1, round(n * scale)) for n in image.size)
         return np.asarray(image.convert("L").resize(size, Image.Resampling.NEAREST)) < 128
 
 
 def locate(frame, name):
+    """Search only the expected part of the frame for a sufficiently similar control."""
     if not isinstance(frame, Image.Image):
         return None
     threshold, region, title = MARKERS[name]
@@ -172,6 +174,7 @@ SCROLLS = {
 
 
 def menu_scroll_hint(target, kind):
+    """Return the estimated wheel steps for the requested list and target."""
     if kind == "act":
         return int(target.mode == "Story" and target.act in ("Act 5", "Act 6"))
     return SCROLLS.get(target.mode, {}).get(target.name, 0)

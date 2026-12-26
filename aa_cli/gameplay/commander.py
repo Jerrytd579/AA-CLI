@@ -1,4 +1,11 @@
-"""One-shot Auto switches, serialized with placement and direct upgrades."""
+"""Coordinate the Auto switches for four copies of a support unit.
+
+A support temporarily improves nearby allies. Auto is an on/off switch
+that lets the game reuse an ability. Staggering when those switches turn
+on spaces out the buffs. Each group measures every offset from its first
+press on a monotonic clock. After all four are enabled the game handles
+the later casts. There is no second worker competing for the mouse.
+"""
 from math import dist
 
 import numpy as np
@@ -17,6 +24,7 @@ AUTO = normalized((305, 270))
 
 
 def distance(a, b):
+    """Measure the straight-line separation of two relative points in reference pixels."""
     return dist((800*a[0], 600*a[1]), (800*b[0], 600*b[1]))
 
 
@@ -26,6 +34,9 @@ def cluster_options(candidates, remaining):
         return candidates
     # Stop at the first valid combination for each possible anchor.
     def fits(pool, count):
+        """Check that the remaining towers can all fit without overlapping or leaving buff
+        range.
+        """
         if count == 0:
             return True
         for i, point in enumerate(pool):
@@ -93,6 +104,7 @@ def windsong_portrait(frame):
 
 
 def switch_offset(run, frame):
+    """Account for a mode-specific vertical shift of the Auto control."""
     # Stadium's Move action shifts the whole ability column up a row.
     if getattr(run, "level", "") == "Heaven's Stadium Climb":
         # A selected tower or cursor can cover Move. The switch itself
@@ -106,6 +118,7 @@ def switch_offset(run, frame):
 
 
 def switch_state(run, frame):
+    """Read the on or off state at the adjusted position, retaining ambiguity."""
     dy = switch_offset(run, frame)
     state = auto_state(frame, dy)
     if dy == -30 and state is None:
@@ -132,6 +145,7 @@ def switch_state(run, frame):
 
 
 def support_matches(run, frame, family):
+    """Confirm the selected panel belongs to the requested support family."""
     from .squad import Unit
     for box, confidence in (((10,228,139,249), .72), ((10,226,130,250), .60), ((12,230,115,248), .60)):
         title = run.reader.line(frame, box, confidence)
@@ -161,16 +175,19 @@ def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
     pressed = None
 
     def identity_ok(fresh):
+        """Check the expected unit title when the caller supplied one."""
         if not expected:
             return True
         from .direct import read_identity, same_unit
         return same_unit(expected,key(read_identity(run.reader,fresh,expected)))
 
     def wait_until_due():
+        """Wait only the time still remaining after opening the panel."""
         if deadline is not None and deadline > run.clock():
             run.wait(max(0, deadline - run.clock()))
 
     def verify(fresh):
+        """Recheck the selected tower and record when the click becomes eligible."""
         nonlocal pressed
         if not panel(fresh):
             return False
@@ -204,6 +221,9 @@ def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
 class SupportChain:
     """One independent group of four verified support units."""
     def __init__(self):
+        """Begin without a group or clock. Keep reset progress separate from activation
+        progress.
+        """
         self.status = f"Waiting for four {self.name} units"
         self.group = ()
         self.started = None
@@ -217,12 +237,15 @@ class SupportChain:
         self.failures = 0
 
     def register(self, towers, units):
+        """Arm the sequence only for four distinct confirmed positions within mutual range."""
         if self.group or self.stopped:
             return
         group = [t for t in towers if units[t.slot].rotation == self.family]
         self.status = f"{self.name} confirmed {len(group)}/4"
         if len(group) != 4 or len({t.point for t in group}) != 4:
             return
+        # Check every pair. Being close to the first tower does not guarantee that towers
+        # on opposite sides are close to each other.
         if any(distance(a.point, b.point) > MAX_SPAN for a in group for b in group):
             self.status = f"{self.name} group too spread out. Auto withheld"
             return
@@ -234,6 +257,7 @@ class SupportChain:
             self.begin_reset("Partial rotation restored")
 
     def begin_reset(self, reason):
+        """Start a bounded inspection of all four switches before trying the sequence again."""
         self.status = reason + f" | checking all four {self.name} switches"
         self.reset_index = 0
         self.reset_used = True
@@ -241,9 +265,11 @@ class SupportChain:
         self.started = None
 
     def reset_switch(self, run, frame, tower):
+        """Inspect one member of a partial sequence and turn off an active switch."""
         from .direct import panel
         offset = switch_offset(run, frame)
         def on(f):
+            """Require the expected panel, switch position and support before turning it off."""
             return (panel(f) and switch_offset(run, f) == offset and switch_state(run, f) == "on"
                     and support_matches(run, f, self.family))
         if switch_state(run,frame) is None:
@@ -285,6 +311,7 @@ class SupportChain:
             run.note(self.status)
 
     def upcoming(self, run, lead=None):
+        """Decide when to reserve input time for the next scheduled switch."""
         if lead is None:
             # A Stadium placement transaction can take over three seconds.
             # Reserve the mouse early. enable still waits for the deadline.
@@ -302,6 +329,8 @@ class SupportChain:
             return False
         i = self.index if self.reset_index is None else self.reset_index
         tower = self.group[i]
+        # Opening the next panel early saves time. The deadline remains tied to the first
+        # press, so the time spent selecting unit two cannot shift unit three.
         deadline = None if self.started is None else self.started + self.offsets[i]
         if (deadline is not None
                 and run.clock() > deadline + MAX_LATENESS):
@@ -375,6 +404,7 @@ class SupportChain:
         return True
 
     def recover(self, run, reason):
+        """Request one reset for this group or stop if that allowance was already used."""
         if self.reset_used:
             self.stop(run, reason + " after recovery")
             return
@@ -382,6 +412,7 @@ class SupportChain:
         run.note(self.status)
 
     def retry(self, run, reason):
+        """Count inconclusive checks and yield before another bounded attempt."""
         self.failures = getattr(self, "failures", 0) + 1
         if self.failures >= 3:
             if self.reset_index is not None and self.reset_pauses < 2:
@@ -404,6 +435,7 @@ class SupportChain:
         run.wait(.3)
 
     def stop(self, run, reason):
+        """Retire this chain and surface the reason without stopping the other family."""
         self.stopped = True
         current = self.index if self.reset_index is None else self.reset_index
         self.status = f"{self.name} {current+1} | {reason}. Sequence stopped"
@@ -412,6 +444,7 @@ class SupportChain:
 
 
 class CommanderChain(SupportChain):
+    """Use the physical support offsets for four Commanders."""
     name = "Commander"
     family = "physical"
     cooldown = 63.84
@@ -419,6 +452,7 @@ class CommanderChain(SupportChain):
 
 
 class WindsongChain(SupportChain):
+    """Use the magic support offsets for four Windsongs."""
     name = "Windsong"
     family = "magic"
     cooldown = 64.02
@@ -428,22 +462,27 @@ class WindsongChain(SupportChain):
 class SupportSchedule:
     """The live worker handles one panel at a time, earliest deadline first."""
     def __init__(self):
+        """Keep one independent activation history and timeline per family."""
         self.commander = CommanderChain()
         self.windsong = WindsongChain()
         self.chains = (self.commander, self.windsong)
 
     def register(self, towers, units):
+        """Offer the same confirmed towers to each chain for filtering."""
         for chain in self.chains:
             chain.register(towers, units)
 
     def upcoming(self, run, lead=None):
+        """Tell placement and spending when to leave the mouse free."""
         return any(chain.upcoming(run, lead) for chain in self.chains)
 
     def service(self, run):
+        """Give the earliest eligible switch exclusive use of this input turn."""
         due = [chain for chain in self.chains if chain.upcoming(run)]
         if not due:
             return False
         def deadline(chain):
+            """Compare absolute times while allowing an unstarted group to begin."""
             if chain.started is None:
                 return float("inf")
             return chain.started + chain.offsets[chain.index]

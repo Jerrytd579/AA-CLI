@@ -20,6 +20,7 @@ def card_index(x, y, page, count):
 
 
 def scroll(run, direction):
+    """Request one verified menu tick, then move off the cards before reading the page."""
     if not run.desktop.confirmed_menu_tick(
             LIST, direction, lambda f: overview_visible(f, run.reader)):
         raise HudPending("Overview scroll interrupted")
@@ -34,6 +35,7 @@ def scroll(run, direction):
 
 
 def available(frame, reader, x, y):
+    """Recognize ordinary upgrades and colored unlocks while excluding targeting buttons."""
     if green_button(frame, x, y):
         return True
     # Ability unlocks can be gold. Do not mistake a dark unaffordable
@@ -49,8 +51,10 @@ def available(frame, reader, x, y):
 
 
 def buy(run, frame, x, y):
+    """Try an outstanding upgrade and let the caller re-read the row afterward."""
     ref = portrait(frame, x-56, y+11, 22)
     def valid(f):
+        """Require the same portrait at the same location in the still-open drawer."""
         return (overview_visible(f, run.reader) and (x,y) in rows(f)
                 and available(f,run.reader,x,y)
                 and float(ref @ portrait(f,x-56,y+11,22)) > .85)
@@ -64,6 +68,7 @@ def buy(run, frame, x, y):
 
 
 def scan(run):
+    """Walk the pages and compare the distinct Max cards with the expected number of copies."""
     drawer = run.overview
     frame = drawer.drawer(True)
     for _ in range(24):
@@ -75,12 +80,16 @@ def scan(run):
     else:
         raise HudPending("Overview top unconfirmed")
     cards = {}
+    # A counter can show more units than we have verified map points for. Use the larger
+    # count so a missing location cannot make the audit look complete.
     expected = max(len(run.manager.towers), sum(run.placed.values()))
     for page in range(24):
         visible = rows(frame)
         if run.recording is not None:
             run.recording.remember(f"overview-{page}", frame)
         for x,y in visible:
+            # Successive pages may overlap. Remember each card by its inferred list
+            # position, since two copies of the same unit can have identical pictures.
             index = card_index(x, y, page, expected)
             if cards.get(index):
                 continue
@@ -102,6 +111,9 @@ def scan(run):
 
 
 def verify(run):
+    """Borrow the overview for a final check, closing it and restoring the phase even on
+    failure.
+    """
     prior = run.phase
     run.phase = "overview"
     run.final_audit = True

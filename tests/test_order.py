@@ -9,7 +9,8 @@ from test_match_start import Lines, action_rows, game, prompt
 from aa_cli.vision.field import Card, Hud, Word, placement_feedback
 from aa_cli.navigation.journey import enter_match
 from aa_cli.gameplay.live import Run
-from aa_cli.gameplay.overview import AUTO, TITLE, auto_state, currency_slots, rows, Row
+from aa_cli.gameplay.overview import AUTO, TITLE, auto_state, rows, Row
+from aa_cli.gameplay.squad import currency_slots
 from aa_cli.gameplay.squad import Unit
 
 

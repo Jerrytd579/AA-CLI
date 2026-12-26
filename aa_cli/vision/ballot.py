@@ -22,6 +22,7 @@ SKIP = {
 
 
 def purpose(text):
+    """Classify the wording as a start vote, a skip vote or an unrelated question."""
     # Only allow explicit actions. "Vote to Lose", card votes and unrelated
     # confirmations may have the exact same green and red buttons.
     key = re.sub(r"[\s:?!：]+", "", text.casefold())
@@ -35,6 +36,7 @@ def pair(frame):
     # The settled prompt has colored padding on both sides of both
     # labels. Check the edges too, so a sliding prompt uses the fallback.
     def settled(y):
+        """Check both sides of the green and red buttons at a given height."""
         for x in (317, 383, 416, 478):
             r, g, b = frame.getpixel((x, y))[:3]
             if x < 400:
@@ -62,6 +64,7 @@ def pair(frame):
 
 
 def ballot(frame, reader):
+    """Read the question above the button pair and return the action and Yes location."""
     center = pair(frame)
     if not center:
         return None
@@ -78,6 +81,7 @@ def ballot(frame, reader):
 
 
 def unchanged_ballot(before, after):
+    """Reject clicks if the question or position changed during hover."""
     center = pair(before)
     current = pair(after)
     if not center or not current or max(abs(a - b) for a, b in zip(current, center)) > 3:

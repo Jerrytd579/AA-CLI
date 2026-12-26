@@ -33,6 +33,18 @@ class RepeatRecovery(TestCase):
         self.assertFalse(tower.maxed)
         self.assertIsNone(tower.max_probe)
 
+    def test_incomplete_audit_hands_control_back_to_manager(self):
+        from aa_cli.gameplay.squad import Tower, Unit
+
+        tower = Tower(1, (.4, .5), maxed=True)
+        run = Mock(units={1: Unit("Zombie")}, visual_mode=True, placement_retries={},
+                   reported_limits={}, capped=set())
+        run.manager.towers = [tower]
+        with patch.object(direct, "close_selected"), patch("aa_cli.gameplay.audit.verify", return_value=False):
+            self.assertIs(direct.direct_cycle(run, audit_done=False), direct.RECHECK)
+        # The caller owns clearing all flags together before its next pass.
+        self.assertTrue(tower.maxed)
+
     def test_two_free_key_rows(self):
         labels = [Word("Quests",.5,.2)]
         for y in (.65,.45):

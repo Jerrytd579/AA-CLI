@@ -5,7 +5,9 @@ from aa_cli.vision.signals import confirmed_lobby
 
 
 def reconnect_target(words):
+    """Identify the full Disconnected dialog and return its Reconnect point."""
     def find(label):
+        """Require one matching label in the central dialog region."""
         matches = [w for w in words if w.text.strip().casefold() == label
                    and .15 < w.x < .85 and .16 < w.y < .84]
         return matches[0] if len(matches) == 1 else None
@@ -19,7 +21,9 @@ def reconnect_target(words):
 
 
 def reconnect(run, point):
+    """Send a single verified request and wait for the lobby before discarding the old field."""
     def verify(frame):
+        """Re-read the dialog under the cursor and reject a moved control."""
         fresh = reconnect_target(run.reader(frame))
         return fresh is not None and dist(fresh, point) < .018
 

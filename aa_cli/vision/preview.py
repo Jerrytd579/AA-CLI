@@ -1,4 +1,11 @@
-"""Find newly red placement footprints in a single hotbar selection."""
+"""Compare the field before and after selecting a unit card.
+
+The game draws a translucent preview before a placement is confirmed.
+New red circles can rule out occupied ground. Green highlights can suggest
+a hill platform. Comparing to the original picture avoids mistaking red
+roofs or grass for these overlays. A candidate remains provisional until
+the placement code receives evidence from the game.
+"""
 
 import numpy as np
 from PIL import Image
@@ -8,6 +15,8 @@ def red_gain(base, selected):
     """Include a translucent tint over blue ground without treating blue as red."""
     r0, g0, b0 = np.moveaxis(np.asarray(base, dtype=np.int16), 2, 0)
     r, g, b = np.moveaxis(np.asarray(selected, dtype=np.int16), 2, 0)
+    # Use signed integers for subtraction. On unsigned 8-bit pixels a decrease from 10 to 5
+    # would wrap around to 251 and look like a large increase.
     gain = r - r0
     # Walled City dirt has an existing red bias. Its road turns solid
     # scarlet during selection, unlike a red roof that stays unchanged.
@@ -72,6 +81,7 @@ def neighboring_sites(before, selected, towers, slot, avoid, cursor):
     if before.size != (800,600) or selected.size != before.size:
         return []
     def pixels(p):
+        """Convert a relative site to reference pixels before comparing tower spacing."""
         return round(800*p[0]), round(600*p[1])
     own = [pixels(t.point) for t in towers if t.slot == slot]
     centers = {pixels(t.point): 22 for t in towers}
@@ -163,12 +173,14 @@ def dim_edge_match(before, current):
 def dark_landmarks(before, current):
     """Check fine texture on dim maps when ordinary edges are too faint."""
     def tiles(frame):
+        """Divide fixed terrain into patches so one large spell cannot decide the comparison."""
         a = np.asarray(frame.convert("L"), dtype=np.int16)[110:470,80:720]
         return a.reshape(6,60,8,80).transpose(0,2,1,3)
     old, new = tiles(before), tiles(current)
     if np.median(old) > 55:
         return False
     def gradient(a):
+        """Measure horizontal brightness changes, which preserve edges under uniform lighting."""
         return np.diff(a,axis=-1)
     a,b = gradient(old),gradient(new)
     stable = (abs(a)>=5) & (abs(a-b)<=2) & (abs(old[...,1:]-new[...,1:])<=6)
@@ -185,6 +197,7 @@ def landmarks_match(before, selected, *, require_tint=True):
         return False
 
     def tile(f):
+        """Reduce the picture and retain the central terrain for comparison."""
         small = f.convert("RGB").resize((400, 300), Image.Resampling.BOX)
         return np.asarray(small, dtype=np.int16)[58:215, 25:375]
 
@@ -268,6 +281,7 @@ def blocked_sites(before, selected, sites):
         return set()
 
     def field(f):
+        """Scale both pictures identically before measuring new placement highlights."""
         return f.convert("RGB").resize((400, 300), Image.Resampling.BOX)
 
     mask = red_gain(field(before), field(selected))

@@ -1,4 +1,11 @@
-"""Upgrade confirmed map positions using the fixed left tower panel."""
+"""Upgrade towers at the map locations confirmed during placement.
+
+The manager holds one Tower per copy. The slot number identifies the unit
+type, while the saved position identifies the individual copy. Opening its
+panel enables a fast sequence of clicks on a fixed button. The loop yields
+for card votes and timed abilities. A final independent audit may request
+another pass over the saved positions.
+"""
 import io
 import json
 import os
@@ -11,7 +18,7 @@ from PIL import Image
 
 from .commander import auto_state, enable, switch_offset, switch_state
 from aa_cli.config.fixed import normalized
-from .overview import currency_slots
+from aa_cli.gameplay.squad import currency_slots
 from aa_cli.vision.text import key
 from aa_cli.config.plan import Plan
 from aa_cli.storage.recording import FORMAT, read_member
@@ -54,10 +61,12 @@ def restore(run, path):
 
 
 def panel(f):
+    """Recognize a selected tower by the colors of multiple controls on its left panel."""
     if f.size != (800, 600):
         return False
     # Independent close badge, Sell and targeting landmarks.
     def colors(box):
+        """Split a rectangle into red, green and blue arrays for the panel checks."""
         return np.moveaxis(np.asarray(f.crop(box).convert("RGB")), 2, 0)
     r, g, b = colors((264, 214, 293, 240))
     if ((r > 145) & (g < 114) & (b < 140)).sum() < 145:
@@ -70,6 +79,7 @@ def panel(f):
 
 
 def upgrade_ready(f):
+    """Look for the enabled button fill without depending on a particular price."""
     r, g, b = np.moveaxis(np.asarray(f.crop((160, 371, 258, 391)).convert("RGB")), 2, 0)
     # Roblox highlights ability-unlocking tiers in yellow (Zombie level 1).
     normal = (g > 165) & (b < 120) & ((r < 152) | (r > 200))
@@ -88,6 +98,7 @@ def upgrade_ready(f):
 
 
 def maximum(f, reader):
+    """Require an explicit Max reading before removing this tower from the upgrade cycle."""
     if not panel(f) or upgrade_ready(f):
         return False
     for box in ((165, 276, 250, 303), (173, 370, 250, 392), (144, 232, 233, 255)):
@@ -103,6 +114,7 @@ UPGRADE_PROBES = BASE_PROBES + ((0,-9), (-9,0), (9,0), (0,9), (-7,6), (7,6))
 
 
 def summer_timer(run, frame):
+    """Check for an interrupting card vote only during Summer Hunt."""
     if getattr(run, "level", None) != "Summer Hunt":
         return False
     from aa_cli.modes.summer import timer_visible
@@ -110,6 +122,7 @@ def summer_timer(run, frame):
 
 
 def service_ballot(run, frame):
+    """Yield the panel to a visible Summer card vote before another input."""
     if not summer_timer(run, frame):
         return False
     from aa_cli.modes.summer import vote
@@ -117,6 +130,7 @@ def service_ballot(run, frame):
 
 
 def select_panel(run, tower, *, spending=False):
+    """Probe around a saved map point to select the intended tower."""
     d = run.desktop
     slot = tower.slot
     run.note(f"Slot {slot} | selecting saved tower")
@@ -161,6 +175,7 @@ def select_panel(run, tower, *, spending=False):
 
 
 def ability_on_panel(run, tower, frame, name):
+    """Handle ordinary Auto controls while leaving coordinated supports to their scheduler."""
     if name in {"bulby","ceo"} or "shadowsorcerer" in name or "ritual" in name:
         return
     if tower.automatic or not panel(frame):
@@ -186,6 +201,7 @@ def ability_on_panel(run, tower, frame, name):
 
 
 def panel_rotation(name):
+    """Map a recognized panel title to its scheduled support family when applicable."""
     base = key(name.partition("(")[0])
     if base in ("windsong", "windsongshiny"):
         return "magic"
@@ -194,6 +210,7 @@ def panel_rotation(name):
 
 
 def ritual_ready(frame, reader):
+    """Require both the Ritual form and its specific ability control."""
     return (panel(frame)
             and key(reader.line(frame, (10,228,139,249), .72)) == "shadowsorcererritual"
             and maximum(frame, reader)
@@ -268,6 +285,7 @@ def replace_ritual(run, tower):
 
 
 def same_unit(expected, actual):
+    """Allow a close spelling match while rejecting ambiguous or incompatible names."""
     if expected == actual:
         return True
     if expected in {"zombiorisan","zombiorison"}:
@@ -282,6 +300,7 @@ def same_unit(expected, actual):
 
 
 def read_identity(reader, frame, expected):
+    """Read the panel title and retry a nearby crop if the first reading is unclear."""
     title = reader.line(frame, (10, 228, 139, 249), .72)
     if not title or (expected and not same_unit(expected, key(title))):
         for box in ((8,231,140,247), (10,226,130,250)):
@@ -292,6 +311,7 @@ def read_identity(reader, frame, expected):
 
 
 def upgrade(run, tower, *, retry_summon=True):
+    """Visit one confirmed tower and make a bounded burst of verified purchases."""
     if tower.maxed or run.phase == "placing" or not run.placement_pass_done():
         return
     slot = tower.slot
@@ -351,6 +371,7 @@ def upgrade(run, tower, *, retry_summon=True):
         # The Summer timer can appear while a tower panel remains clickable.
         # Keep the hover predicate free of OCR and mouse input.
         def can_upgrade(fresh):
+            """Check fresh button state and the absence of an interrupting vote at click time."""
             return panel(fresh) and upgrade_ready(fresh) and not summer_timer(run, fresh)
 
         counts = run.overview.farm_upgrades if slot in currency_slots(run.units) else run.overview.team_upgrades
@@ -448,7 +469,13 @@ def close_selected(run, frame):
 
 
 def manage(run):
+    """Run upgrade passes iteratively, distinguishing a new tower from an incomplete final
+    check.
+    """
     result = direct_cycle(run, audit_done=False)
+    # These markers are internal instructions, compared by identity. RESUME preserves
+    # confirmed Max flags after new placements. RECHECK invalidates the flags because the
+    # final count was inconclusive.
     while result is RECHECK or result is RESUME:
         if result is RECHECK:
             for tower in run.manager.towers:
@@ -463,11 +490,13 @@ RESUME = object()
 
 
 def placement_pending(run):
+    """Check for slots intentionally deferred until a break between upgrades."""
     retries = getattr(run, "placement_retries", None)
     return isinstance(retries, dict) and bool(retries)
 
 
 def direct_cycle(run, audit_done):
+    """Apply team priorities, sharing input turns with abilities and placement retries."""
     plan = run.plan if isinstance(getattr(run, "plan", None), Plan) else Plan()
     farms = currency_slots(run.units) if plan.economy_first else set()
     supports = {slot for slot, unit in run.units.items() if unit.rotation and plan.supports_last}
@@ -553,6 +582,8 @@ def direct_cycle(run, audit_done):
                 before = (tower.maxed, tower.automatic, tower.upgrades, tower.max_probe)
                 if upgrade(run, tower):
                     deferred.append(tower)
+                # Several copies can share the same slot. Track stalls by object identity
+                # so an obscured copy cannot delay every other copy.
                 identity = id(tower)
                 if tower.maxed or before != (tower.maxed, tower.automatic, tower.upgrades, tower.max_probe):
                     stalled.pop(identity, None)
@@ -599,10 +630,9 @@ def direct_cycle(run, audit_done):
             from .audit import verify
             if not verify(run):
                 run.note("Final check incomplete. Returning to saved positions")
-                for t in towers:
-                    t.maxed = False
-                    t.max_probe = None
-                return direct_cycle(run, audit_done=True)
+                # The outer loop owns retries so an inconclusive audit cannot
+                # leave nested upgrade cycles waiting on the call stack.
+                return RECHECK
         if audit_done:
             run.note("Direct recheck finished. Independent Max count unconfirmed")
             return watch_match(run, post_max_abilities, recheck=True)
@@ -612,6 +642,7 @@ def direct_cycle(run, audit_done):
 
 
 def watch_match(run, abilities, *, recheck=False):
+    """Keep checking results and outstanding work after ordinary upgrade clicks stop."""
     retry_at = run.clock() + 60 if recheck else None
     from aa_cli.desktop.driver import WindowChanged
     next_jump = run.clock() + 600

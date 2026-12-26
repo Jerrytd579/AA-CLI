@@ -1,7 +1,9 @@
-"""Read the corner map and fit the nearby route to visible terrain.
+"""Translate the small map in the bottom right into local directions.
 
-Everything in this module is read-only. The map is in its own coordinate
-system. A marker or a green line alone never supplies a placement point.
+The map is a sketch. Its pixels have a different scale from the field.
+The avatar arrow supplies position and heading, and the heart marks the
+defended end. The approach reader uses connected road pixels to suggest a
+walk. The route reader gives board.py a shape to match against terrain.
 """
 
 from dataclasses import dataclass
@@ -30,6 +32,7 @@ def green_route(frame):
 
 
 def _components(mask, lo=10, hi=30, limit=360):
+    """Group touching pixels so disconnected dots cannot impersonate a route."""
     # Bound work on bright popups and map-sized areas of solid color.
     if not lo <= mask.sum() <= limit:
         return
@@ -69,6 +72,7 @@ def _arrow(frame, box=BOX):
 
 @dataclass(frozen=True)
 class Approach:
+    """Progress along the lane, a possible movement target and the player marker."""
     progress: float  # fraction of the traced lane measured from the base
     target: tuple[float, float] | None
     marker: tuple[float, float]
@@ -147,6 +151,7 @@ def approach(frame, early=None, *, reference=None):
 
 
 def _dilate(mask, width):
+    """Expand each marked point into nearby pixels to tolerate small gaps."""
     return np.asarray(Image.fromarray(mask.astype(np.uint8)).filter(ImageFilter.MaxFilter(width))) > 0
 
 
@@ -168,10 +173,12 @@ def _bridge(frame, green):
     # Bridge along an axis between visible strokes and icons. Neither
     # isolated red dots nor arbitrary gaps in green become a new lane.
     def before(mask):
+        """Count pixels since the nearest earlier marked point along each row."""
         u = np.arange(mask.shape[1])
         return u - np.maximum.accumulate(np.where(mask, u, -99), axis=1)
 
     def after(mask):
+        """Reverse the rows to make the same distance calculation from the other direction."""
         return before(mask[:, ::-1])[:, ::-1]
 
     joined = green.copy()
@@ -200,6 +207,7 @@ def _strips(mask):
 
 @dataclass
 class Route:
+    """Player position, heading and relative lane offsets measured in the corner map."""
     x: float
     y: float
     heading: float  # clockwise radians, zero points towards the top of the map
@@ -208,6 +216,7 @@ class Route:
 
 
 def read_route(frame, early=None):
+    """Locate the arrow and describe the green route relative to its position."""
     green = green_route(frame)
     if green is None:
         return None

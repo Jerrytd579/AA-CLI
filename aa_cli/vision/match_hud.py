@@ -31,6 +31,7 @@ _STROKES = {
 
 
 def _matrix(mask):
+    """Turn a compact row-by-row description of a character into a pixel array."""
     return np.array([list(row) for row in mask.split("/")], dtype=np.float32)
 
 
@@ -58,6 +59,7 @@ def outlined_price(frame, x, y):
     from PIL import ImageDraw
 
     def read(threshold):
+        """Check the shapes of the bright price digits against a brightness cutoff."""
         tile = frame.crop((x - 26, y - 9, x + 26, y + 10)).getchannel("G")
         mask = tile.point(lambda v: 255 if v > threshold else 0)
         if mask.getpixel((24, 0)) != 255:
@@ -104,8 +106,11 @@ def outlined_price(frame, x, y):
 def _decode(pixels):
     """Align the whole run. A poor fit or conflicting second reading is unsafe."""
 
+    # Many different first digits can lead to the same remaining columns. Cache each suffix
+    # so the search solves it once.
     @lru_cache(None)
     def paths(start):
+        """Try digit widths from this column and keep the cheapest complete readings."""
         if start == pixels.shape[1]:
             return [(0.0, "")]
         matches = []
@@ -131,13 +136,16 @@ def _decode(pixels):
 
 
 def _local_amount(text):
+    """Strip a trailing currency symbol read as Y before parsing the amount."""
     # The yen sign sometimes looks like a Latin Y to OCR. Only accept that
     # spelling in the verified currency strip, never on the general UI.
     return amount(re.sub(r"(?<=\d)\s*[Yy]$", "", text.strip()))
 
 
 def _cash(words, frame, reader):
+    """Prefer an unambiguous balance near the expected center of the hotbar."""
     def values(items):
+        """Collect plausible balances from the expected area of this group of words."""
         results = set()
         for word in items:
             value = _local_amount(word.text)
@@ -155,6 +163,7 @@ def _cash(words, frame, reader):
 
 
 def _ocr_price(frame, rect, reader):
+    """Ask for repeated agreement on an enlarged crop when digit matching is unclear."""
     card = frame.crop(rect)
     values = []
     for scale in (6, 10, 8):
@@ -167,10 +176,15 @@ def _ocr_price(frame, rect, reader):
 
 
 class CompactHUD:
+    """Read the balance and numbered cards from the compact bottom bar."""
     def __init__(self):
+        """Start with an empty price cache for this match."""
         self.previous = {}
 
     def read(self, frame, words, reader):
+        """Return cash and cards, decline a different layout, or raise HudPending on ambiguous
+        prices.
+        """
         if not isinstance(frame, Image.Image) or frame.size != (800, 600):
             return None
         strip = np.asarray(frame.crop((0, 512, 800, 576)).convert("RGB"), dtype=np.float32)
@@ -249,6 +263,8 @@ class CompactHUD:
             if end - start < 6:
                 raise HudPending(problem)
             left, stop = x - 30 + start, x - 30 + end
+            # A glyph is the image of a printed character. Reuse an earlier amount only
+            # when both the dimensions and pixel values of its digits still match.
             glyphs = ink[y : y + 5, left:stop]
             prev = self.previous.get(slot)
             if prev and glyphs.shape == prev[0].shape and np.abs(glyphs - prev[0]).mean() < 0.12:

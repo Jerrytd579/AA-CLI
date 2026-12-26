@@ -1,4 +1,11 @@
-"""Find a visible corridor and distinguish possible raised ledges along it."""
+"""Estimate where enemies walk and rank nearby locations for towers.
+
+The enemy lane is a set of (column, row) cells in a small version of the
+image. Ground and hill candidates use fractions of the full frame instead.
+detect_board() collects the evidence, rank_sites() proposes positions, and
+LaneCoverage tracks which parts of the road those positions could reach.
+Actual placement still needs confirmation from the game.
+"""
 
 from collections import deque
 from itertools import pairwise
@@ -56,6 +63,7 @@ def enemy_lane(frame, size, bounds):
     left, top, right, bottom = bounds
 
     def cell(x, y):
+        """Convert a point from reference pixels to an integer analysis cell."""
         return int(x * cols / 800), int(y * rows / 600)
 
     # The feet are slightly below the HP label. Only extend to a second
@@ -65,6 +73,7 @@ def enemy_lane(frame, size, bounds):
     small = np.asarray(frame.convert("RGB").resize(size, Image.Resampling.BOX), dtype=float)
 
     def ridge(points, dx, dy):
+        """Check for a contrasting strip between enemy labels before connecting a bend."""
         hits = 0
         for a, c in points:
             center = small[c, a]
@@ -148,6 +157,7 @@ def arrow_lane(samples, frame, size, bounds):
         return set()
     mask = np.zeros(size[::-1], np.uint8)
     def grid(p):
+        """Project an opening arrow point into the lane grid."""
         return (int(p[0]*size[0]/800), int(p[1]*size[1]/600))
     for p in points:
         for q in points:
@@ -168,6 +178,7 @@ def arrow_lane(samples, frame, size, bounds):
 
 
 def detect_board(frames, *, early_route=None, report=None, arrows=()):
+    """Combine map evidence and return ground sites, hill sites, lane cells and grid size."""
     cols = 104
     rows = max(24, round(cols * frames[-1].height / frames[-1].width))
     size = cols, rows
@@ -178,12 +189,16 @@ def detect_board(frames, *, early_route=None, report=None, arrows=()):
         round(0.85 * cols),
         round(0.74 * rows),
     )
+    # Opening arrows trace real movement while the minimap shows a tiny overhead sketch.
+    # The sketch must line up with the visible terrain before it can inform a placement.
     route = read_route(frames[-1], early_route)
     traced = arrow_lane(arrows, frames[-1], size, bounds)
     lane = route_lane(route, small, bounds)
     if traced:
         if report is not None:
             report.update(source="Opening arrows")
+        # Merge the two estimates only with substantial overlap. Otherwise the more direct
+        # arrow trace wins.
         if lane and len(traced & lane) >= .65 * len(traced):
             traced |= lane
             if report is not None:
@@ -233,6 +248,7 @@ def dim_road(small, bounds):
 
 
 def terrain_lane(frames, small, bounds, report):
+    """Find connected patches of similar ground color and rank likely road shapes."""
     cols, rows = size = small.size
     if report is not None:
         report.update(source="Terrain")
@@ -242,6 +258,8 @@ def terrain_lane(frames, small, bounds, report):
     # A wide absolute tolerance merges dim roads with adjacent grass
     # and rooftops. Scale it down on low-luminance views.
     interior = np.asarray(small.convert("L"))[t:b,l:r]
+    # The median is a typical brightness in the play area. On a dark map even a small color
+    # difference can distinguish two surfaces.
     tolerance = 20 if np.median(interior) < 65 else 32
     seen = set()
     options = []
@@ -347,6 +365,7 @@ def rank_sites(small, lane, bounds):
     # hypothesis. The game's placement receipt decides whether it was legal.
     # 3x3 means and deviations for all surfaces, including ledges.
     def average(a):
+        """Smooth a local neighborhood so single bright pixels cannot dominate the score."""
         return sum(a[dy : dy + rows, dx : dx + cols] for dy in range(3) for dx in range(3)) / 9
 
     pixels = np.pad(np.asarray(small, dtype=float), ((1, 1), (1, 1), (0, 0)))
@@ -360,6 +379,7 @@ def rank_sites(small, lane, bounds):
     strengths = 0.4 * edge + 0.9 * np.maximum(-20, drop) - std.sum(axis=2) / 6 - 40 * faces
 
     def ledge(site):
+        """Look up the local platform edge strength of a proposed site."""
         return float(strengths[int(site[1] * rows), int(site[0] * cols)])
 
     # Also scan terraces along the rest of the visible lane. A hill-only card
@@ -419,12 +439,14 @@ class LaneCoverage:
     """Prefer strong bend coverage and give uncovered lane segments extra weight."""
 
     def __init__(self, lane, size, sites):
+        """Build the cell sets reachable from each candidate before any unit is placed."""
         self.lane, self.size = lane, size
         self.covered = set()
         self.reach = {}
         self.extend(sites)
 
     def extend(self, sites):
+        """Add coverage for later sites discovered while a unit is selected."""
         cols, rows = self.size
         for point in sites:
             x, y = point[0] * cols, point[1] * rows
@@ -433,9 +455,11 @@ class LaneCoverage:
             }
 
     def confirm(self, site):
+        """Mark the estimated lane cells covered by a confirmed tower."""
         self.covered.update(self.reach.get(site, ()))
 
     def near_lane(self, candidates):
+        """Keep sites near reliable lane cells, broadening the search when none are left."""
         candidates = list(candidates)
         self.extend(p for p in candidates if p not in self.reach)
         # Isolated terrain pixels do not establish a route for clustering.
@@ -450,6 +474,7 @@ class LaneCoverage:
         return near or [p for p in candidates if self.reach[p]] or candidates
 
     def best(self, candidates):
+        """Favor useful total coverage plus extra weight for previously uncovered lane cells."""
         # Keep terrain rank as a prior: weak ledge candidates should only be
         # explored after the more convincing platform tops have been tried.
         shortlist = self.near_lane(candidates)[:8]
@@ -463,6 +488,7 @@ def preview_road(before, preview, *, edges=False):
         return None
     size = (104, 78)
     def small(frame):
+        """Reduce two views to the same grid so road highlights can be compared cell by cell."""
         return frame.convert("RGB").resize(size, Image.Resampling.BOX)
     base = small(before)
     r, g, b = np.asarray(small(preview), dtype=int).transpose(2, 0, 1)

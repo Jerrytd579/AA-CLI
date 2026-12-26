@@ -12,7 +12,8 @@ from test_order import Drawer
 from aa_cli.vision.board import LaneCoverage
 from aa_cli.vision.field import Card, Hud, Word, hud, placement_feedback, reported_limit
 from aa_cli.gameplay.live import Run
-from aa_cli.gameplay.overview import Row, currency_slots
+from aa_cli.gameplay.overview import Row
+from aa_cli.gameplay.squad import currency_slots
 from aa_cli.vision.signals import feedback_lines, horizon_visible, selection_count
 from aa_cli.gameplay.squad import Unit
 

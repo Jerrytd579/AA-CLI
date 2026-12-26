@@ -1,4 +1,10 @@
-"""Economy-first upgrades on the visible 800 x 600 Unit Overview."""
+"""Read the scrollable Unit Overview and manage its own controls.
+
+The main visual route upgrades by clicking saved map positions. Its final
+audit uses this drawer as an independent view. The older price-based path
+also uses it for team upgrades. Auto Upgrades in this drawer and the Auto
+ability switch on a selected unit change different game settings.
+"""
 
 import re
 import time
@@ -13,6 +19,7 @@ from aa_cli.config.fixed import normalized
 from aa_cli.vision.match_hud import outlined_price
 from aa_cli.vision.signals import FIELD
 from aa_cli.vision.text import key
+from .squad import currency_slots
 
 TITLE = (550, 49, 774, 88)
 # Roblox draws its own cursor over hovered text. Keep its tip on the
@@ -20,11 +27,6 @@ TITLE = (550, 49, 774, 88)
 AUTO = normalized((614, 463))
 LIST = normalized((664, 308))
 UPGRADE_INTERVAL = 0.18
-
-
-def currency_slots(units):
-    """Only confirmed CEO and Bulby names grant income priority."""
-    return {slot for slot, unit in units.items() if key(unit.name) in {"ceo", "bulby"}}
 
 
 def arrow(frame, opened):
@@ -61,6 +63,7 @@ def arrow(frame, opened):
 
 
 def overview_visible(frame, reader):
+    """Require the open tab shape and title before treating the right side as a drawer."""
     if not arrow(frame, True) or not hasattr(type(reader), "line"):
         return False
     return any(key(reader.line(frame, box, 0.84)) == "unitoverview"
@@ -79,6 +82,7 @@ def auto_state(frame, reader):
     readings.append(key(reader.line(zoom, (0, 0, 316, 72), 0.76)))
 
     def parse(text):
+        """Interpret a readable Auto Upgrades label, leaving uncertain fragments unresolved."""
         match = re.fullmatch(r"auto(?:upgrade|upg)s?(.*)", text)
         if not match:
             return None
@@ -109,16 +113,20 @@ def auto_state(frame, reader):
 
 
 def portrait(frame, x, y, radius):
+    """Turn a face crop into a brightness-adjusted vector for comparing portraits."""
     tile = frame.crop((x - radius, y - radius, x + radius, y + radius)).resize(
         (16, 16), Image.Resampling.BOX
     )
     values = np.asarray(tile.convert("RGB"), dtype=float)[4:12, 1:15].ravel()
+    # Center and scale the array so a brighter copy of the same face still looks similar.
+    # The dot product of two such vectors measures how closely their color patterns align.
     values -= values.mean()
     return values / max(np.linalg.norm(values), 1)
 
 
 @dataclass(frozen=True)
 class Row:
+    """One visible overview tile with a button center, identity and optional cost."""
     x: int
     y: int
     slot: int
@@ -126,6 +134,7 @@ class Row:
 
     @property
     def button(self):
+        """Aim on the padding beside the text so hovering leaves the label readable."""
         return normalized((self.x + 21, self.y + 6))
 
 
@@ -167,6 +176,7 @@ def same_page(before, after):
 
 
 def green_button(frame, x, y):
+    """Check how much of the action button has the enabled green fill."""
     region = np.asarray(frame.crop((x - 24, y - 9, x + 24, y + 9)).convert("RGB"))
     r, g, b = np.moveaxis(region, 2, 0)
     return ((g > 158) & (r < 129) & (b < 143)).mean() > 0.25
@@ -181,6 +191,7 @@ def progress_width(frame, row):
 
 
 def upgrade_cost(frame, reader, x, y):
+    """Return zero for explicit Max, a measured cost when known, or None on ambiguity."""
     green = green_button(frame, x, y)
     if green and (price := outlined_price(frame, x, y)):
         return price
@@ -203,7 +214,9 @@ class DrawerUnavailable(ValueError):
 
 
 class Overview:
+    """Control the scrollable team list separately from the left-hand tower panel."""
     def __init__(self, run):
+        """Start a match with no cached portraits or completed upgrade passes."""
         self.run = run
         self.refs = {}
         self.status = ""
@@ -215,15 +228,18 @@ class Overview:
         self.direction = -1
 
     def remember(self, frame):
+        """Save a small image of each hotbar face before opening the overview."""
         if frame.size == (800, 600):
             self.refs = {i: portrait(frame, 239 + 64 * (i - 1), 543, 28) for i in self.run.units}
 
     def identify(self, frame, x, y):
+        """Match an overview tile to a known slot by name or portrait similarity."""
         # Compare with all six possible hotbar positions. Never equate
         # Overview row order with hotbar order or assume the first two tiles.
         px, py = x - 56, y + 11
 
         def exact(text):
+            """Accept a text label only when it points to one known unit."""
             label = key(text)
             matches = [i for i, u in self.run.units.items() if len(label) >= 3 and label == key(u.name)]
             return matches[0] if len(matches) == 1 else None
@@ -267,6 +283,7 @@ class Overview:
         return None
 
     def targets(self, frame, needed):
+        """Collect the visible tiles that belong to the requested slots."""
         result = []
         for x, y in rows(frame):
             slot = self.identify(frame, x, y)
@@ -280,10 +297,12 @@ class Overview:
         return result
 
     def note(self, message):
+        """Keep drawer status and the general session message synchronized."""
         self.status = message
         self.run.note(message)
 
     def tab(self, frame, opened):
+        """Hover and click the correctly oriented tab to change drawer visibility."""
         r = self.run
         if not opened and (r.phase != "overview" or not r.deployed()):
             raise ValueError("Unit Overview requires a confirmed cap for each occupied slot.")
@@ -295,6 +314,7 @@ class Overview:
         point = (point[0] + 8 / 800, point[1])
 
         def still(fresh):
+            """Check the icon again while allowing the cursor to cover some of its pixels."""
             if arrow(fresh, opened):
                 return not opened or overview_visible(fresh, r.reader)
             # The hover tint and cursor can mask the F. The unoccluded
@@ -316,6 +336,7 @@ class Overview:
         r = self.run
 
         def scan(f):
+            """Recognize drawer landmarks quickly and defer unusual frames to the full reader."""
             if arrow(f, False) and not arrow(f, True):
                 return [FIELD]
             if overview_visible(f, r.reader):
@@ -354,6 +375,7 @@ class Overview:
         return r.frame
 
     def drawer(self, opened):
+        """Open or close the drawer and wait until the expected layout appears."""
         r = self.run
         for attempt in range(8):
             f = self.read()
@@ -370,6 +392,7 @@ class Overview:
         raise ValueError("Unit Overview did not finish closing.")
 
     def set_auto(self, enabled):
+        """Verify the current switch state, request a change once and check the result."""
         r = self.run
         if r.phase != "overview" or not r.deployed():
             raise ValueError("Auto Upg requires a confirmed cap for every slot.")
@@ -404,6 +427,7 @@ class Overview:
         )
 
     def cash(self, frame):
+        """Read the balance from the small rectangle used while the drawer is open."""
         text = self.run.reader.line(frame, (359, 484, 452, 512), 0.82)
         return amount(re.sub(r"(?<=\d)[Yy]$", "", text))
 
@@ -420,6 +444,7 @@ class Overview:
         before = None
 
         def same_card(f):
+            """Verify that a scroll or animation has not replaced the selected tile."""
             return (
                 overview_visible(f, r.reader)
                 and (row.x, row.y) in rows(f)
@@ -427,6 +452,7 @@ class Overview:
             )
 
         def valid(f):
+            """Check the tile and spending conditions on the last frame before purchase."""
             nonlocal before
             if not same_card(f) or auto_state(f, r.reader) is not False:
                 return False
@@ -484,11 +510,13 @@ class Overview:
         face = portrait(source, x-56, y+11, 22)
 
         def matches(f):
+            """Compare the current face to the target or verify the same slot again."""
             if team and float(face @ portrait(f, x-56, y+11, 22)) >= 0.84:
                 return True
             return self.identify(f, x, y) == row.slot
 
         def valid(f):
+            """Require the same visible row, unit and enabled button for every purchase."""
             if not any(cx == x and abs(cy-y) <= 3 for cx, cy in rows(f)):
                 return False
             for box, ref in zip((switch, title), baseline):
@@ -575,6 +603,7 @@ class Overview:
                 return
 
     def farms(self, needed):
+        """Work through the expected income copies, stopping on incomplete evidence."""
         r = self.run
         maxed = Counter()
         scrolls = stalls = 0
@@ -645,6 +674,7 @@ class Overview:
             scrolls += 1
 
     def upgrade(self):
+        """Run the overview-based workflow only after every placement is complete."""
         r = self.run
         if r.phase != "overview" or not r.deployed():
             raise ValueError("Cannot upgrade before every occupied hotbar slot reaches its limit.")

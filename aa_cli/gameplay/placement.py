@@ -10,7 +10,7 @@ before another click can accidentally spend currency twice.
 from PIL import Image
 from math import cos, dist, radians, sin
 from .commander import MAX_SPAN, distance
-from .overview import currency_slots
+from aa_cli.gameplay.squad import currency_slots
 from .squad import Tower, Unit, terrain_restriction
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite
@@ -54,7 +54,6 @@ class PlacementMixin:
             # Start the buff clock while the rest of the team deploys.
             # Keep the current slot until its last click has a receipt.
             active = self.unresolved_click[0] if self.unresolved_click else None
-            from .overview import currency_slots
             # Establish coverage before committing to four support placements.
             income = currency_slots(self.units)
             def priority(s):
@@ -243,7 +242,6 @@ class PlacementMixin:
             return min(candidates, key=lambda p: (max(distance(p, q) for q in points),
                                                    sum(distance(p, q) for q in points)))
         if unit.rotation == "magic" and self.manager.towers:
-            from .overview import currency_slots
             income = currency_slots(self.units)
             damage = [t.point for t in self.manager.towers
                       if t.slot not in income and not self.units[t.slot].support]

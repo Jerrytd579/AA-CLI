@@ -30,7 +30,13 @@ NAMED_CASTS = {
 KNOWN_TERRAIN = {"honey": "hill", "carrot": "hill", "player": "ground"}
 
 
+def currency_slots(units):
+    """Only confirmed CEO and Bulby names grant income priority."""
+    return {slot for slot, unit in units.items() if key(unit.name) in {"ceo", "bulby"}}
+
+
 def known_terrain(title):
+    """Use a recognized base name to suggest ground, hill or another placement rule."""
     base = title.partition("(")[0].strip().casefold()
     return KNOWN_TERRAIN.get(base, "unknown")
 DANGEROUS = re.compile(
@@ -41,16 +47,19 @@ DANGEROUS = re.compile(
 
 @dataclass
 class Unit:
+    """The identity and placement requirements associated with one hotbar slot."""
     name: str = ""
     terrain: str = "unknown"
 
     @property
     def support(self):
+        """Identify units that strengthen allies, ignoring cosmetic suffixes."""
         name = re.sub(r"\s*\((?:shiny|skin)\)$", "", self.name.strip().casefold())
         return "physical" if name in ("commander (erwin)", "erwin (commander)") else SUPPORTS.get(name)
 
     @property
     def rotation(self):
+        """Restrict the coordinated four-unit schedule to the supported families."""
         if self.support == "physical":
             return "physical"
         if self.support == "magic" and self.name.partition("(")[0].lower().replace(" ", "") == "windsong":
@@ -59,6 +68,7 @@ class Unit:
 
 
 def identify(words, fallback=""):
+    """Infer a unit from its hover text and optional portrait match."""
     lines = [w.text.strip() for w in sorted(words, key=lambda w: w.y)]
     text = "\n".join(lines)
     terrain = re.search(
@@ -100,6 +110,7 @@ def identify(words, fallback=""):
 
 
 def terrain_restriction(words):
+    """Read placement feedback that tells us a unit belongs on different terrain."""
     text = " ".join(w.text.lower() for w in words if 0.15 < w.x < 0.85 and 0.05 < w.y < 0.8)
     for term in ("hill", "ground"):
         if re.search(r"(?:only|must|requires?).{0,32}\b" + term + r"s?\b", text):
@@ -109,6 +120,7 @@ def terrain_restriction(words):
 
 @dataclass
 class Tower:
+    """One confirmed copy, with its own position, upgrade status and ability checks."""
     slot: int
     point: tuple
     upgrades: int = 0
@@ -120,15 +132,19 @@ class Tower:
     auto_visible: bool = False
     ability_probe: int = 0
     upgrade_probe: int = 0
+    # A probe stores evidence from a previous check. A later visit can compare against it
+    # before treating this individual copy as complete.
     max_probe: tuple | None = None
     selected_probe: tuple | None = None
 
 
 def panel_words(words):
+    """Keep text that lies inside the selected tower panel."""
     return [w for w in words if 0.025 < w.x < 0.57 and 0.12 < w.y < 0.88]
 
 
 def upgrade_price(words):
+    """Locate a price associated with the upgrade control."""
     for w in words:
         if "upgrade" not in w.text.lower():
             continue
@@ -146,6 +162,7 @@ def upgrade_price(words):
 
 
 def auto_button(words, state):
+    """Find an explicit automatic ability control on the selected panel."""
     explicit = label(
         words,
         "auto ability " + state,
@@ -218,6 +235,7 @@ def same_action(reader, frame, fresh, button):
 
 
 def cooldown(words):
+    """Parse a visible duration in seconds, rejecting implausible timer values."""
     for w in words:
         m = re.fullmatch(
             r"(?:cooldown\s*[:\-]?\s*)?(\d+(?:\.\d+)?)\s*s(?:ec(?:onds?)?)?",
@@ -230,7 +248,9 @@ def cooldown(words):
 
 
 class Manager:
+    """Retain confirmed towers and the shared support schedule for one match."""
     def __init__(self, run):
+        """Start with empty tower and timing records for this field."""
         self.run = run
         self.schedule = SupportSchedule()
         self.commander = self.schedule.commander
@@ -242,6 +262,7 @@ class Manager:
         self.first_expires = {}
 
     def open(self, tower):
+        """Select a stored position and inspect the new panel before acting on it."""
         run = self.run
         if run.last_hud.panel:
             run.close_panel()
@@ -275,6 +296,7 @@ class Manager:
         return hud, words
 
     def press(self, button, latest=None):
+        """Guard a panel interaction against a changed selection or stale button."""
         run = self.run
         point = (button.x, button.y)
         if not hasattr(type(run.desktop), "confirmed_click"):
@@ -282,6 +304,7 @@ class Manager:
             return True
 
         def current(f):
+            """Require the hovered action and optional extra conditions to remain valid."""
             return same_action(run.reader, run.frame, f, button) and (
                 latest is None or time.monotonic() <= latest
             )
@@ -306,6 +329,7 @@ class Manager:
         return None
 
     def due(self, tower, now):
+        """Decide whether this copy is eligible for another ability check."""
         if getattr(self.run, "visual_mode", False) is True and self.run.units[tower.slot].rotation:
             return False
         if self.run.units[tower.slot].support == "physical":
@@ -316,6 +340,7 @@ class Manager:
         return not family or self.next_group[family] <= now
 
     def ability(self, tower, now):
+        """Inspect the available ability and update this tower's next eligible time."""
         run = self.run
         if getattr(run, "visual_mode", False) is True and run.units[tower.slot].rotation:
             return
@@ -403,6 +428,7 @@ class Manager:
             )
 
     def upgrade(self, tower, now):
+        """In the price-based path, confirm the spend against the observed balance."""
         run = self.run
         if run.phase == "placing" or not run.deployed():
             return
@@ -428,6 +454,7 @@ class Manager:
         raise ValueError("Upgrade spend could not be confirmed.")
 
     def tick(self, allow_upgrade):
+        """Choose one due support, upgrade or ordinary ability and then release the panel."""
         now = time.monotonic()
         due = [t for t in self.towers if self.due(t, now)]
         if self.run.visual_mode is True:

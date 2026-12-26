@@ -1,12 +1,23 @@
-"""Compare fixed terrain around the avatar, excluding UI and player effects."""
+"""Compare fixed scenery to tell a camera change from a moving effect.
+
+A pose describes how a scene rotated, scaled and shifted. It helps decide
+whether old click points still line up. A separate offset gives signed
+horizontal and vertical movement for translating points. None means the
+comparison was inconclusive. It must never be treated as a measured zero.
+"""
 import math
 import numpy as np
 
 
 def terrain_pose(before, after):
+    """Estimate rotation in degrees, zoom ratio and center displacement in pixels, or return
+    None when the terrain evidence is weak.
+    """
     import cv2
     if before.size != (800, 600) or after.size != before.size:
         return None
+    # White pixels allow matching. Exclude the moving avatar, combat effects and fixed
+    # controls because none reliably follows the ground.
     mask = np.zeros((600, 800), np.uint8)
     mask[123:452, 48:750] = 255
     mask[220:380, 320:480] = 0
@@ -14,6 +25,9 @@ def terrain_pose(before, after):
     mask[120:201, 245:555] = 0
     mask[180:357, :110] = 0
     mask[:, 625:] = 0
+    # SIFT describes distinctive corners and textures using nearby brightness changes. A
+    # point should resemble its best match much more than its second best, or a repeating
+    # floor pattern can pair with the wrong tile.
     detector = cv2.SIFT_create(nfeatures=2400)
     a, b = [detector.detectAndCompute(np.asarray(f.convert("L")), mask) for f in (before, after)]
     if min(len(a[0]), len(b[0])) < 12:
@@ -24,12 +38,17 @@ def terrain_pose(before, after):
         return None
     src = np.float32([a[0][m.queryIdx].pt for m in pairs])
     dst = np.float32([b[0][m.trainIdx].pt for m in pairs])
+    # Fit one shift, rotation and scale to many pairs. The robust fit ignores outliers such
+    # as enemies. Require agreement across a wide area to avoid tracking a single moving
+    # object.
     matrix, good = cv2.estimateAffinePartial2D(src, dst, ransacReprojThreshold=3)
     if matrix is None or good.sum() < max(16, .27 * len(src)):
         return None
     points = src[good.ravel() != 0]
     if np.ptp(points[:, 0]) < 220 or np.ptp(points[:, 1]) < 100:
         return None
+    # Measure displacement at the center, where the avatar stands. A rotation around the
+    # center can move the corners a long way while leaving this point almost still.
     offset = matrix @ [400, 300, 1] - [400, 300]
     return (math.degrees(math.atan2(matrix[1, 0], matrix[0, 0])),
             math.hypot(*matrix[:, 0]), float(np.linalg.norm(offset)))
@@ -79,9 +98,13 @@ def field_offset(before, after):
 
 
 def _patch_offset(before, after, mode):
+    """Estimate a signed pixel shift from patches agreeing across the field."""
     import cv2
 
     def edges(f):
+        """Subtract a blurred copy from a sharper one to emphasize local outlines over
+        lighting.
+        """
         pixels = np.asarray(f.convert(mode), dtype=np.float32)
         return cv2.GaussianBlur(pixels,(3,3),.75)-cv2.GaussianBlur(pixels,(13,13),3.2)
 
@@ -101,6 +124,9 @@ def _patch_offset(before, after, mode):
             if contrast < .65:
                 continue
             extent=radius+size
+            # Slide the patch over a small search window. Each score measures how well the
+            # same details line up at that offset. A second strong peak suggests a repeated
+            # texture.
             scores=cv2.matchTemplate(b[y-extent:y+extent,x-extent:x+extent],patch,cv2.TM_CCOEFF_NORMED)
             _,score,_,(i,j)=cv2.minMaxLoc(scores)
             if score<.79:
@@ -143,6 +169,7 @@ def fixed_edges(before, after):
 
 
 def close_view(before, after, pose):
+    """Accept small differences only when terrain or edge checks support alignment."""
     if aligned(pose):
         return True
     if pose is not None and (abs(pose[0])>=.8 or abs(pose[1]-1)>=.016 or pose[2]>7):
@@ -158,4 +185,5 @@ def close_view(before, after, pose):
 
 
 def aligned(pose):
+    """Check the angle, scale and center displacement against the click tolerances."""
     return pose is not None and abs(pose[0]) < .8 and abs(pose[1]-1) < .016 and pose[2] < 5
