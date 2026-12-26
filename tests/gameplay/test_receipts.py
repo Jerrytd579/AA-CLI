@@ -431,6 +431,51 @@ class FieldChecks(unittest.TestCase):
         self.assertEqual(placement_feedback("Cannot place on the path"), "terrain")
         self.assertIsNone(reported_limit([Word(LIMIT, 0.08, 0.77)]))
 
+    def test_vote_before_either_press_preserves_the_previous_attempt(self):
+        """The card may be pressed, but a new vote must prevent the map press."""
+        from aa_cli.gameplay.errors import BallotInterrupted
+
+        for on_map in (False, True):
+            with self.subTest(on_map=on_map):
+                r = run()
+                r.level = "Summer Hunt"
+                prior = (2, NEAR, r.clock())
+                r.pending_attempt = prior
+                observation = Hud(None, r.initial, "", False)
+                r.observe = MagicMock(return_value=observation)
+                r.next_site = MagicMock(return_value=SITE)
+                r.refresh_priority_unit = MagicMock()
+                r.aim_preview = MagicMock(return_value=(SITE, observation))
+                r.check_counter = MagicMock(return_value=False)
+                r.confirm_attempt = MagicMock()
+                presses = []
+
+                class Device:
+                    deselect = MagicMock()
+
+                    def confirmed_click(self, point, verify, **kwargs):
+                        if not verify(r.frame):
+                            return False
+                        presses.append(point)
+                        return True
+
+                r.desktop = Device()
+                answers = [False, True] if on_map else [True]
+                with patch("aa_cli.modes.summer.prompt", side_effect=answers):
+                    if on_map:
+                        with self.assertRaises(BallotInterrupted):
+                            r.place(rounds=1)
+                        r.desktop.deselect.assert_called_once()
+                    else:
+                        r.place(rounds=1)
+                        r.aim_preview.assert_not_called()
+                self.assertEqual(len(presses), int(on_map))
+                self.assertNotIn(SITE, presses)
+                self.assertEqual(r.pending_attempt, prior)
+                self.assertFalse(any(r.placement_stalls.values()))
+                self.assertFalse(r.used)
+                r.confirm_attempt.assert_not_called()
+
     def test_ballot_interrupt_does_not_consume_a_placement_site(self):
         from PIL import Image
 

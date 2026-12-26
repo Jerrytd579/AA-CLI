@@ -33,6 +33,10 @@ from aa_cli.config.fixed import SIZE, hotbar_center, normalized
 
 
 
+# Changes in this strip of gold digits indicate that income may have arrived.
+BALANCE_BOX = (365, 489, 436, 508)
+
+
 class PlacementMixin:
     """Methods of Run for choosing a slot and proving one placement at a time."""
     def cards(self, obs):
@@ -327,7 +331,7 @@ class PlacementMixin:
             self.placement_stalls[slot] = max(0, self.placement_stalls[slot] - 1)
             self.funds_until = self.clock() + 2.4
             if self.visual_mode and getattr(self.frame,"size",None)==SIZE:
-                self.funds_watch = (slot, self.clock()+7, self.frame.crop((365,489,436,508)))
+                self.funds_watch = (slot, self.clock()+7, self.frame.crop(BALANCE_BOX))
             self.note(f"Slot {slot} needs income. Retrying the same card")
         else:
             raise ValueError("Unexpected placement response. Upgrades withheld.")
@@ -816,14 +820,271 @@ class PlacementMixin:
         self.wait(1.5)
         return True
 
+    def _yield_placement(self, obs, slot):
+        """Give an open panel, timed ability or mode action this turn of the mouse.
+
+        True asks the caller to start over with a fresh screenshot. The old
+        observation may already be stale after processing the interruption.
+        """
+        if self.visual_mode and not self.attempts[slot] and not obs.panel and not obs.placement_hint:
+            self.refresh_priority_unit(slot, self.frame)
+        if obs.panel:
+            # An upgrade UI opened by the game may cover the next site.
+            self.close_panel()
+            return True
+        if not obs.placement_hint and self.manager.schedule.service(self):
+            return True
+        # A crowded placement can occupy the mouse for over four seconds.
+        # Leave the panel closed until service is due, and keep reading votes.
+        if (self.visual_mode and not obs.placement_hint and not self.unresolved_click
+                and self.manager.schedule.upcoming(self, 5.0)):
+            self.wait(.15)
+            return True
+        if (self.hordes and not self.hordes_checked and self.manager.towers
+                and self.level == "Heaven's Stadium Climb"
+                and not obs.placement_hint and not self.unresolved_click):
+            from aa_cli.modes.stadium import enable_hordes
+            self.hordes_checked = True
+            enable_hordes(self)
+            return True
+        return self.jump_due(obs)
+
+    def _await_feedback(self, obs, slot):
+        """Wait out a stale notice or resolve a late response before selecting a new card."""
+        if self.visual_mode and self.clock() < self.funds_until:
+            # Let a previous low-balance toast clear before a new press.
+            self.wait(0.2)
+            return True
+        if self.visual_mode and self.funds_watch:
+            watched, until, crop = self.funds_watch
+            if (slot == watched and self.clock()<until and not obs.feedback and
+                    not self.pending_attempt):
+                # Compare only the gold digit mask. Animated scenery is irrelevant.
+                if not balance_changed(crop,self.frame.crop(BALANCE_BOX)):
+                    self.wait(.35)
+                    return True
+            self.funds_watch = None
+        if obs.feedback and obs.feedback != "funds":
+            # A server response can arrive after the final receipt scan.
+            # Only the most recently attempted card can own that message.
+            last = self.pending_attempt
+            if (
+                self.visual_mode
+                and obs.feedback == "cap"
+                and last
+                and last[0] == slot
+                and self.clock() - last[2] <= 5
+            ):
+                self.refusal(slot, last[1], "cap")
+                return True
+            # Don't attribute an old cap banner to a new card.
+            self.note(f"Slot {slot} | waiting for the previous message to clear")
+            self.wait(0.19)
+            return True
+        return False
+
+    def _extend_ground(self):
+        """Add candidate points to both the search list and the lane coverage model."""
+        extra = open_ground(self.frame, self.sites, self.used)
+        self.sites.extend(extra)
+        if self.coverage:
+            self.coverage.extend(extra)
+        return extra
+
+    def _starting_site(self, slot):
+        """Try new ground first and allow previously uncertain points on a second pass."""
+        if (self.visual_mode and slot not in self.extra_sites
+                and self.units[slot].terrain != "hill"
+                and (len(self.unverified[slot]) >= 4 or self.placement_stalls[slot] >= 5)):
+            extra = self._extend_ground()
+            self.extra_sites[slot] = extra
+            self.note(f"Slot {slot} | checking {len(extra)} more open ground sites")
+        site = self.next_site(slot, set(self.unverified[slot]))
+        if self.visual_mode and self.units[slot].terrain == "hill":
+            # Hover away until selecting this slot reveals the green platforms.
+            return (.50, .74)
+        if site is None:
+            self.unverified[slot].clear()
+            site = self.next_site(slot)
+        return site
+
+    def _summer_vote_visible(self, frame):
+        """A ballot can appear between choosing a slot and clicking the map."""
+        if self.level != "Summer Hunt":
+            return False
+        from aa_cli.modes.summer import prompt
+        return prompt(frame, self.reader)
+
+    def _begin_attempt(self, slot, card):
+        """Count an attempt and refresh the unit or terrain after repeated failures."""
+        self.attempts[slot] += 1
+        self.placement_stalls[slot] += 1
+        if self.placement_stalls[slot] == 5 and slot in self.deferred:
+            self.note(f"Slot {slot}: repeated preview failures. Inspecting the unit tooltip.")
+            self.inspect_card(slot, card)
+        if not self.visual_mode and self.placement_stalls[slot] == 20:
+            self.note(f"Slot {slot}: refreshing terrain after 20 attempts")
+            self.unverified[slot].clear()
+            self.rejected[slot].clear()
+            self.desktop.deselect()
+            self.wait(.5)
+            return False
+        if not self.visual_mode and self.placement_stalls[slot] >= 40:
+            raise ValueError(f"Slot {slot}: placement stalled after refreshing candidates. "
+                             "Stopping without sending further world clicks.")
+        self.note(f"Trying slot {slot} | attempt {self.attempts[slot]} | placed {self.placed[slot]}")
+        self.preview_count = None
+        return True
+
+    def _select_card(self, slot, card):
+        """Select one hotbar card. A failed hover check leaves the map untouched."""
+        if self.visual_mode and hasattr(type(self.desktop), "confirmed_click"):
+            def can_select(fresh):
+                """Recheck the hotbar and field after hovering, before selecting a card."""
+                self.check_match_end(fresh)
+                if self._summer_vote_visible(fresh):
+                    return False
+                return not blackout(fresh) and not panel_visible(fresh)
+            if not self.desktop.confirmed_click((card.x, card.y), can_select, settle=.018):
+                self.placement_stalls[slot] -= 1
+                return False
+        else:
+            self.desktop.click((card.x, card.y))
+        return True
+
+    def _interrupt_placement(self, slot, prior_attempt):
+        """A vote took the mouse before placement. Keep the previous pending receipt."""
+        self.pending_attempt = prior_attempt
+        self.placement_stalls[slot] -= 1
+
+    def _commit_preview(self, slot, card, site, before_select, selected, prior_attempt):
+        """Recheck the exact preview, then request one map press and look for a receipt.
+
+        The device calls still_clear with the image taken after moving the
+        pointer. It must approve that image before the mouse button goes down.
+        A delivered click alone does not count as a placed tower.
+        """
+        count = selection_count(self.frame, self.reader, slot) if self.visual_mode else None
+        # A Stadium horde arrow can cover the fraction during the final
+        # hover. Retain only this same selection's earlier visible count.
+        if not count and self.preview_count and self.preview_count[0] == slot:
+            count = self.preview_count[1]
+        if hasattr(type(self.desktop), "confirmed_click"):
+
+            ballot_open = False
+            def still_clear(f):
+                """Revalidate the preview, location and counter before committing the map
+                click.
+                """
+                nonlocal count, ballot_open
+                self.check_match_end(f)
+                if self._summer_vote_visible(f):
+                    ballot_open = True
+                    return False
+                if (self.visual_mode and self.units[slot].terrain == "hill"
+                        and site not in self.platforms.get(slot, ())):
+                    return False
+                if (
+                    blackout(f)
+                    or invitation(f)
+                    or panel_visible(f)
+                    or tower_close_visible(f)
+                    or (self.visual_mode and not self.placed and pair(f))
+                    or blocked_sites(before_select, f, [site])
+                ):
+                    return False
+                if self.visual_mode and not landmarks_match(before_select, f, require_tint=False):
+                    pose = terrain_pose(before_select, f)
+                    if pose is not None and not close_view(before_select,f,pose):
+                        return False
+                if moved(self.reference, f) and not self.preview_stable(before_select, f):
+                    return False
+                if self.visual_mode:
+                    # Unreadable red ink withholds a world click. Only
+                    # two readable fractions can actually advance a slot.
+                    if red_counter(f, slot) and not red_counter(before_select, slot):
+                        return False
+                    reading = selection_count(f, self.reader, slot)
+                    limit = dict(self.plan.placement).get(slot)
+                    if limit and (not (reading or count) or (reading or count)[0] >= limit):
+                        return False
+                    if self.rotation_slot(slot) and (not reading or reading[0] >= 4):
+                        return False
+                    if any(v and v[0] == v[1] for v in (reading, count)):
+                        return False
+                    if count and reading and reading != count:
+                        return False
+                    count = reading or count
+                    if count:
+                        self.counter_misses[slot] = 0
+                    elif slot in self.card_counts and self.counter_misses[slot] < 2:
+                        self.counter_misses[slot] += 1
+                        return False
+                    last = self.unresolved_click
+                    if last and not count and (last[2][1] == 1 or self.level == "Heaven's Stadium Climb"):
+                        return False
+                    if last and last[:2] == (slot, site) and count and count != last[2]:
+                        # A receipt arrived during the final hover. Don't
+                        # press a site that just became occupied.
+                        self.reconcile_click(slot, count, proof=f)
+                        return False
+                    if self.recording is not None:
+                        self.recording.remember(f"slot-{slot}-preview", f, point=site, counter=count)
+                if preview_changed(before_select, self.frame, site):
+                    return preview_changed(before_select, f, site)
+                if self.visual_mode and not selected.placement_hint:
+                    return cursor_controls(f, self.reader, slot, site)
+                return selected.placement_hint and not moved(scene(self.frame), f)
+
+            if not self.desktop.confirmed_click(site, still_clear):
+                self.desktop.deselect()
+                if ballot_open:
+                    self._interrupt_placement(slot, prior_attempt)
+                    # Let the next field read service the vote on a clean image.
+                    raise BallotInterrupted("Summer vote appeared before the placement click")
+                self.defer_site(slot, site)
+                self.note(f"Slot {slot} preview changed before the click. Rechecking")
+                return
+        else:
+            self.desktop.click(site)
+        if self.visual_mode:
+            self._remember_press(slot, site, count)
+        self.confirm_attempt(slot, card, site, before_select, selected)
+
+    def _remember_press(self, slot, site, count):
+        """Remember the pre-click counter while the server processes this placement."""
+        # A horde marker may hide the fraction for the whole preview.
+        # Carry a confirmed baseline across exactly one world press.
+        # A second blind press would make the location ambiguous.
+        if not count and not self.unresolved_click and (
+            self.level == "Heaven's Stadium Climb" or self.card_counts.get(slot, (0, 0))[1] == 1
+        ):
+            known = self.card_counts.get(slot)
+            if known and self.placed[slot] == known[0] < known[1]:
+                count = known
+        self.reconcile_click(slot, count)
+        # Only a delivered world press can own a future increase.
+        # An old funds toast or interrupted receipt scan must not
+        # erase the baseline before the next selection is readable.
+        self.unresolved_click = (slot, site, count) if count else None
+        self.click_count = count
+        # Red reranking can change the target after card selection.
+        self.pending_attempt = (slot, site, self.clock())
+
     def place(self, *, rounds=180):
-        """Spend a bounded number of observation rounds on outstanding placements."""
+        """Use one fresh observation per turn, for at most the requested number of rounds.
+
+        A turn can end before either click. A card click starts a preview.
+        A separate map click requests a unit. Only a later observation can
+        confirm a copy. Returning to the top after interruptions keeps
+        an old target out of a new vote or results screen.
+        """
         idle = 0
         for _ in range(rounds):
             if self.placement_pass_done():
                 return f"Finished placement search | confirmed {sum(self.placed.values())} placements"
             obs = self.observe()
-            cards = sorted(self.cards(obs), key=lambda pair: pair[0])
+            cards = dict(self.cards(obs))
             if self.visual_mode and not self.placed and pair(self.frame):
                 self.wait(0.15)
                 continue
@@ -840,29 +1101,8 @@ class PlacementMixin:
                 self.reopen_slot(slot)
                 continue
             slot = remaining[0]
-            card = dict(cards)[slot]
-            if self.visual_mode and not self.attempts[slot] and not obs.panel and not obs.placement_hint:
-                self.refresh_priority_unit(slot, self.frame)
-            if obs.panel:
-                # An upgrade UI opened by the game may cover the next site.
-                self.close_panel()
-                continue
-            if not obs.placement_hint and self.manager.schedule.service(self):
-                continue
-            # A crowded placement can occupy the mouse for over four seconds.
-            # Leave the panel closed until service is due, and keep reading votes.
-            if (self.visual_mode and not obs.placement_hint and not self.unresolved_click
-                    and self.manager.schedule.upcoming(self, 5.0)):
-                self.wait(.15)
-                continue
-            if (self.hordes and not self.hordes_checked and self.manager.towers
-                    and self.level == "Heaven's Stadium Climb"
-                    and not obs.placement_hint and not self.unresolved_click):
-                from aa_cli.modes.stadium import enable_hordes
-                self.hordes_checked = True
-                enable_hordes(self)
-                continue
-            if self.jump_due(obs):
+            card = cards[slot]
+            if self._yield_placement(obs, slot):
                 continue
             # The legacy numeric reader can provide an explicit price and
             # balance. The visual controller never waits for either value.
@@ -878,103 +1118,30 @@ class PlacementMixin:
                 self.wait(0.3)
                 continue
             idle = 0
-            if self.visual_mode and self.clock() < self.funds_until:
-                # Let a previous low-balance toast clear before a new press.
-                self.wait(0.2)
+            if self._await_feedback(obs, slot):
                 continue
-            if self.visual_mode and self.funds_watch:
-                watched, until, crop = self.funds_watch
-                if (slot == watched and self.clock()<until and not obs.feedback and
-                        not self.pending_attempt):
-                    # Compare only the gold digit mask. Animated scenery is irrelevant.
-                    if not balance_changed(crop,self.frame.crop((365,489,436,508))):
-                        self.wait(.35)
-                        continue
-                self.funds_watch = None
-            if obs.feedback and obs.feedback != "funds":
-                # A server response can arrive after the final receipt scan.
-                # Only the most recently attempted card can own that message.
-                last = self.pending_attempt
-                if (
-                    self.visual_mode
-                    and obs.feedback == "cap"
-                    and last
-                    and last[0] == slot
-                    and self.clock() - last[2] <= 5
-                ):
-                    self.refusal(slot, last[1], "cap")
-                    continue
-                # Don't attribute an old cap banner to a new card.
-                self.note(f"Slot {slot} | waiting for the previous message to clear")
-                self.wait(0.19)
-                continue
-            if slot in self.deferred and not self.visual_mode:
-                self.inspect_card(slot, card)
-                continue
-            if slot in self.deferred and self.attempts[slot] and self.rejected[slot]:
+            if slot in self.deferred and (not self.visual_mode or (self.attempts[slot] and self.rejected[slot])):
                 self.inspect_card(slot, card)
                 continue
             if self.visual_mode and self.placement_stalls[slot] >= (8 if slot in currency_slots(self.units) else 12):
                 self.postpone_placement(slot)
                 continue
-            if (self.visual_mode and slot not in self.extra_sites
-                    and self.units[slot].terrain != "hill"
-                    and (len(self.unverified[slot]) >= 4 or self.placement_stalls[slot] >= 5)):
-                extra = open_ground(self.frame, self.sites, self.used)
-                self.extra_sites[slot] = extra
-                self.sites.extend(extra)
-                if self.coverage:
-                    self.coverage.extend(extra)
-                self.note(f"Slot {slot} | checking {len(extra)} more open ground sites")
             try:
-                site = self.next_site(slot, set(self.unverified[slot]))
-                if self.visual_mode and self.units[slot].terrain == "hill":
-                    # Hover away until this selection reveals the platforms.
-                    site = (.50,.74)
-                if site is None:
-                    self.unverified[slot].clear()
-                    site = self.next_site(slot)
+                site = self._starting_site(slot)
             except NoPlacementSite:
                 if not self.visual_mode:
                     raise
-                extra = open_ground(self.frame, self.sites, self.used)
-                self.sites.extend(extra)
-                if self.coverage:
-                    self.coverage.extend(extra)
+                self._extend_ground()
                 self.postpone_placement(slot)
                 continue
-            self.attempts[slot] += 1
-            self.placement_stalls[slot] += 1
-            if self.placement_stalls[slot] == 5 and slot in self.deferred:
-                self.note(f"Slot {slot}: repeated preview failures. Inspecting the unit tooltip.")
-                self.inspect_card(slot, card)
-            if not self.visual_mode and self.placement_stalls[slot] == 20:
-                self.note(f"Slot {slot}: refreshing terrain after 20 attempts")
-                self.unverified[slot].clear()
-                self.rejected[slot].clear()
-                self.desktop.deselect()
-                self.wait(.5)
+
+            if not self._begin_attempt(slot, card):
                 continue
-            if not self.visual_mode and self.placement_stalls[slot] >= 40:
-                raise ValueError(f"Slot {slot}: placement stalled after refreshing candidates. "
-                                 "Stopping without sending further world clicks.")
-            self.note(f"Trying slot {slot} | attempt {self.attempts[slot]} | placed {self.placed[slot]}")
-            self.preview_count = None
+            # Keep the image from before the hotbar press. Its terrain is the
+            # baseline for finding changes caused by the translucent preview.
             before_select = self.frame
-            if self.visual_mode and hasattr(type(self.desktop), "confirmed_click"):
-                def can_select(fresh):
-                    """Recheck the hotbar and field after hovering, before selecting a card."""
-                    self.check_match_end(fresh)
-                    if self.level == "Summer Hunt":
-                        from aa_cli.modes.summer import prompt
-                        if prompt(fresh, self.reader):
-                            return False
-                    return not blackout(fresh) and not panel_visible(fresh)
-                if not self.desktop.confirmed_click((card.x, card.y), can_select, settle=.018):
-                    self.placement_stalls[slot] -= 1
-                    continue
-            else:
-                self.desktop.click((card.x, card.y))
+            if not self._select_card(slot, card):
+                continue
             prior_attempt = self.pending_attempt
             if self.visual_mode:
                 self.pending_attempt = (slot, site, self.clock())
@@ -989,8 +1156,7 @@ class PlacementMixin:
                 self.postpone_placement(slot)
                 continue
             except BallotInterrupted:
-                self.pending_attempt = prior_attempt
-                self.placement_stalls[slot] -= 1
+                self._interrupt_placement(slot, prior_attempt)
                 raise
             except WindowChanged:
                 raise
@@ -1007,118 +1173,10 @@ class PlacementMixin:
                 self.wait(0.32 if slot not in self.capped else 0.12)
                 continue
             site, selected = choice
-            if self.manager.schedule.upcoming(self):
+            if (self.manager.schedule.upcoming(self)
+                    or self.check_counter(slot, site, before_select, self.frame)
+                    or site in self.used):
                 self.desktop.deselect()
                 continue
-            if self.check_counter(slot, site, before_select, self.frame):
-                self.desktop.deselect()
-                continue
-            if site in self.used:
-                self.desktop.deselect()
-                continue
-            count = selection_count(self.frame, self.reader, slot) if self.visual_mode else None
-            # A Stadium horde arrow can cover the fraction during the final
-            # hover. Retain only this same selection's earlier visible count.
-            if not count and self.preview_count and self.preview_count[0] == slot:
-                count = self.preview_count[1]
-            if hasattr(type(self.desktop), "confirmed_click"):
-
-                ballot_open = False
-                def still_clear(f, before_select=before_select, site=site, selected=selected):
-                    """Revalidate the preview, location and counter before committing the map
-                    click.
-                    """
-                    nonlocal count, ballot_open
-                    self.check_match_end(f)
-                    if self.level=="Summer Hunt":
-                        from aa_cli.modes.summer import prompt
-                        if prompt(f,self.reader):
-                            ballot_open = True
-                            return False
-                    if (self.visual_mode and self.units[slot].terrain == "hill"
-                            and site not in self.platforms.get(slot, ())):
-                        return False
-                    if (
-                        blackout(f)
-                        or invitation(f)
-                        or panel_visible(f)
-                        or tower_close_visible(f)
-                        or (self.visual_mode and not self.placed and pair(f))
-                        or blocked_sites(before_select, f, [site])
-                    ):
-                        return False
-                    if self.visual_mode and not landmarks_match(before_select, f, require_tint=False):
-                        pose = terrain_pose(before_select, f)
-                        if pose is not None and not close_view(before_select,f,pose):
-                            return False
-                    if moved(self.reference, f) and not self.preview_stable(before_select, f):
-                        return False
-                    if self.visual_mode:
-                        # Unreadable red ink withholds a world click. Only
-                        # two readable fractions can actually advance a slot.
-                        if red_counter(f, slot) and not red_counter(before_select, slot):
-                            return False
-                        reading = selection_count(f, self.reader, slot)
-                        limit = dict(self.plan.placement).get(slot)
-                        if limit and (not (reading or count) or (reading or count)[0] >= limit):
-                            return False
-                        if self.rotation_slot(slot) and (not reading or reading[0] >= 4):
-                            return False
-                        if any(v and v[0] == v[1] for v in (reading, count)):
-                            return False
-                        if count and reading and reading != count:
-                            return False
-                        count = reading or count
-                        if count:
-                            self.counter_misses[slot] = 0
-                        elif slot in self.card_counts and self.counter_misses[slot] < 2:
-                            self.counter_misses[slot] += 1
-                            return False
-                        last = self.unresolved_click
-                        if last and not count and (last[2][1] == 1 or self.level == "Heaven's Stadium Climb"):
-                            return False
-                        if last and last[:2] == (slot, site) and count and count != last[2]:
-                            # A receipt arrived during the final hover. Don't
-                            # press a site that just became occupied.
-                            self.reconcile_click(slot, count, proof=f)
-                            return False
-                        if self.recording is not None:
-                            self.recording.remember(f"slot-{slot}-preview", f, point=site, counter=count)
-                    if preview_changed(before_select, self.frame, site):
-                        return preview_changed(before_select, f, site)
-                    if self.visual_mode and not selected.placement_hint:
-                        return cursor_controls(f, self.reader, slot, site)
-                    return selected.placement_hint and not moved(scene(self.frame), f)
-
-                if not self.desktop.confirmed_click(site, still_clear):
-                    self.desktop.deselect()
-                    if ballot_open:
-                        self.pending_attempt = prior_attempt
-                        self.placement_stalls[slot] -= 1
-                        # Let the next field read service the vote on a clean image.
-                        raise BallotInterrupted("Summer vote appeared before the placement click")
-                    self.defer_site(slot, site)
-                    self.note(f"Slot {slot} preview changed before the click. Rechecking")
-                    continue
-            else:
-                self.desktop.click(site)
-            if self.visual_mode:
-                # A horde marker may hide the fraction for the whole preview.
-                # Carry a confirmed baseline across exactly one world press.
-                # A second blind press would make the location ambiguous.
-                if not count and not self.unresolved_click and (
-                    self.level == "Heaven's Stadium Climb" or self.card_counts.get(slot, (0, 0))[1] == 1
-                ):
-                    known = self.card_counts.get(slot)
-                    if known and self.placed[slot] == known[0] < known[1]:
-                        count = known
-                self.reconcile_click(slot, count)
-                # Only a delivered world press can own a future increase.
-                # An old funds toast or interrupted receipt scan must not
-                # erase the baseline before the next selection is readable.
-                self.unresolved_click = (slot, site, count) if count else None
-                self.click_count = count
-                # Red reranking can change the target after card selection.
-                self.pending_attempt = (slot, site, self.clock())
-            self.confirm_attempt(slot, card, site, before_select, selected)
+            self._commit_preview(slot, card, site, before_select, selected, prior_attempt)
         return "Placement observation budget reached"
