@@ -1,4 +1,10 @@
-"""Align a separate, verified player window. No reparenting or game style changes."""
+"""Make a separate Roblox window appear inside the GUI.
+
+The GUI leaves a transparent opening. Windows still owns both windows, so the
+game keeps its normal input and drawing behavior. Dock.sync checks the fit,
+then shares the verified window and client rectangle through DockLink. The
+driver uses that rectangle to translate a game point into a desktop click.
+"""
 import ctypes as ct
 import logging
 from ctypes import wintypes as w
@@ -20,11 +26,15 @@ TRANSPARENT = "#010203"
 
 
 class Placement(ct.Structure):
+    """Windows' saved window position and state, used to put the player back on detach."""
     _fields_ = [("length", w.UINT), ("flags", w.UINT), ("showCmd", w.UINT),
                 ("minimum", w.POINT), ("maximum", w.POINT), ("normal", w.RECT)]
 
 
 def coords(rect):
+    """Convert Windows' two corners to the origin, width and height used by the rest of the
+    app.
+    """
     return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
 
 
@@ -39,6 +49,9 @@ def on_display(work, size, origin=None):
 
 
 def layout(available, required):
+    """Try progressively smaller margins and headers while preserving space for the controls
+    and player.
+    """
     # Leave room for the control panel and actual Windows borders.
     w,h = available
     rw,rh = required
@@ -63,7 +76,9 @@ def fit_rect(area, outer, visible, client, size=SIZE):
 
 
 class Native(WindowsCapture):
+    """Translate between Windows window measurements and the four-number boxes used by Dock."""
     def __init__(self):
+        """Bind the monitor, window placement and frame measurement functions."""
         super().__init__()
         self.dwm = ct.WinDLL("dwmapi")
         for name, args, ret in (
@@ -92,6 +107,9 @@ class Native(WindowsCapture):
             raise OSError("Window docking needs Windows 10 or newer.")
 
     def work(self, hwnd):
+        """Return the usable region without the taskbar and the entire display containing this
+        window.
+        """
         info = MonitorInfo()
         info.size = ct.sizeof(info)
         if not self.user.GetMonitorInfoW(self.user.MonitorFromWindow(hwnd, 2), ct.byref(info)):
@@ -99,6 +117,7 @@ class Native(WindowsCapture):
         return coords(info.work), coords(info.monitor)
 
     def rects(self, hwnd):
+        """Measure the outer resize border, visible window and game drawing size separately."""
         outer, client, visible = w.RECT(), w.RECT(), w.RECT()
         if not (self.user.GetWindowRect(hwnd, ct.byref(outer))
                 and self.user.GetClientRect(hwnd, ct.byref(client))):
@@ -109,6 +128,9 @@ class Native(WindowsCapture):
         return coords(outer), coords(visible), coords(client)[2:]
 
     def client_box(self, hwnd):
+        """Locate the top left of the game on the desktop and report its drawable width and
+        height.
+        """
         client, origin = w.RECT(), w.POINT()
         if not (self.user.GetClientRect(hwnd, ct.byref(client))
                 and self.user.ClientToScreen(hwnd, ct.byref(origin))):
@@ -116,10 +138,12 @@ class Native(WindowsCapture):
         return origin.x, origin.y, client.right, client.bottom
 
     def place(self, hwnd, rect):
+        """Move or resize a window without activating it or changing its stacking order."""
         if not self.user.SetWindowPos(hwnd, None, *rect, NOZORDER | NOACTIVATE | NOOWNERZORDER):
             raise OSError("Windows could not move the player.")
 
     def beside(self, front, back):
+        """Keep the paired window immediately behind the active one when possible."""
         # Never bring either app above an unrelated foreground window.
         if self.user.GetForegroundWindow() == front and self.user.GetWindow(front, 2) != back:
             self.user.SetWindowPos(back, front, 0, 0, 0, 0, NOACTIVATE | NOMOVE | NOSIZE | NOOWNERZORDER)
@@ -128,6 +152,9 @@ class Native(WindowsCapture):
 class Dock:
     """Keep a fixed-size transparent opening over a normal top-level game window."""
     def __init__(self, root, stage, native):
+        """Set up the transparent opening, remember the host and share a lock with the input
+        driver.
+        """
         import tkinter as tk
 
         self.root, self.stage, self.api = root, stage, native
@@ -149,9 +176,11 @@ class Dock:
         native.dwm.DwmSetWindowAttribute(self.host, 20, ct.byref(w.BOOL(1)), 4)
 
     def valid(self):
+        """Check that the stored window handle still belongs to the player we attached to."""
         return self.window and self.api.window_pid(self.window.hwnd) == self.window.pid
 
     def detach(self):
+        """Restore the original player placement and withdraw the shared click target."""
         if self.valid() and self.saved:
             if not self.api.user.SetWindowPlacement(self.window.hwnd, ct.byref(self.saved)):
                 raise OSError("Could not restore the original window position.")
@@ -163,6 +192,7 @@ class Dock:
         self.message = "Detached"
 
     def attach(self, live=False):
+        """Save one windowed player, keeping the existing process identity during a run."""
         matches = self.api.windows()
         if live:
             matches = [win for win in matches if win.pid == self.bound_pid]
@@ -186,6 +216,7 @@ class Dock:
             u.ShowWindow(h, 9)
 
     def align(self):
+        """Ignore recursive resize notifications while fitting the player to the opening."""
         if not self.valid() or self.api.user.IsIconic(self.window.hwnd):
             return
         h = self.window.hwnd
@@ -198,6 +229,7 @@ class Dock:
             self.adjusting = False
 
     def fit(self,h):
+        """Move, remeasure and publish an opening only when the window size has settled."""
         # Re-measure on the destination monitor. Windows can change both
         # decorations and client dimensions during the first move.
         for attempt in range(6):
@@ -253,6 +285,7 @@ class Dock:
         self.message = "Roblox docked"
 
     def sync(self, live=False, moving=False):
+        """Try to align between input actions and let the GUI try again if the mouse is busy."""
         if not self.enabled or self.adjusting:
             return
         # A camera drag, hover check or movement key may still be active.
@@ -266,6 +299,9 @@ class Dock:
             self.link.lock.release()
 
     def _sync(self, live, moving):
+        """Follow visibility, size and focus changes, then give the worker a verified client
+        box.
+        """
         u = self.api.user
         if self.window and not self.valid():
             self.detach()
@@ -317,10 +353,13 @@ class Dock:
                 return
             u.SetForegroundWindow(h)
         self.return_focus = False
+        # The worker may use this box for both capture and input. Publish only after the
+        # visible border fits the opening on the same monitor.
         self.link.target = self.window, box
         self.link.pending = False
 
     def focus(self):
+        """Bring the player forward only after the dock has a usable input target."""
         if self.enabled:
             self.sync()
             if not self.valid() or not self.opening or self.link.target is None:

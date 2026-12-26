@@ -1,4 +1,11 @@
-"""Map a measured Roblox client to the single layout used by the readers."""
+"""Translate between game pixels, fractions of a window and desktop coordinates.
+
+The client is the part of the player that draws the game. Its top left is
+(0, 0) in a captured image. Readers work on a common 800 x 600 image.
+Aiming reverses that conversion using the measured client on this monitor.
+For example, (0.5, 0.5) is (600, 450) inside a 1200 x 900 client. Only
+screen_point adds the window's position, which can be negative on a second display.
+"""
 
 from PIL import Image
 
@@ -21,15 +28,20 @@ STANDARD = (
 
 
 def large_enough(size):
+    """Check that the client contains at least one physical pixel per reference pixel on each
+    axis.
+    """
     return size[0] >= SIZE[0] and size[1] >= SIZE[1]
 
 
 def proportional(size):
+    """Allow one pixel of rounding when Windows fits the usual 4-to-3 view."""
     w, h = size
     return large_enough(size) and abs(3 * w - 4 * h) <= 4
 
 
 def fits(size, available):
+    """Check both dimensions because a wide laptop display can still be too short."""
     return size[0] <= available[0] and size[1] <= available[1]
 
 
@@ -49,6 +61,8 @@ def choose_size(current, available, preferred=None, minimum=None):
         )
     if minimum:
         w, h = minimum
+        # Each step buys four pixels of width and three of height. Round the minimum up to
+        # whole steps, then cap the result at the available space.
         steps = min(max((w + 3) // 4, (h + 2) // 3), available[0] // 4, available[1] // 3)
         return max(w, 4 * steps), max(h, 3 * steps)
     if preferred and large_enough(preferred) and fits(preferred, available):
@@ -75,18 +89,21 @@ def pixels(point, size):
     # A reference pixel divided by 600 then multiplied by 900 can land
     # a fraction below a half pixel. Round the exact tie consistently up.
     def axis(v, n):
+        """Round to the nearest pixel, keeping 1.0 inside the last row or column."""
         return min(n - 1, int(round(v * n, 9) + 0.5))
 
     return axis(x, w), axis(y, h)
 
 
 def screen_point(point, box):
+    """Add the signed desktop origin after scaling a fraction to physical client pixels."""
     ox, oy, w, h = box
     x, y = pixels(point, (w, h))
     return ox + x, oy + y
 
 
 def describe(box):
+    """Report the physical capture size and whether vision sees a resized copy."""
     if not isinstance(box, tuple) or len(box) != 4:
         return ""
     w, h = box[2:]

@@ -1,4 +1,9 @@
-"""Read-only HWND enumeration and window-scoped capture. No desktop fallback."""
+"""Find the desktop player and read its visible image.
+
+An HWND is the number Windows uses to identify a window. A PID identifies
+the process behind it. WindowsCapture checks these before a one-off snapshot.
+The live driver also uses ClientPixels to copy just the current play area.
+"""
 import ctypes
 import os
 from ctypes import wintypes as w
@@ -10,6 +15,7 @@ from PIL import Image, ImageGrab, ImageStat
 
 @dataclass(frozen=True)
 class Window:
+    """Identity of one player window. Windows can reuse a window handle after a process exits."""
     hwnd: int
     pid: int
     exe: str
@@ -22,6 +28,9 @@ class ClientPixels:
     bounding box. A top-down DIB keeps the transfer proportional to the game.
     """
     def __init__(self, user):
+        """Describe the Windows drawing functions so Python passes full-size handles and
+        pointers.
+        """
         self.user = user
         self.gdi = gdi = ctypes.WinDLL("gdi32", use_last_error=True)
         for lib, name, args, result in (
@@ -40,6 +49,9 @@ class ClientPixels:
             fn.argtypes, fn.restype = args, result
 
     def grab(self, box):
+        """Copy a physical rectangle into a Python-owned RGB image and release the Windows
+        buffers.
+        """
         from struct import pack
         x, y, width, height = box
         # BITMAPINFOHEADER, 32-bit BGRA, uncompressed, top row first.
@@ -58,6 +70,8 @@ class ClientPixels:
             if not (previous and gdi.BitBlt(memory, 0, 0, width, height, source, x, y, 0x00CC0020)
                     and gdi.GdiFlush()):
                 raise ctypes.WinError(ctypes.get_last_error())
+            # Windows stores blue, green, red and a spare byte per pixel. Copy before
+            # cleanup so later readers can keep using the image.
             return Image.frombytes("RGB", (width, height), ctypes.string_at(bits, width*height*4),
                                    "raw", "BGRX")
         finally:
@@ -72,7 +86,9 @@ class ClientPixels:
 
 
 class WindowsCapture:
+    """Find visible players and provide a read-only snapshot of the one in front."""
     def __init__(self):
+        """Load Windows functions for window discovery and process name checks on demand."""
         if os.name != "nt":
             raise OSError("Roblox capture requires Windows. The demo and PNG analysis work offline.")
         self.user = ctypes.WinDLL("user32", use_last_error=True)
@@ -93,12 +109,16 @@ class WindowsCapture:
             fn.argtypes, fn.restype = args, ret
 
     def window_pid(self, hwnd):
+        """Look up the process currently responsible for this window handle."""
         pid = w.DWORD()
         if not hwnd or not self.user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)):
             return None
         return pid.value or None
 
     def identify(self, hwnd):
+        """Require both the expected title and executable name before accepting a visible
+        window.
+        """
         if not hwnd or not self.user.IsWindowVisible(hwnd) or self.user.IsIconic(hwnd):
             return None
         title = ctypes.create_unicode_buffer(256)
@@ -124,9 +144,11 @@ class WindowsCapture:
         return None
 
     def windows(self):
+        """Enumerate all matches so callers can decline an ambiguous choice."""
         matches = []
         @self.callback
         def visit(hwnd, _):
+            """Collect a matching window and return True to keep Windows enumerating."""
             window = self.identify(hwnd)
             if window:
                 matches.append(window)
@@ -136,12 +158,15 @@ class WindowsCapture:
         return matches
 
     def capture(self):
+        """Discard a screenshot if focus changed during capture or the image looks blank."""
         window = self.identify(self.user.GetForegroundWindow())
         if window is None:
             raise OSError("Focus the desktop Roblox player (window title Roblox) and leave it visible during capture.")
         frame = ImageGrab.grab(window=window.hwnd).convert("RGB")
         if self.identify(self.user.GetForegroundWindow()) != window:
             raise OSError("Foreground window changed during capture; frame discarded")
+        # The spread of brightness in each color channel is close to zero for a solid blank
+        # frame. A small preview makes this check cheap.
         if min(frame.size) < 64 or max(ImageStat.Stat(frame.resize((64, 64))).stddev) < 3:
             raise OSError("Blank or undersized window capture; try windowed mode")
         return frame

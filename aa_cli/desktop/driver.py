@@ -1,4 +1,13 @@
-"""Visible client-area capture and standard foreground input at physical pixels."""
+"""Convert decisions about the game into checked Windows input.
+
+The worker calls capture() to get a picture. Other modules choose a point
+as fractions of the game window and pass it back here. aim() translates
+that point to desktop pixels. A confirmed click takes another picture after
+the pointer arrives, so a disappearing button can cancel the press.
+
+When docked, the GUI and worker share a lock. A window move can happen
+between two actions. Each action holds the lock through its final release.
+"""
 
 import ctypes
 import logging
@@ -42,6 +51,9 @@ class WindowChanged(ValueError):
     """Stop the current input immediately. A navigation step can wait and rescan."""
 
     def __init__(self, kind, message, observed=None):
+        """Keep the failure category and any new bounds so recovery can decide what to
+        recheck.
+        """
         super().__init__(message)
         self.kind = kind
         self.observed = observed
@@ -50,6 +62,7 @@ class WindowChanged(ValueError):
 class DockLink:
     """The only data shared between the GUI and the gameplay thread."""
     def __init__(self, host):
+        """Start without a usable target until the GUI finishes its first alignment."""
         self.host = host
         self.lock = threading.Lock()
         self.target = None  # (verified player, physical client rectangle)
@@ -60,6 +73,7 @@ def docked_action(action):
     """Move only between complete inputs. Never wait here with a key held."""
     @wraps(action)
     def wrapped(self, *args, **kwargs):
+        """Hold one lock across a complete action, including nested calls to capture or guard."""
         link = self.dock
         if link is None or self._inside_action:
             return action(self, *args, **kwargs)
@@ -90,11 +104,15 @@ def docked_action(action):
     return wrapped
 
 
+# ctypes describes the byte layout expected by the Windows API. Field order and widths have
+# to match Windows even for values we never inspect.
 class MonitorInfo(ctypes.Structure):
+    """Mirror the Windows monitor record for full bounds and the region available to apps."""
     _fields_ = [("size", w.DWORD), ("monitor", w.RECT), ("work", w.RECT), ("flags", w.DWORD)]
 
 
 class MouseInput(ctypes.Structure):
+    """Lay out one Windows mouse event, including wheel distance or movement."""
     _fields_ = [
         ("dx", ctypes.c_int32),
         ("dy", ctypes.c_int32),
@@ -106,6 +124,7 @@ class MouseInput(ctypes.Structure):
 
 
 class KeyboardInput(ctypes.Structure):
+    """Lay out a key event using either a key name code or a physical key position."""
     _fields_ = [
         ("wVk", ctypes.c_uint16),
         ("wScan", ctypes.c_uint16),
@@ -116,16 +135,21 @@ class KeyboardInput(ctypes.Structure):
 
 
 class InputPayload(ctypes.Union):
+    """Reserve space for either event in the same bytes, as expected by Windows."""
     _fields_ = [("mi", MouseInput), ("ki", KeyboardInput)]
 
 
 class Input(ctypes.Structure):
+    """Pair the event data with a tag that tells Windows which layout to read."""
     # SendInput requires sizeof(INPUT), including the larger mouse union member.
     _anonymous_ = ("payload",)
     _fields_ = [("type", ctypes.c_uint32), ("payload", InputPayload)]
 
 
 class Desktop(WindowsCapture):
+    """Connect one worker to the foreground player and keep all input tied to its measured
+    rectangle.
+    """
     # Live runs supply a phase-aware final check. A driver used on its own
     # still rejects dark frames and the lobby sidebar.
     camera_check = None
@@ -162,6 +186,7 @@ class Desktop(WindowsCapture):
         return True
 
     def __init__(self, cancel):
+        """Bind the Windows calls, identify the player and remember its initial client area."""
         super().__init__()
         self.cancel = cancel
         self.last_lobby_click = None
@@ -291,6 +316,7 @@ class Desktop(WindowsCapture):
         raise ValueError(f"Roblox kept changing size near {cw} × {ch}. Check windowed mode.")
 
     def bounds(self):
+        """Read the current client origin on the desktop and the drawable pixel dimensions."""
         rc, origin = w.RECT(), w.POINT(0, 0)
         if not self.user.GetClientRect(self.window.hwnd, ctypes.byref(rc)) or not self.user.ClientToScreen(
             self.window.hwnd, ctypes.byref(origin)
@@ -316,6 +342,9 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def guard(self):
+        """Interrupt the current action if its original screen coordinates are no longer
+        valid.
+        """
         # Never sleep in this guard. Callers may be holding down a key or button.
         self.check_focus()
         actual = self.bounds()
@@ -368,6 +397,9 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def capture(self):
+        """Read just the game rectangle, check it stayed put, then resize for the screen
+        readers.
+        """
         self.guard()
         x, y, width, height = self.box
         frame = None
@@ -393,16 +425,23 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def anchor(self):
+        """Convert the live desktop cursor position back to fractions of the client width and
+        height.
+        """
         px, py = self.cursor()
         x, y, width, height = self.box
         return ((px - x) / width, (py - y) / height)
 
     @docked_action
     def aim(self, point):
+        """Move to a fractional point and return the physical coordinates for a later pointer
+        check.
+        """
         self.guard()
         p = w.POINT(*screen_point(point, self.box))
 
         def check_target():
+            """Check which window would actually receive a press at the destination."""
             if self.user.GetAncestor(self.user.WindowFromPoint(p), 2) != self.window.hwnd:
                 raise ValueError("An overlay covers the intended click.")
 
@@ -414,12 +453,16 @@ class Desktop(WindowsCapture):
         return p.x, p.y
 
     def cursor(self):
+        """Read the physical mouse position, including offsets for other monitors."""
         pos = w.POINT()
         if not self.user.GetCursorPos(ctypes.byref(pos)):
             raise OSError("Windows could not read the cursor position.")
         return pos.x, pos.y
 
     def send_mouse(self, flags, dx=0, dy=0, data=0):
+        """Ask Windows to deliver one event and remember when an action may have changed the
+        game.
+        """
         event = Input(type=0, mi=MouseInput(dx, dy, data, flags, 0, 0))
         if self.user.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
             raise OSError(
@@ -430,11 +473,13 @@ class Desktop(WindowsCapture):
             self._input_sent = True
 
     def wait_input(self, delay):
+        """Pause briefly for the game to process input, waking early on a stop request."""
         if self.cancel.wait(delay):
             raise InterruptedError("Stopped")
         self.guard()
 
     def confirm_pointer(self, target, trace=None):
+        """Refuse a press if the mouse drifted or something now covers the player."""
         self.guard()
         actual = self.cursor()
         if trace is not None:
@@ -449,6 +494,7 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def nudge(self):
+        """Move a pixel each way so the game has time to notice the hover before a click."""
         # Like Ryn's FixClick, send movement relative to the pointer at the
         # destination. Allow a frame for the game to process each movement.
         for dx in (1, -1):
@@ -457,6 +503,9 @@ class Desktop(WindowsCapture):
             self.wait_input(0.024)
 
     def press(self, target, trace=None):
+        """Verify the target and pair the left button press with a release even if
+        interrupted.
+        """
         self.confirm_pointer(target, trace)
         self.send_mouse(LEFT_DOWN)
         try:
@@ -478,6 +527,7 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def click(self, point):
+        """Aim, let the game register a hover and press at one client-relative point."""
         target = self.aim(point)
         self.nudge()
         self.press(target)
@@ -496,11 +546,13 @@ class Desktop(WindowsCapture):
         return True
 
     def glide(self, target, offsets, delay=0.022):
+        """Approach the destination through a series of horizontal offsets in physical pixels."""
         ox, oy, sw, sh = (self.user.GetSystemMetrics(i) for i in (76, 77, 78, 79))
         if sw < 2 or sh < 2:
             raise ValueError("Windows returned an invalid virtual desktop size.")
 
         def move_to(x, y):
+            """Map a physical point to the integer range Windows uses across all monitors."""
             self.guard()
             # Point at the center of a physical pixel in the virtual desktop.
             dx = ((x - ox) * 65536 + 32768) // sw
@@ -514,6 +566,9 @@ class Desktop(WindowsCapture):
             self.wait_input(delay)
 
     def confirmed_menu_tick(self, point, direction, verify):
+        """Give callers a scroll operation that requires a fresh menu check before the wheel
+        event.
+        """
         return self.menu_tick(point, direction, verify=verify)
 
     @docked_action
@@ -593,6 +648,9 @@ class Desktop(WindowsCapture):
             raise ValueError("Expected a portal search word")
 
         def tap(letter):
+            """Type a single key with time between press and release for the focused text
+            field.
+            """
             self.guard()
             self.send_walk_key(letter, 0, release=False, mode="virtual")
             try:
@@ -612,6 +670,7 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def deselect(self):
+        """Tap Q to cancel a placement preview."""
         self.guard()
         self.send_walk_key("Q", 0x10, release=False, mode="scan")
         try:
@@ -621,6 +680,7 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def jump(self):
+        """Tap the space bar in the focused player."""
         self.guard()
         self.send_walk_key(" ", 0x39, release=False, mode="scan")
         try:
@@ -630,16 +690,21 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def scroll(self, point, ticks):
+        """Send wheel ticks at a specific client location. Windows uses 120 units per notch."""
         self.aim(point)
         self.user.mouse_event(0x0800, 0, 0, ticks * 120, 0)
 
     def _zoom_steps(self, sign, count):
+        """Send individual wheel steps with a stop and focus check between them."""
         for _ in range(count):
             self.guard()
             self.send_mouse(WHEEL, data=120 * sign)
             self.wait_input(0.018 if sign < 0 else 0.022)
 
     def _prepare_zoom(self, point):
+        """Recheck the image after hovering so a menu or loading screen can cancel camera
+        movement.
+        """
         target = self.aim(point)
         self.nudge()
         self.confirm_pointer(target)
@@ -688,12 +753,17 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def orbit(self, horizontal, vertical):
+        """Split a right-button drag into six small camera movements and always release the
+        button.
+        """
         self.aim((0.52, 0.45))
         self.user.mouse_event(8, 0, 0, 0, 0)
         self._input_sent = True
         try:
             for i in range(6):
                 self.guard()
+                # Round the cumulative endpoints before subtracting. This keeps six small
+                # moves equal to the requested total, even for a one-pixel drag.
                 dx = round(horizontal * (i+1) / 6) - round(horizontal * i / 6)
                 dy = round(vertical * (i+1) / 6) - round(vertical * i / 6)
                 self.user.mouse_event(1, dx, dy, 0, 0)
@@ -712,6 +782,7 @@ class Desktop(WindowsCapture):
             self.send_walk_key("E", 0x12, release=True, mode="scan")
 
     def approach(self, target_x):
+        """Take a short sideways step toward an off-center door or walk forward if aligned."""
         # Reacquire the door after a short lateral correction.
         if abs(target_x - 0.5) > 0.08:
             self.walk("A" if target_x < .5 else "D", .32)
@@ -719,6 +790,7 @@ class Desktop(WindowsCapture):
         self.walk("W", 0.39)
 
     def send_walk_key(self, key, scan, *, release, mode):
+        """Send one key transition and report if Windows rejects it."""
         if mode == "scan":
             vk, flags = 0, KEYEVENTF_SCANCODE
         else:
@@ -772,6 +844,7 @@ class Desktop(WindowsCapture):
             raise ValueError(f"Release {keys} before the macro starts moving.")
 
         def press_key(key):
+            """Keep track of accepted presses so cleanup releases each held key."""
             self.guard()
             self.send_walk_key(key, scans[key], release=False, mode=mode)
             held.append(key)
@@ -827,6 +900,7 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def upgrade(self):
+        """Tap the R shortcut for the currently selected unit."""
         self.guard()
         self.user.keybd_event(ord("R"), 0, 0, 0)
         self.user.keybd_event(ord("R"), 0, 2, 0)
