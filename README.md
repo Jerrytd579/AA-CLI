@@ -208,3 +208,7 @@ Remove-Item Env:AA_TEST_UI
 ## Credits
 
 AA-CLI is an independent community project. The bundled UI recognition markers are adapted from [itsRynsRoblox/anime-adventures-multi-use](https://github.com/itsRynsRoblox/anime-adventures-multi-use). Their [MIT notice](aa_cli/vision/ryn_assets/LICENSE.txt) is included with the assets.
+
+## License
+
+AA-CLI is licensed under the [MIT License](LICENSE). The bundled recognition markers retain their [original MIT notice](aa_cli/vision/ryn_assets/LICENSE.txt).
