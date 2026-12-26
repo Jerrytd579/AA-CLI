@@ -4,6 +4,7 @@ import ctypes
 import json
 import tempfile
 import unittest
+from fixture_support import navigation_clock
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -34,9 +35,7 @@ class Walking(unittest.TestCase):
         self.m = m = Machine()
         self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         m.run.settings = Settings.load(self.tmp)
-        clock = SimpleNamespace(monotonic=lambda: m.time)
-        for module in ('gameplay.live', 'navigation.journey', 'navigation.lobby', 'desktop.driver'):
-            self.enterContext(patch(f"aa_cli.{module}.time", clock))
+        self.enterContext(navigation_clock(lambda: m.time))
         self.enterContext(patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture))
         self.enterContext(patch("ctypes.get_last_error", return_value=5, create=True))
         m.frame = scenery()

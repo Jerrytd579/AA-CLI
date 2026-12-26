@@ -8,7 +8,7 @@ from aa_cli.modes.dungeon import room_rank, chest_inventory, buff_priority
 from aa_cli.gameplay.direct import read_identity, same_unit
 from aa_cli.vision.field import Reader
 from aa_cli.vision.text import key
-from aa_cli.gameplay.live import balance_changed
+from aa_cli.vision.scene import balance_changed
 
 ROOT=Path(__file__).resolve().parents[1]/"reports"
 

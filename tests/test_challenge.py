@@ -33,7 +33,7 @@ class Challenges(unittest.TestCase):
         self.run.wait.assert_not_called()
 
     def test_lost_camera_still_returns_and_reenters(self):
-        from aa_cli.gameplay.live import CameraMismatch
+        from aa_cli.gameplay.errors import CameraMismatch
         self.run.play_field.side_effect = CameraMismatch()
         self.mock("await_result").side_effect = MatchOver("Victory")
         with self.assertRaises(InterruptedError):

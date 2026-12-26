@@ -3,6 +3,7 @@
 import json
 import tempfile
 import unittest
+from fixture_support import navigation_clock
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -153,9 +154,7 @@ class Machine:
 class WindowRecovery(unittest.TestCase):
     def setUp(self):
         self.m = m = Machine()
-        clock = SimpleNamespace(monotonic=lambda: m.time)
-        for module in ('gameplay.live', 'navigation.journey', 'navigation.lobby', 'desktop.driver'):
-            self.enterContext(patch(f"aa_cli.{module}.time", clock))
+        self.enterContext(navigation_clock(lambda: m.time))
         self.enterContext(patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture))
 
     def test_bound_client_survives_a_title_change(self):

@@ -163,7 +163,7 @@ class CrowdedPlacement(unittest.TestCase):
                                 return True
                             return False
                     r.desktop = Desktop()
-                    with patch("aa_cli.gameplay.live.selection_count",return_value=(1,3)):
+                    with patch("aa_cli.gameplay.placement.selection_count",return_value=(1,3)):
                         with self.assertRaises(MatchOver):
                             r.retry_placement()
                     self.assertIs(r.frame,hit)

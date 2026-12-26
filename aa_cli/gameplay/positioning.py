@@ -1,0 +1,585 @@
+"""Establish the view and locate the enemy lane before placing towers.
+
+prepare_view() handles the initial view. board() samples the world after
+movement settles. It saves candidate sites and a reference picture on
+the Run. A site describes a possible click, never a confirmed placement.
+Movement invalidates the old view, so later observations must check it.
+"""
+
+import logging
+import re
+import time
+from PIL import ImageStat
+from math import dist
+from .overview import overview_visible
+from aa_cli.desktop.driver import WindowChanged
+from aa_cli.navigation.spawn import (
+    close_settings,
+    countdown,
+    field_wave,
+    gear_visible,
+    has_settings,
+    panel_body,
+    panel_visible,
+    position_at_spawn,
+    ready_view,
+    search_settings,
+    settings_words,
+    wave_number,
+)
+
+from aa_cli.vision.ballot import ballot, pair
+from aa_cli.vision.board import LaneCoverage, detect_board, open_ground
+from aa_cli.vision.field import HudPending, Word, blackout, loading_text
+from aa_cli.vision.minimap import green_route, approach as map_approach
+from aa_cli.vision.pose import aligned, close_view, terrain_pose
+from aa_cli.vision.ryn import locate
+from aa_cli.vision.scene import moved, scene
+from aa_cli.vision.signals import (
+    FIELD,
+    compact,
+    field_visible,
+    invitation,
+    lobby_surface,
+    visible_cards,
+)
+
+
+
+logger = logging.getLogger(__name__)
+
+
+class PositioningMixin:
+    """Methods of Run that establish and verify the field coordinate system."""
+    def prepare_view(self):
+        """Try the Spawn action and wait for the settings panel to clear before tilting."""
+        if lobby_surface(self.frame, self.words):
+            return
+        try:
+            self.note(f"Spawn check | gear {gear_visible(self.frame)} | vote {self.prestart} | wave {wave_number(self.words)}")
+            positioned = position_at_spawn(self)
+        except WindowChanged as exc:
+            self.recover_window(exc)
+            words = settings_words(self)
+            if self.spawn_sent or not has_settings(words):
+                if self.settings_requested or has_settings(words):
+                    close_settings(self, words)
+                return
+            positioned = search_settings(self, words)
+        if not positioned:
+            return
+        self.mark_setup("Spawn click")
+        if (
+            ready_view(self.words)
+            and not has_settings(self.words)
+            and not lobby_surface(self.frame, self.words)
+        ):
+            self.set_overhead()
+
+    def board_scan(self, frame):
+        """Use match landmarks during play and detailed price readings in preview mode."""
+        # Live placement uses visual match markers and occupied slots.
+        # The read-only preview retains its detailed monetary diagnostics.
+        if self.mode == "preview" or not hasattr(type(self.reader), "line"):
+            return None
+        words = field_wave(frame, self.reader)
+        if not words:
+            return None
+        if self.visual_mode or wave_number(words) is None:
+            return words
+        money = self.reader.line(frame, (359, 484, 452, 512), 0.82)
+        if not money:
+            # CompactHUD still verifies the balance from a larger local crop.
+            return words
+        return [*words, Word(money, 0.51, 0.831)]
+
+    def camera_screen(self, frame):
+        """Recheck the hovered client just before the first wheel packet."""
+        if (
+            self.entering
+            or self.phase not in ("setup", "opening")
+            or self.mode not in ("play", "repeat")
+            or not compact(frame)
+            or lobby_surface(frame)
+            or blackout(frame)
+            or panel_visible(frame)
+            or overview_visible(frame, self.reader)
+            or invitation(frame)
+            or locate(frame, "ModeCancel")
+            or locate(frame, "AreaText")
+        ):
+            return False
+        # An old Match HUD token, cards or a Settings cog cannot authorize
+        # input. Use evidence in this newly captured game image.
+        if field_visible(frame, gear_visible(frame)):
+            return True
+        if pair(frame) and ballot(frame, self.reader):
+            return True
+        words = field_wave(frame, self.reader)
+        return bool(words and gear_visible(frame) and (countdown(words) or wave_number(words) is not None))
+
+    def set_overhead(self, *, retry=False):
+        """Tilt and zoom once the client is confirmed to be showing a field."""
+        self.note(
+            "Sky still visible. Retrying the overhead camera"
+            if retry
+            else "Level detected. Zooming in, tilting down and zooming out before the opening vote"
+        )
+        if self.desktop.top_down() is False:
+            self.note("Waiting for a clear level view before moving the camera")
+            self.wait(0.08)
+            return False
+        self.zoom_tried = True
+        if self.visual_mode and compact(self.frame):
+            self.camera_before = scene(self.frame)
+        self.mark_setup("Camera retry" if retry else "Camera")
+        return True
+
+    def widen_view(self):
+        """Use the full overhead sequence even if Spawn could not be verified."""
+        if (
+            self.zoom_tried
+            or self.entering
+            or self.phase != "opening"
+            or lobby_surface(self.frame, self.words)
+            or (FIELD in self.words and not field_visible(self.frame, gear_visible(self.frame)))
+            or self.mode not in ("play", "repeat")
+            or not ready_view(self.words)
+            or (not gear_visible(self.frame) and FIELD not in self.words)
+            or blackout(self.frame)
+            or loading_text(self.words)
+            or has_settings(self.words)
+            or panel_body(self.frame)
+            or any(
+                re.search(
+                    r"\b(victory|defeat|match results|purchase|choose a card|select a card|inventory)\b",
+                    w.text,
+                    re.I,
+                )
+                for w in self.words
+                if 0.2 < w.x < 0.8 and w.y < 0.8
+            )
+            or overview_visible(self.frame, self.reader)
+        ):
+            return False
+        self.set_overhead()
+        return True  # Always acquire a fresh image before the next decision.
+
+    def path_status(self):
+        """Summarize how the current lane and placement sites were obtained."""
+        info = self.path_info
+        if not info:
+            return ""
+        views = info["views"]
+        result = f"Path | {info['source']} | {views} view{'s' if views != 1 else ''} | {info['scan_ms']} ms scanning"
+        if "heading" in info:
+            result += f" | arrow {info['heading']} deg"
+            if info["early"]:
+                result += " | opening route"
+        return result
+
+    def board(self):
+        """Gather stable views, map the enemy route and return the first usable HUD."""
+        recovered_menu = False
+
+        def covered(frame, words):
+            """Handle a late settings dialog once, invalidating earlier terrain samples."""
+            nonlocal recovered_menu
+            if not (has_settings(words) or panel_visible(frame)):
+                return False
+            self.frame = frame
+            if (
+                recovered_menu
+                or self.mode not in ("play", "repeat")
+                or not (self.settings_requested or has_settings(words))
+            ):
+                raise ValueError("A menu is covering the playfield. Stopped before mapping.")
+            # Settings can appear late after a gear click or a teleport fade.
+            # Discard every map sample collected before closing it.
+            close_settings(self, words)
+            recovered_menu = True
+            return True
+
+        # Wait for loading and HUD readiness independently from the camera
+        # budget. At most one additional tilt, with no horizontal orbit.
+        views = 2 if self.mode in ("play", "repeat") else 1
+        dungeon_retry = self.level == "Dungeon" and self.visual_mode and views == 2
+        if dungeon_retry:
+            views = 4
+        scan_time = 0
+        unstable = 0
+        for view in range(views):
+            for attempt in range(40):
+                self.read(scan=self.board_scan)
+                if self.phase == "opening" and lobby_surface(self.frame, self.words):
+                    self.note("Lobby still visible. Waiting for the level without moving the camera")
+                    self.wait(0.15)
+                    continue
+                if covered(self.frame, self.words):
+                    continue
+                if self.phase == "opening" and not self.zoom_tried:
+                    try:
+                        if self.widen_view():
+                            continue  # Nothing measured before the wheel can be placed.
+                        if self.visual_mode:
+                            # Stay in setup if the field is still rendering.
+                            # Never advance to a Skip-capable phase early.
+                            self.wait(0.10)
+                            continue
+                    except WindowChanged as change:
+                        self.recover_window(change)
+                        continue
+                if (self.multiplayer and self.phase == "opening" and self.prestart
+                        and not self.saw_start and not pair(self.frame)):
+                    # A manual vote can remove the buttons before our first scan.
+                    self.ready_since = self.clock()
+                    self.note("Waiting for the multiplayer start")
+                    continue
+                if (
+                    self.phase == "opening"
+                    and wave_number(self.words) is None
+                    and (
+                        countdown(self.words)
+                        or pair(self.frame)
+                        or (FIELD not in self.words and ready_view(self.words))
+                    )
+                ):
+                    if attempt == 39:
+                        raise ValueError("The opening countdown did not clear.")
+                    if self.early_route is None:
+                        self.early_route = green_route(self.frame)
+                    if self.message != "Waiting for the opening countdown":
+                        self.note("Waiting for the opening countdown")
+                    self.wait(0.10)
+                    continue
+                try:
+                    observed = self.read_hud()
+                except HudPending as exc:
+                    if self.mode == "preview" or attempt == 39:
+                        raise
+                    if self.message != str(exc):
+                        self.note(str(exc))
+                    self.wait(0.14)
+                    continue
+                self.mark_setup("HUD ready")
+                frames = [self.frame]
+                mini = green_route(self.frame)
+                self.note(
+                    "Checking the minimap against the field"
+                    if mini is not None
+                    else "Checking the visible lane"
+                )
+                count = 2 if mini is not None else 3
+                started = time.monotonic()
+                for _ in range(count - 1):
+                    self.wait(0.05)
+                    try:
+                        frame = self.desktop.capture()
+                    except WindowChanged as change:
+                        self.recover_window(change)
+                        break
+                    if (
+                        blackout(frame)
+                        or invitation(frame)
+                        or covered(frame, [])
+                        or overview_visible(frame, self.reader)
+                    ):
+                        break
+                    if self.level=="Summer Hunt":
+                        from aa_cli.modes.summer import vote
+                        if vote(self,frame):
+                            break
+                    frames.append(frame)
+                if len(frames) == count:
+                    if self.visual_mode and [c.slot for c in observed.cards] != [
+                        c.slot for c in visible_cards(frames[-1])
+                    ]:
+                        self.note("Waiting for a stable hotbar")
+                        continue
+                    if moved(scene(frames[0]), frames[-1]):
+                        if self.visual_mode and close_view(frames[0],frames[-1],terrain_pose(frames[0],frames[-1])):
+                            self.note("Map edges stable despite animation")
+                            break
+                        unstable += 1
+                        if unstable >= 6:
+                            raise ValueError("The camera is still moving. Could not confirm a stable lane.")
+                        self.note("Waiting for the camera to settle")
+                        self.wait(0.06)
+                        continue
+                    break
+            else:
+                raise ValueError("The field kept changing while the map was being read.")
+            report = {"views": view + 1, "source": "Unconfirmed"}
+            try:
+                if self.level == "Heaven's Stadium Climb":
+                    from aa_cli.modes.stadium import base_sites
+                    self.sites = base_sites()
+                    self.hills = open_ground(frames[-1], self.sites, self.used) or self.sites.copy()
+                    self.coverage = None
+                    lane, (w,h) = set(), (104,78)
+                    report["source"] = "Stadium central base"
+                    self.note("Stadium | covering the base from multiple sides")
+                    break
+                if self.opening_road and not moved(self.opening_road[2],frames[-1]):
+                    (self.sites,self.hills,lane,(w,h)),report["source"],_ = self.opening_road
+                    self.note("Using verified pre-vote lane")
+                else:
+                    self.sites, self.hills, lane, (w, h) = detect_board(
+                        frames, early_route=self.early_route, report=report,
+                        **({"arrows": self.route_samples} if self.route_samples else {})
+                    )
+                self.opening_road = None
+                self.coverage = LaneCoverage(lane, (w, h), set(self.sites + self.hills))
+            except ValueError:
+                if panel_body(frames[-1]) and (
+                    panel_visible(frames[-1]) or not field_visible(frames[-1],gear_visible(frames[-1]))
+                ):
+                    raise
+                if dungeon_retry and view + 1 < views:
+                    self.note("Dungeon | waiting for lane evidence in the same view")
+                    self.wait(.45)
+                    continue
+                if view + 1 == views or not gear_visible(frames[-1]):
+                    if not self.visual_mode or not all(field_visible(f, gear_visible(f)) for f in frames):
+                        raise
+                    # A verified field can still have an unreadable road.
+                    # Probe near the player with the same red and preview
+                    # checks. Never claim that a guessed site is a lane.
+                    self.sites = [
+                        (x / 800, y / 600)
+                        for radius in (84, 125, 165, 205)
+                        for dx, dy in (
+                            (-1, 0),
+                            (1, 0),
+                            (-0.74, -0.66),
+                            (0.74, -0.66),
+                            (-0.74, 0.66),
+                            (0.74, 0.66),
+                            (0, -1),
+                            (0, 1),
+                        )
+                        for x, y in [(400 + dx * radius, 300 + dy * radius)]
+                        if 165 < x < 635 and 153 < y < 425
+                    ]
+                    self.hills = list(reversed(self.sites))
+                    self.coverage = None
+                    lane, (w, h) = set(), (104, 78)
+                    report = {"views": view + 1, "source": "Placement previews near player"}
+                    break
+            else:
+                break
+            finally:
+                scan_time += time.monotonic() - started
+                report["scan_ms"] = round(scan_time * 1000)
+                self.path_info = report
+                logger.info("%s", self.path_status())
+            self.note("Checking one more angle for the enemy path")
+            try:
+                self.desktop.orbit(0, 145)
+                self.wait(0.18)
+            except WindowChanged as change:
+                self.recover_window(change)
+        self.frame = frames[-1]
+        self.reference = scene(self.frame)
+        self.map_frame = self.frame.copy()
+        self.field_backup = self.verified_field = None
+        self.next_field_sample = 0
+        self.next_repeat_jump = self.clock() + 600
+        self.lane_overlay = (lane, (w, h))
+        self.neutral = (0.77, 0.28)
+        if lane:
+            neutral = min(lane, key=lambda p: dist((p[0] / w, p[1] / h), (0.62, 0.52)))
+            self.neutral = ((neutral[0] + 0.5) / w, (neutral[1] + 0.5) / h)
+        return observed
+
+    @staticmethod
+    def covered_view(frame):
+        """Detect a roof or other obstruction that removed most detail around the avatar."""
+        # A tree or roof between the camera and avatar wipes out central detail.
+        area = frame.crop((345,245,455,355)).convert("L")
+        return ImageStat.Stat(area).stddev[0] < 4
+
+    def follow_minimap(self, current, step):
+        """Use the opening countdown for walking, without two trips through Settings."""
+        reference = current
+        deadline = self.clock() + 8.5
+        stalled = False
+        jumped = False
+        obscured_steps = []
+        for index in range(7):
+            if (not step or not step.target or not pair(current) or panel_visible(current)
+                    or blackout(current) or self.clock() >= deadline):
+                break
+            x,y = step.target
+            dx,dy = (x-.5)*800, (y-.5)*600
+            keys = (("D" if dx>0 else "A") if abs(dx)>.38*abs(dy) else "") + (
+                ("S" if dy>0 else "W") if abs(dy)>.38*abs(dx) else "")
+            self.note(f"Minimap | {step.progress:.0%} from heart. Following lane {keys}")
+            if stalled:
+                if jumped:
+                    break
+                self.desktop.jump()
+                jumped = True
+            # Clear the heart icon on the first stride so the markers stay separate.
+            stride = 1.35 if index == 0 else 1.05
+            if abs(step.progress-.5) < .25:
+                stride = .4
+            self.desktop.walk(keys,stride,stop_when=lambda f: not pair(f))
+            self.wait(.21)
+            current = self.desktop.capture()
+            if self.covered_view(current) and pair(current):
+                self.wait(.14)
+                current = self.desktop.capture()
+            if self.covered_view(current) and pair(current) and not panel_visible(current):
+                obscured_steps.append((keys,stride))
+                under = map_approach(current,self.early_route,reference=reference)
+                # Adjacent trees can obscure successive steps. Stay on the
+                # minimap only while the arrow advances toward the middle.
+                if (len(obscured_steps)<3 and under and under.target
+                        and abs(under.progress-.5)<abs(step.progress-.5)-.02
+                        and index<6 and self.clock()+1.4 < deadline):
+                    self.note("Minimap | crossing obstruction toward clear ground")
+                    step = under
+                    continue
+                self.note("Minimap | view obstructed. Backing out toward last clear view")
+                for keys,stride in reversed(obscured_steps):
+                    reverse = keys.translate(str.maketrans("WASD","SDWA"))
+                    self.desktop.walk(reverse,stride,stop_when=lambda f: not pair(f))
+                    self.wait(.3)
+                    current = self.desktop.capture()
+                    if not self.covered_view(current) or not pair(current) or panel_visible(current):
+                        break
+                step = map_approach(current,self.early_route,reference=reference)
+                break
+            obscured_steps.clear()
+            previous, step = step, map_approach(current,self.early_route,reference=reference)
+            if step is None and pair(current):
+                self.wait(.16)
+                current = self.desktop.capture()
+                step = map_approach(current,self.early_route,reference=reference)
+            if not step or abs(step.progress-.5) > abs(previous.progress-.5)+.035:
+                break
+            stalled = dist(previous.marker,step.marker) < 5
+        if step:
+            self.lane_summary = f"Minimap | {step.progress:.0%} along lane from heart after movement"
+            self.note(self.lane_summary)
+        else:
+            self.note("Minimap | marker lost. Stopping to rescan terrain")
+        return current
+
+    def walk_to_road(self, start, point, distance):
+        """Use the temporary movement setting, check scene changes and restore controls."""
+        from aa_cli.navigation.roblox_mode import movement_mode
+        try:
+            movement_mode(self, True)
+            self.wait(.48)
+            self.desktop.walk_to(point)
+            self.wait(.65)
+            if not moved(scene(start),self.desktop.capture()):
+                self.note("Lane | retrying on the road")
+                x,y = point
+                scale = 1.0 if distance<=65 else min(1.24,distance/max(1,distance-44))
+                self.desktop.walk_to((max(.19,min(.79,.5+(x-.5)*scale)),
+                                      max(.2,min(.74,.5+(y-.5)*scale))))
+            prior = start
+            stable = 0
+            for i in range(24):
+                self.wait(.22)
+                current = self.desktop.capture()
+                changing = moved(scene(prior),current)
+                # Animated summons and votes can keep a still map visually busy.
+                if changing and i>=6 and aligned(terrain_pose(prior,current)):
+                    changing = False
+                stable = 0 if changing else stable+1
+                prior = current
+                if i >= 5 and stable >= 3:
+                    break
+            else:
+                raise ValueError("Still moving. Placement withheld")
+        finally:
+            if not self.cancel.is_set():
+                movement_mode(self, False)
+        self.wait(.25)
+        current = self.desktop.capture()
+        if not moved(scene(start),current):
+            x,y = point
+            keys = (("D" if x>.5 else "A") if abs(x-.5)>.065 else "") + (
+                ("S" if y>.5 else "W") if abs(y-.5)>.085 else "")
+            if keys and not panel_visible(current) and not blackout(current):
+                self.note(f"Lane | short keyboard approach {keys}")
+                self.desktop.walk(keys,.46)
+                self.wait(.35)
+                current = self.desktop.capture()
+        return current
+
+    def approach_lane(self, road, *, before_vote=False, step=None):
+        """Move toward a supported section of the road before any tower position is recorded."""
+        from aa_cli.vision.board import walk_target, supported_lane
+        lane = supported_lane(road[2]) if road else set()
+        if not lane and step is None:
+            return False
+        # Lane cells belong to a small analysis grid. Convert each center back to the
+        # reference image, then measure from the avatar near its center. This distance
+        # depends on the current spawn and zoom.
+        distance = min((dist((400,300),((x+.5)*800/road[3][0], (y+.5)*600/road[3][1])) for x,y in lane), default=None)
+        # The two displayed measurements are before and after a walk. Measuring again helps
+        # decide whether an additional short approach is justified.
+        previous_distance = self.walk_distance
+        if previous_distance is not None and distance is not None:
+            self.lane_summary = f"Lane distance | {self.walk_distance:.0f} → {distance:.0f} pixels"
+            self.note(self.lane_summary)
+            self.walk_distance = None
+        # Only the rescan from moving arrows can extend a pre-vote approach.
+        follow = (before_vote and distance is not None and previous_distance is not None and self.walk_steps == 1
+                  and 115 < distance <= previous_distance - 25)
+        if (self.walk_checked and not follow) or self.used or any(self.placed.values()) or self.manager.towers:
+            return False
+        self.walk_checked = True
+        point = step.target if step else walk_target(lane,road[3])
+        if point is None:
+            self.lane_summary = f"Lane | distance {distance:.0f}px. Keeping position"
+            self.note(self.lane_summary)
+            return False
+        if not before_vote:
+            self.desktop.deselect()
+            self.pending_attempt = None
+            self.wait(.22)
+        start = self.desktop.capture()
+        if panel_visible(start) or blackout(start) or (before_vote and not pair(start)):
+            return False
+        self.walk_steps += 1
+        if step:
+            current = self.follow_minimap(start, step)
+        else:
+            self.walk_distance = distance
+            destination = "track interior" if distance<=65 else "nearest edge"
+            self.note(f"Lane | walking toward {destination} {point}")
+            current = self.walk_to_road(start, point, distance)
+        self.note("Lane | " + ("view changed" if moved(scene(start),current) else "movement unconfirmed") + ". Rescanning")
+        self.route_samples = []
+        self.early_route = None
+        self.frame = current
+        if before_vote:
+            if pair(current):
+                self.route_samples = [current]
+                self.early_route = green_route(current)
+                for _ in range(7):
+                    self.wait(.13)
+                    fresh = self.desktop.capture()
+                    if not pair(fresh):
+                        break
+                    self.route_samples.append(fresh)
+                from aa_cli.vision.board import arrow_lane
+                lane = arrow_lane(self.route_samples,self.route_samples[-1],(104,78),(7,8,97,62))
+                if lane:
+                    if self.approach_lane(([],[],lane,(104,78)),before_vote=True):
+                        return True
+            self.note("Pre-vote positioning complete")
+            return True
+        self.phase = "opening"
+        try:
+            self.board()
+        finally:
+            self.phase = "placing"
+        self.overview.remember(self.frame)
+        return True

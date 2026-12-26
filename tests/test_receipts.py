@@ -242,7 +242,7 @@ class FieldChecks(unittest.TestCase):
 
     def test_recovery_rejects_moving_scene_and_off_field_tower(self):
         from PIL import ImageChops
-        from aa_cli.gameplay.live import CameraMismatch
+        from aa_cli.gameplay.errors import CameraMismatch
         from aa_cli.vision.pose import field_offset
         r=self.blizzard_run()
         self.assertIsNone(field_offset(r.map_frame,r.frame.rotate(3)))
@@ -276,7 +276,7 @@ class FieldChecks(unittest.TestCase):
 
     def test_snowy_shift_still_blocks_saved_sites(self):
         from PIL import ImageChops
-        from aa_cli.gameplay.live import CameraMismatch
+        from aa_cli.gameplay.errors import CameraMismatch
         r = run()
         r.level = "Summer Hunt"
         r.map_frame = self.snowy(1)
@@ -307,7 +307,7 @@ class FieldChecks(unittest.TestCase):
         r.unresolved_click = (1,SITE,(0,2))
         r.placement_stalls[1] = 5
         r.desktop.capture.return_value = r.frame
-        with patch("aa_cli.gameplay.live.selection_count",return_value=(0,2)):
+        with patch("aa_cli.gameplay.placement.selection_count",return_value=(0,2)):
             self.assertTrue(r.check_counter(1,NEAR,r.frame,r.frame))
         self.assertEqual(r.remaining_slots()[0],2)
         self.assertNotIn(1,r.capped)
@@ -335,7 +335,7 @@ class FieldChecks(unittest.TestCase):
         ImageDraw.Draw(selected).rectangle((286, 508, 320, 520), fill="red")
         r.desktop.capture.return_value = selected
         r.observe = MagicMock(side_effect=AssertionError("no map view required"))
-        with patch("aa_cli.gameplay.live.selection_count", return_value=(4, 4)):
+        with patch("aa_cli.gameplay.placement.selection_count", return_value=(4, 4)):
             self.assertIsNone(r.aim_preview(2, r.initial[1], SITE))
         self.assertEqual(r.reported_limits, {2: 4})
         self.assertFalse(r.manager.towers)
@@ -347,7 +347,7 @@ class FieldChecks(unittest.TestCase):
         selected = r.frame.copy()
         ImageDraw.Draw(selected).rectangle((286, 508, 320, 520), fill="red")
         r.desktop.capture.return_value = selected
-        with patch("aa_cli.gameplay.live.selection_count", side_effect=[(4, 4), (3, 4), (4, 4)]):
+        with patch("aa_cli.gameplay.placement.selection_count", side_effect=[(4, 4), (3, 4), (4, 4)]):
             self.assertFalse(r.check_counter(2, SITE, r.frame, selected))
             self.assertFalse(r.check_counter(2, SITE, selected, selected))
         self.assertFalse(r.capped)
@@ -371,7 +371,7 @@ class FieldChecks(unittest.TestCase):
         r = run()
         r.unresolved_click = (2, SITE, (1, 4))
         r.refusal(2, SITE, "funds")
-        with patch("aa_cli.gameplay.live.selection_count", side_effect=[(1, 4), (2, 4)]):
+        with patch("aa_cli.gameplay.placement.selection_count", side_effect=[(1, 4), (2, 4)]):
             self.assertFalse(r.check_counter(2, NEAR, r.frame, r.frame))
             self.assertFalse(r.used)
             self.assertFalse(r.check_counter(2, NEAR, r.frame, r.frame))
@@ -433,7 +433,7 @@ class FieldChecks(unittest.TestCase):
         from pathlib import Path
         from PIL import Image
         from aa_cli.vision.field import Reader
-        from aa_cli.gameplay.live import BallotInterrupted
+        from aa_cli.gameplay.errors import BallotInterrupted
         r=run()
         r.level="Summer Hunt"
         r.reader=Reader()
@@ -581,7 +581,7 @@ class VerifyPlacements(unittest.TestCase):
         selected = r.frame.copy()
         ImageDraw.Draw(selected).rectangle((413, 508, 449, 520), fill="red")
         self.d.capture = MagicMock(return_value=selected)
-        with patch("aa_cli.gameplay.live.selection_count", return_value=(1, 1)):
+        with patch("aa_cli.gameplay.placement.selection_count", return_value=(1, 1)):
             self.assertTrue(r.check_counter(4, NEAR, r.frame, selected))
         self.assertEqual(r.used, {SITE})
         self.assertEqual(r.capped, {4})
@@ -591,7 +591,7 @@ class VerifyPlacements(unittest.TestCase):
         r = self.r
         clean = Hud(None, r.initial, "", False)
         r.observe = MagicMock(return_value=clean)
-        with patch("aa_cli.gameplay.live.persistent_unit", return_value=True):
+        with patch("aa_cli.gameplay.placement.persistent_unit", return_value=True):
             r.confirm_attempt(4, r.initial[2], SITE, r.frame, clean)
         self.assertFalse(r.used)
         self.assertFalse(r.manager.towers)

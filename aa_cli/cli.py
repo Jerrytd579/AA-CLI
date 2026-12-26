@@ -19,7 +19,7 @@ from aa_cli.storage.diagnostics import diagnostic
 from aa_cli.vision.hotbar import add_portrait, layout, portrait_templates
 from aa_cli.desktop.hotkey import StopKey
 from aa_cli.config.levels import Levels, RUN_MODES, area_name
-from aa_cli.gameplay.live import Live
+from aa_cli.gameplay.session import Live
 from aa_cli.gui.selection import select_box
 from aa_cli.config.settings import Settings
 from aa_cli.offline.simulation import CONTEXT

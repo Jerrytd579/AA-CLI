@@ -5,7 +5,8 @@ import unittest
 from PIL import Image
 
 from aa_cli.vision.board import LaneCoverage, detect_board
-from aa_cli.gameplay.live import Reader, ritual_card
+from aa_cli.vision.field import Reader
+from aa_cli.gameplay.roster import ritual_card
 from aa_cli.vision.signals import selection_count, visible_cards
 from aa_cli.navigation.spawn import fast_panel, settings_step, spawn_button
 

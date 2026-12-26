@@ -100,7 +100,7 @@ class Recovery(unittest.TestCase):
             with gameplay_image(Path(__file__).parents[1]/"reports"/f"challenge{n}.png") as f:
                 run.map_frame = f.convert("RGB")
             run.reference = None
-            with patch("aa_cli.gameplay.live.stable_preview", return_value=False):
+            with patch("aa_cli.gameplay.observation.stable_preview", return_value=False):
                 self.assertTrue(run.preview_stable(run.map_frame, run.map_frame.copy()))
                 shifted = ImageChops.offset(run.map_frame, 22, 12)
                 self.assertFalse(run.preview_stable(run.map_frame, shifted))

@@ -2,6 +2,7 @@
 
 import threading
 import unittest
+from fixture_support import navigation_clock
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
@@ -80,9 +81,7 @@ class Screens:
         self.inputs.append((self.index, args))
 
     def enter(self):
-        clock = SimpleNamespace(monotonic=lambda: self.time)
-        with patch("aa_cli.gameplay.live.time", clock), patch("aa_cli.navigation.journey.time", clock), \
-                patch("aa_cli.navigation.lobby.time", clock):
+        with navigation_clock(lambda: self.time):
             enter_match(self.run)
 
 
@@ -249,7 +248,7 @@ class Teleport(unittest.TestCase):
         ui.add(wave, count=2).add(*complete).fade(18).add(*complete, count=4)
         lane = {(x, 40) for x in range(20, 70)}
         with patch(
-            "aa_cli.gameplay.live.detect_board", return_value=([(0.4, 0.3)], [], lane, (100, 80))
+            "aa_cli.gameplay.positioning.detect_board", return_value=([(0.4, 0.3)], [], lane, (100, 80))
         ) as detect:
             ui.run.board()
         (frames,) = detect.call_args.args

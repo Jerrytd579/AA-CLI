@@ -98,7 +98,7 @@ class LaneWalkTests(TestCase):
         run.clock.return_value=0
         run.desktop.capture.side_effect=[tree,tree,clear]
         step=Approach(.28,(.30,.50),(100,85))
-        with patch("aa_cli.gameplay.live.pair",return_value=True):
+        with patch("aa_cli.gameplay.positioning.pair",return_value=True):
             self.assertIs(Run.follow_minimap(run,clear,step),clear)
         self.assertEqual([c.args for c in run.desktop.walk.call_args_list],[("A",.4),("D",.4)])
 
@@ -121,7 +121,7 @@ class LaneWalkTests(TestCase):
         run.clock.return_value=0
         second=view("canopy2","tree")
         run.desktop.capture.side_effect=[tree,tree,second,second,end]
-        with patch("aa_cli.gameplay.live.pair",return_value=True):
+        with patch("aa_cli.gameplay.positioning.pair",return_value=True):
             self.assertIs(Run.follow_minimap(run,start,approach(start)),end)
         self.assertEqual([c.args[0] for c in run.desktop.walk.call_args_list],["AS","AS","AS"])
 

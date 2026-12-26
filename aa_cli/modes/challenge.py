@@ -244,7 +244,7 @@ def await_result(run):
 
 
 def challenges(run):
-    from aa_cli.gameplay.live import CameraMismatch
+    from aa_cli.gameplay.errors import CameraMismatch
     while True:
         if enter(run) is False:
             return "Daily Challenge already cleared."

@@ -243,11 +243,11 @@ class Start(unittest.TestCase):
         order = []
         r.desktop.top_down.side_effect = lambda: order.append("camera")
         r.board = MagicMock(side_effect=InterruptedError("end test"))
-        with patch("aa_cli.gameplay.live.position_at_spawn", return_value=True):
+        with patch("aa_cli.gameplay.positioning.position_at_spawn", return_value=True):
             self.assertRaises(InterruptedError, r.play_field)
         self.assertEqual(order, ["camera"])
         self.assertIn("Camera", r.setup_times)
-        with patch("aa_cli.gameplay.live.position_at_spawn", return_value=False):
+        with patch("aa_cli.gameplay.positioning.position_at_spawn", return_value=False):
             self.assertRaises(InterruptedError, r.play_field)
         r.desktop.top_down.assert_called_once()
 
@@ -441,7 +441,7 @@ class DismissSettings(unittest.TestCase):
         r.desktop.capture.side_effect = [game(), self.panel, game(), game(), fresh, fresh, fresh]
         r.read_hud = MagicMock()
         lane = {(x, 40) for x in range(20, 70)}
-        with patch("aa_cli.gameplay.live.detect_board", return_value=([(0.4, 0.3)], [], lane, (100, 80))) as detect:
+        with patch("aa_cli.gameplay.positioning.detect_board", return_value=([(0.4, 0.3)], [], lane, (100, 80))) as detect:
             r.board()
         self.assertEqual(self.pressed, [self.X])
         self.assertTrue(all(f is fresh for f in detect.call_args.args[0]))

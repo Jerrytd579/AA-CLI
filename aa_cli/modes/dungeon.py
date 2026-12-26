@@ -743,7 +743,7 @@ def wait_for_room_result(run):
 
 
 def farm(run):
-    from aa_cli.gameplay.live import CameraMismatch, LobbyReturn
+    from aa_cli.gameplay.errors import CameraMismatch, LobbyReturn
     while True:
         run.phase = "entry"
         run.navigating = True

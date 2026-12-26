@@ -10,7 +10,8 @@ from aa_cli.gameplay.commander import ACTIVATION_OFFSETS, AUTO, MAX_SPAN, auto_s
 from aa_cli.vision.board import LaneCoverage
 from aa_cli.gameplay.direct import ability_on_panel
 from aa_cli.vision.field import Card
-from aa_cli.gameplay.live import Run, printed_unit
+from aa_cli.gameplay.live import Run
+from aa_cli.gameplay.roster import printed_unit
 from aa_cli.gameplay.squad import Tower, Unit
 
 
@@ -187,7 +188,7 @@ class Commander(unittest.TestCase):
         f = Image.new("RGB", (800, 600), "gray")
         r.desktop.capture.side_effect = None
         r.desktop.capture.return_value = f
-        with patch("aa_cli.gameplay.live.selection_count", return_value=(4, 6)):
+        with patch("aa_cli.gameplay.placement.selection_count", return_value=(4, 6)):
             self.assertTrue(r.check_counter(6, (.5,.4), f, f))
         self.assertTrue(r.deployed())
         self.assertFalse(self.chain.service(r))

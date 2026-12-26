@@ -24,7 +24,7 @@ CLOSE = normalized((283, 226))
 
 def restore(run, path):
     """Only reuse the user's own complete placement tape for this camera."""
-    from .live import moved
+    from aa_cli.vision.scene import moved
     with ZipFile(path) as z:
         meta = json.loads(read_member(z, "run.json", 1_000_000))
         if meta["format"] != FORMAT or meta["level"] != run.level or run.manager.towers:

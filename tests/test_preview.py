@@ -8,7 +8,8 @@ from unittest.mock import MagicMock, call
 from PIL import Image, ImageDraw
 
 from aa_cli.vision.field import Card, Hud
-from aa_cli.gameplay.live import Run, moved, scene
+from aa_cli.gameplay.live import Run
+from aa_cli.vision.scene import moved, scene
 from aa_cli.vision.preview import blocked_sites, overlay_only
 from aa_cli.gameplay.squad import Unit
 

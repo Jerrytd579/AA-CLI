@@ -124,7 +124,7 @@ class CompactMatch(unittest.TestCase):
         self.run.desktop = MagicMock()
         self.run.desktop.capture.return_value = im
         self.run.reader.side_effect = [[], self.run.words]
-        from aa_cli.gameplay.live import scene
+        from aa_cli.vision.scene import scene
 
         self.run.reference = scene(im)
         self.assertEqual(self.run.observe().cash, 7650)

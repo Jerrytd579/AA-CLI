@@ -3,7 +3,8 @@ import threading
 import unittest
 from unittest.mock import Mock
 
-from aa_cli.gameplay.live import Run, printed_unit
+from aa_cli.gameplay.live import Run
+from aa_cli.gameplay.roster import printed_unit
 from aa_cli.modes.stadium import LEVEL, base_sites, defend_center, continue_climb, result_action
 from PIL import Image
 

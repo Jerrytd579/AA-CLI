@@ -13,7 +13,7 @@ from aa_cli.gameplay import direct
 
 class RepeatRecovery(TestCase):
     def test_reconnect_preserves_keys(self):
-        from aa_cli.gameplay.live import LobbyReturn
+        from aa_cli.gameplay.errors import LobbyReturn
         run = Mock(mode="repeat", completed=0, frame=None, recording=None,
                    lobby_retries=0, dungeon_keys_used=1, dungeon_resume_only=False)
         run.play_field.side_effect = LobbyReturn("reconnected")

@@ -49,7 +49,7 @@ class Screen:
 class ReplayTests(unittest.TestCase):
     def test_same_match_restore_remembers_max_per_position(self):
         from aa_cli.gameplay.direct import restore
-        from aa_cli.gameplay.live import scene
+        from aa_cli.vision.scene import scene
         from aa_cli.gameplay.squad import Tower
 
         self.run.phase = "placing"

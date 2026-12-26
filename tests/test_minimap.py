@@ -154,7 +154,7 @@ class MappingFlow(unittest.TestCase):
         r.words = [Word("Wave 5", 0.24, 0.11)]
         r.frame = first
         r.prepare_view()
-        with patch("aa_cli.gameplay.live.detect_board", wraps=detect_board) as detect:
+        with patch("aa_cli.gameplay.positioning.detect_board", wraps=detect_board) as detect:
             r.board()
         r.desktop.zoom_out.assert_not_called()
         r.desktop.top_down.assert_called_once()
@@ -167,7 +167,7 @@ class MappingFlow(unittest.TestCase):
 
     def test_one_tilt_only_then_stop(self):
         r = self.r
-        with patch("aa_cli.gameplay.live.detect_board", side_effect=ValueError("ambiguous lane")) as detect:
+        with patch("aa_cli.gameplay.positioning.detect_board", side_effect=ValueError("ambiguous lane")) as detect:
             with self.assertRaisesRegex(ValueError, "ambiguous"):
                 r.board()
         self.assertEqual(detect.call_count, 2)
@@ -205,7 +205,7 @@ class MappingFlow(unittest.TestCase):
         r = self.r
         r.words = [WAVE]
         r.frame = field()
-        with patch("aa_cli.gameplay.live.position_at_spawn", return_value=True):
+        with patch("aa_cli.gameplay.positioning.position_at_spawn", return_value=True):
             r.prepare_view()
         r.board()
         r.desktop.zoom_out.assert_not_called()
@@ -241,7 +241,7 @@ class MappingFlow(unittest.TestCase):
     def test_unstable_camera_is_bounded(self):
         r = self.r
         r.zoom_tried = True
-        with patch("aa_cli.gameplay.live.moved", return_value=True), patch("aa_cli.gameplay.live.detect_board") as detect:
+        with patch("aa_cli.gameplay.positioning.moved", return_value=True), patch("aa_cli.gameplay.positioning.detect_board") as detect:
             with self.assertRaisesRegex(ValueError, "still moving"):
                 r.board()
         self.assertEqual(r.desktop.capture.call_count, 12)
