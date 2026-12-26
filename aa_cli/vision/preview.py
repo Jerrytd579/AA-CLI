@@ -9,6 +9,7 @@ the placement code receives evidence from the game.
 
 import numpy as np
 from PIL import Image
+from aa_cli.vision.reading import is_reference_frame
 
 
 def red_gain(base, selected):
@@ -222,7 +223,7 @@ def landmarks_match(before, selected, *, require_tint=True):
 
 def pink_range(frame, site):
     """A pink range circle around the cursor suggests moving to a clearer site."""
-    if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+    if not is_reference_frame(frame):
         return False
     small = frame.convert("RGB").resize((400, 300), Image.Resampling.BOX)
     r, g, b = np.moveaxis(np.asarray(small, dtype=np.int16), 2, 0)

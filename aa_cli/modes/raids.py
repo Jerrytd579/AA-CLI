@@ -1,8 +1,9 @@
 """Locate the Raid landing by the pillar, two door signs and arrow."""
 import numpy as np
 from aa_cli.config.fixed import normalized
-from aa_cli.vision.signals import compact
+from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.text import key
+from aa_cli.vision.reading import read_key
 
 PROFILE = np.array([.82,.69,.69,.64,.67,.4,0,.23,.12,.09,.49,.46,.22,0,0,.02,
                     .07,.37,.49,.15,.03,0,0,0,0,0,0,0,0,.03,.14,.46,.92,.86])
@@ -10,7 +11,7 @@ PROFILE = np.array([.82,.69,.69,.64,.67,.4,0,.23,.12,.09,.49,.46,.22,0,0,.02,
 
 def alignment(frame):
     """Compare the distribution of red signs to the expected view of the landing."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return None
     r,g,b = np.asarray(frame.crop((0,94,800,211)).convert("RGB"),int).transpose(2,0,1)
     red = (r>190)&(g<180)&(b<190)&(r>g+65)
@@ -82,11 +83,11 @@ def choose(run,target):
     """Select one raid and chapter, then hand launch to the shared room flow."""
     from aa_cli.navigation.selector import scroll_selector
     from aa_cli.navigation.party import restrict_room, public, await_public
-    from aa_cli.vision.signals import region_words
+    from aa_cli.vision.reading import region_words
     d,r=run.desktop,run.reader
     def title(f):
         """Match the displayed raid title while ignoring its level suffix."""
-        return key(r.line(f,(232,170,571,204),.55)).split("unitlevel")[0]==key(target.name)
+        return read_key(r, f,(232,170,571,204),.55).split("unitlevel")[0]==key(target.name)
     def row(f):
         """Find one matching world in the scrollable list."""
         matches=[w for w in region_words(f,r,(609,204,782,460))
@@ -122,13 +123,13 @@ def choose(run,target):
     run.wait(.55)
     def ready(f):
         """Require the intended raid, highlighted act and launch controls together."""
-        return (title(f) and selected(f,y) and key(r.line(f,(345,418,453,457),.55))=="select"
-                and key(r.line(f,(358,213,559,247),.55)).startswith("raid"))
+        return (title(f) and selected(f,y) and read_key(r, f,(345,418,453,457),.55)=="select"
+                and read_key(r, f,(358,213,559,247),.55).startswith("raid"))
     f=d.capture()
     if not ready(f):
         raise ValueError("Raid Act selection could not be confirmed.")
     run.note(f"Raid | {target.name} Act {n} | verified highlighted row")
-    if run.mode == "repeat" and key(r.line(f,(351,353,557,383),.55)) != "raidsavailableunlimited":
+    if run.mode == "repeat" and read_key(r, f,(351,353,557,383),.55) != "raidsavailableunlimited":
         raise ValueError("Unlimited Raid availability not confirmed. Attempt withheld.")
     restrict_room(run, private=not public(run))
     from aa_cli.navigation.party import friends_only
@@ -136,7 +137,7 @@ def choose(run,target):
         """Also check room privacy and the remaining entry condition before launch."""
         return (ready(f) and friends_only(f,r) is (not public(run))
                 and (run.mode != "repeat" or
-                     key(r.line(f,(351,353,557,383),.55)) == "raidsavailableunlimited"))
+                     read_key(r, f,(351,353,557,383),.55) == "raidsavailableunlimited"))
     if not d.confirmed_click(normalized((400,438)),launch_ready):
         raise ValueError("Raid changed before Select.")
     if public(run):

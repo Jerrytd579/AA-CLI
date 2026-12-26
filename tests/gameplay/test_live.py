@@ -13,7 +13,8 @@ from aa_cli.cli import words
 from aa_cli.config.levels import STORY, Levels
 from aa_cli.gameplay.live import Run
 from aa_cli.terminal import Menu
-from aa_cli.vision.field import Card, Hud, MatchOver, Word, hud, menu_target, ranked_sites
+from aa_cli.vision.field import Card, Hud, MatchOver, hud, menu_target, ranked_sites
+from aa_cli.vision.reading import Word
 
 
 class LevelsAndHUD(unittest.TestCase):

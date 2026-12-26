@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 from PIL import Image, ImageDraw
 
 from aa_cli.vision import ryn
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 
 WAVE = Word("Wave1", 0.24, 0.11)
 

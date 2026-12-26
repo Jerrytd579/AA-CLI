@@ -12,7 +12,7 @@ from aa_cli.navigation.results import replay_match
 from aa_cli.navigation.selector import Target
 from aa_cli.vision import ryn
 from aa_cli.vision.board import LaneCoverage
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 
 
 def word(text, x=.5, y=.5):

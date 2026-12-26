@@ -5,6 +5,7 @@ from aa_cli.config.fixed import normalized
 from aa_cli.navigation.spawn import (GEAR, gear_visible, panel_visible, fast_panel, has_settings,
                     gray_actions, settings_step, close_settings, settings_words)
 from aa_cli.vision.text import letters
+from aa_cli.vision.reading import read_letters
 
 
 def wave(frame, reader, alternate=False):
@@ -22,7 +23,7 @@ def settings(frame, reader):
 def lose_title(frame, reader, y):
     """Confirm the text beside a possible menu action."""
     return (settings(frame, reader) and
-            letters(reader.line(frame, (238,y-17,370,y+6), .75)) == "votetolose")
+            read_letters(reader, frame, (238,y-17,370,y+6), .75) == "votetolose")
 
 
 def lose_row(frame, reader):
@@ -33,9 +34,9 @@ def lose_row(frame, reader):
 
 def loss_dialog(frame, reader):
     """Require the heading and both options before selecting Vote."""
-    return (letters(reader.line(frame,(290,237,510,277),.8)) == "votetolose"
-            and letters(reader.line(frame,(268,325,379,365),.8)) == "vote"
-            and letters(reader.line(frame,(418,324,542,364),.8)) == "cancel")
+    return (read_letters(reader, frame,(290,237,510,277),.8) == "votetolose"
+            and read_letters(reader, frame,(268,325,379,365),.8) == "vote"
+            and read_letters(reader, frame,(418,324,542,364),.8) == "cancel")
 
 
 def lose_ballot(frame, reader):

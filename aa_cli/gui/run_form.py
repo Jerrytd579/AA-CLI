@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from .appearance import BG, PANEL, FIELD, EDGE, TEXT, MUTED, LILAC, TINT, MINT, MONO
+from .appearance import BG, PANEL, FIELD, TEXT, MUTED, LILAC, TINT, MINT, MONO
 from .appearance import button, label, entry, font
 from .model import ACTIONS, MODES, PARTIES, catalog, command
 from aa_cli.config.commands import SOLO_MODES

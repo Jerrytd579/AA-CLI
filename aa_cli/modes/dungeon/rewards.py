@@ -13,6 +13,7 @@ import numpy as np
 from aa_cli.vision.text import key
 
 from .rooms import green, room_depth
+from aa_cli.vision.reading import read_key
 
 
 def special(words):
@@ -143,7 +144,7 @@ def verify_purchase(run,before,price,*,hoard=False):
         frame = run.desktop.capture()
         if hoard:
             after = hoard_balance(run.reader(frame))
-        elif key(run.reader.line(frame,(190,175,316,216),.75)) == "shop":
+        elif read_key(run.reader, frame,(190,175,316,216),.75) == "shop":
             after = coin_amount(frame,run.reader,BALANCE_BOX)
         else:
             continue
@@ -161,8 +162,8 @@ def offer_visible(frame,y):
 
 def shop(frame,reader, skipped=(), note=None):
     """Rank readable affordable offers and propose the best remaining row or the exit."""
-    if (key(reader.line(frame,(190,175,316,216),.75))!="shop" or
-            key(reader.line(frame,(84,122,378,184),.65))!="dungeonrun"):
+    if (read_key(reader, frame,(190,175,316,216),.75)!="shop" or
+            read_key(reader, frame,(84,122,378,184),.65)!="dungeonrun"):
         return None
     depth = room_depth(frame,reader)
     balance = coin_amount(frame,reader,BALANCE_BOX)
@@ -177,14 +178,14 @@ def shop(frame,reader, skipped=(), note=None):
         price = coin_amount(frame,reader,(538,y-10,570,y+10))
         if not price or price > balance:
             continue
-        name=key(reader.line(frame,(425,y-21,532,y-5),.53))
-        effect=key(reader.line(frame,(425,y-8,534,y+9),.50))
-        effect += key(reader.line(frame,(425,y+4,534,y+19),.50))
+        name=read_key(reader, frame,(425,y-21,532,y-5),.53)
+        effect=read_key(reader, frame,(425,y-8,534,y+9),.50)
+        effect += read_key(reader, frame,(425,y+4,534,y+19),.50)
         rank = buff_priority(name, effect, depth)
         if not rank and not any(t in effect for t in ("curse","sacrifice","lose","regen","revive")):
             # Retry the entire description enlarged when split rows overlap.
             desc = frame.crop((422,y-7,535,y+20)).resize((452,108))
-            retry = key(reader.line(desc,(0,0,452,108),.55))
+            retry = read_key(reader, desc,(0,0,452,108),.55)
             rank = buff_priority("", retry, depth)
             if rank:
                 effect = retry
@@ -193,7 +194,7 @@ def shop(frame,reader, skipped=(), note=None):
                 lines = []
                 for top in (y-8,y+4):
                     part = frame.crop((425,top,534,top+15)).resize((436,60))
-                    lines.append(key(reader.line(part,(0,0,436,60),.55)))
+                    lines.append(read_key(reader, part,(0,0,436,60),.55))
                 effect = "".join(lines)
                 rank = buff_priority("",effect,depth)
         if note:
@@ -209,10 +210,10 @@ def shop(frame,reader, skipped=(), note=None):
 
 def shrine(frame, reader):
     """Accept a well-supported chest benefit only when no recognized risky effect appears."""
-    if (key(reader.line(frame,(170,181,344,219),.65))!="shrine"
-            or key(reader.line(frame,(84,122,378,184),.65))!="dungeonrun"):
+    if (read_key(reader, frame,(170,181,344,219),.65)!="shrine"
+            or read_key(reader, frame,(84,122,378,184),.65)!="dungeonrun"):
         return None
-    effects = [key(reader.line(frame,(416,y,593,y+16),.48)) for y in (244,255,298,309,352,364)]
+    effects = [read_key(reader, frame,(416,y,593,y+16),.48) for y in (244,255,298,309,352,364)]
     # An enemy regeneration curse can prevent clearing later rooms.
     risky = any(t in line for line in effects for t in ("vampir","regen","revive"))
     chest = any("chest" in line or "treasure" in line for line in effects)
@@ -224,7 +225,7 @@ def shrine(frame, reader):
 def chest_count(frame,reader,y):
     """Enlarge one inventory count and reject ambiguous or malformed values."""
     crop=frame.crop((376,y-7,405,y+9)).resize((145,80))
-    count=key(reader.line(crop,(0,0,145,80),.56))
+    count=read_key(reader, crop,(0,0,145,80),.56)
     if re.fullmatch(r"x?[0-9]{1,2}",count):
         return count
     return None
@@ -240,7 +241,7 @@ def chest_inventory(frame,reader):
 
 def chests(frame,reader):
     """Save at intermediate checkpoints and open rare then ordinary chests at the boss."""
-    if key(reader.line(frame,(155,178,355,219),.68))!="openchests":
+    if read_key(reader, frame,(155,178,355,219),.68)!="openchests":
         return None
     depth = room_depth(frame, reader)
     # Saving keeps earlier chests available for later reward improvements. An unknown depth

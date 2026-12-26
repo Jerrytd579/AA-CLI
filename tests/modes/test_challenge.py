@@ -4,7 +4,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from aa_cli.modes.challenge import action, challenges, room_action, walk_from_pad
-from aa_cli.vision.field import MatchOver, Word
+from aa_cli.vision.field import MatchOver
+from aa_cli.vision.reading import Word
 from aa_cli.vision.results import lobby_button
 
 

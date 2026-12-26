@@ -12,12 +12,13 @@ from aa_cli.config.plan import CARD_ORDER, CARD_NAMES
 from aa_cli.vision.text import key
 from aa_cli.navigation.party import solo_vote
 from aa_cli.vision.field import MatchOver
+from aa_cli.vision.reading import read_key
 
 def host(f,r):
     """Check the event title and host information before using a local room."""
-    return (key(r.line(f,(22,255,178,282),.5))=="summerhunt" and
+    return (read_key(r, f,(22,255,178,282),.5)=="summerhunt" and
             r.line(f,(167,303,196,324),.5).strip()=="1/6" and
-            key(r.line(f,(59,339,149,362),.5))=="youhost")
+            read_key(r, f,(59,339,149,362),.5)=="youhost")
 
 
 CENTERS = (222,400,578)
@@ -47,7 +48,7 @@ def timer_visible(frame):
 
 def vote_caption(frame, r):
     """Look for the voting instruction near the bottom of the three cards."""
-    caption = key(r.line(frame, (263,449,537,484), .45))
+    caption = read_key(r, frame, (263,449,537,484), .45)
     # On a crowded ballot the very first character can be clipped.
     return "vote" in caption or "oteendsin" in caption or "playersvoting" in caption
 
@@ -62,18 +63,18 @@ def prompt(frame,r):
     # A boss bar directly above the title corrupts the larger OCR crop.
     if timer and settled(frame):
         return True
-    title=key(r.line(frame,(298,146,503,181),.48))
+    title=read_key(r, frame,(298,146,503,181),.48)
     if not ("chooseacar" in title or "weathershift" in title):
         if not timer:
             return False
-        tight = key(r.line(frame,(325,153,475,176),.45))
+        tight = read_key(r, frame,(325,153,475,176),.45)
         if not ("chooseacar" in tight or "weathershift" in tight):
             return vote_caption(frame, r)
     if timer:
         return True
     # Multiplayer appends the voter count and moves "Vote" far to the left.
     return (settled(frame) or vote_caption(frame, r)
-            or "vote" in key(r.line(frame,(320,449,485,484),.45)))
+            or "vote" in read_key(r, frame,(320,449,485,484),.45))
 
 
 def counter_height(frame, x):
@@ -193,8 +194,8 @@ def vote(run,frame):
         if sent and not confirmed:
             def ready(f):
                 """Require the confirmation dialog with both the vote and cancel controls."""
-                return (prompt(f,r) and key(r.line(f,(281,480,396,514),.5))=="vote"
-                        and key(r.line(f,(409,480,521,514),.5))=="cancel")
+                return (prompt(f,r) and read_key(r, f,(281,480,396,514),.5)=="vote"
+                        and read_key(r, f,(409,480,521,514),.5)=="cancel")
             current=d.capture()
             if ready(current):
                 confirmed=d.confirmed_click((.422,.829),ready)
@@ -214,20 +215,20 @@ def vote(run,frame):
 
 def private(f,r):
     """Recognize the friends-only event confirmation."""
-    return (key(r.line(f,(244,294,554,323),.5))=="portaltosummerhunt" and
-            "friend" in key(r.line(f,(336,330,463,355),.4)) and
-            "only" in key(r.line(f,(337,348,461,372),.4)))
+    return (read_key(r, f,(244,294,554,323),.5)=="portaltosummerhunt" and
+            "friend" in read_key(r, f,(336,330,463,355),.4) and
+            "only" in read_key(r, f,(337,348,461,372),.4))
 
 
 def tile(f,r):
     """Verify the Summer destination inside the lobby teleport picker."""
-    return (key(r.line(f,(414,260,613,307),.5))=="summerevent" and
-            key(r.line(f,(234,136,562,190),.5))=="pickteleport")
+    return (read_key(r, f,(414,260,613,307),.5)=="summerevent" and
+            read_key(r, f,(234,136,562,190),.5)=="pickteleport")
 
 
 def active(f,r):
     """Recognize a Summer Hunt already in progress by the match heading."""
-    return "summerhunt" in key(r.line(f,(184,15,619,50),.48))
+    return "summerhunt" in read_key(r, f,(184,15,619,50),.48)
 
 
 def enter(run):
@@ -285,7 +286,7 @@ def replay_point(frame, reader):
     """Four-button results put Find Match where the usual Replay button sits."""
     from aa_cli.vision.results import replay_strip
     red,green,blue=frame.getpixel((240,116))[:3]
-    if red>=180 and green>=165 and blue<105 and key(reader.line(frame,(246,101,377,139),.6))=="replay":
+    if red>=180 and green>=165 and blue<105 and read_key(reader, frame,(246,101,377,139),.6)=="replay":
         return (312,120)
     if replay_strip(frame,reader):
         return (400,120)
@@ -296,7 +297,7 @@ def find_point(frame,reader):
     """Identify the public return control on the four-button Summer result row."""
     if replay_point(frame,reader)!=(312,120):
         return None
-    if key(reader.line(frame,(413,100,564,141),.55))=="findmatch":
+    if read_key(reader, frame,(413,100,564,141),.55)=="findmatch":
         return (488,120)
     return None
 

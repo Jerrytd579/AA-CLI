@@ -18,7 +18,8 @@ from aa_cli.navigation.lobby import navigation_press
 from aa_cli.navigation.party import public, solo_replay
 from aa_cli.navigation.selector import label, vote_button
 from aa_cli.vision.ballot import ballot, pair
-from aa_cli.vision.field import Word, blackout
+from aa_cli.vision.field import blackout
+from aa_cli.vision.reading import Word
 from aa_cli.vision.results import (
     next_label,
     portal_strip,
@@ -30,7 +31,9 @@ from aa_cli.vision.results import (
     results_controls,
     reward_prompt,
 )
-from aa_cli.vision.signals import FIELD, compact, confirmed_lobby, lobby_surface
+from aa_cli.vision.signals import FIELD, confirmed_lobby, lobby_surface
+from aa_cli.vision.reading import is_reference_frame
+from aa_cli.vision.reading import supports_lines
 
 
 def capture(run):
@@ -100,7 +103,7 @@ def claim_items(run):
     """Claim a stack after Next. Never select a result action here."""
     def clear(frame):
         """Check the fresh frame for anything that must stop a reward click."""
-        return (compact(frame) and not blackout(frame) and not confirmed_lobby(frame, run.reader)
+        return (is_reference_frame(frame) and not blackout(frame) and not confirmed_lobby(frame, run.reader)
                 and not results_controls(frame, run.reader)
                 and not pair(frame) and not result_sheet(frame, run.reader) and not portal_finished(frame))
 
@@ -155,7 +158,7 @@ def replay_match(run):
                 run.note(f"Dismissed item reward {rewards}")
             run.wait(.6)
             continue
-        if pair(run.frame) and hasattr(type(getattr(run, "reader", None)), "line"):
+        if pair(run.frame) and supports_lines(getattr(run, 'reader', None)):
             prompt = ballot(run.frame, run.reader)
             if prompt and prompt[0] == "start":
                 run.words = [Word("Vote start", .5, .09)]

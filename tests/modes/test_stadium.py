@@ -15,7 +15,7 @@ from tests.support.files import REPORTS, gameplay_image
 class StadiumTests(unittest.TestCase):
     def test_windsong_over_move(self):
         from aa_cli.gameplay.commander import switch_offset, switch_state
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         run = Run(None, LEVEL, threading.Event())
         run.reader = Reader()
         run.visual_mode = True
@@ -66,7 +66,7 @@ class StadiumTests(unittest.TestCase):
 
     def test_live_floor_six_hover(self):
         from aa_cli.modes.stadium import floor_number, screen
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         reader = Reader()
         for state in ("plain", "old", "edge", "inside"):
             with gameplay_image(REPORTS/f"floor6-{state}.png") as f:
@@ -77,7 +77,7 @@ class StadiumTests(unittest.TestCase):
         from unittest.mock import patch
 
         from aa_cli.modes.stadium import floor_number
-        from aa_cli.vision.field import Word
+        from aa_cli.vision.reading import Word
         reader = Mock()
         reader.line.return_value = "Climb Floor"
         labels = [Word("Floor4(Climb)",303/800,228/600),

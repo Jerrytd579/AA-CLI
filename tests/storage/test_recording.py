@@ -280,7 +280,8 @@ class LiveFrameTests(unittest.TestCase):
         self.assertEqual(drawer.actions, ["open", "off", 2, 2, 3, "on", "close"])
 
     def test_only_explicit_cap_text_can_supply_an_overview_count(self):
-        from aa_cli.vision.field import Word, reported_limit
+        from aa_cli.vision.field import reported_limit
+        from aa_cli.vision.reading import Word
 
         self.assertEqual(reported_limit([Word("You can only place 4 of this unit!", 0.5, 0.3)]), 4)
         self.assertIsNone(reported_limit([Word("Wave 4", 0.5, 0.2), Word("Max 3", 0.5, 0.4)]))

@@ -10,7 +10,8 @@ from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.overview import Row
 from aa_cli.gameplay.squad import Unit, currency_slots
 from aa_cli.vision.board import LaneCoverage
-from aa_cli.vision.field import Card, Hud, Word, hud, placement_feedback, reported_limit
+from aa_cli.vision.field import Card, Hud, hud, placement_feedback, reported_limit
+from aa_cli.vision.reading import Word
 from aa_cli.vision.signals import feedback_lines, horizon_visible, selection_count
 from tests.support.files import FIXTURES, gameplay_image
 from tests.support.overview import Drawer
@@ -159,7 +160,8 @@ class FieldChecks(unittest.TestCase):
     def test_summer_obscured_until_four_button_results(self):
         from PIL import Image
 
-        from aa_cli.vision.field import MatchOver, Reader
+        from aa_cli.vision.field import MatchOver
+        from aa_cli.vision.reading import Reader
         r = self.plane_run()
         r.reader = Reader()
         with gameplay_image(FIXTURES/"summer-results.png") as image:
@@ -433,7 +435,7 @@ class FieldChecks(unittest.TestCase):
         from PIL import Image
 
         from aa_cli.gameplay.errors import BallotInterrupted
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         r=run()
         r.level="Summer Hunt"
         r.reader=Reader()

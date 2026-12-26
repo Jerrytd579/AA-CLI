@@ -30,19 +30,15 @@ from aa_cli.navigation.spawn import (
 
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.board import LaneCoverage, detect_board, open_ground
-from aa_cli.vision.field import HudPending, Word, blackout, loading_text
+from aa_cli.vision.field import HudPending, blackout, loading_text
+from aa_cli.vision.reading import Word
 from aa_cli.vision.minimap import green_route, approach as map_approach
 from aa_cli.vision.pose import aligned, close_view, terrain_pose
 from aa_cli.vision.ryn import locate
 from aa_cli.vision.scene import moved, scene
-from aa_cli.vision.signals import (
-    FIELD,
-    compact,
-    field_visible,
-    invitation,
-    lobby_surface,
-    visible_cards,
-)
+from aa_cli.vision.signals import FIELD, field_visible, invitation, lobby_surface, visible_cards
+from aa_cli.vision.reading import is_reference_frame
+from aa_cli.vision.reading import supports_lines
 
 
 
@@ -80,7 +76,7 @@ class PositioningMixin:
         """Use match landmarks during play and detailed price readings in preview mode."""
         # Live placement uses visual match markers and occupied slots.
         # The read-only preview retains its detailed monetary diagnostics.
-        if self.mode == "preview" or not hasattr(type(self.reader), "line"):
+        if self.mode == "preview" or not supports_lines(self.reader):
             return None
         words = field_wave(frame, self.reader)
         if not words:
@@ -99,7 +95,7 @@ class PositioningMixin:
             self.entering
             or self.phase not in ("setup", "opening")
             or self.mode not in ("play", "repeat")
-            or not compact(frame)
+            or not is_reference_frame(frame)
             or lobby_surface(frame)
             or blackout(frame)
             or panel_visible(frame)
@@ -130,7 +126,7 @@ class PositioningMixin:
             self.wait(0.08)
             return False
         self.zoom_tried = True
-        if self.visual_mode and compact(self.frame):
+        if self.visual_mode and is_reference_frame(self.frame):
             self.camera_before = scene(self.frame)
         self.mark_setup("Camera retry" if retry else "Camera")
         return True

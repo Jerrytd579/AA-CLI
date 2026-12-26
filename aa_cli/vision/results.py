@@ -8,13 +8,15 @@ reward click. Navigation decides which of the visible actions is allowed.
 
 import re
 from aa_cli.config.fixed import CHALLENGE_LOBBY, normalized
-from aa_cli.vision.signals import compact
+from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.text import letters
+from aa_cli.vision.reading import supports_lines
+from aa_cli.vision.reading import read_letters
 
 
 def result_sheet(frame, reader):
     """Identify Victory, Defeat or a partly covered summary using independent landmarks."""
-    if not compact(frame) or not hasattr(type(reader), "line"):
+    if not is_reference_frame(frame) or not supports_lines(reader):
         return None
     # A selected unit can cover the title and left half of Waves Completed.
     # Require both exposed result controls before handing off to rewards.
@@ -59,7 +61,7 @@ def replay_colors(frame):
 
 def replay_strip(frame, reader):
     """Confirm the yellow control is labeled Replay."""
-    if getattr(frame, "size", None) != (800, 600) or not hasattr(type(reader), "line"):
+    if getattr(frame, "size", None) != (800, 600) or not supports_lines(reader):
         return False
     r, g, b = frame.getpixel((340, 119))[:3]
     if r < 180 or g < 170 or b > 100:
@@ -69,7 +71,7 @@ def replay_strip(frame, reader):
 
 def reward_prompt(frame, reader):
     """Look for the dismissal instruction at the known heights of item cards."""
-    if getattr(frame, "size", None) != (800,600) or not hasattr(type(reader), "line"):
+    if getattr(frame, "size", None) != (800,600) or not supports_lines(reader):
         return False
     for box in ((300,494,501,517),(295,492,506,522),(295,482,508,514),(285,474,515,526),(301,486,501,507)):
         text = reader.line(frame, box, .60)
@@ -82,12 +84,12 @@ def results_controls(frame, reader):
     """Stop reward collection as soon as any recognized results layout appears."""
     if replay_colors(frame) or replay_strip(frame, reader):
         return True
-    if not compact(frame) or not hasattr(type(reader), "line"):
+    if not is_reference_frame(frame) or not supports_lines(reader):
         return False
     if portal_strip(frame, reader):
         return True
     for box in ((140,100,310,141), (230,103,395,141), (430,100,550,141)):
-        label = letters(reader.line(frame, box, .60))
+        label = read_letters(reader, frame, box, .60)
         if label in ("pickanotherportal", "chooseanotherportal", "selectanotherportal", "nextportal", "returntolobby", "backtolobby", "retry", "nextfloor", "nextroom", "replay"):
             return True
     return False
@@ -101,8 +103,8 @@ def portal_strip(frame, reader):
     if getattr(frame, 'size', None) != (800,600):
         return None
     r,g,b = frame.getpixel((567,109))[:3]
-    if r > 155 and g > 155 and b < 120 and letters(reader.line(
-            frame, (410,105,575,137), .68)) in PICK_LABELS:
+    if r > 155 and g > 155 and b < 120 and read_letters(reader,
+            frame, (410,105,575,137), .68) in PICK_LABELS:
         # Hover in the bottom padding so the pointer leaves the text clear.
         return "pick", normalized((490,135))
 
@@ -130,11 +132,11 @@ def lobby_button(words):
 def result_lobby(frame, reader):
     """Try both result row layouts before falling back to text across the frame."""
     # The two-button strip is also used by Mansion and Stadium.
-    if hasattr(type(reader), "line") and not replay_colors(frame):
+    if supports_lines(reader) and not replay_colors(frame):
         title = reader.line(frame,(230,103,395,141),.70)
         if letters(title) in ("returntolobby","backtolobby"):
             return normalized((311,120))
-    if replay_colors(frame) and hasattr(type(reader), "line"):
+    if replay_colors(frame) and supports_lines(reader):
         title = reader.line(frame, (142,104,307,137), .65)
         if letters(title) in ("returntolobby", "backtolobby"):
             return normalized(CHALLENGE_LOBBY)

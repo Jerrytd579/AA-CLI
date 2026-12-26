@@ -8,7 +8,8 @@ from PIL import ImageDraw
 from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.overview import AUTO, TITLE, rows
 from aa_cli.gameplay.squad import Unit
-from aa_cli.vision.field import Card, Word
+from aa_cli.vision.field import Card
+from aa_cli.vision.reading import Word
 from tests.support.screens import game
 
 

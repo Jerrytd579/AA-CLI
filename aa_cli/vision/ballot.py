@@ -3,10 +3,11 @@
 import re
 
 import numpy as np
-from PIL import Image, ImageChops, ImageStat
+from PIL import ImageChops, ImageStat
 
-from .field import Word
+from aa_cli.vision.reading import Word
 from aa_cli.config.fixed import VOTE_YES
+from aa_cli.vision.reading import is_reference_frame
 
 START = {"votestart", "votetostart", "startwave", "votetostartwave"}
 SKIP = {
@@ -31,7 +32,7 @@ def purpose(text):
 
 def pair(frame):
     """Locate the two solid buttons, excluding the small text cutouts."""
-    if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+    if not is_reference_frame(frame):
         return None
     # The settled prompt has colored padding on both sides of both
     # labels. Check the edges too, so a sliding prompt uses the fallback.

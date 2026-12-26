@@ -46,7 +46,7 @@ class LiveEvidence(TestCase):
 
     def test_reconnect_requires_both_controls_and_heading(self):
         from aa_cli.gameplay.recovery import reconnect_target
-        from aa_cli.vision.field import Word
+        from aa_cli.vision.reading import Word
         words = [Word("Disconnected", .5, .35), Word("Leave", .38, .64), Word("Reconnect", .62, .64)]
         self.assertEqual(reconnect_target(words), (.62,.64))
         for i in range(3):
@@ -87,7 +87,7 @@ class LiveEvidence(TestCase):
     @skipUnless((REPORTS/"replay-settings.png").exists(), "Local replay overlay")
     def test_replay_over_settings(self):
         from aa_cli.navigation.party import solo_replay
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         self.assertTrue(solo_replay(Image.open(REPORTS/"replay-settings.png"), Reader()))
 
     @skipUnless(all((REPORTS/("mansion-"+part+".png")).exists() for part in
@@ -95,7 +95,7 @@ class LiveEvidence(TestCase):
     def test_mansion_transitions(self):
         from aa_cli.modes import mansion
         from aa_cli.navigation.party import play_here_visible
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         reader = Reader()
         checks = (mansion.dialogue, mansion.room, play_here_visible, mansion.friends, mansion.result)
         for i, part in enumerate(("menu","stage","play","open","result")):
@@ -134,7 +134,7 @@ class LiveEvidence(TestCase):
     @skipUnless((REPORTS/"open4.png").exists(), "Room 4 confirmation")
     def test_mansion_room_four_confirmation(self):
         from aa_cli.modes.mansion import friends
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         self.assertTrue(friends(Image.open(REPORTS/"open4.png"),Reader()))
 
     def test_distributed_hill_candidates(self):

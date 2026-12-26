@@ -7,6 +7,8 @@ from aa_cli.navigation.selector import chooser
 from aa_cli.vision.text import key
 from aa_cli.navigation.spawn import field_wave
 from aa_cli.vision.signals import mode_dialog
+from aa_cli.vision.reading import supports_lines
+from aa_cli.vision.reading import read_key
 
 
 def choose(words, level, selected=False):
@@ -34,8 +36,8 @@ def in_stage(run, frame, words):
     """Check the stage identity and match controls after teleportation."""
     title = "".join(key(w.text) for w in sorted(words, key=lambda w: w.x)
                     if .16 < w.x < .84 and w.y < .17)
-    if hasattr(type(run.reader),"line") and getattr(frame,"size",None)==(800,600):
-        fixed=key(run.reader.line(frame,(268,20,535,46),.55))
+    if supports_lines(run.reader) and getattr(frame,"size",None)==(800,600):
+        fixed=read_key(run.reader, frame,(268,20,535,46),.55)
         if fixed in ("mistyvillagedaystage","mistyvillagenightstage"):
             title=fixed
     if "mistyvillage" not in title:
@@ -56,21 +58,21 @@ def village_tile(frame,reader):
     """Locate the event destination in the lobby picker."""
     if not chooser(reader(frame)):
         return False
-    return key(reader.line(frame,(185,397,389,444),.62)) == "mistyvillage"
+    return read_key(reader, frame,(185,397,389,444),.62) == "mistyvillage"
 
 
 def selector(frame,reader):
     """Read the selected stage from its named panel."""
-    if not key(reader.line(frame,(232,174,568,201),.55)).startswith("misty"):
+    if not read_key(reader, frame,(232,174,568,201),.55).startswith("misty"):
         return None
-    mode = key(reader.line(frame,(388,215,519,246),.62))
-    if mode in ("daystage","nightstage") and key(reader.line(frame,(358,420,443,456),.68))=="select":
+    mode = read_key(reader, frame,(388,215,519,246),.62)
+    if mode in ("daystage","nightstage") and read_key(reader, frame,(358,420,443,456),.68)=="select":
         return mode
 
 
 def stage_menu(frame,reader):
     """Check for the Misty Village event heading."""
-    return key(reader.line(frame,(211,214,581,261),.6))=="mistyvillagestages"
+    return read_key(reader, frame,(211,214,581,261),.6)=="mistyvillagestages"
 
 
 def event_direction(frame):
@@ -121,9 +123,9 @@ def approach_event(run):
 
 def portal_mode(f,r):
     """Identify the selected stage in the event confirmation dialog."""
-    if key(r.line(f,(276,215,529,265),.55))!="openportal":
+    if read_key(r, f,(276,215,529,265),.55)!="openportal":
         return None
-    title=key(r.line(f,(277,293,522,323),.55))
+    title=read_key(r, f,(277,293,522,323),.55)
     if title in ("portaltodaystage","portaltonightstage"):
         return title[8:]
 
@@ -131,11 +133,11 @@ def portal_mode(f,r):
 def host_mode(f,r):
     """Require a single player and a named stage in the six-player host panel."""
     if (r.line(f,(167,303,196,324),.60).replace(" ","")!="1/6" or
-            key(r.line(f,(59,339,149,362),.60))!="youhost" or
-            key(r.line(f,(21,230,157,262),.60))!="mistyvillage" or
-            key(r.line(f,(340,445,460,483),.60))!="start"):
+            read_key(r, f,(59,339,149,362),.60)!="youhost" or
+            read_key(r, f,(21,230,157,262),.60)!="mistyvillage" or
+            read_key(r, f,(340,445,460,483),.60)!="start"):
         return None
-    mode=key(r.line(f,(24,260,114,281),.60))
+    mode=read_key(r, f,(24,260,114,281),.60)
     return mode if mode in ("daystage","nightstage") else None
 
 
@@ -156,8 +158,8 @@ def launch(run,mode):
     def private(f):
         """Require the intended stage and the restricted room option on the same frame."""
         return (portal_mode(f,r)==mode and
-                key(r.line(f,(335,333,465,353),.52)).startswith("openfriends") and
-                key(r.line(f,(352,351,452,372),.52))=="only")
+                read_key(r, f,(335,333,465,353),.52).startswith("openfriends") and
+                read_key(r, f,(352,351,452,372),.52)=="only")
     for _ in range(24):
         run.wait(.4)
         f=d.capture()
@@ -184,7 +186,7 @@ def enter(run):
     if in_stage(run,frame,run.reader(frame)):
         run.note("Misty Village | attached to requested stage")
         return
-    if mode_dialog(frame,run.reader) and key(run.reader.line(frame,(225,171,490,196),.55)).startswith("misty"):
+    if mode_dialog(frame,run.reader) and read_key(run.reader, frame,(225,171,490,196),.55).startswith("misty"):
         run.desktop.confirmed_click((591/800,206/600),lambda f: mode_dialog(f,run.reader))
         run.wait(.5)
         frame=run.desktop.capture()

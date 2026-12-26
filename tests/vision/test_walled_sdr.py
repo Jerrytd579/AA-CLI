@@ -6,7 +6,7 @@ from PIL import Image
 from aa_cli.gameplay.roster import ritual_card
 from aa_cli.navigation.spawn import fast_panel, settings_step, spawn_button
 from aa_cli.vision.board import LaneCoverage, detect_board
-from aa_cli.vision.field import Reader
+from aa_cli.vision.reading import Reader
 from aa_cli.vision.signals import selection_count, visible_cards
 from tests.support.files import REPORTS, gameplay_image
 

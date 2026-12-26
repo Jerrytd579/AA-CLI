@@ -7,7 +7,8 @@ from unittest.mock import Mock, patch
 from PIL import Image
 
 from aa_cli.modes import misty
-from aa_cli.vision.field import MatchOver, Reader
+from aa_cli.vision.field import MatchOver
+from aa_cli.vision.reading import Reader
 from tests.support.files import REPORTS
 
 

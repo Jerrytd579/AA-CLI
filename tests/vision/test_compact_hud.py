@@ -9,7 +9,8 @@ from PIL import Image, ImageDraw
 
 from aa_cli.gameplay.live import Run
 from aa_cli.vision.board import detect_board, enemy_lane
-from aa_cli.vision.field import HudPending, MatchOver, Word
+from aa_cli.vision.field import HudPending, MatchOver
+from aa_cli.vision.reading import Word
 from tests.support.screens import compact
 
 

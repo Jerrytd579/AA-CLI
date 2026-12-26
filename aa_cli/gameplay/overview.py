@@ -14,12 +14,16 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
 
-from aa_cli.vision.field import MatchOver, Word, amount
+from aa_cli.vision.field import MatchOver, amount
+from aa_cli.vision.reading import Word
 from aa_cli.config.fixed import normalized
 from aa_cli.vision.match_hud import outlined_price
 from aa_cli.vision.signals import FIELD
 from aa_cli.vision.text import key
 from .squad import currency_slots
+from aa_cli.vision.reading import supports_lines
+from aa_cli.vision.reading import is_reference_frame
+from aa_cli.vision.reading import read_key
 
 TITLE = (550, 49, 774, 88)
 # Roblox draws its own cursor over hovered text. Keep its tip on the
@@ -31,7 +35,7 @@ UPGRADE_INTERVAL = 0.18
 
 def arrow(frame, opened):
     """The yellow F tab moves left when the right drawer opens."""
-    if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+    if not is_reference_frame(frame):
         return None
     x = 493 if opened else 775
     a = np.asarray(frame.crop((x - 20, 275, x + 20, 325)).convert("RGB"))
@@ -64,9 +68,9 @@ def arrow(frame, opened):
 
 def overview_visible(frame, reader):
     """Require the open tab shape and title before treating the right side as a drawer."""
-    if not arrow(frame, True) or not hasattr(type(reader), "line"):
+    if not arrow(frame, True) or not supports_lines(reader):
         return False
-    return any(key(reader.line(frame, box, 0.84)) == "unitoverview"
+    return any(read_key(reader, frame, box, 0.84) == "unitoverview"
                for box in (TITLE, (553, 52, 767, 86), (555, 48, 765, 90)))
 
 
@@ -76,10 +80,10 @@ def auto_state(frame, reader):
         return None
     readings = []
     for box in ((544, 449, 623, 465), (544, 450, 623, 464), (542, 448, 625, 467)):
-        readings.append(key(reader.line(frame, box, 0.76)))
+        readings.append(read_key(reader, frame, box, 0.76))
     crop = frame.crop((544, 448, 623, 466)).getchannel("G")
     zoom = ImageOps.autocontrast(crop.resize((316, 72), Image.Resampling.BICUBIC)).convert("RGB")
-    readings.append(key(reader.line(zoom, (0, 0, 316, 72), 0.76)))
+    readings.append(read_key(reader, zoom, (0, 0, 316, 72), 0.76))
 
     def parse(text):
         """Interpret a readable Auto Upgrades label, leaving uncertain fragments unresolved."""
@@ -106,7 +110,7 @@ def auto_state(frame, reader):
         # always cancel the action, even if one side has a majority.
         for rect in ((544, 449, 623, 465), (544, 450, 623, 464)):
             zoom = frame.crop(rect).resize((316, 72), Image.Resampling.LANCZOS)
-            value = parse(key(reader.line(zoom, (0, 0, 316, 72), 0.76)))
+            value = parse(read_key(reader, zoom, (0, 0, 316, 72), 0.76))
             if value is not None:
                 states.append(value)
     return states[0] if len(states) >= 2 and len(set(states)) == 1 else None

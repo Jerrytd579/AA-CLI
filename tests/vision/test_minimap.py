@@ -11,7 +11,8 @@ from PIL import Image, ImageDraw, ImageFilter
 from aa_cli.desktop.viewport import analysis_frame
 from aa_cli.gameplay.live import Run
 from aa_cli.vision.board import detect_board
-from aa_cli.vision.field import HudPending, Word
+from aa_cli.vision.field import HudPending
+from aa_cli.vision.reading import Word
 from aa_cli.vision.minimap import green_route, read_route, route_lane
 from tests.support.screens import WAVE, game, panel
 from tests.support.terrain import POS, arrow, field, project

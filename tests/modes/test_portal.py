@@ -7,7 +7,7 @@ from PIL import Image
 
 from aa_cli.config.levels import PORTALS
 from aa_cli.modes.portal import portal_card, search_word, verified_use
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 
 
 class PortalSearch(unittest.TestCase):

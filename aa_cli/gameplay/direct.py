@@ -21,6 +21,7 @@ from aa_cli.config.plan import Plan
 from aa_cli.storage.recording import read_frame, read_manifest
 from aa_cli.vision.signals import tower_close_visible
 from .squad import Tower, Unit, DANGEROUS
+from aa_cli.vision.reading import read_key
 
 UPGRADE = normalized((210, 382))
 CLOSE = normalized((283, 226))
@@ -98,7 +99,7 @@ def maximum(f, reader):
     if not panel(f) or upgrade_ready(f):
         return False
     for box in ((165, 276, 250, 303), (173, 370, 250, 392), (144, 232, 233, 255)):
-        label = key(reader.line(f, box, .75))
+        label = read_key(reader, f, box, .75)
         if label in {"max", "maxed", "upgmax", "upgrademax", "maxupgrade"}:
             return True
     # The last crop is the tier header, independent of the cursor over Max.
@@ -208,9 +209,9 @@ def panel_rotation(name):
 def ritual_ready(frame, reader):
     """Require both the Ritual form and its specific ability control."""
     return (panel(frame)
-            and key(reader.line(frame, (10,228,139,249), .72)) == "shadowsorcererritual"
+            and read_key(reader, frame, (10,228,139,249), .72) == "shadowsorcererritual"
             and maximum(frame, reader)
-            and key(reader.line(frame, (290,304,350,328), .75)) == "ritual")
+            and read_key(reader, frame, (290,304,350,328), .75) == "ritual")
 
 
 def replace_ritual(run, tower):
@@ -612,7 +613,7 @@ def direct_cycle(run, audit_done):
         chain.service(run)
         frame = select_panel(run, tower)
         if frame is not None:
-            name = key(run.reader.line(frame, (10, 228, 139, 249), .72))
+            name = read_key(run.reader, frame, (10, 228, 139, 249), .72)
             ability_on_panel(run, tower, frame, name)
             close_selected(run, frame)
     run.direct_scan = False

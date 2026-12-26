@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image, ImageFilter
+from aa_cli.vision.reading import is_reference_frame
 
 # Normalized capture coordinates, excluding both outlines and the rounded corners.
 BOX = (655, 455, 786, 583)
@@ -17,7 +18,7 @@ BOX = (655, 455, 786, 583)
 
 def green_route(frame):
     """Keep the early, unobstructed route, but never cache a player position."""
-    if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+    if not is_reference_frame(frame):
         return None
     rim = np.asarray(frame.crop((662, 443, 778, 594)).convert("RGB"), dtype=np.int16)
     for strip in (rim[:7], rim[-7:]):

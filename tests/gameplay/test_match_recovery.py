@@ -9,7 +9,7 @@ from aa_cli.gameplay.ritual import adapt, choice
 from aa_cli.gameplay.squad import Unit
 from aa_cli.modes.portal import repeat_portal
 from aa_cli.vision.board import open_ground
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 from aa_cli.vision.results import result_button
 from tests.support.files import REPORTS, gameplay_image
 
@@ -36,7 +36,7 @@ class Recovery(unittest.TestCase):
             self.assertEqual(run.placement_stalls[slot], 5)
 
     def test_wheels(self):
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         reader = Reader()
         root = REPORTS
         with gameplay_image(root/"adaptation.png") as frame, gameplay_image(root/"after-adapt.png") as cleared:
@@ -55,7 +55,7 @@ class Recovery(unittest.TestCase):
 
     def test_auto_transfer(self):
         from aa_cli.navigation.party import travelling
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         with gameplay_image(REPORTS/"transfer.png") as f:
             self.assertTrue(travelling(f, Reader()))
 
@@ -67,7 +67,7 @@ class Recovery(unittest.TestCase):
         repeat_portal(run, result_button(words))
         run.desktop.confirmed_click.assert_not_called()
         from aa_cli.modes.portal import verified_select
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         from aa_cli.vision.results import portal_strip
         root = REPORTS
         reader = Reader()

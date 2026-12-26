@@ -260,7 +260,7 @@ class UnitRecovery(unittest.TestCase):
 
     def test_wave30_shadow_panel(self):
         from aa_cli.gameplay.direct import maximum, panel, read_identity, upgrade_ready
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         from aa_cli.vision.text import key
         path = REPORTS/"daily-shadow-wave30.jpg"
         if not path.exists():

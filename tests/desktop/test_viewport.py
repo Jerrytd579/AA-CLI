@@ -13,7 +13,7 @@ from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.overview import auto_state, rows
 from aa_cli.navigation.spawn import fast_panel, spawn_button
 from aa_cli.vision.ballot import ballot
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 from aa_cli.vision.match_hud import CompactHUD
 from tests.support.overview import Drawer
 from tests.support.pointer import CursorCase

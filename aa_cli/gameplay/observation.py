@@ -17,27 +17,16 @@ from aa_cli.gameplay.errors import BallotInterrupted, CameraMismatch, LobbyRetur
 from aa_cli.navigation.spawn import field_wave, gear_visible, panel_body, panel_visible, ready_view
 from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
 from aa_cli.vision.board import LaneCoverage, detect_board
-from aa_cli.vision.field import HudPending, MatchOver, Word, blackout, hud, loading_text
+from aa_cli.vision.field import HudPending, MatchOver, blackout, hud, loading_text
+from aa_cli.vision.reading import Word
 from aa_cli.vision.minimap import green_route, approach as map_approach
 from aa_cli.vision.pose import close_view, field_offset, terrain_pose
 from aa_cli.vision.preview import landmarks_match
 from aa_cli.vision.results import replay_strip, result_sheet, results_controls
 from aa_cli.vision.scene import moved, scene, stable_preview
-from aa_cli.vision.signals import (
-    FIELD,
-    compact,
-    confirmed_lobby,
-    feedback_lines,
-    field_visible,
-    horizon_visible,
-    invitation,
-    invitation_hover,
-    lobby_surface,
-    player_profile,
-    region_words,
-    tower_close_visible,
-    visible_cards,
-)
+from aa_cli.vision.signals import FIELD, confirmed_lobby, feedback_lines, field_visible, horizon_visible, invitation, invitation_hover, lobby_surface, player_profile, tower_close_visible, visible_cards
+from aa_cli.vision.reading import is_reference_frame, region_words
+from aa_cli.vision.reading import supports_lines
 
 
 
@@ -49,7 +38,7 @@ class ObservationMixin:
     """
     def handle_ballot(self, frame):
         """Only respond to verified Start and wave Skip prompts on live runs."""
-        if self.mode not in ("play", "repeat") or not hasattr(type(self.reader), "line"):
+        if self.mode not in ("play", "repeat") or not supports_lines(self.reader):
             return False
         if self.entering or self.phase in ("setup", "ending", "replay") or lobby_surface(frame):
             return False
@@ -219,7 +208,7 @@ class ObservationMixin:
 
     def check_match_end(self, frame):
         """Hand control to the mode's results handler before any field action."""
-        if self.phase == "replay" or not compact(frame) or not hasattr(type(getattr(self,"reader",None)), "line"):
+        if self.phase == "replay" or not is_reference_frame(frame) or not supports_lines(getattr(self, 'reader', None)):
             return
         result = result_sheet(frame, self.reader)
         if not result and self.mode in ("play", "repeat"):
@@ -345,7 +334,7 @@ class ObservationMixin:
                         self.overview.tab(frame, opened=True)
                         overview_closes += 1
                         continue
-                    if self.phase == "opening" and self.camera_before is not None and compact(frame):
+                    if self.phase == "opening" and self.camera_before is not None and is_reference_frame(frame):
                         self.camera_checks.append(dict(
                             scene_changed=moved(self.camera_before, frame),
                             horizon=horizon_visible(frame),
@@ -371,7 +360,7 @@ class ObservationMixin:
                         continue
                     if scan is not None:
                         words = scan(frame)
-                    elif self.entering and hasattr(type(self.reader), "line"):
+                    elif self.entering and supports_lines(self.reader):
                         words = field_wave(frame, self.reader)
                     if not words:
                         words = self.reader(frame)
@@ -421,13 +410,13 @@ class ObservationMixin:
 
     def placement_scan(self, frame):
         """Read just match landmarks and possible responses to a placement."""
-        if not self.visual_mode or not compact(frame) or panel_visible(frame):
+        if not self.visual_mode or not is_reference_frame(frame) or panel_visible(frame):
             return None
         if not field_visible(frame, gear_visible(frame)):
             # Stadium's red base bar and horde icons can hide the normal
             # green health bar and minimap. Verify the stage and hotbar.
             if not (self.level == "Heaven's Stadium Climb" and self.initial
-                    and visible_cards(frame) and hasattr(type(self.reader), "line")
+                    and visible_cards(frame) and supports_lines(self.reader)
                     and re.fullmatch(r"heaven'sstadiumclimb:floor[1-9]\d*",
                         self.reader.line(frame, (257,20,542,49), .75).lower().replace(" ",""))):
                 return None
@@ -651,7 +640,7 @@ class ObservationMixin:
         """Sample the printed wave only on clean fields, outside ability deadlines."""
         if (not self.visual_mode or self.phase not in ("placing", "abilities")
                 or self.preview_base is not None or self.last_hud.panel
-                or not self.level.endswith(" Infinite") or not hasattr(type(self.reader), "line")
+                or not self.level.endswith(" Infinite") or not supports_lines(self.reader)
                 or self.clock() < self.wave_probe_at or self.manager.schedule.upcoming(self, 1.5)):
             return
         from aa_cli.modes.wave_goal import wave

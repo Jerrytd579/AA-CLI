@@ -12,21 +12,18 @@ import re
 import numpy as np
 from PIL import Image
 
-from .field import Card, Word, placement_feedback
-from aa_cli.config.fixed import SIZE
-from .text import key, letters
+from .field import Card, placement_feedback
+from aa_cli.vision.reading import Word
+from aa_cli.vision.reading import is_reference_frame
+from aa_cli.vision.reading import supports_lines
+from aa_cli.vision.reading import read_key, read_letters
 
 FIELD = Word("Match HUD", 0.905, 0.865)
 
 
-def compact(frame):
-    """Check that fixed coordinates are valid for this normalized screenshot."""
-    return isinstance(frame, Image.Image) and frame.size == SIZE
-
-
 def visible_cards(frame):
     """Use the level strip, name strip and portrait. Ignore the amount shown."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return []
     row = np.asarray(frame.crop((206, 512, 590, 574)).convert("RGB"))
     cards = []
@@ -52,7 +49,7 @@ def visible_cards(frame):
 
 def lobby_sidebar(frame):
     """The left Play and Servers tiles are absent once a level loads."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return False
     patch = np.asarray(frame.crop((62, 274, 111, 429)).convert("RGB"))
     r, g, b = np.moveaxis(patch[:48], 2, 0)
@@ -97,7 +94,7 @@ def lobby_surface(frame, words=()):
 
 def minimap_frame(frame):
     """The minimap has thin straight edges. Broad blue scenery is not a rim."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return False
     a = np.asarray(frame.crop((640, 440, 800, 598)).convert("RGB"), dtype=np.int16)
     r, g, b = np.moveaxis(a, 2, 0)
@@ -125,7 +122,7 @@ def field_tab(frame):
 
 def field_visible(frame, gear=False):
     """A match needs independent HUD landmarks, even when the balance is zero."""
-    if not compact(frame) or lobby_sidebar(frame):
+    if not is_reference_frame(frame) or lobby_sidebar(frame):
         return False
     rim = minimap_frame(frame)
     tab = field_tab(frame)
@@ -157,7 +154,7 @@ def groups(indices, gap=1):
 
 def player_profile(frame, reader, *, hovered=False):
     """Recognize the settled right-hand player card in normalized client pixels."""
-    if not compact(frame) or not hasattr(type(reader), "line"):
+    if not is_reference_frame(frame) or not supports_lines(reader):
         return False
     badge = np.asarray(frame.crop((704, 200, 733, 225)).convert("RGB"))
     r, g, b = np.moveaxis(badge, 2, 0)
@@ -181,7 +178,7 @@ def invitation(frame):
     Look for the red close badge, both white diagonal strokes, a dark body,
     yellow heading and green CTA below. Never return the CTA itself.
     """
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return None
     left, top = 470, 84
     crop = np.asarray(frame.crop((left, top, 800, 412)).convert("RGB"))
@@ -233,7 +230,7 @@ def invitation(frame):
 
 def invitation_hover(before, fresh, point):
     """Only accept a cursor-obscured X on the same previously identified ad."""
-    if not compact(fresh) or invitation(before) != point:
+    if not is_reference_frame(fresh) or invitation(before) != point:
         return False
     x, y = round(point[0] * 800), round(point[1] * 600)
     body = (x-160, y+32, x-25, y+113)
@@ -245,16 +242,6 @@ def invitation_hover(before, fresh, point):
     r, g, b = np.moveaxis(badge, 2, 0)
     return bool(((r > 140) & (r > g+55) & (r > b+25)).sum() >= 160
                 and (badge.min(axis=2) > 150).sum() >= 30)
-
-
-def region_words(frame, reader, box):
-    """Return recognizer locations relative to the full client."""
-    left, top, right, bottom = box
-    crop = frame.crop(box)
-    return [
-        Word(w.text, (left + w.x * crop.width) / frame.width, (top + w.y * crop.height) / frame.height)
-        for w in reader(crop)
-    ]
 
 
 def lower_notice(frame, reader):
@@ -287,7 +274,7 @@ def lower_notice(frame, reader):
 
 def cursor_controls(frame, reader, slot, site):
     """A faint ghost can still show the three placement commands at the cursor."""
-    if not compact(frame) or not hasattr(type(reader), "line") or red_counter(frame, slot):
+    if not is_reference_frame(frame) or not supports_lines(reader) or red_counter(frame, slot):
         return False
     x, y = round(800 * site[0]), round(600 * site[1])
     if x + 113 >= 800 or y + 91 >= 513:
@@ -304,7 +291,7 @@ def cursor_controls(frame, reader, slot, site):
 
 def selection_count(frame, reader, slot):
     """Read the selected card's fraction above its level, never the price."""
-    if not compact(frame) or not hasattr(type(reader), "line"):
+    if not is_reference_frame(frame) or not supports_lines(reader):
         return None
     x = 239 + 64 * (slot - 1)
     readings = []
@@ -340,7 +327,7 @@ def full_counter(frame, slot, count):
 
 def red_counter(frame, slot):
     """Cheap candidate test only. Always verify the printed fraction too."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return False
     x = 239 + 64 * (slot - 1)
     a = np.asarray(frame.crop((x - 17, 508, x + 18, 521)).convert("RGB"))
@@ -350,7 +337,7 @@ def red_counter(frame, slot):
 
 def tower_close_visible(frame):
     """Fixed left unit panel on the normalized Greenie client."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return False
     a = np.asarray(frame.crop((140, 215, 293, 340)).convert("RGB"))
     badge = a[:25, 125:]
@@ -375,7 +362,7 @@ def tower_close_visible(frame):
 
 def horizon_visible(frame):
     """Detect a persistently sky-heavy opening like the supplied Greenie view."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return False
     a = np.asarray(frame.crop((120, 76, 665, 390)).resize((120, 72), Image.Resampling.BOX), dtype=np.int16)
     r, g, b = np.moveaxis(a, 2, 0)
@@ -398,7 +385,7 @@ def feedback_lines(frame, reader, before=None):
     ink = (r > 179) & (g < 181) & (b < 152) & (r.astype(np.int16) - g > 42)
     # White and gold messages need to be new. Static bright path markers,
     # floating names and objects in the scene are poor OCR candidates.
-    if compact(before):
+    if is_reference_frame(before):
         old = np.asarray(before.crop((174, 77, 626, 461)).convert("RGB"))
         bright = (r > 200) & (g > 181) & ((b < 129) | (b > 192))
         added = bright & ((old[:, :, 0] < 160) | (old[:, :, 1] < 145))
@@ -448,7 +435,7 @@ def persistent_unit(before, first, second, site):
 
 def lobby_icons(frame):
     """Look for blue-green icon backgrounds at both sides of the lobby."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return False
 
     def cyan(box):
@@ -465,12 +452,12 @@ def confirmed_lobby(frame, reader):
     if not lobby_icons(frame):
         return False
     for box, expected in (((741,478,792,501), "areas"), ((65,300,108,323), "play")):
-        if letters(reader.line(frame, box, .6)) == expected:
+        if read_letters(reader, frame, box, .6) == expected:
             return True
     return False
 
 
 def mode_dialog(f,r):
     """Recognize the shared event selector by its heading and local play option."""
-    return (key(r.line(f,(278,211,536,265),.58))=="selectmode" and
-            key(r.line(f,(236,344,337,377),.55))=="playhere")
+    return (read_key(r, f,(278,211,536,265),.58)=="selectmode" and
+            read_key(r, f,(236,344,337,377),.55)=="playhere")

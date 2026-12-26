@@ -6,7 +6,7 @@ from PIL import Image
 
 from aa_cli.config.plan import Plan
 from aa_cli.modes.summer import offers, pick, prompt, settled
-from aa_cli.vision.field import Reader
+from aa_cli.vision.reading import Reader
 from tests.support.files import FIXTURES, gameplay_image
 
 

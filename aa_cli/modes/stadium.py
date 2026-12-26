@@ -7,7 +7,7 @@ from aa_cli.vision.ballot import ballot
 from aa_cli.config.fixed import normalized
 from aa_cli.navigation.party import solo_host
 from aa_cli.navigation.lobby import travel_area
-from aa_cli.vision.signals import compact, region_words
+from aa_cli.vision.reading import is_reference_frame, region_words
 
 LEVEL = "Heaven's Stadium Climb"
 
@@ -47,7 +47,7 @@ def floor_number(reader, frame):
         return int(match[1])
     # Hover shrinks the label and the wide crop can lose the final
     # digit. Verify the static heading and selected row independently.
-    if compact(frame):
+    if is_reference_frame(frame):
         heading = line(reader, frame, (276,218,340,237))
         row = line(reader, frame, (164,245,247,263)).replace(":", "")
         tight = line(reader, frame, (360,382,452,405))
@@ -76,7 +76,7 @@ def floor_number(reader, frame):
 
 def screen(reader, frame):
     """Classify the visible Stadium stage of navigation from its named controls."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return None
     def read(box):
         """Read one label from this same screenshot."""
@@ -110,7 +110,7 @@ def host(reader, frame, floor, solo):
 
 def horde_state(frame, reader):
     """Read whether the optional horde setting is already enabled."""
-    if not compact(frame) or line(reader,frame,(327,57,466,92)) != "autohordes":
+    if not is_reference_frame(frame) or line(reader,frame,(327,57,466,92)) != "autohordes":
         return None
     if (line(reader,frame,(589,58,645,90)) != "yes"
             or not re.fullmatch(r"wave[1-9]\d*\.*",line(reader,frame,(151,52,257,86)))
@@ -203,7 +203,7 @@ def confirm_opening(run):
 
 def result_action(f, r):
     """Read the completed floor and its available continuation action."""
-    if not compact(f):
+    if not is_reference_frame(f):
         return None
     title = line(r,f,(257,20,542,49)).rstrip('.')
     match = re.fullmatch(r"heaven'sstadiumclimb:floor([1-9]\d*)", title)
@@ -346,7 +346,7 @@ def wait_vote(run):
             run.launched_match = run.prestart = True
             return
         # A late join can miss the entire start ballot.
-        if compact(run.frame) and re.fullmatch(r"heaven'sstadiumclimb:floor[1-9]\d*",
+        if is_reference_frame(run.frame) and re.fullmatch(r"heaven'sstadiumclimb:floor[1-9]\d*",
                 line(r,run.frame,(257,20,542,49)).rstrip(".")):
             from aa_cli.navigation.spawn import field_wave
             if field_wave(run.frame,r) and not result_action(run.frame,r):

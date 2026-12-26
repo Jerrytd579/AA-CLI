@@ -135,7 +135,7 @@ class CrowdedPlacement(unittest.TestCase):
         r.desktop.click.assert_not_called()
 
     def test_result_screens_interrupt_hotbar_retry_and_final_hover(self):
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         reader = Reader()
         for name,level in [("victory","Dungeon"),("defeat","Summer Hunt"),
                            ("next","Heaven's Stadium Climb")]:
@@ -169,7 +169,7 @@ class CrowdedPlacement(unittest.TestCase):
 
     def test_summer_result_routes_once_and_repeat(self):
         from aa_cli.modes import summer
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         reader = Reader()
         for mode in ("play","repeat"):
             r = self.run_state

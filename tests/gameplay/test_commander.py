@@ -265,7 +265,7 @@ class Commander(unittest.TestCase):
 
     def test_live_challenge_windsong_dim_switch(self):
         from aa_cli.gameplay.commander import enable, support_matches
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         r = self.run_game
         r.level = "Challenge"
         r.reader = Reader()

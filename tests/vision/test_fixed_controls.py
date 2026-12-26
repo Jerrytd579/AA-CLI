@@ -9,7 +9,7 @@ from aa_cli.navigation.journey import launch_control, launch_scan
 from aa_cli.navigation.lobby import fixed_area
 from aa_cli.navigation.party import fixed_start
 from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
-from aa_cli.vision.field import Reader
+from aa_cli.vision.reading import Reader
 from aa_cli.vision.results import result_lobby
 from tests.support.files import REPORTS, gameplay_image
 

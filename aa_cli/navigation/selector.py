@@ -14,10 +14,13 @@ from aa_cli.config.fixed import LEGEND_ACTS, LEGEND_TAB, MAP_ROWS, STORY_ACTS, n
 from aa_cli.config.levels import STORY
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.vision.ballot import pair, purpose
-from aa_cli.vision.field import Word, blackout, loading_text
+from aa_cli.vision.field import blackout, loading_text
+from aa_cli.vision.reading import Word
 from aa_cli.vision.ryn import first_page_point, locate
-from aa_cli.vision.signals import compact, invitation, region_words
+from aa_cli.vision.signals import invitation
+from aa_cli.vision.reading import is_reference_frame, region_words
 from aa_cli.vision.text import letters
+from aa_cli.vision.reading import supports_lines
 
 
 def label(words, *names):
@@ -144,7 +147,7 @@ def act_coords(target):
 
 def selector_scan(frame, reader):
     """Read just enough of the menu to recognize a selector or request a full scan."""
-    if compact(frame) and hasattr(type(reader), "line"):
+    if is_reference_frame(frame) and supports_lines(reader):
         words = region_words(frame, reader, (87, 65, 788, 547))
         if words and (selector_title(words) or room_menu(words, frame) or chooser(words)):
             return words
@@ -254,7 +257,7 @@ def scroll_selector(run, point, direction, *, rows=None, world=True, target=None
 
 def world_thumb(frame):
     """Find the top of the bright scrollbar handle relative to its vertical track."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return None
     # Roblox rounds the three-pixel scrollbar left or right by a pixel.
     # Count contiguous bright pixels instead of averaging in the dark rail.
@@ -300,7 +303,7 @@ def quick_world(frame, reader, target, *, all_rows=False):
 def fast_seek(run, target, names, rows):
     """Estimate a scroll from known list order, then verify the menu again."""
     if (not hasattr(type(run.desktop), "continue_list") or len(rows) < 2
-            or not hasattr(type(run.reader), "line")):
+            or not supports_lines(run.reader)):
         return None
     # Visible labels tell us where we are even after a previous run left the menu scrolled.
     # A positive gap is the number of rows beyond the visible range.
@@ -362,7 +365,7 @@ def seek_row(run, target, world, words=None):
         words = selector_view(run, target, require_world=not world)
     names, rows = _visible_rows(run, words, target, world, enlarge=False)
     if (world and len(rows)<2 and name not in rows and hasattr(type(run.desktop),"continue_list")
-            and hasattr(type(run.reader),"line")):
+            and supports_lines(run.reader)):
         for delay in (.18, .16, .22):
             run.wait(delay)
             frame = run.desktop.capture()
@@ -441,7 +444,7 @@ def seek_row(run, target, world, words=None):
         run.note(f"Scrolling the {'world' if world else 'act'} list for {name} | tick {step + 1}")
         scroll_selector(run, normalized(pointer), direction, rows=rows, world=world, target=target)
         run.wait(0.32)
-        if world and hasattr(type(run.reader), "line") and hasattr(type(run.desktop), "continue_list"):
+        if world and supports_lines(run.reader) and hasattr(type(run.desktop), "continue_list"):
             frame = run.desktop.capture()
             match = quick_world(frame, run.reader, target)
             if match and not invitation(frame):
@@ -479,8 +482,8 @@ def choose_world(run, target, words=None):
     else:
         run.desktop.click(point)
     run.wait(0.12)
-    if (target.mode == "Story" and target.act == "Infinite" and compact(run.frame)
-            and hasattr(type(run.reader),"line") and hasattr(type(run.desktop),"continue_list")):
+    if (target.mode == "Story" and target.act == "Infinite" and is_reference_frame(run.frame)
+            and supports_lines(run.reader) and hasattr(type(run.desktop),"continue_list")):
         # Try the tight crops early, then once more at the original
         # animation deadline before invoking the slower selector scan.
         for delay in (.21, .09):
@@ -516,7 +519,7 @@ def select_rows(run, target):
     run.ryn_selector = target.mode == "Story" and bool(locate(run.frame, "ModeCancel"))
     tab = label(controls_in_menu(words), target.mode, target.mode + " stages", target.mode + " mode")
     if target.mode == "Legend" and (not tab or (
-            compact(run.frame) and abs(tab.x*800-701) < 50 and abs(tab.y*600-140) < 18)):
+            is_reference_frame(run.frame) and abs(tab.x*800-701) < 50 and abs(tab.y*600-140) < 18)):
         tab = Word("Legend", *normalized(LEGEND_TAB))
     if tab:
         run.note("Open " + target.mode + " stage list")
@@ -530,7 +533,7 @@ def select_rows(run, target):
             return
     # The detail pane slides up by a whole act row after the world click.
     # Never use the first moving frame for a coordinate or scroll decision.
-    if target.mode == "Story" and compact(run.frame) and hasattr(type(run.reader), "line"):
+    if target.mode == "Story" and is_reference_frame(run.frame) and supports_lines(run.reader):
         run.wait(0.18)
         words = selector_view(run, target, require_world=True)
         if selected_act(words) == target.act:

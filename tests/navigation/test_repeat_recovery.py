@@ -7,7 +7,7 @@ from aa_cli.gameplay import direct
 from aa_cli.modes import misty, stadium
 from aa_cli.modes.dungeon import keys as dungeon_keys
 from aa_cli.modes.dungeon import run as dungeon
-from aa_cli.vision.field import Reader, Word
+from aa_cli.vision.reading import Reader, Word
 from tests.support.files import FIXTURES, REPORTS, gameplay_image
 
 

@@ -14,7 +14,8 @@ from aa_cli.gameplay.squad import Manager, Tower, Unit, auto_button, panel_evide
 from aa_cli.navigation.lobby import LobbyScan, click_play, lobby_read, mansion_close
 from aa_cli.navigation.selector import require_clear, room_count
 from aa_cli.vision import ryn
-from aa_cli.vision.field import Hud, MatchOver, Word
+from aa_cli.vision.field import Hud, MatchOver
+from aa_cli.vision.reading import Word
 from tests.support.overview import Drawer, setup_game
 from tests.support.screens import hall_scene
 

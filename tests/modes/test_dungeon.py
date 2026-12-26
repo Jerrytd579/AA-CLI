@@ -4,7 +4,7 @@ from unittest import TestCase
 
 from aa_cli.config.levels import run_catalog
 from aa_cli.modes.dungeon.run import decision
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 from tests.support.files import FIXTURES, REPORTS, gameplay_image
 
 
@@ -13,7 +13,8 @@ class DungeonTests(TestCase):
         from unittest.mock import Mock
 
         from aa_cli.modes.dungeon.run import wait_for_room_result
-        from aa_cli.vision.field import MatchOver, Reader
+        from aa_cli.vision.field import MatchOver
+        from aa_cli.vision.reading import Reader
         path = REPORTS / "d29finish3.jpg"
         if not path.exists():
             self.skipTest("Dungeon result capture unavailable")
@@ -62,7 +63,7 @@ class DungeonTests(TestCase):
 
     def test_first_board(self):
         from aa_cli.modes.dungeon.run import route
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         root = REPORTS
         reader = Reader()
         for name,expected in [("entry","chest+hoard"),("room","enterroom")]:
@@ -105,7 +106,7 @@ class DungeonTests(TestCase):
 
     def test_live_transitions(self):
         from aa_cli.modes.dungeon.run import route
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         root = REPORTS
         reader=Reader()
         for name,action in (("finish3","next"),("next","opendungeon"),
@@ -121,7 +122,7 @@ class DungeonTests(TestCase):
 
     def test_live_shop_shrine_and_board(self):
         from aa_cli.modes.dungeon.run import route
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         root=REPORTS
         reader=Reader()
         for name,expected in [("empty","emptyroom"),("retry","emptyroom"),("blankpreview","enterroom"),("third","hoard+shop"),("shop","shop100"),
@@ -177,7 +178,7 @@ class DungeonTests(TestCase):
         from PIL import Image
 
         from aa_cli.modes.dungeon.rooms import active_card, room_choice
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         root = REPORTS
         reader = Reader()
         for name in ("room-check.png","room-hover.png"):
@@ -207,7 +208,7 @@ class DungeonTests(TestCase):
         from unittest.mock import patch
 
         from aa_cli.modes.dungeon.rewards import shop
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         path = REPORTS / "d29shop.png"
         if not path.exists():
             self.skipTest("Local shop capture unavailable")
@@ -310,7 +311,7 @@ class DungeonTests(TestCase):
         from PIL import Image
 
         from aa_cli.modes.dungeon.rewards import BALANCE_BOX, coin_amount
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         frame = Image.new("RGB", (800,600))
         with gameplay_image(FIXTURES / "balance35.png") as crop:
             frame.paste(crop, BALANCE_BOX)
@@ -318,7 +319,7 @@ class DungeonTests(TestCase):
 
     def test_red_final_room(self):
         from aa_cli.modes.dungeon.rooms import room_choice
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         with gameplay_image(FIXTURES / "dungeon-final.png") as frame:
             reader = Reader()
             self.assertEqual(room_choice(frame, reader), ("openchest", (.5,339/600)))
@@ -332,7 +333,7 @@ class DungeonTests(TestCase):
 
     def test_retry_requires_matching_depth_and_hearts(self):
         from aa_cli.modes.dungeon.rooms import retry_allowed
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         r=Reader()
         with gameplay_image(FIXTURES / "dungeon-retry.png") as f:
             self.assertTrue(retry_allowed(f,r,13))
@@ -344,7 +345,7 @@ class DungeonTests(TestCase):
         from unittest.mock import Mock
 
         from aa_cli.modes.dungeon.run import enter_room
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         run=Mock(reader=Reader(),dungeon_retry=True,dungeon_depth=None,dungeon_retry_played=False)
         run.clock.side_effect=iter(range(200))
         run.desktop.confirmed_click.side_effect=InterruptedError
@@ -368,7 +369,7 @@ class DungeonTests(TestCase):
 
     def test_remnant_reward_ahead_of_mushroom_and_coat(self):
         from aa_cli.modes.dungeon.rewards import shop
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         with gameplay_image(FIXTURES / "dungeon-remnant.png") as frame:
             reader=Reader()
             self.assertEqual(shop(frame,reader),("shop115",(583/800,281/600)))

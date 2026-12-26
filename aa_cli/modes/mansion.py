@@ -2,13 +2,13 @@
 import re
 from aa_cli.vision.ballot import ballot
 from aa_cli.config.fixed import normalized
-from aa_cli.vision.text import key
+from aa_cli.vision.reading import read_key
 
 
 
 def room(f, reader):
     """Recognize an Infinity Mansion room panel and return the displayed number."""
-    line = lambda box: key(reader.line(f, box, .55))
+    line = lambda box: read_key(reader, f, box, .55)
     if not line((226,171,567,205)).startswith("infinitymansion"):
         return None
     title = re.fullmatch(r"infinitymansionroom([1-9][0-9]*)", line((347,214,558,246)))
@@ -18,8 +18,8 @@ def room(f, reader):
 
 def dialogue(f, reader):
     """Require the entrance character and the Enter Infinity Mansion option together."""
-    return (key(reader.line(f,(232,468,400,496),.55)) == "enterinfinitymansion"
-            and key(reader.line(f,(246,345,345,377),.55)) == "nakimo")
+    return (read_key(reader, f,(232,468,400,496),.55) == "enterinfinitymansion"
+            and read_key(reader, f,(246,345,345,377),.55) == "nakimo")
 
 
 def approach(run):
@@ -66,7 +66,7 @@ def walk_to_nakimo(run):
 
 def friends(f,r):
     """Read the restricted room option, including the two-line variant."""
-    line = lambda box: key(r.line(f,box,.55))
+    line = lambda box: read_key(r, f,box,.55)
     return (line((280,218,523,265)) == "openportal"
             and any(line(box).startswith("portaltoinfinitymansionroom")
                     for box in ((195,291,610,323),(201,289,590,322)))
@@ -85,7 +85,7 @@ def enter(run):
         return advance(run)
     if friends(f,r):
         return launch(run)
-    if play_here_visible(f,r) and key(r.line(f,(226,171,552,201),.55)).startswith("infinitymansion"):
+    if play_here_visible(f,r) and read_key(r, f,(226,171,552,201),.55).startswith("infinitymansion"):
         return launch(run)
     if not room(f,r) and not dialogue(f,r):
         approach(run)
@@ -120,7 +120,7 @@ def launch(run):
         if not raid:
             return solo_host(f,r)
         return (r.line(f,(167,303,196,324),.75).strip()=="1/6"
-                and key(r.line(f,(59,339,149,362),.7))=="youhost")
+                and read_key(r, f,(59,339,149,362),.7)=="youhost")
     played = started = opened = False
     deadline = run.clock()+90
     while run.clock()<deadline:
@@ -154,12 +154,12 @@ def launch(run):
 
 def action(f,r):
     """Require a Mansion results title and companion lobby button before continuing."""
-    button = key(r.line(f,(406,102,570,139),.6))
+    button = read_key(r, f,(406,102,570,139),.6)
     if button not in ("nextroom","retry","replay"):
         return None
-    if key(r.line(f,(230,103,395,141),.6)) != "returntolobby":
+    if read_key(r, f,(230,103,395,141),.6) != "returntolobby":
         return None
-    if "infinitymansionroom" in key(r.line(f,(188,19,600,49),.55)):
+    if "infinitymansionroom" in read_key(r, f,(188,19,600,49),.55):
         return button
 
 

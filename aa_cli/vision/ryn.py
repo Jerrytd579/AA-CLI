@@ -11,7 +11,7 @@ try:
 except ImportError:
     cv2 = None
 
-from .field import Word
+from aa_cli.vision.reading import Word
 
 # Converted from Lib/Image.ahk in itsRynsRoblox/anime-adventures-multi-use.
 # The original license accompanies the masks in ryn_assets.

@@ -74,7 +74,7 @@ class UpgradeAudit(TestCase):
             self.assertTrue(upgrade_ready(frame.crop((1,31,801,631))))
 
     def test_magic_town_final_max_labels(self):
-        from aa_cli.vision.field import Reader
+        from aa_cli.vision.reading import Reader
         root = REPORTS
         paths = {0: root/"verified28-32.png", 4: root/"verified28-29.png"}
         if not all(p.exists() for p in paths.values()):

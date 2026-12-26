@@ -160,7 +160,8 @@ class Playback(RecordedActions):
 
 def replay(path, settings, reader=None):
     """Run the usual match logic against saved evidence, reporting where the two runs diverge."""
-    from aa_cli.vision.field import MatchOver, Reader
+    from aa_cli.vision.field import MatchOver
+    from aa_cli.vision.reading import Reader
     from aa_cli.gameplay.live import Run
 
     try:

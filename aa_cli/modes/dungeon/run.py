@@ -23,6 +23,7 @@ from .rooms import (
     ROOM_VALUES, active_card, board, board_depth, green, retry_allowed,
     room_choice, room_depth,
 )
+from aa_cli.vision.reading import read_key
 
 
 def decision(words, after_battle=False):
@@ -57,8 +58,8 @@ def decision(words, after_battle=False):
 
 def entry_menu(frame, reader):
     """Shared lobby and post-boss Enter Dungeon control."""
-    if (green(frame,400,386) and key(reader.line(frame,(313,370,489,406),.55))=="enterdungeon"
-            and key(reader.line(frame,(84,122,378,184),.65))=="dungeonrun"):
+    if (green(frame,400,386) and read_key(reader, frame,(313,370,489,406),.55)=="enterdungeon"
+            and read_key(reader, frame,(84,122,378,184),.65)=="dungeonrun"):
         return "startdungeon",(400/800,386/600)
 
 
@@ -76,7 +77,7 @@ def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER):
     if entry:
         return entry
     prize=chests(frame,reader)
-    if prize or key(reader.line(frame,(155,178,355,219),.68))=="openchests":
+    if prize or read_key(reader, frame,(155,178,355,219),.68)=="openchests":
         return prize
     offer=shrine(frame,reader)
     if offer:
@@ -86,10 +87,10 @@ def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER):
         return option
     if board(frame, reader):
         return room_choice(frame,reader,order)
-    if key(reader.line(frame,(405,98,574,141),.68)) == "opendungeon":
+    if read_key(reader, frame,(405,98,574,141),.68) == "opendungeon":
         return "opendungeon",(552/800,134/600)
-    if (green(frame,320,395) and key(reader.line(frame,(267,375,374,414),.65))=="next"
-            and "depth" in key(reader.line(frame,(201,215,444,244),.55))):
+    if (green(frame,320,395) and read_key(reader, frame,(267,375,374,414),.65)=="next"
+            and "depth" in read_key(reader, frame,(201,215,444,244),.55)):
         return "next",(362/800,405/600)
     words = reader(frame)
     option = special(words) or decision(words,after_battle)
@@ -104,8 +105,8 @@ def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER):
 def leave_prompt(frame, reader):
     """Confirm the last room and the specific Finish option in the exit dialog."""
     return (green(frame,320,344) and
-            key(reader.line(frame,(272,237,521,279),.55))=="leavedungeon" and
-            key(reader.line(frame,(265,326,375,361),.55))=="finish" and
+            read_key(reader, frame,(272,237,521,279),.55)=="leavedungeon" and
+            read_key(reader, frame,(265,326,375,361),.55)=="finish" and
             room_depth(frame,reader)==20)
 
 
@@ -133,8 +134,8 @@ def enter_room(run, after_battle):
             run.wait(.4)
             continue
         if (not after_battle and solo_vote(frame,run.reader) and
-                key(run.reader.line(frame,(677,348,740,361),.6))=="dungeon" and
-                key(run.reader.line(frame,(673,357,741,371),.6))=="inventory"):
+                read_key(run.reader, frame,(677,348,740,361),.6)=="dungeon" and
+                read_key(run.reader, frame,(673,357,741,371),.6)=="inventory"):
             run.frame,run.words = frame,run.reader(frame)
             run.prestart = True
             return
@@ -146,8 +147,8 @@ def enter_room(run, after_battle):
             run.wait(.35)
             continue
         if (not after_battle and not board(frame,run.reader) and field_wave(frame,run.reader)
-                and "moneydungeon" not in key(run.reader.line(frame,(235,397,569,437),.55))
-                and key(run.reader.line(frame,(405,98,574,141),.65))!="opendungeon"
+                and "moneydungeon" not in read_key(run.reader, frame,(235,397,569,437),.55)
+                and read_key(run.reader, frame,(405,98,574,141),.65)!="opendungeon"
                 and not green(frame,320,395)):
             words = run.reader(frame)
             if launched or any("dungeon" in key(w.text) and w.y < .17 for w in words):
@@ -375,8 +376,8 @@ def wait_for_room_result(run):
             continue
         result = result_sheet(frame,run.reader)
         if result or (green(frame,320,395) and
-                      key(run.reader.line(frame,(267,375,374,414),.65))=="next" and
-                      "depth" in key(run.reader.line(frame,(201,215,444,244),.55))):
+                      read_key(run.reader, frame,(267,375,374,414),.65)=="next" and
+                      "depth" in read_key(run.reader, frame,(201,215,444,244),.55)):
             run.frame = frame
             raise MatchOver(result or "Match results")
     raise ValueError("Dungeon results still unavailable after camera interruption")
@@ -420,7 +421,7 @@ def farm(run):
         except MatchOver as result:
             run.lobby_retries = 0
             if str(result) == "Match results":
-                title = key(run.reader.line(run.frame,(145,150,495,220),.50))
+                title = read_key(run.reader, run.frame,(145,150,495,220),.50)
                 if "defeat" in title or "lost" in title:
                     result = MatchOver("Defeat")
             run.save_match(result)

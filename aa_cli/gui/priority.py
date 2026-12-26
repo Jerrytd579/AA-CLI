@@ -2,7 +2,7 @@
 import tkinter as tk
 
 from .appearance import BG, PANEL, FIELD, EDGE, TEXT, MUTED, MINT, LILAC, TINT, RED
-from .appearance import button, entry, font, label
+from .appearance import button, entry, label
 from .model import Order, SLOTS
 from aa_cli.config.plan import Plan
 

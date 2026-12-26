@@ -3,7 +3,7 @@
 import unittest
 
 from aa_cli.modes.challenge import daily_sign
-from aa_cli.vision.field import Reader
+from aa_cli.vision.reading import Reader
 from tests.support.files import REPORTS, gameplay_image
 
 

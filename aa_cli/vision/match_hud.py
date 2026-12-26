@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image
 
 from .field import Card, HudPending, amount
+from aa_cli.vision.reading import is_reference_frame
 
 # Five scanlines, 0 (outline) to 4 (bright ink). At this size some glyphs
 # rasterize a pixel wider depending on their subpixel position in the label.
@@ -185,7 +186,7 @@ class CompactHUD:
         """Return cash and cards, decline a different layout, or raise HudPending on ambiguous
         prices.
         """
-        if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+        if not is_reference_frame(frame):
             return None
         strip = np.asarray(frame.crop((0, 512, 800, 576)).convert("RGB"), dtype=np.float32)
         light = strip[:, :, :2].mean(axis=2)

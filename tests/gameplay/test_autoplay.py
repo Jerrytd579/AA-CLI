@@ -22,7 +22,7 @@ from aa_cli.gameplay.squad import (
 from aa_cli.navigation.journey import enter_match
 from aa_cli.navigation.selector import Target
 from aa_cli.vision.board import detect_board
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 
 
 def word(s, x=0.5, y=0.3):

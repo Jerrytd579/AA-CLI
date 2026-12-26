@@ -12,7 +12,7 @@ from PIL import Image
 from aa_cli.config.fixed import PLAY, REGULAR, normalized
 from aa_cli.desktop.driver import LEFT_DOWN, LEFT_UP, MOVE
 from aa_cli.gameplay.live import Run
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 from tests.support.pointer import CursorCase
 
 

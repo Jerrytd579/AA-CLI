@@ -1,8 +1,8 @@
 """Turn screenshots into observations without pressing any controls.
 
 The heads-up display (HUD) is the information drawn over the game world.
-Reader turns pixels into positioned words. hud() combines those words with
-optional hotbar readings. The caller can then wait for a clearer frame,
+Reader in vision.reading locates text in the image. hud() combines those
+words with optional hotbar readings. The caller can then wait for a clearer frame,
 handle a result, or use a Hud to decide what to do next. A price or position
 seen here is evidence from one frame, never proof that a click succeeded.
 """
@@ -35,63 +35,6 @@ def loading_text(words):
         )
         for word in words
     )
-
-
-@dataclass(frozen=True)
-class Word:
-    """A text reading with its center and optional bounding rectangle in fractions of the
-    image.
-    """
-    text: str
-    x: float
-    y: float
-    bounds: tuple | None = None
-
-
-class Reader:
-    """Convert images to text using optical character recognition (OCR). Use line() for a
-    known location and reader(frame) to locate unknown text.
-    """
-    def __init__(self):
-        """Load the recognition model once per reader and limit its worker threads."""
-        from rapidocr_onnxruntime import RapidOCR
-
-        self.ocr = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
-
-    def line(self, frame, rect, threshold=0.82):
-        """Recognize an already localized text line without running a detector."""
-        import numpy as np
-
-        # Pillow gives red, green, blue. The OCR model expects blue, green, red, so reverse
-        # just the channel axis and give the model contiguous memory.
-        image = np.asarray(frame.crop(rect).convert("RGB"))[:, :, ::-1].copy()
-        items, _ = self.ocr(image, use_det=False, use_cls=False)
-        if not items or len(items) != 1 or float(items[0][1]) < threshold:
-            return ""
-        return items[0][0].strip()
-
-    def __call__(self, frame):
-        """Detect text regions, discard weak readings and convert corners to Word objects."""
-        import numpy as np
-
-        # Average the four pixel corners for the text center and divide by the image
-        # dimensions so 0.5 always means halfway across.
-        result, _ = self.ocr(np.asarray(frame)[:, :, ::-1].copy(), use_cls=False)
-        return [
-            Word(
-                text,
-                sum(p[0] for p in box) / (4 * frame.width),
-                sum(p[1] for p in box) / (4 * frame.height),
-                (
-                    min(p[0] for p in box) / frame.width,
-                    min(p[1] for p in box) / frame.height,
-                    max(p[0] for p in box) / frame.width,
-                    max(p[1] for p in box) / frame.height,
-                ),
-            )
-            for box, text, score in result or ()
-            if float(score) >= 0.72
-        ]
 
 
 def amount(text):

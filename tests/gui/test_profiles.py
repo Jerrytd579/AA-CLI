@@ -11,7 +11,7 @@ from aa_cli.gameplay.direct import read_identity, same_unit
 from aa_cli.gui.model import Order, load_priorities, profiles, save_priorities, save_profile
 from aa_cli.modes.dungeon.rewards import buff_priority, chest_inventory
 from aa_cli.modes.dungeon.rooms import room_rank
-from aa_cli.vision.field import Reader
+from aa_cli.vision.reading import Reader
 from aa_cli.vision.scene import balance_changed
 from aa_cli.vision.text import key
 from tests.support.files import REPORTS
@@ -56,7 +56,7 @@ class ProfilesTest(TestCase):
         from unittest.mock import Mock
 
         from aa_cli.modes.dungeon.rewards import verify_purchase
-        from aa_cli.vision.field import Word
+        from aa_cli.vision.reading import Word
         run=Mock()
         run.reader.return_value=[Word("Dungeon Shop",.4,.4),Word("Hoard 25",.5,.5)]
         verify_purchase(run,75,50,hoard=True)

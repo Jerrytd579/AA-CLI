@@ -2,6 +2,7 @@
 from aa_cli.vision.text import key
 from aa_cli.vision.field import blackout
 from aa_cli.vision.signals import confirmed_lobby
+from aa_cli.vision.reading import read_key
 
 
 def claim(words):
@@ -69,8 +70,7 @@ def scan(run):
         if not opened and confirmed_lobby(frame,run.reader):
             def quests(f):
                 """Verify the lobby and quest label together before opening the panel."""
-                return confirmed_lobby(f,run.reader) and key(
-                    run.reader.line(f,(740,265,795,288),.62))=="quests"
+                return confirmed_lobby(f,run.reader) and read_key(run.reader, f,(740,265,795,288),.62)=="quests"
             if run.desktop.confirmed_click((765/800,251/600),quests):
                 opened=True
                 run.wait(.8)

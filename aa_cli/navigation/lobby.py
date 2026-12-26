@@ -26,17 +26,15 @@ from aa_cli.navigation.selector import (
     selector_scan,
     selector_title,
 )
-from aa_cli.vision.field import Word, blackout
+from aa_cli.vision.field import blackout
+from aa_cli.vision.reading import Word
 from aa_cli.vision.ryn import STORY_WALKS, locate
-from aa_cli.vision.signals import (
-    compact,
-    field_visible,
-    invitation,
-    lobby_icons,
-    lobby_surface,
-    region_words,
-)
+from aa_cli.vision.signals import field_visible, invitation, lobby_icons, lobby_surface
+from aa_cli.vision.reading import is_reference_frame, region_words
 from aa_cli.vision.text import letters
+from aa_cli.vision.reading import words_from_crop
+from aa_cli.vision.reading import supports_lines
+from aa_cli.vision.reading import read_letters
 
 
 class LobbyScan:
@@ -56,7 +54,7 @@ class LobbyScan:
 
     def read(self, frame, reader):
         """Read the likely controls for this stage. Return None to request a full scan."""
-        if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+        if not is_reference_frame(frame):
             return None
 
         def line(rect):
@@ -113,10 +111,7 @@ class LobbyScan:
         left, top, right, bottom = 116, 54, 714, 545
         crop = frame.crop((left, top, right, bottom))
         if crop != self.previous:
-            self.center = [
-                Word(w.text, (left + w.x * crop.width) / 800, (top + w.y * crop.height) / 600)
-                for w in reader(crop)
-            ]
+            self.center = words_from_crop(frame, reader, crop, (left, top))
             self.previous = crop
         words = [play, areas, *self.center]
         if selector_title(words) or locate(frame, "ModeCancel"):
@@ -170,7 +165,7 @@ def expect(run, stage):
 def fixed_area(frame, reader, destination):
     """Use a known tile only when both the scroll position and title agree."""
     tile = AREA_TILES.get(destination)
-    if not tile or not compact(frame):
+    if not tile or not is_reference_frame(frame):
         return None
     # The scrollbar dims when the mouse leaves the grid. Verify both
     # ends of the rail as well as the requested label.
@@ -190,8 +185,8 @@ def travel_area(run, destination=None):
 
     def menu(frame):
         """Check that the Areas teleport list is visible."""
-        return compact(frame) and letters(run.reader.line(
-            frame, (195,132,574,176), .75)) == "areasclicktoteleport"
+        return is_reference_frame(frame) and read_letters(run.reader,
+            frame, (195,132,574,176), .75) == "areasclicktoteleport"
 
     def card(frame):
         """Find one matching destination inside the visible part of the list."""
@@ -202,7 +197,7 @@ def travel_area(run, destination=None):
     lobby_read(run)
     if not menu(run.frame):
         if not desktop.confirmed_click(normalized((764,475)), lambda f:
-                compact(f) and lobby_icons(f) and not invitation(f)):
+                is_reference_frame(f) and lobby_icons(f) and not invitation(f)):
             raise ValueError("Open the lobby before selecting an area.")
         # The Areas grid bounces vertically at 460 ms on the live client.
         run.wait(.56)
@@ -256,7 +251,7 @@ def travel_area(run, destination=None):
 def lobby_read(run):
     """Read a navigation frame while handling loading and early match arrivals."""
     mark_route(run)
-    if isinstance(getattr(run, "lobby_scan", None), LobbyScan) and hasattr(type(run.reader), "line"):
+    if isinstance(getattr(run, "lobby_scan", None), LobbyScan) and supports_lines(run.reader):
 
         def scan(frame):
             """Choose a small lobby or wave read before falling back to full text detection."""
@@ -330,7 +325,7 @@ def enter_hall(run):
     opened = chooser_patch(run.frame)
     for attempt in range(3):
         tile = regular_button(controls_in_menu(getattr(run, "words", []) or []))
-        if attempt == 0 and not tile and compact(run.frame) and hasattr(type(getattr(run,"reader",None)), "line"):
+        if attempt == 0 and not tile and is_reference_frame(run.frame) and supports_lines(getattr(run, 'reader', None)):
             # Pick Teleport may show its header before the lower tile settles.
             run.wait(.15)
             fresh = run.desktop.capture()
@@ -394,7 +389,7 @@ def doorway(frame):
 
 def mansion_close(words, frame):
     """Only the red X in the specific 800 x 600 Infinity Mansion invitation."""
-    if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+    if not is_reference_frame(frame):
         return None
     panel = [w for w in words if 0.73 < w.x < 0.98 and 0.34 < w.y < 0.55]
     compact = letters("".join(w.text for w in panel))

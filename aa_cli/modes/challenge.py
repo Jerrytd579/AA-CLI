@@ -12,10 +12,12 @@ from aa_cli.vision.field import MatchOver, blackout
 from aa_cli.vision.signals import confirmed_lobby
 from aa_cli.vision.results import results_controls
 from aa_cli.navigation.lobby import travel_area
-from aa_cli.vision.signals import lobby_icons, region_words
+from aa_cli.vision.signals import lobby_icons
+from aa_cli.vision.reading import region_words
 from aa_cli.config.levels import STORY
 from aa_cli.vision.text import letters
 from aa_cli.navigation.results import capture, return_lobby
+from aa_cli.vision.reading import read_letters
 
 WORLDS = {letters(name) for name in STORY}
 
@@ -48,12 +50,9 @@ def action(words):
 
 def room_action(frame, reader):
     """Identify a local staging prompt from the paired controls it displays."""
-    def line(box):
-        """Normalize a fixed button label without dropping the surrounding frame."""
-        return letters(reader.line(frame, box, .65))
-    if line((278,339,396,373)) == "playhere":
+    if read_letters(reader, frame, (278,339,396,373), .65) == "playhere":
         return "playhere", (335/800, 326/600)
-    if line((341,444,458,487)) == "start" and line((344,506,456,545)) == "cancel":
+    if read_letters(reader, frame, (341,444,458,487), .65) == "start" and read_letters(reader, frame, (344,506,456,545), .65) == "cancel":
         # Keep the Roblox hand cursor outside the label during verification.
         return "start", (333/800, 465/600)
 
@@ -94,7 +93,7 @@ def daily_sign(frame, reader):
             """Read a candidate line at a vertical offset from the door marker."""
             mid = int(y + offset)
             crop = ImageOps.autocontrast(frame.crop((center-64, mid-10, center+64, mid+10)).convert("L"))
-            return letters(reader.line(crop, (0,0,128,20), .60))
+            return read_letters(reader, crop, (0,0,128,20), .60)
         title = next((d for d in (21, 40, 26, 34, 16, 46) if line(d) == "dailychallenge"), None)
         if title is None:
             continue

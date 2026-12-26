@@ -46,9 +46,11 @@ from aa_cli.navigation.selector import (
     world_thumb,
 )
 from aa_cli.vision.ballot import pair
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 from aa_cli.vision.ryn import STORY_CONFIRM, STORY_PLAY_HERE, locate, menu_scroll_hint
-from aa_cli.vision.signals import FIELD, compact, confirmed_lobby, invitation, lobby_surface
+from aa_cli.vision.signals import FIELD, confirmed_lobby, invitation, lobby_surface
+from aa_cli.vision.reading import is_reference_frame
+from aa_cli.vision.reading import supports_lines
 
 
 def launch_control(run, words):
@@ -65,7 +67,7 @@ def launch_control(run, words):
         return 2, STORY_PLAY_HERE if getattr(run, "ryn_selector", False) is True else PLAY_HERE, "Play Here"
     # launch_scan emits the exact host position after checking Start and Cancel.
     button = label(menu, "start", "start game", "start match")
-    if button and compact(run.frame) and abs(button.x*800-400) < 45 and abs(button.y*600-465) < 18:
+    if button and is_reference_frame(run.frame) and abs(button.x*800-400) < 45 and abs(button.y*600-465) < 18:
         return 3, START, "Start the selected match"
     start = locate(run.frame, "StartStoryButton")
     if start:
@@ -85,7 +87,7 @@ def launch_control(run, words):
 def launch_scan(run, frame, step, poll):
     """Small action labels while the launch dialog advances. No guessed clicks."""
     reader = run.reader
-    if not compact(frame) or not hasattr(type(reader), "line"):
+    if not is_reference_frame(frame) or not supports_lines(reader):
         return None
     if step == 0 and isinstance(getattr(run, "level", None), str) and run.level.endswith(" Infinite"):
         # Read the selected detail pane only when its title, act, enabled
@@ -144,9 +146,9 @@ def enter_match(run):
     desktop = run.desktop
     multiplayer = public(run)
     if (multiplayer and run.level not in PORTALS and target.name not in MAP_ROWS.get(target.mode, {})
-            and not (target.mode == "Raid" and compact(desktop.capture()))):
+            and not (target.mode == "Raid" and is_reference_frame(desktop.capture()))):
         raise ValueError(NO_FIND_MATCH)
-    if target.mode == "Raid" and compact(desktop.capture()):
+    if target.mode == "Raid" and is_reference_frame(desktop.capture()):
         from aa_cli.modes.raids import approach, choose
         approach(run)
         return choose(run,target)
@@ -237,7 +239,7 @@ def enter_match(run):
             ):
                 launch_step, point, name = control
                 if (target.mode == "Story" and target.act == "Infinite" and launch_step == 1
-                        and compact(run.frame) and hasattr(type(run.reader), "line")):
+                        and is_reference_frame(run.frame) and supports_lines(run.reader)):
                     title = run.reader.line(run.frame, (388, 215, 519, 246), 0.70)
                     if (selected_act(words) or selected_act([Word(title, 0.56, 0.38)])) != "Infinite":
                         raise ValueError("Cannot verify Infinite Mode in the detail pane. Launch withheld.")
@@ -373,7 +375,7 @@ def enter_match(run):
                 run.wait(0.4)
             continue
         destination = SPECIAL_AREAS.get(target.mode)
-        if (destination and last is None and lobby and compact(run.frame)
+        if (destination and last is None and lobby and is_reference_frame(run.frame)
                 and confirmed_lobby(run.frame, run.reader)):
             travel_area(run, destination)
             visited = True

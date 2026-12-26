@@ -11,12 +11,12 @@ import re
 import numpy as np
 
 from aa_cli.config.plan import ROOM_ORDER
-from aa_cli.vision.text import key
+from aa_cli.vision.reading import read_key
 
 
 def board(frame, reader):
     """Recognize the branching room map by its Dungeon Depth heading."""
-    return key(reader.line(frame,(290,182,408,201),.65)) == "dungeondepth"
+    return read_key(reader, frame,(290,182,408,201),.65) == "dungeondepth"
 
 
 def green(frame, x, y):
@@ -47,10 +47,10 @@ def rewards(frame, reader, x):
         for center in ((x-16,x+17) if y!=372 else (x,x-17,x+17)):
             if y==372:
                 label = frame.crop((center-17,366,center+17,379)).resize((136,52))
-                name = key(reader.line(label,(0,0,136,52),.60))
+                name = read_key(reader, label,(0,0,136,52),.60)
             else:
                 label = frame.crop((center-16,y-6,center+16,y+6)).resize((160,60))
-                name = key(reader.line(label,(0,0,160,60),.48))
+                name = read_key(reader, label,(0,0,160,60),.48)
             # The retry hearts can cover the CHEST caption. The chest
             # itself has a burgundy body with gold or silver trim.
             r,g,b=np.asarray(frame.crop((center-13,y-22,center+13,y-6)).convert("RGB"),dtype=int).transpose(2,0,1)
@@ -80,12 +80,12 @@ def room_choice(frame, reader, order=ROOM_ORDER):
     """Handle an already selected room or choose the highest-ranked available card."""
     for x in (539,411,384,337,461,616,260,694):
         if (green(frame,x,448) and
-                (key(reader.line(frame,(x-72,244,x+74,275),.63))=="dungeonroom"
-                 or (board(frame,reader) and key(reader.line(frame,(x-42,434,x+42,461),.65))=="enter"))):
+                (read_key(reader, frame,(x-72,244,x+74,275),.63)=="dungeonroom"
+                 or (board(frame,reader) and read_key(reader, frame,(x-42,434,x+42,461),.65)=="enter"))):
             return "enterroom",(x/800,448/600)
         if (green(frame,x,409) and
-                (key(reader.line(frame,(x-72,284,x+74,315),.68))=="dungeonroom"
-                 or (board(frame,reader) and key(reader.line(frame,(x-42,394,x+42,424),.6))=="enter"))):
+                (read_key(reader, frame,(x-72,284,x+74,315),.68)=="dungeonroom"
+                 or (board(frame,reader) and read_key(reader, frame,(x-42,394,x+42,424),.6)=="enter"))):
             return "enterroom", (x/800,409/600)
     # Green checkpoint cards can put OPEN below other rewards.
     # Activating this card leads to the save/open dialog, not a chest spend.
@@ -103,9 +103,9 @@ def room_choice(frame, reader, order=ROOM_ORDER):
             for cx,cy in ((x-17,389),(x+17,389),(x,372),(x-17,372),(x+17,372)):
                 box=(cx-18,cy-6,cx+18,cy+6)
                 badge=frame.crop(box).resize((180,60))
-                if key(reader.line(badge,(0,0,180,60),.52))=="open":
+                if read_key(reader, badge,(0,0,180,60),.52)=="open":
                     return "openchest",(x/800,339/600)
-    if any(key(reader.line(frame,(378,y,422,y+16),.65))=="open" for y in (365,366,367)):
+    if any(read_key(reader, frame,(378,y,422,y+16),.65)=="open" for y in (365,366,367)):
         return "openchest",(400/800,339/600)
     choices = []
     for x in ROOM_CENTERS:
@@ -132,7 +132,7 @@ def room_choice(frame, reader, order=ROOM_ORDER):
 
 def room_depth(frame, reader):
     """Read the active battle depth from the title above the field."""
-    title = key(reader.line(frame,(155,15,650,50),.50))
+    title = read_key(reader, frame,(155,15,650,50),.50)
     match = re.search(r"dungeonroomdepth([0-9]{1,2})(?![0-9])",title)
     return int(match[1]) if match else None
 

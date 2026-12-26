@@ -5,10 +5,13 @@ the title check identifies the exact item, and a separate confirmation
 spends it. The results screen can instead offer a direct Select action.
 """
 from aa_cli.config.fixed import PORTAL_SELECT, normalized
-from aa_cli.vision.signals import player_profile, region_words
+from aa_cli.vision.signals import player_profile
+from aa_cli.vision.reading import region_words
 from aa_cli.config.levels import PORTALS
 from aa_cli.vision.text import letters
 from aa_cli.vision.results import portal_strip, result_button
+from aa_cli.vision.reading import supports_lines
+from aa_cli.vision.reading import read_letters
 
 
 def search_word(name):
@@ -22,9 +25,9 @@ def portal_card(frame, reader, name):
     """Find a matching title and aim above the text at the corresponding item."""
     wanted = letters(name)
     # After filtering, the first inventory cell is usually the desired item.
-    if getattr(frame, "size", None) == (800,600) and hasattr(type(reader), "line"):
+    if getattr(frame, "size", None) == (800,600) and supports_lines(reader):
         for box in ((184,294,252,312), (184,287,252,306)):
-            if letters(reader.line(frame, box, .70)) == wanted:
+            if read_letters(reader, frame, box, .70) == wanted:
                 return normalized((218,277))
     for word in region_words(frame, reader, (176, 231, 636, 432)):
         if letters(word.text) == wanted and 255 <= word.y*600 <= 421:
@@ -32,7 +35,7 @@ def portal_card(frame, reader, name):
     # Label baselines vary with inventory scroll position and card animation.
     for y in (294, 301, 367, 374):
         for x in (218, 292, 366, 440, 514, 588):
-            if letters(reader.line(frame, (x-34,y-7,x+34,y+7), .70)) == wanted:
+            if read_letters(reader, frame, (x-34,y-7,x+34,y+7), .70) == wanted:
                 return normalized((x,y-24))
 
 
@@ -44,9 +47,9 @@ def verified_use(frame, reader, name, point):
     red, green, blue = frame.getpixel((cx-42, cy))[:3]
     if green < 175 or red > 150 or blue > 145:
         return False
-    if letters(reader.line(frame, (cx-28,cy-11,cx+28,cy+11), .65)) != "use":
+    if read_letters(reader, frame, (cx-28,cy-11,cx+28,cy+11), .65) != "use":
         return False
-    return any(letters(reader.line(frame, (cx-65,cy-gap-11,cx+65,cy-gap+12), .65)) == letters(name)
+    return any(read_letters(reader, frame, (cx-65,cy-gap-11,cx+65,cy-gap+12), .65) == letters(name)
                for gap in (264, 242) if cy-gap >= 11)
 
 
@@ -59,13 +62,8 @@ def verified_select(frame, reader, name, point):
         return False
     r,g,b = frame.getpixel((x-46,y))[:3]
     return (r < 110 and min(g,b) > 160 and
-            letters(reader.line(frame,(x-40,y-12,x+40,y+12),.7)) == "select" and
-            letters(reader.line(frame,(x-66,y-255,x+68,y-230),.7)) == letters(name))
-
-
-def portal_label(reader, frame, box):
-    """Read a single inventory or confirmation label in the given rectangle."""
-    return letters(reader.line(frame, box, .65))
+            read_letters(reader, frame,(x-40,y-12,x+40,y+12),.7) == "select" and
+            read_letters(reader, frame,(x-66,y-255,x+68,y-230),.7) == letters(name))
 
 
 def select_portal(run, name, *, next_portal=False):
@@ -79,13 +77,13 @@ def select_portal(run, name, *, next_portal=False):
 
     def inventory(f):
         """Confirm the inventory title before typing into its search field."""
-        return portal_label(run.reader, f, (168, 154, 293, 186)) == "inventory"
+        return read_letters(run.reader, f, (168, 154, 293, 186), .65) == "inventory"
 
     f = screen()
     for _ in range(2):
         if inventory(f):
             break
-        if portal_label(run.reader, f, (16, 305, 54, 319)) != "items" and not (
+        if read_letters(run.reader, f, (16, 305, 54, 319), .65) != "items" and not (
                 f.getpixel((86, 295))[2] > 130 and f.getpixel((34, 295))[1] > 120):
             raise ValueError("Lobby Items button unavailable")
         run.desktop.click(normalized((34, 298)))
@@ -93,7 +91,7 @@ def select_portal(run, name, *, next_portal=False):
     if not inventory(f):
         raise ValueError("Inventory unavailable")
     # The category strip can scroll horizontally. The search box stays put.
-    if portal_label(run.reader, f, (502, 204, 565, 225)) == "portals":
+    if read_letters(run.reader, f, (502, 204, 565, 225), .65) == "portals":
         run.desktop.click(normalized((533, 215)))
         f = screen()
     run.note(f"Searching inventory for {name}")
@@ -151,8 +149,8 @@ def open_portal(run, name):
 
     def prompt(img):
         """Check the heading, named destination and green confirmation button as a group."""
-        return (portal_label(run.reader, img, (282, 222, 522, 265)) == "openportal"
-                and portal_label(run.reader, img, (216, 293, 587, 321)) == letters(name + " to open a portal?")
+        return (read_letters(run.reader, img, (282, 222, 522, 265), .65) == "openportal"
+                and read_letters(run.reader, img, (216, 293, 587, 321), .65) == letters(name + " to open a portal?")
                 and img.getpixel((346, 351))[1] > 190
                 and img.getpixel((346, 351))[2] < 100)
 
@@ -209,7 +207,7 @@ def repeat_portal(run, button):
                 run.prestart = run.launched_match = True
                 return
             continue
-        inventory = portal_label(run.reader, frame, (168, 154, 293, 186)) == "inventory"
+        inventory = read_letters(run.reader, frame, (168, 154, 293, 186), .65) == "inventory"
         if inventory and action == "pick":
             target = select_portal(run, run.level, next_portal=True)
             if not run.desktop.confirmed_click((target[0]+40/800,target[1]),

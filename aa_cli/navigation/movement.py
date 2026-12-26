@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from aa_cli.storage.diagnostics import diagnostic
+from aa_cli.vision.reading import is_reference_frame
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ SCENERY = (
 
 def scene_changes(before, after):
     """Require change across separate parts of the hall, away from idle animation."""
-    if not all(isinstance(f, Image.Image) and f.size == (800, 600) for f in (before, after)):
+    if not all(is_reference_frame(f) for f in (before, after)):
         return []
     scores = []
     for box in SCENERY:

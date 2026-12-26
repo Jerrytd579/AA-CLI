@@ -9,7 +9,7 @@ from PIL import Image
 from aa_cli.gameplay.live import Run
 from aa_cli.modes.wave_goal import check_goal
 from aa_cli.navigation.results import advance_results, claim_items, replay_match
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 from aa_cli.vision.results import replay_colors
 
 

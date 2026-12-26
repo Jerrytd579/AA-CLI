@@ -4,14 +4,16 @@ import itertools
 import re
 
 import numpy as np
-from PIL import Image, ImageChops, ImageStat
+from PIL import ImageChops, ImageStat
 
 from aa_cli.vision.ballot import ballot
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 from aa_cli.config.fixed import normalized
 from aa_cli.vision.ryn import locate
 from aa_cli.vision.signals import FIELD, field_visible, lobby_surface
 from aa_cli.vision.text import letters
+from aa_cli.vision.reading import supports_lines
+from aa_cli.vision.reading import is_reference_frame
 
 GEAR = normalized((28, 574))
 SETTINGS = (0.245, 0.17, 0.77, 0.78)
@@ -44,7 +46,7 @@ GEAR_WINDOWS = ((2, 4, 32), (2, 2, 34), (3, 2, 34), (2, 3, 34), (3, 3, 34)) + tu
 
 def gear_visible(frame):
     """Test for the game settings icon in the lower corner of the normalized screen."""
-    if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+    if not is_reference_frame(frame):
         return False
     # A white square rim and a cog with a dark gap. Allow small changes in
     # subpixel placement when the window is refitted after teleport.
@@ -130,7 +132,7 @@ def same_spawn_action(before, fresh, y, reader):
     # A hovered return arrow turns blue and disappears from gray_actions.
     # The adjacent Lobby button has the same icon. Require the exact text
     # on the shifted row, the same outline and the Settings panel itself.
-    if not close_point(fresh) or not hasattr(type(reader), "line"):
+    if not close_point(fresh) or not supports_lines(reader):
         return False
     center = min(range(y - 2, y + 3), key=difference)
     if difference(center) >= 8:
@@ -151,7 +153,7 @@ def same_spawn_action(before, fresh, y, reader):
 
 def close_point(frame):
     """Match the four white arms and red surround locally, even near enemy bars."""
-    if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+    if not is_reference_frame(frame):
         return None
     crop = np.asarray(frame.crop((545, 106, 620, 188)).convert("RGB"))
     r, g, b = np.moveaxis(crop, 2, 0)
@@ -189,7 +191,7 @@ def close_point(frame):
 
 def panel_body(frame):
     """Check the dark, neutral header and list independently of the visible wave HUD."""
-    if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+    if not is_reference_frame(frame):
         return False
     sample = np.asarray(frame.crop((224, 140, 556, 436)).convert("RGB"))[::5, ::5]
     hi, lo = sample.max(axis=2), sample.min(axis=2)
@@ -262,7 +264,7 @@ def ready_view(words):
 
 def settings_words(run, *, closing=False):
     """Read the settings panel, falling back to wider text detection when needed."""
-    if hasattr(type(getattr(run, "reader", None)), "line"):
+    if supports_lines(getattr(run, 'reader', None)):
 
         def scan(frame):
             """Use the small panel reader before asking the caller for more detail."""

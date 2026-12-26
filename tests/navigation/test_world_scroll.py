@@ -7,7 +7,7 @@ from PIL import Image
 
 from aa_cli.config.levels import STORY
 from aa_cli.navigation.selector import Target, fast_seek, quick_world, world_thumb
-from aa_cli.vision.field import Reader
+from aa_cli.vision.reading import Reader
 from tests.support.files import REPORTS, gameplay_image
 
 

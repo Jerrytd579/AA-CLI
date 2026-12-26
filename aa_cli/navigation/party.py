@@ -14,13 +14,15 @@ from aa_cli.config.fixed import normalized
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import blackout
-from aa_cli.vision.signals import compact
+from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.text import letters
+from aa_cli.vision.reading import supports_lines
+from aa_cli.vision.reading import read_letters
 
 
 def friends_only(frame, reader):
     """Return checked, unchecked or unknown. An obscured check box is ambiguous."""
-    if not compact(frame) or reader.line(frame,(484,426,565,451),.72).lower().replace(" ","") != "friendsonly":
+    if not is_reference_frame(frame) or reader.line(frame,(484,426,565,451),.72).lower().replace(" ","") != "friendsonly":
         return None
     box = np.asarray(frame.crop((466,429,484,447)).convert("RGB"))
     red = (box[:,:,0]>180).sum()
@@ -65,14 +67,14 @@ def restrict_room(run, private=True):
 
 def travelling(frame, reader):
     """Recognize the short transition banner before the old room disappears."""
-    if not compact(frame) or not hasattr(type(reader), "line"):
+    if not is_reference_frame(frame) or not supports_lines(reader):
         return False
     return reader.line(frame, (14,37,157,68), .65).lower().startswith(("travelling", "traveling"))
 
 
 def solo_host(frame,reader):
     """Require the host label and a single occupant before launching alone."""
-    if not compact(frame):
+    if not is_reference_frame(frame):
         return False
     count = reader.line(frame,(167,303,196,324),.8).replace(" ","")
     host = reader.line(frame,(59,339,149,362),.75).lower().replace(" ","")
@@ -99,7 +101,7 @@ def solo_replay(frame,reader):
 
 def fixed_start(frame, reader):
     """The green host Start and red Cancel buttons share a stable layout."""
-    if not compact(frame) or not hasattr(type(reader), "line"):
+    if not is_reference_frame(frame) or not supports_lines(reader):
         return False
     r,g,b = frame.getpixel((333,458))[:3]
     if g < 160 or r > 125 or b > 130:
@@ -127,7 +129,7 @@ def find_match(frame, reader):
     """Return the Find Match click point only when Play Here is visible beside it."""
     def text(left, top, right, bottom):
         """Read one button title inside the supplied rectangle."""
-        return letters(reader.line(frame, (left, top, right, bottom), .70))
+        return read_letters(reader, frame, (left, top, right, bottom), .70)
 
     names = ("findmatch", "findamatch")
     for y in (356, 326):

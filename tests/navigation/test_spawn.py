@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 from aa_cli.gameplay.live import Run
 from aa_cli.navigation.spawn import GEAR, gear_visible, position_at_spawn, spawn_button
 from aa_cli.vision import ryn
-from aa_cli.vision.field import Word
+from aa_cli.vision.reading import Word
 from tests.support.screens import WAVE, game, panel
 
 TITLE = Word("Settings", 0.5, 0.23)

@@ -42,12 +42,15 @@ from aa_cli.navigation.spawn import (
 )
 
 from aa_cli.storage.diagnostics import diagnostic
-from aa_cli.vision.field import HudPending, MatchOver, Reader, blackout, menu_target
+from aa_cli.vision.field import HudPending, MatchOver, blackout, menu_target
+from aa_cli.vision.reading import Reader
 from aa_cli.vision.hotbar import portrait_templates
 from aa_cli.vision.match_hud import CompactHUD
 from aa_cli.vision.minimap import green_route
-from aa_cli.vision.signals import FIELD, compact
+from aa_cli.vision.signals import FIELD
+from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.templates import recognize
+from aa_cli.vision.reading import supports_lines
 
 
 logger = logging.getLogger(__name__)
@@ -379,7 +382,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
 
     def refresh_priority_unit(self, slot, frame):
         """Recheck the printed strip away from opening animations and tooltips."""
-        if not compact(frame) or not hasattr(type(self.reader), "line"):
+        if not is_reference_frame(frame) or not supports_lines(self.reader):
             return
         current = self.units.get(slot, Unit())
         if current.rotation or current.name in ("Bulby", "C.E.O.", "Shadow Sorcerer (Ritual)"):
@@ -399,7 +402,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
 
     def quick_team(self, gallery):
         """Read the name strip once. Resolve unfamiliar terrain on first use."""
-        if not hasattr(type(self.reader), "line") or self.frame.size != (800, 600):
+        if not supports_lines(self.reader) or self.frame.size != (800, 600):
             return False
         if not self.initial or any(c.slot is None for c in self.initial):
             return False
@@ -642,7 +645,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 raise ValueError("Solo start requires a 0/1 opening vote. Gameplay withheld.")
         if self.mode in ("play", "repeat"):
             self.setup_start = time.monotonic()
-            self.visual_mode = compact(self.frame) and hasattr(type(self.reader), "line")
+            self.visual_mode = is_reference_frame(self.frame) and supports_lines(self.reader)
             if self.visual_mode and not self.launched_match and not self.prestart:
                 # Reattaching after an interrupted selection must not map the
                 # red preview as terrain or drag a ghost while positioning.
@@ -659,7 +662,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                     self.wait(0.08)
                     self.read(
                         scan=lambda frame: (
-                            field_wave(frame, self.reader) if hasattr(type(self.reader), "line") else None
+                            field_wave(frame, self.reader) if supports_lines(self.reader) else None
                         )
                     )
             # The countdown usually has the clearest line. Keep only its

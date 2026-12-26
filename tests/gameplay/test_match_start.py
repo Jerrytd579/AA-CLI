@@ -24,7 +24,8 @@ from aa_cli.navigation.spawn import (
     spawn_button,
 )
 from aa_cli.vision.ballot import ballot, purpose, unchanged_ballot
-from aa_cli.vision.field import Card, Hud, Word
+from aa_cli.vision.field import Card, Hud
+from aa_cli.vision.reading import Word
 from tests.support.screens import Lines, action_rows, game, prompt
 
 

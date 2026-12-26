@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageFilter
 
 from .minimap import read_route, route_lane
+from aa_cli.vision.reading import is_reference_frame
 
 
 def enemy_lane(frame, size, bounds):
@@ -406,7 +407,7 @@ def rank_sites(small, lane, bounds):
 
 def open_ground(frame, tried, anchors):
     """Find extra sites after repeated misses on a crowded or misread lane."""
-    if not isinstance(frame, Image.Image) or frame.size != (800, 600):
+    if not is_reference_frame(frame):
         return []
     # Roof tiles, props and units are busier than bare ground. This ranks
     # probes only. The live preview and selected counter still decide.

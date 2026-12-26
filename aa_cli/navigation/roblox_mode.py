@@ -1,5 +1,6 @@
 """Temporary Roblox Click to Move, using only the visible controls."""
 from aa_cli.vision.text import key
+from aa_cli.vision.reading import read_key
 
 
 def read_mode(label):
@@ -17,7 +18,7 @@ def movement_mode(run, click):
         run.wait(delay)
     def line(box):
         """Read a label from a new frame so scrolling cannot leave an old row in use."""
-        value = key(run.reader.line(desktop.capture(),box,.42))
+        value = read_key(run.reader, desktop.capture(),box,.42)
         return value
     def menu():
         """Check for the Resume button that identifies the player menu."""
@@ -34,7 +35,7 @@ def movement_mode(run, click):
         press(247,90,.23)
         for n in range(7):
             frame = desktop.capture()
-            if n == 1 and key(run.reader.line(frame,(15,292,149,322),.60))=="movementmode":
+            if n == 1 and read_key(run.reader, frame,(15,292,149,322),.60)=="movementmode":
                 row = 307
                 break
             labels = run.reader(frame.crop((8,138,190,476))) if n else []
