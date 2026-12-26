@@ -9,10 +9,13 @@ PROFILE = np.array([.82,.69,.69,.64,.67,.4,0,.23,.12,.09,.49,.46,.22,0,0,.02,
 
 
 def alignment(frame):
+    """Compare the distribution of red signs to the expected view of the landing."""
     if not compact(frame):
         return None
     r,g,b = np.asarray(frame.crop((0,94,800,211)).convert("RGB"),int).transpose(2,0,1)
     red = (r>190)&(g<180)&(b<190)&(r>g+65)
+    # Divide the upper part of the image into 20-pixel strips. The fraction of red in each
+    # strip gives a compact description of where the signs are.
     profile = red.reshape(117,40,20).mean((0,2))
     errors = []
     for shift in range(-5,7):
@@ -25,10 +28,12 @@ def alignment(frame):
 
 
 def selector(f,r):
+    """Require the raid picker heading before searching its list."""
     return r.line(f,(612,171,789,204),.65).lower().replace(" ","")=="selectworld"
 
 
 def approach(run):
+    """Walk from the verified landing until the raid selector opens."""
     from aa_cli.navigation.lobby import travel_area
     from aa_cli.vision.signals import confirmed_lobby
     d,r=run.desktop,run.reader
@@ -58,6 +63,7 @@ def approach(run):
 
 
 def act_rows(f):
+    """Group edge pixels into the vertical centers of visible act buttons."""
     # The right edge is clear of two-line names and green Clear! badges.
     r,g,b=np.asarray(f.crop((329,211,333,409)).convert("RGB"),int).transpose(2,0,1)
     rows=np.where(((r>180)&(g>65)&(b<115)).mean(axis=1)>=.75)[0]
@@ -66,19 +72,23 @@ def act_rows(f):
 
 
 def selected(f,y):
+    """Check for a highlighted border above and below the requested act."""
     a=np.asarray(f.crop((251,y-20,332,y+21)).convert("RGB"),int)
     border=((a[:,:,0]>205)&(a[:,:,1]>160)&(a[:,:,2]>110)).mean(axis=1)
     return max(border[:6])>.6 and max(border[-6:])>.6
 
 
 def choose(run,target):
+    """Select one raid and chapter, then hand launch to the shared room flow."""
     from aa_cli.navigation.selector import scroll_selector
     from aa_cli.navigation.party import restrict_room, public, await_public
     from aa_cli.vision.signals import region_words
     d,r=run.desktop,run.reader
     def title(f):
+        """Match the displayed raid title while ignoring its level suffix."""
         return key(r.line(f,(232,170,571,204),.55)).split("unitlevel")[0]==key(target.name)
     def row(f):
+        """Find one matching world in the scrollable list."""
         matches=[w for w in region_words(f,r,(609,204,782,460))
                  if key(w.text)==key(target.name) and 214<w.y*600<450]
         return matches[0] if len(matches)==1 else None
@@ -111,6 +121,7 @@ def choose(run,target):
     d.nudge()
     run.wait(.55)
     def ready(f):
+        """Require the intended raid, highlighted act and launch controls together."""
         return (title(f) and selected(f,y) and key(r.line(f,(345,418,453,457),.55))=="select"
                 and key(r.line(f,(358,213,559,247),.55)).startswith("raid"))
     f=d.capture()
@@ -122,6 +133,7 @@ def choose(run,target):
     restrict_room(run, private=not public(run))
     from aa_cli.navigation.party import friends_only
     def launch_ready(f):
+        """Also check room privacy and the remaining entry condition before launch."""
         return (ready(f) and friends_only(f,r) is (not public(run))
                 and (run.mode != "repeat" or
                      key(r.line(f,(351,353,557,383),.55)) == "raidsavailableunlimited"))

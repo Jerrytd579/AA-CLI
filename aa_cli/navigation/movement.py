@@ -45,12 +45,15 @@ def scene_changes(before, after):
 
 
 class WalkMonitor:
+    """Compare what the keyboard driver sent with what changed on screen."""
     def __init__(self):
+        """Keep a short event history and the most recent pair of pictures."""
         self.events = []
         self.before = self.after = None
         self.mode = "scan"
 
     def record(self, trace, before, after, *, selector=False, changed_window=False, error=None):
+        """Classify a walk as changed, still, interrupted, rejected or at the selector."""
         if not isinstance(trace, dict):
             return "unknown"
         self.before, self.after = before, after
@@ -59,6 +62,8 @@ class WalkMonitor:
             outcome = "error"
         elif selector:
             outcome = "selector"
+        # A different window origin changes what we see even when the avatar did not move.
+        # Do not use that comparison to decide whether the key worked.
         elif changed_window:
             outcome = "unknown"
         else:
@@ -77,6 +82,7 @@ class WalkMonitor:
         return outcome
 
     def summary(self):
+        """Describe the latest input and visible outcome in the run status."""
         if not self.events:
             return ""
         e = self.events[-1]
@@ -92,6 +98,7 @@ class WalkMonitor:
         return f"{e['keys']} | {keyboard} | {visual}"
 
     def report(self, run, reason):
+        """Save a side-by-side record of the walk when the route cannot progress."""
         before = self.before if self.before is not None else run.frame
         after = self.after
         w, h = before.size

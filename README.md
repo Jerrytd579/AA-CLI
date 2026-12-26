@@ -199,10 +199,10 @@ Remove-Item Env:AA_TEST_UI
 | Interface and commands | [app.py](aa_cli/gui/app.py), [cli.py](aa_cli/cli.py), [levels.py](aa_cli/config/levels.py) |
 | Window alignment and input | [dock.py](aa_cli/desktop/dock.py), [driver.py](aa_cli/desktop/driver.py), [viewport.py](aa_cli/desktop/viewport.py) |
 | Match lifecycle | [live.py](aa_cli/gameplay/live.py), [journey.py](aa_cli/navigation/journey.py) |
-| Live placement and upgrades | [live.py](aa_cli/gameplay/live.py), [preview.py](aa_cli/vision/preview.py), [direct.py](aa_cli/gameplay/direct.py) |
+| Live placement and upgrades | [placement.py](aa_cli/gameplay/placement.py), [preview.py](aa_cli/vision/preview.py), [direct.py](aa_cli/gameplay/direct.py) |
 | Offline simulator | [simulation.py](aa_cli/offline/simulation.py), [placement.py](aa_cli/offline/placement.py) |
 | Priorities and abilities | [plan.py](aa_cli/config/plan.py), [commander.py](aa_cli/gameplay/commander.py), [ritual.py](aa_cli/gameplay/ritual.py) |
-| Event logic | [summer.py](aa_cli/modes/summer.py), [dungeon.py](aa_cli/modes/dungeon.py), [misty.py](aa_cli/modes/misty.py) |
+| Event logic | [summer.py](aa_cli/modes/summer.py), [Dungeon](aa_cli/modes/dungeon/run.py), [misty.py](aa_cli/modes/misty.py) |
 | Diagnostics | [recording.py](aa_cli/storage/recording.py), [history.py](aa_cli/storage/history.py) |
 
 ## Credits

@@ -7,6 +7,7 @@ from aa_cli.vision.text import key
 
 
 def room(f, reader):
+    """Recognize an Infinity Mansion room panel and return the displayed number."""
     line = lambda box: key(reader.line(f, box, .55))
     if not line((226,171,567,205)).startswith("infinitymansion"):
         return None
@@ -16,11 +17,13 @@ def room(f, reader):
 
 
 def dialogue(f, reader):
+    """Require the entrance character and the Enter Infinity Mansion option together."""
     return (key(reader.line(f,(232,468,400,496),.55)) == "enterinfinitymansion"
             and key(reader.line(f,(246,345,345,377),.55)) == "nakimo")
 
 
 def approach(run):
+    """Resume from a verified dialog after a window change instead of walking twice."""
     from aa_cli.desktop.driver import WindowChanged
     for attempt in range(3):
         try:
@@ -35,6 +38,7 @@ def approach(run):
 
 
 def walk_to_nakimo(run):
+    """Travel from the lobby and approach the character who opens Mansion rooms."""
     from aa_cli.navigation.lobby import travel_area
     from aa_cli.vision.signals import confirmed_lobby
     d, r = run.desktop, run.reader
@@ -61,6 +65,7 @@ def walk_to_nakimo(run):
 
 
 def friends(f,r):
+    """Read the restricted room option, including the two-line variant."""
     line = lambda box: key(r.line(f,box,.55))
     return (line((280,218,523,265)) == "openportal"
             and any(line(box).startswith("portaltoinfinitymansionroom")
@@ -70,6 +75,7 @@ def friends(f,r):
 
 
 def enter(run):
+    """Resolve the current Mansion screen and proceed to the room launch."""
     d, r = run.desktop, run.reader
     f = d.capture()
     from aa_cli.navigation.party import play_here_visible
@@ -101,6 +107,7 @@ def enter(run):
 
 
 def launch(run):
+    """Follow the shared Mansion and Raid launch sequence through the start vote."""
     from aa_cli.navigation.party import play_here_visible, solo_host, fixed_start
     from aa_cli.navigation.party import public, await_public
     if public(run):
@@ -109,6 +116,7 @@ def launch(run):
     raid = "(Raid)" in run.level
     name = "Raid" if raid else "Mansion"
     def host(f):
+        """Check the expected host label and player count for this room type."""
         if not raid:
             return solo_host(f,r)
         return (r.line(f,(167,303,196,324),.75).strip()=="1/6"
@@ -145,6 +153,7 @@ def launch(run):
 
 
 def action(f,r):
+    """Require a Mansion results title and companion lobby button before continuing."""
     button = key(r.line(f,(406,102,570,139),.6))
     if button not in ("nextroom","retry","replay"):
         return None
@@ -155,10 +164,12 @@ def action(f,r):
 
 
 def result(f,r):
+    """Tell the generic results loop whether Mansion should take over."""
     return bool(action(f,r))
 
 
 def advance(run):
+    """Continue the verified room only when the user requested Repeat."""
     if run.mode != "repeat":
         return
     button = action(run.desktop.capture(), run.reader)

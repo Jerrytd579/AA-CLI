@@ -1,4 +1,9 @@
-"""Separate daily and rotating Challenge entrances."""
+"""Enter the rotating or Daily Challenge and return through the lobby.
+
+Both routes reuse Run.play_field(). Their difference is the entrance
+and the condition for another trip. A cleared Daily stops even when
+Repeat was selected. A rotating challenge can re-enter after results.
+"""
 import re
 from math import dist
 
@@ -17,6 +22,7 @@ WORLDS = {letters(name) for name in STORY}
 
 
 def action(words):
+    """Choose the next rotating Challenge step while excluding Daily signs and other rooms."""
     if any("dailychallenge" in letters(w.text) or letters(w.text) == "daily" for w in words):
         return None
     if any(letters(w.text) == "playhere" or letters(w.text).startswith("join") for w in words):
@@ -41,7 +47,9 @@ def action(words):
 
 
 def room_action(frame, reader):
+    """Identify a local staging prompt from the paired controls it displays."""
     def line(box):
+        """Normalize a fixed button label without dropping the surrounding frame."""
         return letters(reader.line(frame, box, .65))
     if line((278,339,396,373)) == "playhere":
         return "playhere", (335/800, 326/600)
@@ -51,6 +59,7 @@ def room_action(frame, reader):
 
 
 def walk_from_pad(run, x):
+    """Line up with the doorway from the known teleport landing and walk forward."""
     # Move laterally without changing the heading used by subsequent teleports.
     if abs(x-.5) > .045:
         run.desktop.walk("A" if x < .5 else "D", min(1.25,abs(x-.5)*3.6))
@@ -82,6 +91,7 @@ def daily_sign(frame, reader):
             continue
         center = int(x + width//2)
         def line(offset):
+            """Read a candidate line at a vertical offset from the door marker."""
             mid = int(y + offset)
             crop = ImageOps.autocontrast(frame.crop((center-64, mid-10, center+64, mid+10)).convert("L"))
             return letters(reader.line(crop, (0,0,128,20), .60))
@@ -114,6 +124,7 @@ def gold_door(frame):
 
 
 def find_daily(run):
+    """Locate the Daily entrance and check whether the reward was already earned."""
     run.wait(.65)
     frame = capture(run)
     if not confirmed_lobby(frame,run.reader):
@@ -146,6 +157,7 @@ def find_daily(run):
 
 
 def enter(run):
+    """Approach the correct doorway and hand over once its match is confirmed."""
     daily = getattr(run, "level", "") == "Daily Challenge"
     run.note("Finding the Daily Challenge" if daily else "Finding the current Challenge")
     travel_area(run, "Challenges")
@@ -211,6 +223,7 @@ def enter(run):
             continue
 
         def verify(fresh):
+            """Confirm the same target on a new frame, checking the Daily title separately."""
             if daily and name in ("start", "startchallenge"):
                 title = run.reader.line(fresh,(23,256,203,282),.60)
                 if letters(title) != "dailychallenge":
@@ -227,6 +240,7 @@ def enter(run):
 
 
 def await_result(run):
+    """Wait for results when the camera no longer supports reliable field clicks."""
     from aa_cli.gameplay.direct import panel, close_selected
     from aa_cli.vision.results import result_sheet
     run.note("Challenge | camera changed. Watching for results without tower clicks")
@@ -244,6 +258,7 @@ def await_result(run):
 
 
 def challenges(run):
+    """Play, save the outcome and return to the lobby, stopping on a successful Daily."""
     from aa_cli.gameplay.errors import CameraMismatch
     while True:
         if enter(run) is False:

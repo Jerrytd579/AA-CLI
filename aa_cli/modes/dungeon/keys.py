@@ -5,6 +5,7 @@ from aa_cli.vision.signals import confirmed_lobby
 
 
 def claim(words):
+    """Locate an unambiguous free key reward while excluding nearby purchase controls."""
     labels = [(key(w.text),w) for w in words if .08<w.x<.92 and .08<w.y<.94]
     names = {n for n,_ in labels}
     if not names.intersection({"dailyrewards","dailylogin","dailyquests","quests","dailyloginrewards"}):
@@ -31,6 +32,7 @@ def claim(words):
 
 
 def scan(run):
+    """Check the visible quest pages and count successful claim inputs."""
     total = 0
     opened = False
     last = None
@@ -42,6 +44,7 @@ def scan(run):
         point = claim(words)
         if point and point != last:
             def same(f):
+                """Require the same free reward after hovering over it."""
                 other = claim(run.reader(f))
                 return other and max(abs(a-b) for a,b in zip(point,other)) < .008
             if not run.desktop.confirmed_click(point,same):
@@ -65,6 +68,7 @@ def scan(run):
             continue
         if not opened and confirmed_lobby(frame,run.reader):
             def quests(f):
+                """Verify the lobby and quest label together before opening the panel."""
                 return confirmed_lobby(f,run.reader) and key(
                     run.reader.line(f,(740,265,795,288),.62))=="quests"
             if run.desktop.confirmed_click((765/800,251/600),quests):
@@ -76,6 +80,7 @@ def scan(run):
 
 
 def collect(run):
+    """Report one pass or wait five minutes between passes when Repeat is requested."""
     total = 0
     while True:
         total += scan(run)

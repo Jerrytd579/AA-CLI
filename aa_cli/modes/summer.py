@@ -1,4 +1,9 @@
-"""Summer Hunt portal, three-card ballots and post-game replay."""
+"""Handle Summer Hunt entry, three-card votes and the event result row.
+
+A vote can cover the field during another action. The gameplay worker
+services that interruption on its own thread, then obtains a fresh picture
+before resuming. The GUI and terminal both supply the same Plan.cards order.
+"""
 import re
 
 import numpy as np
@@ -9,6 +14,7 @@ from aa_cli.navigation.party import solo_vote
 from aa_cli.vision.field import MatchOver
 
 def host(f,r):
+    """Check the event title and host information before using a local room."""
     return (key(r.line(f,(22,255,178,282),.5))=="summerhunt" and
             r.line(f,(167,303,196,324),.5).strip()=="1/6" and
             key(r.line(f,(59,339,149,362),.5))=="youhost")
@@ -40,12 +46,14 @@ def timer_visible(frame):
 
 
 def vote_caption(frame, r):
+    """Look for the voting instruction near the bottom of the three cards."""
     caption = key(r.line(frame, (263,449,537,484), .45))
     # On a crowded ballot the very first character can be clipped.
     return "vote" in caption or "oteendsin" in caption or "playersvoting" in caption
 
 
 def prompt(frame,r):
+    """Confirm an event vote using the dialog header and voting indicators."""
     crop = np.asarray(frame.crop((318,151,482,178)).convert("RGB"))
     timer = timer_visible(frame)
     if (crop.min(2)>225).sum()<140:
@@ -69,6 +77,7 @@ def prompt(frame,r):
 
 
 def counter_height(frame, x):
+    """Locate the vote counter to distinguish the two card sizes."""
     # Hovering compresses one card and shifts its neighbours horizontally.
     for y in (425, 407):
         crop=np.asarray(frame.crop((x-20,y-8,x+20,y+9)).convert("RGB"))
@@ -78,10 +87,12 @@ def counter_height(frame, x):
 
 
 def settled(frame):
+    """Require all three cards to finish appearing before comparing their rewards."""
     return all(counter_height(frame,x) for x in CENTERS)
 
 
 def category(title):
+    """Map a displayed title to the key used by the priority editor."""
     t=key(title)
     for token,group in (("randomcurse","curses"),("randombless","blessings"),
                         ("activecool","activecd"),("bossdamage","boss"),("yen","yen"),("starforg","starforged"),("doomsday","doomsday"),("stardust","stardust"),("wishing","wish"),
@@ -95,8 +106,11 @@ def category(title):
 
 
 def offers(frame,r):
+    """Read each card into a category, pearl bonus, horizontal center and original title."""
     rows=[]
     for x in CENTERS:
+        # During a hover the artwork can grow. Read this card's own counter position
+        # instead of assuming that all three titles have the same height.
         small=counter_height(frame,x)==407
         title_box=(x-62,226,x+62,256) if small else (x-74,210,x+74,243)
         title=r.line(frame,title_box,.36)
@@ -119,8 +133,14 @@ def offers(frame,r):
 
 
 def pick(rows,order=CARD_ORDER):
+    """Choose a readable offer using the saved order and pearl preference."""
+    # The pearls entry is a divider. Earlier categories have absolute priority. Later
+    # categories compete first by the displayed bonus, with the chosen order breaking ties.
     cutoff=order.index("pearls")
     def rank(row):
+        """Sort forced choices first, then higher bonuses, user priority and leftmost
+        position.
+        """
         group,bonus,x,_=row
         pos=order.index(group)
         return (min(pos,cutoff),-bonus,pos,x)
@@ -160,6 +180,7 @@ def vote(run,frame):
             if choice:
                 group,bonus,x,title=choice
                 def same(f):
+                    """Re-evaluate the chosen card on a fresh frame to catch changing offers."""
                     if panel(f) or not settled(f) or not prompt(f,r):
                         return False
                     other=pick(offers(f,r),order)
@@ -171,6 +192,7 @@ def vote(run,frame):
                     run.wait(.18)
         if sent and not confirmed:
             def ready(f):
+                """Require the confirmation dialog with both the vote and cancel controls."""
                 return (prompt(f,r) and key(r.line(f,(281,480,396,514),.5))=="vote"
                         and key(r.line(f,(409,480,521,514),.5))=="cancel")
             current=d.capture()
@@ -191,21 +213,25 @@ def vote(run,frame):
     raise ValueError("Summer ballot stayed open. Gameplay paused.")
 
 def private(f,r):
+    """Recognize the friends-only event confirmation."""
     return (key(r.line(f,(244,294,554,323),.5))=="portaltosummerhunt" and
             "friend" in key(r.line(f,(336,330,463,355),.4)) and
             "only" in key(r.line(f,(337,348,461,372),.4)))
 
 
 def tile(f,r):
+    """Verify the Summer destination inside the lobby teleport picker."""
     return (key(r.line(f,(414,260,613,307),.5))=="summerevent" and
             key(r.line(f,(234,136,562,190),.5))=="pickteleport")
 
 
 def active(f,r):
+    """Recognize a Summer Hunt already in progress by the match heading."""
     return "summerhunt" in key(r.line(f,(184,15,619,50),.48))
 
 
 def enter(run):
+    """Follow the appropriate route from an event tile, room prompt or active match."""
     from aa_cli.navigation.lobby import click_play
     from aa_cli.vision.signals import confirmed_lobby
     from aa_cli.navigation.party import join_public, public
@@ -267,6 +293,7 @@ def replay_point(frame, reader):
 
 
 def find_point(frame,reader):
+    """Identify the public return control on the four-button Summer result row."""
     if replay_point(frame,reader)!=(312,120):
         return None
     if key(reader.line(frame,(413,100,564,141),.55))=="findmatch":
@@ -275,6 +302,7 @@ def find_point(frame,reader):
 
 
 def farm(run):
+    """Service each match and its rewards, re-entering only for Repeat."""
     from aa_cli.navigation.results import replay_match
     public_replay=run.multiplayer
     run.phase="entry"

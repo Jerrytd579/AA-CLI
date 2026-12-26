@@ -13,6 +13,7 @@ LEVEL = "Heaven's Stadium Climb"
 
 
 def base_sites():
+    """Propose several rings of points around the central defense objective."""
     # Overhead spawn centers the player on the defended base. Leave the
     # model and its selection box clear. Probe opposite sides first.
     return [normalized((round(400 + radius*cos(i*tau/16)),
@@ -22,7 +23,9 @@ def base_sites():
 
 
 def defend_center(candidates, towers):
+    """Prefer useful spacing near the center where the paths converge."""
     def score(point):
+        """Rank by distance bands, breaking ties in favor of room between towers."""
         x, y = point
         radius = hypot(800*x-400, 600*y-300)
         spacing = min((hypot(800*(x-t.point[0]),600*(y-t.point[1]))
@@ -32,10 +35,12 @@ def defend_center(candidates, towers):
 
 
 def line(reader, frame, box):
+    """Normalize the text from one fixed rectangle on the Stadium menu."""
     return reader.line(frame, box, .70).lower().replace(" ", "").rstrip(":?")
 
 
 def floor_number(reader, frame):
+    """Read the chosen floor before allowing a room to start."""
     text = line(reader, frame, (346,377,464,407))
     match = re.fullmatch(r"climbfloor([1-9]\d{0,2})", text)
     if match:
@@ -70,9 +75,11 @@ def floor_number(reader, frame):
 
 
 def screen(reader, frame):
+    """Classify the visible Stadium stage of navigation from its named controls."""
     if not compact(frame):
         return None
     def read(box):
+        """Read one label from this same screenshot."""
         return line(reader, frame, box)
     if read((739,481,796,500)) == "elevator":
         if read((238,179,464,211)) == "heaven'sstadium":
@@ -94,6 +101,7 @@ def screen(reader, frame):
 
 
 def host(reader, frame, floor, solo):
+    """Check the selected floor and any requested solo restriction on the host screen."""
     return (line(reader, frame, (20,233,206,259)) == "heaven'sstadium"
             and line(reader, frame, (22,259,172,281)) == f"climb:floor{floor}"
             and line(reader, frame, (341,444,458,487)) == "start"
@@ -101,6 +109,7 @@ def host(reader, frame, floor, solo):
 
 
 def horde_state(frame, reader):
+    """Read whether the optional horde setting is already enabled."""
     if not compact(frame) or line(reader,frame,(327,57,466,92)) != "autohordes":
         return None
     if (line(reader,frame,(589,58,645,90)) != "yes"
@@ -108,6 +117,7 @@ def horde_state(frame, reader):
             or not re.fullmatch(r"heaven'sstadiumclimb:floor\d+",line(reader,frame,(257,20,542,49)))):
         return None
     def yellow(x):
+        """Check for the bright yellow part of the setting at a known horizontal position."""
         red, green, blue = frame.getpixel((x,84))[:3]
         return red > 200 and green > 190 and blue < 70
     red, green, blue = frame.getpixel((633,84))[:3]
@@ -118,6 +128,7 @@ def horde_state(frame, reader):
 
 
 def enable_hordes(run):
+    """Request the optional setting once and check the visible response."""
     d, r = run.desktop, run.reader
     if horde_state(d.capture(), r) is False:
         if d.confirmed_click(normalized((636,74)),lambda f: horde_state(f,r) is False):
@@ -139,13 +150,16 @@ def try_decoy(run, frame):
     site = normalized((303,395))
 
     def available(f):
+        """Check the defense inventory before opening the decoy placement tool."""
         return (line(r,f,(41,290,145,325)) == "defenses"
                 and line(r,f,(63,347,113,374)) == "2/2")
 
     def tooltip(f):
+        """Confirm which defense would be selected by this button."""
         return available(f) and line(r,f,(173,254,322,282)) == "crusaderdecoy"
 
     def placement(f):
+        """Verify the placement preview and target area after selecting the defense."""
         from aa_cli.vision.preview import blocked_sites
         if getattr(run, "defense_capture", None):
             f.save(run.defense_capture)
@@ -172,7 +186,9 @@ def try_decoy(run, frame):
 
 
 def confirm_opening(run):
+    """Handle the warning shown when starting before placing defenses."""
     def warning(f):
+        """Require the specific warning and its Start action to appear together."""
         return (line(run.reader,f,(245,283,555,314)) == "youhaven'tplacedanydefenses!"
                 and line(run.reader,f,(240,242,560,277)) == "areyousureyouwanttostart"
                 and line(run.reader,f,(251,327,391,360)) == "start")
@@ -186,6 +202,7 @@ def confirm_opening(run):
 
 
 def result_action(f, r):
+    """Read the completed floor and its available continuation action."""
     if not compact(f):
         return None
     title = line(r,f,(257,20,542,49)).rstrip('.')
@@ -203,8 +220,10 @@ def result_action(f, r):
 
 
 def continue_climb(run, action):
+    """Verify the previous result before requesting the next floor or retry."""
     from aa_cli.navigation.party import solo_replay
     def ready(f):
+        """Recheck floor, button and any solo requirement on the latest frame."""
         return (result_action(f,run.reader) == action and
                 (not run.solo or solo_replay(f,run.reader)))
     if run.mode != "repeat" or not action or not run.desktop.confirmed_click(
@@ -216,9 +235,11 @@ def continue_climb(run, action):
 
 
 def climb(run):
+    """Move through the Stadium entrance and floor chooser in verified stages."""
     from aa_cli.navigation.party import public, await_public, join_public
     d, r = run.desktop, run.reader
     def press(point, guard):
+        """Wait for a confirmed menu click to settle before reading the next stage."""
         if not d.confirmed_click(normalized(point), guard):
             raise ValueError("Stadium control changed. Click withheld.")
         run.wait(.48)
@@ -248,6 +269,7 @@ def climb(run):
             raise ValueError("No recognized Stadium selection. Open Stadium Fight.")
         run.note("Stadium | " + stage)
         def guard(f):
+            """Reject a control if its surrounding menu changed during hover."""
             if screen(r,f) != stage:
                 return False
             if stage == "privacy":
@@ -275,6 +297,7 @@ def climb(run):
     run.note(f"Stadium | Climb Floor {floor}")
     for attempt, point in enumerate(((425,397), (385,397), (405,398)), 1):
         def same_floor(f):
+            """Require the floor number to stay fixed as the pointer approaches."""
             run.frame = f
             return screen(r,f) == "climb" and floor_number(r,f) == floor
         if d.confirmed_click(normalized(point), same_floor, settle=.21):
@@ -297,6 +320,7 @@ def climb(run):
 
 
 def start_room(run, floor):
+    """Choose the requested party route and wait for a fresh start ballot."""
     from aa_cli.navigation.party import public, await_public
     if public(run):
         return await_public(run)
@@ -311,6 +335,7 @@ def start_room(run, floor):
 
 
 def wait_vote(run):
+    """Confirm the match has arrived and pass opening control to the gameplay loop."""
     d, r = run.desktop, run.reader
     run.note("Waiting for Stadium opening vote")
     deadline = time.monotonic() + 100

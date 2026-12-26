@@ -1,7 +1,7 @@
 from fixture_support import gameplay_image
 from unittest import TestCase
 from aa_cli.vision.field import Word
-from aa_cli.modes.dungeon import decision
+from aa_cli.modes.dungeon.run import decision
 from aa_cli.config.levels import run_catalog
 
 
@@ -10,7 +10,7 @@ class DungeonTests(TestCase):
         from pathlib import Path
         from PIL import Image
         from aa_cli.vision.field import Reader, MatchOver
-        from aa_cli.modes.dungeon import wait_for_room_result
+        from aa_cli.modes.dungeon.run import wait_for_room_result
         from unittest.mock import Mock
         path = Path(__file__).resolve().parents[1]/"reports/d29finish3.jpg"
         if not path.exists():
@@ -26,7 +26,7 @@ class DungeonTests(TestCase):
             run.desktop.click.assert_not_called()
 
     def test_chest_progress(self):
-        from aa_cli.modes.dungeon import chest_progress
+        from aa_cli.modes.dungeon.rewards import chest_progress
         self.assertFalse(chest_progress("open-rare-x3","open-rare-3"))
         self.assertFalse(chest_progress("open-rare-x3","open-rare-x8"))
         self.assertTrue(chest_progress("open-rare-x3","open-rare-x2"))
@@ -62,7 +62,7 @@ class DungeonTests(TestCase):
         from pathlib import Path
         from PIL import Image
         from aa_cli.vision.field import Reader
-        from aa_cli.modes.dungeon import route
+        from aa_cli.modes.dungeon.run import route
         root = Path(__file__).resolve().parents[1]/"reports"
         reader = Reader()
         for name,expected in [("entry","chest+hoard"),("room","enterroom")]:
@@ -74,7 +74,7 @@ class DungeonTests(TestCase):
                 self.assertEqual(hit[0],expected)
 
     def test_special_rooms(self):
-        from aa_cli.modes.dungeon import special
+        from aa_cli.modes.dungeon.rewards import special
         def action(*labels):
             return special([Word(label,.5,.5) for label in labels])
         self.assertIsNone(action("Dungeon","Keys 0","Use Key"))
@@ -107,7 +107,7 @@ class DungeonTests(TestCase):
         from pathlib import Path
         from PIL import Image
         from aa_cli.vision.field import Reader
-        from aa_cli.modes.dungeon import route
+        from aa_cli.modes.dungeon.run import route
         root = Path(__file__).resolve().parents[1]/"reports"
         reader=Reader()
         for name,action in (("finish3","next"),("next","opendungeon"),
@@ -125,7 +125,7 @@ class DungeonTests(TestCase):
         from pathlib import Path
         from PIL import Image
         from aa_cli.vision.field import Reader
-        from aa_cli.modes.dungeon import route
+        from aa_cli.modes.dungeon.run import route
         root=Path(__file__).resolve().parents[1]/"reports"
         reader=Reader()
         for name,expected in [("empty","emptyroom"),("retry","emptyroom"),("blankpreview","enterroom"),("third","hoard+shop"),("shop","shop100"),
@@ -138,7 +138,7 @@ class DungeonTests(TestCase):
                 self.assertEqual(route(frame,reader,True)[0],expected)
 
     def test_claim_key_only(self):
-        from aa_cli.modes.dungeon_keys import claim
+        from aa_cli.modes.dungeon.keys import claim
         words=[Word("Quests",.4,.15), Word("Dungeon Key",.4,.45),Word("Claim",.7,.45)]
         self.assertEqual(claim(words),(.7,.45))
         self.assertIsNone(claim(words+[Word("Buy",.5,.45)]))
@@ -146,7 +146,7 @@ class DungeonTests(TestCase):
         self.assertIsNone(claim(words[:2]+[Word("Claim",.7,.6)]))
 
     def test_split_key_reward(self):
-        from aa_cli.modes.dungeon_keys import claim
+        from aa_cli.modes.dungeon.keys import claim
         words = [Word("Daily Rewards",.5,.2), Word("Dungeon",.32,.46),
                  Word("Key",.4,.46), Word("Collect",.72,.46)]
         self.assertEqual(claim(words),(.72,.46))
@@ -166,18 +166,18 @@ class DungeonTests(TestCase):
 
     def test_popup_covers_room_title(self):
         from unittest.mock import Mock, patch
-        from aa_cli.modes.dungeon import room_choice
+        from aa_cli.modes.dungeon.rooms import room_choice
         reader = Mock()
         reader.line.side_effect = lambda frame,box,threshold: {
             (290,182,408,201): "Dungeon Depth",
             (497,434,581,461): "Enter",
         }.get(box,"")
-        with patch("aa_cli.modes.dungeon.green",return_value=True):
+        with patch("aa_cli.modes.dungeon.rooms.green",return_value=True):
             self.assertEqual(room_choice(Mock(),reader),("enterroom",(539/800,448/600)))
 
     def test_locked_hoard_and_retry_hearts(self):
         from pathlib import Path
-        from aa_cli.modes.dungeon import room_choice, active_card
+        from aa_cli.modes.dungeon.rooms import room_choice, active_card
         from PIL import Image
         from aa_cli.vision.field import Reader
         root = Path(__file__).resolve().parents[1]/"reports"
@@ -195,13 +195,13 @@ class DungeonTests(TestCase):
                 self.assertEqual(point[0],322/800)
 
     def test_combined_room_priorities(self):
-        from aa_cli.modes.dungeon import room_rank
+        from aa_cli.modes.dungeon.rooms import room_rank
         self.assertGreater(room_rank({"rarechest","curse"}),room_rank({"shop","chest","hoard"}))
         self.assertGreater(room_rank({"shop","curse"}),room_rank({"chest","hoard"}))
         self.assertGreater(room_rank({"chest","hoard"}),room_rank({"chest","curse"}))
 
     def test_shop_routing(self):
-        from aa_cli.modes.dungeon import ROOM_VALUES as scores
+        from aa_cli.modes.dungeon.rooms import ROOM_VALUES as scores
         self.assertGreater(scores["rarechest"], scores["shop"])
         self.assertGreater(scores["shop"], scores["chest"] + scores["hoard"])
 
@@ -209,7 +209,7 @@ class DungeonTests(TestCase):
         from pathlib import Path
         from PIL import Image
         from aa_cli.vision.field import Reader
-        from aa_cli.modes.dungeon import shop
+        from aa_cli.modes.dungeon.rewards import shop
         from unittest.mock import patch
         path = Path(__file__).resolve().parents[1]/"reports/d29shop.png"
         if not path.exists():
@@ -217,29 +217,29 @@ class DungeonTests(TestCase):
         reader = Reader()
         with gameplay_image(path) as frame:
             self.assertEqual(shop(frame,reader,{227})[0],"shop80")
-            with patch("aa_cli.modes.dungeon.coin_amount",side_effect=[310,500,300]):
+            with patch("aa_cli.modes.dungeon.rewards.coin_amount",side_effect=[310,500,300]):
                 self.assertEqual(shop(frame,reader,{227})[0],"shop60")
-            with patch("aa_cli.modes.dungeon.coin_amount",return_value=None):
+            with patch("aa_cli.modes.dungeon.rewards.coin_amount",return_value=None):
                 self.assertEqual(shop(frame,reader)[0],"leaveshop")
 
     def test_navy_bay_buffs_without_names(self):
-        from aa_cli.modes.dungeon import buff_priority
+        from aa_cli.modes.dungeon.rewards import buff_priority
         for text,rank in [("777truedamage",110),("20attackcooldoun",98),("7attackcooldoun",88)]:
             self.assertEqual(buff_priority("",text,17),rank)
 
     def test_purchase_requires_exact_deduction(self):
-        from aa_cli.modes.dungeon import verify_purchase
+        from aa_cli.modes.dungeon.rewards import verify_purchase
         from unittest.mock import Mock, patch
         run = Mock()
         run.reader.line.return_value = "Shop"
-        with patch("aa_cli.modes.dungeon.coin_amount",side_effect=[2781,None,1781]):
+        with patch("aa_cli.modes.dungeon.rewards.coin_amount",side_effect=[2781,None,1781]):
             verify_purchase(run,2781,1000)
-        with patch("aa_cli.modes.dungeon.coin_amount",return_value=2781):
+        with patch("aa_cli.modes.dungeon.rewards.coin_amount",return_value=2781):
             with self.assertRaises(ValueError):
                 verify_purchase(run,2781,1000)
 
     def test_shop_buffs(self):
-        from aa_cli.modes.dungeon import buff_priority as rank
+        from aa_cli.modes.dungeon.rewards import buff_priority as rank
         self.assertGreater(rank("speedyboots","",16),rank("dagger","",16))
         self.assertGreater(rank("dagger","",16),rank("longbow","",16))
         self.assertGreater(rank("longbow","",16),0)
@@ -250,10 +250,10 @@ class DungeonTests(TestCase):
         self.assertGreater(rank("unknown","upgradeallchests",5),100)
 
     def test_save_until_boss(self):
-        from aa_cli.modes.dungeon import chests
+        from aa_cli.modes.dungeon.rewards import chests
         from unittest.mock import Mock, patch
         frame,reader = Mock(), Mock()
-        with patch("aa_cli.modes.dungeon.green",return_value=True):
+        with patch("aa_cli.modes.dungeon.rewards.green",return_value=True):
             for depth in (5,10,15):
                 reader.line.side_effect = ["Open Chests",f"Dungeon Room (Depth {depth})"]
                 self.assertEqual(chests(frame,reader)[0],"savechests")
@@ -303,7 +303,7 @@ class DungeonTests(TestCase):
             self.assertIn((25,37),lane)
 
     def test_shop_magic_hat(self):
-        from aa_cli.modes.dungeon import buff_priority
+        from aa_cli.modes.dungeon.rewards import buff_priority
         self.assertEqual(buff_priority("magecoat", "50hagicdamage", 13), 84)
         for effect in ("250magicdamage", "250hagicdamage"):
             self.assertEqual(buff_priority("", effect, 10), 109)
@@ -313,7 +313,7 @@ class DungeonTests(TestCase):
         from pathlib import Path
         from PIL import Image
         from aa_cli.vision.field import Reader
-        from aa_cli.modes.dungeon import BALANCE_BOX, coin_amount
+        from aa_cli.modes.dungeon.rewards import BALANCE_BOX, coin_amount
         frame = Image.new("RGB", (800,600))
         with gameplay_image(Path(__file__).parent/"fixtures/balance35.png") as crop:
             frame.paste(crop, BALANCE_BOX)
@@ -323,7 +323,7 @@ class DungeonTests(TestCase):
         from pathlib import Path
         from PIL import Image
         from aa_cli.vision.field import Reader
-        from aa_cli.modes.dungeon import room_choice
+        from aa_cli.modes.dungeon.rooms import room_choice
         with gameplay_image(Path(__file__).parent/"fixtures/dungeon-final.png") as frame:
             reader = Reader()
             self.assertEqual(room_choice(frame, reader), ("openchest", (.5,339/600)))
@@ -331,14 +331,14 @@ class DungeonTests(TestCase):
             self.assertIsNone(room_choice(frame, reader))
 
     def test_final_shop_offers(self):
-        from aa_cli.modes.dungeon import buff_priority
+        from aa_cli.modes.dungeon.rewards import buff_priority
         for effect in ("13splacementuparade","15placementupgradecost","20enemyspood","50physcritchance"):
             self.assertGreater(buff_priority("",effect,19),0)
 
     def test_retry_requires_matching_depth_and_hearts(self):
         from pathlib import Path
         from PIL import Image
-        from aa_cli.modes.dungeon import retry_allowed
+        from aa_cli.modes.dungeon.rooms import retry_allowed
         from aa_cli.vision.field import Reader
         r=Reader()
         with gameplay_image(Path(__file__).parent/"fixtures/dungeon-retry.png") as f:
@@ -351,7 +351,7 @@ class DungeonTests(TestCase):
         from unittest.mock import Mock
         from pathlib import Path
         from PIL import Image
-        from aa_cli.modes.dungeon import enter_room
+        from aa_cli.modes.dungeon.run import enter_room
         from aa_cli.vision.field import Reader
         run=Mock(reader=Reader(),dungeon_retry=True,dungeon_depth=None,dungeon_retry_played=False)
         run.clock.side_effect=iter(range(200))
@@ -365,10 +365,11 @@ class DungeonTests(TestCase):
 
     def test_dungeon_loss_budget(self):
         from unittest.mock import Mock, patch
-        from aa_cli.modes.dungeon import farm, MatchOver
+        from aa_cli.modes.dungeon.run import farm
+        from aa_cli.vision.field import MatchOver
         run=Mock(mode="repeat",completed=0,frame=None,recording=None,dungeon_depth=13,dungeon_retry=False)
         run.play_field.side_effect=MatchOver("Defeat")
-        with patch("aa_cli.modes.dungeon.enter_room",return_value=None):
+        with patch("aa_cli.modes.dungeon.run.enter_room",return_value=None):
             self.assertIn("No further retries",farm(run))
         self.assertEqual(run.play_field.call_count,2)
 
@@ -376,7 +377,7 @@ class DungeonTests(TestCase):
         from pathlib import Path
         from PIL import Image
         from aa_cli.vision.field import Reader
-        from aa_cli.modes.dungeon import shop
+        from aa_cli.modes.dungeon.rewards import shop
         with gameplay_image(Path(__file__).parent/"fixtures/dungeon-remnant.png") as frame:
             reader=Reader()
             self.assertEqual(shop(frame,reader),("shop115",(583/800,281/600)))

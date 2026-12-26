@@ -10,6 +10,7 @@ from aa_cli.vision.signals import mode_dialog
 
 
 def choose(words, level, selected=False):
+    """Pick an available stage, preferring Night unless the command specifies Day."""
     labels = [(key(w.text),w) for w in words if .1 < w.x < .9 and .08 < w.y < .92]
     names = {name for name,_ in labels}
     if not any("mistyvillage" in name for name in names) and not {"misty","village"} <= names:
@@ -30,6 +31,7 @@ def choose(words, level, selected=False):
 
 
 def in_stage(run, frame, words):
+    """Check the stage identity and match controls after teleportation."""
     title = "".join(key(w.text) for w in sorted(words, key=lambda w: w.x)
                     if .16 < w.x < .84 and w.y < .17)
     if hasattr(type(run.reader),"line") and getattr(frame,"size",None)==(800,600):
@@ -51,12 +53,14 @@ def in_stage(run, frame, words):
 
 
 def village_tile(frame,reader):
+    """Locate the event destination in the lobby picker."""
     if not chooser(reader(frame)):
         return False
     return key(reader.line(frame,(185,397,389,444),.62)) == "mistyvillage"
 
 
 def selector(frame,reader):
+    """Read the selected stage from its named panel."""
     if not key(reader.line(frame,(232,174,568,201),.55)).startswith("misty"):
         return None
     mode = key(reader.line(frame,(388,215,519,246),.62))
@@ -65,10 +69,12 @@ def selector(frame,reader):
 
 
 def stage_menu(frame,reader):
+    """Check for the Misty Village event heading."""
     return key(reader.line(frame,(211,214,581,261),.6))=="mistyvillagestages"
 
 
 def event_direction(frame):
+    """Use the horizontal event marker to choose forward or diagonal movement."""
     import numpy as np
     a=np.asarray(frame.convert("RGB"))
     r,g,b=a[70:185,100:690].transpose(2,0,1)
@@ -84,6 +90,7 @@ def approach_event(run):
     d = run.desktop
 
     def arrived(frame):
+        """Recognize the destination before sending another walking input."""
         return stage_menu(frame,run.reader) or selector(frame,run.reader)
 
     frame = d.capture()
@@ -113,6 +120,7 @@ def approach_event(run):
 
 
 def portal_mode(f,r):
+    """Identify the selected stage in the event confirmation dialog."""
     if key(r.line(f,(276,215,529,265),.55))!="openportal":
         return None
     title=key(r.line(f,(277,293,522,323),.55))
@@ -121,6 +129,7 @@ def portal_mode(f,r):
 
 
 def host_mode(f,r):
+    """Require a single player and a named stage in the six-player host panel."""
     if (r.line(f,(167,303,196,324),.60).replace(" ","")!="1/6" or
             key(r.line(f,(59,339,149,362),.60))!="youhost" or
             key(r.line(f,(21,230,157,262),.60))!="mistyvillage" or
@@ -131,6 +140,7 @@ def host_mode(f,r):
 
 
 def launch(run,mode):
+    """Follow the selected local or public route without switching stage types."""
     from aa_cli.navigation.party import restrict_room, public, await_public
     d,r=run.desktop,run.reader
     if ("Night" in run.level and mode!="nightstage") or ("Day" in run.level and mode!="daystage"):
@@ -144,6 +154,7 @@ def launch(run,mode):
         return await_public(run)
     sent=opened=False
     def private(f):
+        """Require the intended stage and the restricted room option on the same frame."""
         return (portal_mode(f,r)==mode and
                 key(r.line(f,(335,333,465,353),.52)).startswith("openfriends") and
                 key(r.line(f,(352,351,452,372),.52))=="only")
@@ -167,6 +178,7 @@ def launch(run,mode):
 
 
 def enter(run):
+    """Navigate from the current lobby or event menu until the chosen field loads."""
     from aa_cli.navigation.party import public, join_public
     frame = run.desktop.capture()
     if in_stage(run,frame,run.reader(frame)):
@@ -222,6 +234,7 @@ def enter(run):
         action = choose(words,run.level,selected)
         if action and not (public(run) and selected):
             def stable(f):
+                """Ensure the expected button is still close to its original position."""
                 hit = choose(run.reader(f),run.level,selected)
                 return hit and hit[0]==action[0] and max(abs(a-b) for a,b in zip(hit[1],action[1]))<.01
             if run.desktop.confirmed_click(action[1],stable):
@@ -246,6 +259,7 @@ def enter(run):
 
 
 def farm(run):
+    """Reuse the common match loop and lobby return, resetting the field for Repeat."""
     from aa_cli.navigation.results import return_lobby
     while True:
         run.phase = "entry"

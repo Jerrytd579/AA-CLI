@@ -3,19 +3,24 @@ from aa_cli.vision.text import key
 
 
 def read_mode(label):
+    """Recognize the movement option even when the crop clips an outer letter."""
     mode=key(label)
     return "clicktomove" if mode in ("licktomove","clicktomov") else mode
 
 
 def movement_mode(run, click):
+    """Select Click to Move for a walk or the keyboard setting afterward."""
     desktop = run.desktop
     def press(x,y,delay=.18):
+        """Convert a reference pixel to a relative click and allow the menu to animate."""
         desktop.click((x/800,y/600))
         run.wait(delay)
     def line(box):
+        """Read a label from a new frame so scrolling cannot leave an old row in use."""
         value = key(run.reader.line(desktop.capture(),box,.42))
         return value
     def menu():
+        """Check for the Resume button that identifies the player menu."""
         return "resume" in line((661,505,726,530))
     if not menu():
         press(37,36,.62)
@@ -33,6 +38,9 @@ def movement_mode(run, click):
                 row = 307
                 break
             labels = run.reader(frame.crop((8,138,190,476))) if n else []
+            # The text reader returns positions relative to this cropped list. Multiply the
+            # height fraction by the crop height, then add the top edge to recover the row
+            # in the full frame.
             names = [(key(w.text),round(138+w.y*338)) for w in labels]
             row = next((y for name,y in names if name=="movementmode" and 150<y<466),None)
             if row:

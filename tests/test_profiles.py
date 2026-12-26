@@ -4,7 +4,8 @@ from unittest import TestCase
 from PIL import Image
 from aa_cli.config.plan import Plan, ROOM_ORDER
 from aa_cli.gui.model import profiles, save_profile, load_priorities, save_priorities, Order
-from aa_cli.modes.dungeon import room_rank, chest_inventory, buff_priority
+from aa_cli.modes.dungeon.rooms import room_rank
+from aa_cli.modes.dungeon.rewards import chest_inventory, buff_priority
 from aa_cli.gameplay.direct import read_identity, same_unit
 from aa_cli.vision.field import Reader
 from aa_cli.vision.text import key
@@ -50,7 +51,7 @@ class ProfilesTest(TestCase):
 
     def test_hoard_receipt(self):
         from unittest.mock import Mock
-        from aa_cli.modes.dungeon import verify_purchase
+        from aa_cli.modes.dungeon.rewards import verify_purchase
         from aa_cli.vision.field import Word
         run=Mock()
         run.reader.return_value=[Word("Dungeon Shop",.4,.4),Word("Hoard 25",.5,.5)]
@@ -82,7 +83,7 @@ class ProfilesTest(TestCase):
             self.assertTrue(field_visible(frame))
 
     def test_checkpoint_multi_reward(self):
-        from aa_cli.modes.dungeon import route
+        from aa_cli.modes.dungeon.run import route
         path=ROOT/"green35.png"
         if not path.exists():
             self.skipTest("Live checkpoint missing")

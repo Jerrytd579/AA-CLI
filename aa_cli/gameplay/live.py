@@ -565,10 +565,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 from aa_cli.modes.misty import farm
                 return farm(self)
             if self.level == "Dungeon Keys":
-                from aa_cli.modes.dungeon_keys import collect
+                from aa_cli.modes.dungeon.keys import collect
                 return collect(self)
             if self.level == "Dungeon":
-                from aa_cli.modes.dungeon import farm
+                from aa_cli.modes.dungeon.run import farm
                 return farm(self)
             if self.level in ("Challenge", "Daily Challenge"):
                 from aa_cli.modes.challenge import challenges

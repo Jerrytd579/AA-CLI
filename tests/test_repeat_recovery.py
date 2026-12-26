@@ -7,7 +7,8 @@ from queue import Queue
 
 from PIL import Image
 from aa_cli.vision.field import Reader, Word
-from aa_cli.modes import dungeon, dungeon_keys, misty, stadium
+from aa_cli.modes import misty, stadium
+from aa_cli.modes.dungeon import keys as dungeon_keys, run as dungeon
 from aa_cli.gameplay import direct
 
 

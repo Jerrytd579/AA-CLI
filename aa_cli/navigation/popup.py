@@ -46,6 +46,7 @@ def locate_popup(frame):
 
 
 def read_number(frame, box, reader):
+    """Return a reading for the supplied region or leave an uncertain result unresolved."""
     rgb = np.asarray(frame.crop(box).convert("RGB")).astype(int)
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     text = (g > 170) & (g-r > 50) & (g-b > 50)
@@ -60,6 +61,7 @@ def read_number(frame, box, reader):
 
 
 def _type(desktop, key):
+    """Pair each key press with a release on the existing desktop input device."""
     desktop.guard()
     desktop.send_walk_key(key, 0, release=False, mode="virtual")
     try:
@@ -82,9 +84,11 @@ def solve_popup(run, frame):
         return False
 
     def point(p):
+        """Express a location relative to the current image dimensions."""
         return p[0]/frame.width, p[1]/frame.height
 
     def same(f):
+        """Reject stale input when the expected dialog has changed."""
         return locate_popup(f) is not None
 
     desktop = run.desktop

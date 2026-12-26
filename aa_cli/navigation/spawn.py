@@ -18,6 +18,7 @@ SETTINGS = (0.245, 0.17, 0.77, 0.78)
 
 
 def wave_number(words):
+    """Parse the current wave from the matching line or return None while it loads."""
     for w in words:
         if 0.15 < w.x < 0.85 and w.y < 0.34:
             found = re.search(r"\bwave\s*[:#-]?\s*(\d+)", w.text, re.IGNORECASE)
@@ -27,6 +28,7 @@ def wave_number(words):
 
 
 def countdown(words):
+    """Recognize the short Starts In message near the top of the field."""
     return any(
         0.38 < w.x < 0.62
         and 0.13 < w.y < 0.34
@@ -41,6 +43,7 @@ GEAR_WINDOWS = ((2, 4, 32), (2, 2, 34), (3, 2, 34), (2, 3, 34), (3, 3, 34)) + tu
 
 
 def gear_visible(frame):
+    """Test for the game settings icon in the lower corner of the normalized screen."""
     if not isinstance(frame, Image.Image) or frame.size != (800, 600):
         return False
     # A white square rim and a cog with a dark gap. Allow small changes in
@@ -60,6 +63,7 @@ def gear_visible(frame):
 
 
 def has_settings(words):
+    """Require a settings title inside the expected menu area."""
     return any(
         0.25 < w.x < 0.75
         and 0.14 < w.y < 0.42
@@ -90,6 +94,7 @@ def gray_actions(frame):
 
 
 def _action_rows(strip, rim, threshold):
+    """Find action rows from runs of pixels at the edges of their gray buttons."""
     borders = np.flatnonzero((rim > threshold) & (rim < 180))
     if not borders.size:
         return []
@@ -115,6 +120,7 @@ def same_spawn_action(before, fresh, y, reader):
     original = before.crop((233, y - 15, 467, y + 6))
 
     def difference(center):
+        """Compare the same label area after allowing a small vertical menu animation."""
         current = fresh.crop((233, center - 15, 467, center + 6))
         return ImageStat.Stat(ImageChops.difference(original, current).convert("L")).mean[0]
 
@@ -192,6 +198,7 @@ def panel_body(frame):
 
 
 def panel_visible(frame):
+    """Require the panel background plus a close button or recognizable rows."""
     if not panel_body(frame):
         return False
     return close_point(frame) is not None or len(gray_actions(frame)) >= 2
@@ -241,6 +248,7 @@ def field_wave(frame, reader):
 
 
 def ready_view(words):
+    """Look for the first wave, countdown, start vote or an established match display."""
     return (
         FIELD in words
         or wave_number(words) is not None
@@ -253,9 +261,11 @@ def ready_view(words):
 
 
 def settings_words(run, *, closing=False):
+    """Read the settings panel, falling back to wider text detection when needed."""
     if hasattr(type(getattr(run, "reader", None)), "line"):
 
         def scan(frame):
+            """Use the small panel reader before asking the caller for more detail."""
             return fast_panel(frame, run.reader, closing=closing) or field_wave(frame, run.reader)
 
         words = run.read(scan=scan)
@@ -270,6 +280,7 @@ def settings_words(run, *, closing=False):
 
 
 def row_button(frame, center_y):
+    """Return the center of an unambiguous action on the named settings row."""
     # A coloured action button has a broad solid fill just above and below
     # its text. A small switch or a label on the left cannot qualify.
     strip = np.asarray(frame.crop((435, center_y - 11, 583, center_y + 12)).convert("RGB"), dtype=float)
@@ -393,6 +404,7 @@ def close_settings(run, words):
             point = GEAR
 
         def still_open(fresh, target=point):
+            """Check that the settings panel survived the hover before closing it."""
             if not panel_body(fresh):
                 return False
             if target == GEAR:
@@ -503,6 +515,9 @@ def search_settings(run, words):
                 y = round(point[1] * 600)
 
                 def still_spawn(fresh, y=y, before=before):
+                    """Verify the observed row is still the teleport action before clicking
+                    it.
+                    """
                     return same_spawn_action(before, fresh, y, run.reader)
 
                 # A focus change during mouse-down can leave the outcome
@@ -538,6 +553,7 @@ def search_settings(run, words):
         if hasattr(type(run.desktop), "confirmed_menu_tick"):
 
             def settings_visible(fresh):
+                """Require the menu to remain visible while scrolling."""
                 return bool(
                     not lobby_surface(fresh)
                     and panel_visible(fresh)
