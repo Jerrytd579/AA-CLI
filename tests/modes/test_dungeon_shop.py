@@ -55,10 +55,10 @@ class DungeonShop(unittest.TestCase):
 
     def test_hoard_uses_its_own_currency_and_does_not_remove_a_coin_row(self):
         def labels(balance):
-            return [Word("Dungeon Shop", .5, .2), Word(f"Hoard {balance}", .5, .4)]
+            return [Word("Dungeon Shop", 0.5, 0.2), Word(f"Hoard {balance}", 0.5, 0.4)]
 
         self.run.reader.side_effect = [labels(30), labels(30), labels(20)]
-        choice = ("buy 10 hoard", (.5, .5))
+        choice = ("buy 10 hoard", (0.5, 0.5))
         self.assertTrue(is_purchase(choice[0]))
         self.assertFalse(is_purchase("usekey"))
         offer = Purchase.read(self.frame, self.run.reader, choice)
@@ -69,8 +69,9 @@ class DungeonShop(unittest.TestCase):
         self.assertFalse(skipped)
 
     def test_uncertain_shop_waits_then_stays_open_without_a_purchase(self):
-        with patch("aa_cli.modes.dungeon.shop.offer_visible", return_value=True), patch(
-            "aa_cli.modes.dungeon.shop.coin_amount", return_value=None
+        with (
+            patch("aa_cli.modes.dungeon.shop.offer_visible", return_value=True),
+            patch("aa_cli.modes.dungeon.shop.coin_amount", return_value=None),
         ):
             for checks in range(2):
                 self.assertEqual(
@@ -84,5 +85,9 @@ class DungeonShop(unittest.TestCase):
         other = ("shop100", normalized((583, 281)))
         self.assertFalse(same_choice(self.frame, self.run.reader, self.choice, other))
         with patch("aa_cli.modes.dungeon.rooms.active_card", return_value=True):
-            self.assertFalse(same_choice(self.frame, self.run.reader, ("chest", (.4, .5)), ("chest", (.6, .5))))
-            self.assertTrue(same_choice(self.frame, self.run.reader, ("chest", (.4, .5)), ("chest", (.4, .5))))
+            self.assertFalse(
+                same_choice(self.frame, self.run.reader, ("chest", (0.4, 0.5)), ("chest", (0.6, 0.5)))
+            )
+            self.assertTrue(
+                same_choice(self.frame, self.run.reader, ("chest", (0.4, 0.5)), ("chest", (0.4, 0.5)))
+            )

@@ -11,11 +11,12 @@ The thread and its stop control live in session.py.
 import logging
 import re
 import time
-from PIL import Image, ImageChops, ImageDraw
 from collections import Counter, defaultdict
 from math import cos, radians, sin
-from .overview import Overview
-from .squad import Manager, Unit, identify
+
+from PIL import Image, ImageChops, ImageDraw
+
+from aa_cli.config.fixed import SIZE
 from aa_cli.config.plan import Plan
 from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.desktop.viewport import describe
@@ -40,25 +41,24 @@ from aa_cli.navigation.spawn import (
     settings_words,
     wave_number,
 )
-
 from aa_cli.storage.diagnostics import diagnostic
 from aa_cli.vision.field import HudPending, MatchOver, blackout, menu_target
-from aa_cli.vision.reading import Reader
 from aa_cli.vision.hotbar import portrait_templates
 from aa_cli.vision.match_hud import CompactHUD
 from aa_cli.vision.minimap import green_route
+from aa_cli.vision.reading import Reader, is_reference_frame, supports_lines
 from aa_cli.vision.signals import FIELD
-from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.templates import recognize
-from aa_cli.vision.reading import supports_lines
-from aa_cli.config.fixed import SIZE
 
+from .overview import Overview
+from .squad import Manager, Unit, identify
 
 logger = logging.getLogger(__name__)
 
 
 class Run(ObservationMixin, PositioningMixin, PlacementMixin):
     """State for one command. A repeat command can play many matches on this same worker."""
+
     def __init__(self, settings, level, cancel, mode="play"):
         """Store session options, cumulative dungeon spending and window history before
         starting match one.
@@ -102,6 +102,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         if not getattr(self, "track_history", False) or self.match_saved:
             return
         from aa_cli.storage.history import save_match
+
         try:
             save_match(self, result)
             self.match_saved = True
@@ -269,9 +270,12 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             # The lobby Play trace may be several waves old. Preserve the field
             # reference as well as the frame that failed the position check.
             current = self.snapshot("placement-blocked", reason)
-            original = diagnostic(self.settings, self.map_frame, "field-reference",
-                                  {"level": self.level, "phase": self.phase,
-                                   "comparison": str(current)})
+            original = diagnostic(
+                self.settings,
+                self.map_frame,
+                "field-reference",
+                {"level": self.level, "phase": self.phase, "comparison": str(current)},
+            )
             return f"{reason} | {current} | Reference {original}"
         if not isinstance(trace, dict) or "before" not in trace:
             label = "navigation-blocked" if self.navigating else "placement-blocked"
@@ -393,8 +397,15 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             self.deferred.discard(slot)
             return
         x = 214 + 64 * (slot - 1)
-        for inset, y, bottom in ((0,559,571), (20,558,572), (14,559,572), (1,558,572), (0,557,572), (0,560,572)):
-            unit = printed_unit(self.reader.line(frame, (x+inset,y,x+55,bottom), .78))
+        for inset, y, bottom in (
+            (0, 559, 571),
+            (20, 558, 572),
+            (14, 559, 572),
+            (1, 558, 572),
+            (0, 557, 572),
+            (0, 560, 572),
+        ):
+            unit = printed_unit(self.reader.line(frame, (x + inset, y, x + 55, bottom), 0.78))
             if unit.rotation or unit.name in ("Bulby", "C.E.O."):
                 self.units[slot] = unit
                 self.deferred.discard(slot)
@@ -542,6 +553,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.reader = reader if reader is not None else Reader()
         if self.mode == "area":
             from aa_cli.navigation.lobby import travel_area
+
             return travel_area(self)
         if self.mode == "checkwalk":
             return check_walk(self)
@@ -564,18 +576,23 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         if self.mode in ("play", "repeat"):
             if self.level == "Summer Hunt":
                 from aa_cli.modes.summer import farm
+
                 return farm(self)
             if self.level.startswith("Misty Village"):
                 from aa_cli.modes.misty import farm
+
                 return farm(self)
             if self.level == "Dungeon Keys":
                 from aa_cli.modes.dungeon.keys import collect
+
                 return collect(self)
             if self.level == "Dungeon":
                 from aa_cli.modes.dungeon.run import farm
+
                 return farm(self)
             if self.level in ("Challenge", "Daily Challenge"):
                 from aa_cli.modes.challenge import challenges
+
                 return challenges(self)
             self.note("Finding the requested stage")
             try:
@@ -601,8 +618,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 return self.play_field()
             except LobbyReturn as exc:
                 self.save_match(exc)
-                if (self.mode != "repeat" or not self.level.endswith(" Infinite")
-                        or self.lobby_retries >= 2):
+                if self.mode != "repeat" or not self.level.endswith(" Infinite") or self.lobby_retries >= 2:
                     raise
                 self.lobby_retries += 1
                 self.note(f"Lobby confirmed twice. Re-entering {self.level} ({self.lobby_retries}/2)")
@@ -635,12 +651,12 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         """Run one match from opening checks through placement and upgrade management."""
         if self.solo:
             for _ in range(20):
-                if solo_vote(self.frame,self.reader):
+                if solo_vote(self.frame, self.reader):
                     self.words = [FIELD]
                     self.prestart = self.launched_match = True
                     self.note("Solo match confirmed at opening vote")
                     break
-                self.wait(.24)
+                self.wait(0.24)
                 self.frame = self.desktop.capture()
             else:
                 raise ValueError("Solo start requires a 0/1 opening vote. Gameplay withheld.")
@@ -727,9 +743,13 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.note("Hotbar slots " + ", ".join(str(c.slot or i) for i, c in enumerate(first.cards, 1)))
         self.identify_team()
         # Moving arrows give a verified route even with a hill-only loadout.
-        if (self.visual_mode and not self.walk_checked and self.lane_overlay[0]
-                and self.path_info.get("source","").startswith("Opening arrows")):
-            self.approach_lane((self.sites,self.hills,*self.lane_overlay))
+        if (
+            self.visual_mode
+            and not self.walk_checked
+            and self.lane_overlay[0]
+            and self.path_info.get("source", "").startswith("Opening arrows")
+        ):
+            self.approach_lane((self.sites, self.hills, *self.lane_overlay))
         self.overview.remember(self.frame)
         # Give every eligible slot a placement turn before starting ordinary upgrades. A
         # crowded slot may be retried by the upgrade loop and stays below its limit.
@@ -749,6 +769,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             return "Placement test complete. All slots capped. Upgrades left unchanged."
         if self.visual_mode:
             from .direct import manage, restore
+
             fresh = self.desktop.capture()
             for slot in self.units:
                 self.refresh_priority_unit(slot, fresh)
@@ -762,6 +783,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.phase = "abilities"
         self.mark_setup("Team auto-upgrade")
         from .direct import watch_match
+
         watch_match(self, True)
 
     def worker(self):

@@ -18,22 +18,22 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import __version__
-
-from aa_cli.offline.controller import Controller
-from aa_cli.storage.diagnostics import diagnostic
-from aa_cli.vision.hotbar import add_portrait, layout, portrait_templates
+from aa_cli.config.commands import STANDALONE, parse_run, words
+from aa_cli.config.levels import RUN_MODES, Levels, area_name
+from aa_cli.config.settings import Settings
 from aa_cli.desktop.hotkey import StopKey
-from aa_cli.config.levels import Levels, RUN_MODES, area_name
+from aa_cli.desktop.windows import WindowsCapture
 from aa_cli.gameplay.session import Live
 from aa_cli.gui.selection import select_box
-from aa_cli.config.settings import Settings
+from aa_cli.offline.controller import Controller
 from aa_cli.offline.simulation import CONTEXT
 from aa_cli.offline.store import Store
-from .terminal import interactive_prompt
+from aa_cli.storage.diagnostics import diagnostic
+from aa_cli.vision.hotbar import add_portrait, layout, portrait_templates
 from aa_cli.vision.templates import load_templates, recognize, teach
-from aa_cli.desktop.windows import WindowsCapture
-from aa_cli.config.commands import STANDALONE, parse_run, words
+
+from . import __version__
+from .terminal import interactive_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +109,7 @@ def read_png(path):
 
 class Shell:
     """Own the catalog, simulator, live session and stop key for either interface."""
+
     def __init__(self, settings):
         """Construct the command services once for the selected data directory."""
         self.settings = settings
@@ -148,6 +149,7 @@ class Shell:
         cmd = cmd.lower()
         if cmd == "stats" and not rest:
             from aa_cli.storage.history import recent
+
             return recent(self.settings.root)
         if cmd == "plan":
             if rest and self.live.active:
@@ -155,14 +157,20 @@ class Shell:
             self.live.plan = self.live.plan.edit(rest)
             return self.live.plan.describe()
         if cmd == "play":
-            raise ValueError("Start with the mode, for example infinite Planet Greenie. Type levels for commands.")
+            raise ValueError(
+                "Start with the mode, for example infinite Planet Greenie. Type levels for commands."
+            )
         if cmd == "modes":
-            return "Run once by typing a destination. Prefix it with repeat or record.\n" + "\n".join(RUN_MODES)
+            return "Run once by typing a destination. Prefix it with repeat or record.\n" + "\n".join(
+                RUN_MODES
+            )
         if cmd == "levels":
             if rest and rest[0].lower() == "add" and len(rest) > 1:
                 return "In level menu: " + self.levels.add(" ".join(rest[1:]))
             query = " ".join(rest).casefold()
-            return "\n".join(k for k in self.levels.routes() if query in k.casefold()) or "No matching levels"
+            return (
+                "\n".join(k for k in self.levels.routes() if query in k.casefold()) or "No matching levels"
+            )
         options = {}
         if cmd in RUN_MODES or cmd in ("repeat", "record"):
             # Both interfaces use this parser. A category such as story can list
@@ -322,12 +330,22 @@ def main(argv=None):
         "--test-live", metavar="LEVEL", help="Run a single live match with a local diagnostic recording"
     )
     group.add_argument("--replay", type=Path, metavar="ZIP", help="Verify a local recording offline")
-    parser.add_argument("--monitor", action="store_true",
-                        help="During --test-live, refresh reports/latest.png and watch for reports/STOP")
-    parser.add_argument("--placements-only", action="store_true",
-                        help="Stop --test-live after all slots reach their limits and before upgrades")
-    parser.add_argument("--positions-from", type=Path, metavar="ZIP",
-                        help="Resume the same live match with its recorded tower positions")
+    parser.add_argument(
+        "--monitor",
+        action="store_true",
+        help="During --test-live, refresh reports/latest.png and watch for reports/STOP",
+    )
+    parser.add_argument(
+        "--placements-only",
+        action="store_true",
+        help="Stop --test-live after all slots reach their limits and before upgrades",
+    )
+    parser.add_argument(
+        "--positions-from",
+        type=Path,
+        metavar="ZIP",
+        help="Resume the same live match with its recorded tower positions",
+    )
     args = parser.parse_args(argv)
     if args.gui and args.demo:
         parser.error("Use the GUI console for demo, or run --demo separately.")
@@ -357,12 +375,14 @@ def main(argv=None):
     except (ValueError, OSError, ImportError, sqlite3.Error) as exc:
         if args.gui and sys.stderr is None:
             from tkinter import messagebox
+
             messagebox.showerror("Anime Adventures", f"Startup error: {exc}")
         print(f"Startup error: {exc}", file=sys.stderr)
         return 2
     try:
         if args.gui:
             from aa_cli.gui.app import run_gui
+
             try:
                 return run_gui(shell, detached=args.detached)
             except Exception as exc:
@@ -370,6 +390,7 @@ def main(argv=None):
                 if sys.stderr is not None:
                     raise
                 from tkinter import messagebox
+
                 messagebox.showerror("Anime Adventures", str(exc))
                 return 2
         if args.test_live:
@@ -383,8 +404,16 @@ def main(argv=None):
             if shell.cancel.wait(5) or (args.monitor and (folder / "STOP").exists()):
                 print("Cancelled before the first input.")
                 return 0
-            print(shell.live.start(level, "play", record_folder=folder,
-                                   placements_only=args.placements_only, positions_from=args.positions_from), flush=True)
+            print(
+                shell.live.start(
+                    level,
+                    "play",
+                    record_folder=folder,
+                    placements_only=args.placements_only,
+                    positions_from=args.positions_from,
+                ),
+                flush=True,
+            )
             progress = None
             updated = 0
             while shell.live.active:
@@ -414,9 +443,11 @@ def main(argv=None):
             print(shell.execute(["team"]))
             return 0 if shell.controller.state == "completed" else 1
         key = "Windows F8 registered" if shell.stopkey.active else "terminal stop / Ctrl+C available"
-        print(f"AA CLI {__version__} | {key}\nStory · Infinite · Legend · Raid · Portal · Stadium · Challenge · Other\n"
-              "Type levels for exact commands. Add repeat or record before a destination.\n"
-              "Infinite accepts --wave 50. Only repeat replays. Use area for lobby teleports.")
+        print(
+            f"AA CLI {__version__} | {key}\nStory · Infinite · Legend · Raid · Portal · Stadium · Challenge · Other\n"
+            "Type levels for exact commands. Add repeat or record before a destination.\n"
+            "Infinite accepts --wave 50. Only repeat replays. Use area for lobby teleports."
+        )
 
         def live_bar():
             """Read the latest session message without interrupting the command prompt."""

@@ -4,6 +4,7 @@ An HWND is the number Windows uses to identify a window. A PID identifies
 the process behind it. WindowsCapture checks these before a one-off snapshot.
 The live driver also uses ClientPixels to copy just the current play area.
 """
+
 import ctypes
 import os
 from ctypes import wintypes as w
@@ -16,6 +17,7 @@ from PIL import Image, ImageGrab, ImageStat
 @dataclass(frozen=True)
 class Window:
     """Identity of one player window. Windows can reuse a window handle after a process exits."""
+
     hwnd: int
     pid: int
     exe: str
@@ -27,6 +29,7 @@ class ClientPixels:
     Pillow on Windows reads the entire virtual desktop before applying a
     bounding box. A top-down DIB keeps the transfer proportional to the game.
     """
+
     def __init__(self, user):
         """Describe the Windows drawing functions so Python passes full-size handles and
         pointers.
@@ -37,8 +40,12 @@ class ClientPixels:
             (user, "GetDC", [w.HWND], w.HDC),
             (user, "ReleaseDC", [w.HWND, w.HDC], ctypes.c_int),
             (gdi, "CreateCompatibleDC", [w.HDC], w.HDC),
-            (gdi, "CreateDIBSection", [w.HDC, w.LPVOID, w.UINT, ctypes.POINTER(w.LPVOID),
-                                       w.HANDLE, w.DWORD], w.HANDLE),
+            (
+                gdi,
+                "CreateDIBSection",
+                [w.HDC, w.LPVOID, w.UINT, ctypes.POINTER(w.LPVOID), w.HANDLE, w.DWORD],
+                w.HANDLE,
+            ),
             (gdi, "SelectObject", [w.HDC, w.HANDLE], w.HANDLE),
             (gdi, "BitBlt", [w.HDC, w.INT, w.INT, w.INT, w.INT, w.HDC, w.INT, w.INT, w.DWORD], w.BOOL),
             (gdi, "GdiFlush", [], w.BOOL),
@@ -53,6 +60,7 @@ class ClientPixels:
         buffers.
         """
         from struct import pack
+
         x, y, width, height = box
         # BITMAPINFOHEADER, 32-bit BGRA, uncompressed, top row first.
         info = pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
@@ -67,13 +75,17 @@ class ClientPixels:
                 bitmap = gdi.CreateDIBSection(source, info, 0, ctypes.byref(bits), None, 0)
             if bitmap and bits:
                 previous = gdi.SelectObject(memory, bitmap)
-            if not (previous and gdi.BitBlt(memory, 0, 0, width, height, source, x, y, 0x00CC0020)
-                    and gdi.GdiFlush()):
+            if not (
+                previous
+                and gdi.BitBlt(memory, 0, 0, width, height, source, x, y, 0x00CC0020)
+                and gdi.GdiFlush()
+            ):
                 raise ctypes.WinError(ctypes.get_last_error())
             # Windows stores blue, green, red and a spare byte per pixel. Copy before
             # cleanup so later readers can keep using the image.
-            return Image.frombytes("RGB", (width, height), ctypes.string_at(bits, width*height*4),
-                                   "raw", "BGRX")
+            return Image.frombytes(
+                "RGB", (width, height), ctypes.string_at(bits, width * height * 4), "raw", "BGRX"
+            )
         finally:
             if previous:
                 gdi.SelectObject(memory, previous)
@@ -87,6 +99,7 @@ class ClientPixels:
 
 class WindowsCapture:
     """Find visible players and provide a read-only snapshot of the one in front."""
+
     def __init__(self):
         """Load Windows functions for window discovery and process name checks on demand."""
         if os.name != "nt":
@@ -102,7 +115,12 @@ class WindowsCapture:
             (self.user, "GetWindowTextW", [w.HWND, w.LPWSTR, ctypes.c_int], ctypes.c_int),
             (self.user, "GetForegroundWindow", [], w.HWND),
             (self.kernel, "OpenProcess", [w.DWORD, w.BOOL, w.DWORD], w.HANDLE),
-            (self.kernel, "QueryFullProcessImageNameW", [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)], w.BOOL),
+            (
+                self.kernel,
+                "QueryFullProcessImageNameW",
+                [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)],
+                w.BOOL,
+            ),
             (self.kernel, "CloseHandle", [w.HANDLE], w.BOOL),
         ]:
             fn = getattr(lib, name)
@@ -146,6 +164,7 @@ class WindowsCapture:
     def windows(self):
         """Enumerate all matches so callers can decline an ambiguous choice."""
         matches = []
+
         @self.callback
         def visit(hwnd, _):
             """Collect a matching window and return True to keep Windows enumerating."""
@@ -153,6 +172,7 @@ class WindowsCapture:
             if window:
                 matches.append(window)
             return True
+
         if not self.user.EnumWindows(visit, 0):
             raise ctypes.WinError(ctypes.get_last_error())
         return matches
@@ -161,7 +181,9 @@ class WindowsCapture:
         """Discard a screenshot if focus changed during capture or the image looks blank."""
         window = self.identify(self.user.GetForegroundWindow())
         if window is None:
-            raise OSError("Focus the desktop Roblox player (window title Roblox) and leave it visible during capture.")
+            raise OSError(
+                "Focus the desktop Roblox player (window title Roblox) and leave it visible during capture."
+            )
         frame = ImageGrab.grab(window=window.hwnd).convert("RGB")
         if self.identify(self.user.GetForegroundWindow()) != window:
             raise OSError("Foreground window changed during capture; frame discarded")

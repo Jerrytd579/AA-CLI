@@ -7,12 +7,10 @@ reward click. Navigation decides which of the visible actions is allowed.
 """
 
 import re
-from aa_cli.config.fixed import CHALLENGE_LOBBY, normalized
-from aa_cli.vision.reading import is_reference_frame
+
+from aa_cli.config.fixed import CHALLENGE_LOBBY, SIZE, normalized
+from aa_cli.vision.reading import is_reference_frame, read_letters, supports_lines
 from aa_cli.vision.text import letters
-from aa_cli.vision.reading import supports_lines
-from aa_cli.vision.reading import read_letters
-from aa_cli.config.fixed import SIZE
 
 
 def result_sheet(frame, reader):
@@ -21,32 +19,34 @@ def result_sheet(frame, reader):
         return None
     # A selected unit can cover the title and left half of Waves Completed.
     # Require both exposed result controls before handing off to rewards.
-    if max(frame.getpixel((475,304))[:3]) <= 65 and (
-            max(frame.getpixel((172,302))[:3]) > 65 or
-            frame.getpixel((362,392))[1] > 115):
-        if (reader.line(frame, (289,377,375,414), .75).strip().lower() == "next"
-                and "xpprogress" in reader.line(frame, (567,125,740,164), .65).lower().replace(" ", "")):
+    if max(frame.getpixel((475, 304))[:3]) <= 65 and (
+        max(frame.getpixel((172, 302))[:3]) > 65 or frame.getpixel((362, 392))[1] > 115
+    ):
+        if reader.line(
+            frame, (289, 377, 375, 414), 0.75
+        ).strip().lower() == "next" and "xpprogress" in reader.line(
+            frame, (567, 125, 740, 164), 0.65
+        ).lower().replace(" ", ""):
             return "Match results"
-    if any(max(frame.getpixel(p)[:3]) > 65 for p in ((172,302), (475,304))):
+    if any(max(frame.getpixel(p)[:3]) > 65 for p in ((172, 302), (475, 304))):
         return None
-    if "waves completed" not in reader.line(frame, (183,293,460,326), .6).casefold():
-        climb = reader.line(frame, (202,214,440,240), .7).lower().replace(" ", "")
+    if "waves completed" not in reader.line(frame, (183, 293, 460, 326), 0.6).casefold():
+        climb = reader.line(frame, (202, 214, 440, 240), 0.7).lower().replace(" ", "")
         if not re.search(r"climb:floor\d+[.!]*$", climb):
             return None
-    title = reader.line(frame, (145,150,495,220), .55).casefold()
+    title = reader.line(frame, (145, 150, 495, 220), 0.55).casefold()
     if "victory" in title:
         return "Victory"
     if "defeat" in title or "lost" in title:
         return "Defeat"
-    if "xp progress" in reader.line(frame, (567,125,740,164), .6).casefold():
+    if "xp progress" in reader.line(frame, (567, 125, 740, 164), 0.6).casefold():
         return "Match results"
 
 
 def next_label(frame, reader):
     """Look for Next at either known offset on an already identified summary."""
     return any(
-        reader.line(frame, (left, 377, 375, 414), .75).strip().lower() == "next"
-        for left in (268, 289)
+        reader.line(frame, (left, 377, 375, 414), 0.75).strip().lower() == "next" for left in (268, 289)
     )
 
 
@@ -55,9 +55,15 @@ def replay_colors(frame):
     if getattr(frame, "size", None) != SIZE:
         return False
     left, middle, right = [frame.getpixel((x, 107))[:3] for x in (160, 340, 510)]
-    return (left[1] > 170 and left[2] < 110 and middle[0] > 160
-            and middle[1] > 150 and middle[2] < 110
-            and right[0] < 110 and min(right[1:]) > 160)
+    return (
+        left[1] > 170
+        and left[2] < 110
+        and middle[0] > 160
+        and middle[1] > 150
+        and middle[2] < 110
+        and right[0] < 110
+        and min(right[1:]) > 160
+    )
 
 
 def replay_strip(frame, reader):
@@ -67,15 +73,21 @@ def replay_strip(frame, reader):
     r, g, b = frame.getpixel((340, 119))[:3]
     if r < 180 or g < 170 or b > 100:
         return False
-    return reader.line(frame, (349, 101, 450, 139), .6).strip().lower() == "replay"
+    return reader.line(frame, (349, 101, 450, 139), 0.6).strip().lower() == "replay"
 
 
 def reward_prompt(frame, reader):
     """Look for the dismissal instruction at the known heights of item cards."""
     if getattr(frame, "size", None) != SIZE or not supports_lines(reader):
         return False
-    for box in ((300,494,501,517),(295,492,506,522),(295,482,508,514),(285,474,515,526),(301,486,501,507)):
-        text = reader.line(frame, box, .60)
+    for box in (
+        (300, 494, 501, 517),
+        (295, 492, 506, 522),
+        (295, 482, 508, 514),
+        (285, 474, 515, 526),
+        (301, 486, 501, 507),
+    ):
+        text = reader.line(frame, box, 0.60)
         if letters(text) == "clickanywheretocontinue":
             return True
     return False
@@ -89,25 +101,46 @@ def results_controls(frame, reader):
         return False
     if portal_strip(frame, reader):
         return True
-    for box in ((140,100,310,141), (230,103,395,141), (430,100,550,141)):
-        label = read_letters(reader, frame, box, .60)
-        if label in ("pickanotherportal", "chooseanotherportal", "selectanotherportal", "nextportal", "returntolobby", "backtolobby", "retry", "nextfloor", "nextroom", "replay"):
+    for box in ((140, 100, 310, 141), (230, 103, 395, 141), (430, 100, 550, 141)):
+        label = read_letters(reader, frame, box, 0.60)
+        if label in (
+            "pickanotherportal",
+            "chooseanotherportal",
+            "selectanotherportal",
+            "nextportal",
+            "returntolobby",
+            "backtolobby",
+            "retry",
+            "nextfloor",
+            "nextroom",
+            "replay",
+        ):
             return True
     return False
 
 
-PICK_LABELS = {"picknextportal", "pickanotherportal", "selectanotherportal", "chooseanotherportal", "nextportal"}
+PICK_LABELS = {
+    "picknextportal",
+    "pickanotherportal",
+    "selectanotherportal",
+    "chooseanotherportal",
+    "nextportal",
+}
 
 
 def portal_strip(frame, reader):
     """Read the special pick-another-portal action along the top of the results."""
-    if getattr(frame, 'size', None) != SIZE:
+    if getattr(frame, "size", None) != SIZE:
         return None
-    r,g,b = frame.getpixel((567,109))[:3]
-    if r > 155 and g > 155 and b < 120 and read_letters(reader,
-            frame, (410,105,575,137), .68) in PICK_LABELS:
+    r, g, b = frame.getpixel((567, 109))[:3]
+    if (
+        r > 155
+        and g > 155
+        and b < 120
+        and read_letters(reader, frame, (410, 105, 575, 137), 0.68) in PICK_LABELS
+    ):
         # Hover in the bottom padding so the pointer leaves the text clear.
-        return "pick", normalized((490,135))
+        return "pick", normalized((490, 135))
 
 
 def result_button(words):
@@ -116,16 +149,22 @@ def result_button(words):
         ("pick", PICK_LABELS),
         ("lobby", {"returntolobby", "backtolobby"}),
     ):
-        hits = [(w.x, w.y) for w in words if .08 < w.x < .92 and .1 < w.y < .88
-                and letters(w.text) in names]
+        hits = [
+            (w.x, w.y) for w in words if 0.08 < w.x < 0.92 and 0.1 < w.y < 0.88 and letters(w.text) in names
+        ]
         if len(hits) == 1:
             return action, hits[0]
 
 
 def lobby_button(words):
     """Return the center of a unique lobby action away from the screen edges."""
-    hits = [w for w in words if letters(w.text) in ("returntolobby", "backtolobby", "lobby")
-            and .1 < w.x < .9 and .12 < w.y < .9]
+    hits = [
+        w
+        for w in words
+        if letters(w.text) in ("returntolobby", "backtolobby", "lobby")
+        and 0.1 < w.x < 0.9
+        and 0.12 < w.y < 0.9
+    ]
     if len(hits) == 1:
         return hits[0].x, hits[0].y
 
@@ -134,11 +173,11 @@ def result_lobby(frame, reader):
     """Try both result row layouts before falling back to text across the frame."""
     # The two-button strip is also used by Mansion and Stadium.
     if supports_lines(reader) and not replay_colors(frame):
-        title = reader.line(frame,(230,103,395,141),.70)
-        if letters(title) in ("returntolobby","backtolobby"):
-            return normalized((311,120))
+        title = reader.line(frame, (230, 103, 395, 141), 0.70)
+        if letters(title) in ("returntolobby", "backtolobby"):
+            return normalized((311, 120))
     if replay_colors(frame) and supports_lines(reader):
-        title = reader.line(frame, (142,104,307,137), .65)
+        title = reader.line(frame, (142, 104, 307, 137), 0.65)
         if letters(title) in ("returntolobby", "backtolobby"):
             return normalized(CHALLENGE_LOBBY)
     return lobby_button(reader(frame))

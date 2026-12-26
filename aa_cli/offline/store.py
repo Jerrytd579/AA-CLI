@@ -1,4 +1,5 @@
 """Separate observed simulator evidence from community-reported game data."""
+
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -11,6 +12,7 @@ CATALOG = [
 
 class Store:
     """Keep observed simulation limits and published examples in separate database tables."""
+
     def __init__(self, path):
         """Create missing tables and add reference entries only if they are absent."""
         self.path = path
@@ -28,7 +30,9 @@ class Store:
                   reported_cap INTEGER, url TEXT, checked TEXT, confidence TEXT
                 );
             """)
-            db.executemany("INSERT OR IGNORE INTO catalog VALUES(?,?,?,?,?,'2026-12-11','community report')", CATALOG)
+            db.executemany(
+                "INSERT OR IGNORE INTO catalog VALUES(?,?,?,?,?,'2026-12-11','community report')", CATALOG
+            )
 
     def connect(self):
         """Open a short-lived local connection for one operation."""
@@ -37,10 +41,18 @@ class Store:
     def remember(self, context, unit, count):
         """Save the latest confirmed count for this combination of simulation rules and unit."""
         with closing(self.connect()) as db, db:
-            db.execute("""INSERT INTO limits VALUES(?,?,?,?,?)
+            db.execute(
+                """INSERT INTO limits VALUES(?,?,?,?,?)
                        ON CONFLICT(context,unit) DO UPDATE SET n=excluded.n,
                        observed_utc=excluded.observed_utc, source=excluded.source""",
-                       (context, unit, count, datetime.now(timezone.utc).isoformat(), "verified simulator receipt"))
+                (
+                    context,
+                    unit,
+                    count,
+                    datetime.now(timezone.utc).isoformat(),
+                    "verified simulator receipt",
+                ),
+            )
 
     def limits(self, context):
         """Return only limits observed under the requested simulation rules."""

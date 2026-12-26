@@ -25,6 +25,8 @@ PROMPT = [
     word("Infinity Mansion this", 0.85, 0.44),
     word("Accept", 0.85, 0.517),
 ]
+
+
 class WindowRecovery(unittest.TestCase):
     def setUp(self):
         self.m = m = Machine()
@@ -154,9 +156,7 @@ class WindowRecovery(unittest.TestCase):
         words = walk_to_room(m.run, STORY_WALKS[0], 1)
         self.assertEqual(words, [word("Select World")])
         self.assertEqual(m.run.window_resumes, 1)
-        self.assertEqual(
-            [c.args[1]._obj.ki.dwFlags for c in m.ui.SendInput.call_args_list], [8, 8, 10, 10]
-        )
+        self.assertEqual([c.args[1]._obj.ki.dwFlags for c in m.ui.SendInput.call_args_list], [8, 8, 10, 10])
         self.assertFalse(m.held)
 
     def test_invitation_requires_both_exact_text_and_a_close_control(self):
@@ -246,11 +246,13 @@ class WindowRecovery(unittest.TestCase):
 
         m.run.reader = read
         m.d.click = m.d.lobby_click = click
+
         def confirmed(point, check, **kwargs):
             if not check(m.run.frame):
                 return False
             click(point)
             return True
+
         m.d.confirmed_click = confirmed
         m.d.scroll = MagicMock()
         m.on_tick = tick

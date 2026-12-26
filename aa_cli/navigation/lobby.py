@@ -5,12 +5,12 @@ full text pass. Travel and walking helpers compare consecutive screenshots
 after input, so a held movement key alone never proves that we arrived.
 """
 
-import numpy as np
 import re
 import time
+
+import numpy as np
 from PIL import Image, ImageStat
-from .movement import WalkBlocked
-from .spawn import field_wave, gear_visible
+
 from aa_cli.config.fixed import AREA_TILES, PLAY, REGULAR, normalized
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.navigation.party import travelling
@@ -27,14 +27,20 @@ from aa_cli.navigation.selector import (
     selector_title,
 )
 from aa_cli.vision.field import blackout
-from aa_cli.vision.reading import Word
+from aa_cli.vision.reading import (
+    Word,
+    is_reference_frame,
+    read_letters,
+    region_words,
+    supports_lines,
+    words_from_crop,
+)
 from aa_cli.vision.ryn import STORY_WALKS, locate
 from aa_cli.vision.signals import field_visible, invitation, lobby_icons, lobby_surface
-from aa_cli.vision.reading import is_reference_frame, region_words
 from aa_cli.vision.text import letters
-from aa_cli.vision.reading import words_from_crop
-from aa_cli.vision.reading import supports_lines
-from aa_cli.vision.reading import read_letters
+
+from .movement import WalkBlocked
+from .spawn import field_wave, gear_visible
 
 
 class LobbyScan:
@@ -169,11 +175,11 @@ def fixed_area(frame, reader, destination):
         return None
     # The scrollbar dims when the mouse leaves the grid. Verify both
     # ends of the rail as well as the requested label.
-    rail = np.asarray(frame.crop((594,186,600,438)).convert("L"))
+    rail = np.asarray(frame.crop((594, 186, 600, 438)).convert("L"))
     if (rail[:12].max(axis=1) > 105).sum() < 8 or (rail[-12:].max(axis=1) > 105).sum() > 3:
         return None
     box, point = tile
-    title = reader.line(frame, box, .65)
+    title = reader.line(frame, box, 0.65)
     if letters(title) == destination.casefold().replace(" ", ""):
         return normalized(point)
 
@@ -185,28 +191,31 @@ def travel_area(run, destination=None):
 
     def menu(frame):
         """Check that the Areas teleport list is visible."""
-        return is_reference_frame(frame) and read_letters(run.reader,
-            frame, (195,132,574,176), .75) == "areasclicktoteleport"
+        return (
+            is_reference_frame(frame)
+            and read_letters(run.reader, frame, (195, 132, 574, 176), 0.75) == "areasclicktoteleport"
+        )
 
     def card(frame):
         """Find one matching destination inside the visible part of the list."""
-        words = region_words(frame, run.reader, (204,184,594,440))
-        hits = [w for w in words if letters(w.text) == letters(destination) and 195 < w.y*600 < 431]
+        words = region_words(frame, run.reader, (204, 184, 594, 440))
+        hits = [w for w in words if letters(w.text) == letters(destination) and 195 < w.y * 600 < 431]
         return hits[0] if len(hits) == 1 else None
 
     lobby_read(run)
     if not menu(run.frame):
-        if not desktop.confirmed_click(normalized((764,475)), lambda f:
-                is_reference_frame(f) and lobby_icons(f) and not invitation(f)):
+        if not desktop.confirmed_click(
+            normalized((764, 475)), lambda f: is_reference_frame(f) and lobby_icons(f) and not invitation(f)
+        ):
             raise ValueError("Open the lobby before selecting an area.")
         # The Areas grid bounces vertically at 460 ms on the live client.
-        run.wait(.56)
+        run.wait(0.56)
     for step in range(6):
         frame = desktop.capture()
         opened = menu(frame)
         fixed = fixed_area(frame, run.reader, destination) if opened else None
         if not step and (not opened or (destination in AREA_TILES and not fixed)):
-            run.wait(.09)
+            run.wait(0.09)
             frame = desktop.capture()
             opened = menu(frame)
             fixed = fixed_area(frame, run.reader, destination) if opened else None
@@ -216,6 +225,7 @@ def travel_area(run, destination=None):
         if fixed or target:
             if fixed:
                 run.note(f"Areas | fixed tile for {destination}")
+
             def same_card(f):
                 """Reject the click if the list shifted under the cursor."""
                 if not menu(f):
@@ -223,14 +233,14 @@ def travel_area(run, destination=None):
                 if fixed:
                     return fixed_area(f, run.reader, destination) == fixed
                 fresh = card(f)
-                return bool(fresh and abs(fresh.x-target.x)<.055 and abs(fresh.y-target.y)<.035)
+                return bool(fresh and abs(fresh.x - target.x) < 0.055 and abs(fresh.y - target.y) < 0.035)
 
-            point = fixed or (target.x, min(.716, target.y+.036))
+            point = fixed or (target.x, min(0.716, target.y + 0.036))
             if not desktop.confirmed_click(point, same_card):
                 raise ValueError("Area changed before selection. No teleport sent.")
-            run.wait(.56)
+            run.wait(0.56)
             if menu(desktop.capture()):
-                run.wait(.24)
+                run.wait(0.24)
                 if menu(desktop.capture()):
                     raise ValueError("Areas menu stayed open. Teleport unconfirmed.")
             return f"Selected {destination}. Stopped before starting a match."
@@ -238,13 +248,13 @@ def travel_area(run, destination=None):
             break
         # Areas retains its scroll position across teleports. The first
         # three destinations are all visible at the top, Stadium at the bottom.
-        direction = -1 if destination in ("Heaven's Stadium","Misty Village") else 1
+        direction = -1 if destination in ("Heaven's Stadium", "Misty Village") else 1
         edge = 434 if direction < 0 else 187
-        if min(frame.getpixel((596,edge))[:3]) > 200:
+        if min(frame.getpixel((596, edge))[:3]) > 200:
             break
-        if not desktop.confirmed_menu_tick(normalized((400,315)), direction, menu):
+        if not desktop.confirmed_menu_tick(normalized((400, 315)), direction, menu):
             break
-        run.wait(.42)
+        run.wait(0.42)
     raise ValueError(f"Could not verify {destination} in Areas. No destination clicked.")
 
 
@@ -256,7 +266,7 @@ def lobby_read(run):
         def scan(frame):
             """Choose a small lobby or wave read before falling back to full text detection."""
             if travelling(frame, run.reader):
-                return [Word("Loading", .5, .5)]
+                return [Word("Loading", 0.5, 0.5)]
             if lobby_surface(frame) or (
                 lobby_icons(frame) and not field_visible(frame, gear_visible(frame))
             ):
@@ -325,13 +335,18 @@ def enter_hall(run):
     opened = chooser_patch(run.frame)
     for attempt in range(3):
         tile = regular_button(controls_in_menu(getattr(run, "words", []) or []))
-        if attempt == 0 and not tile and is_reference_frame(run.frame) and supports_lines(getattr(run, 'reader', None)):
+        if (
+            attempt == 0
+            and not tile
+            and is_reference_frame(run.frame)
+            and supports_lines(getattr(run, "reader", None))
+        ):
             # Pick Teleport may show its header before the lower tile settles.
-            run.wait(.15)
+            run.wait(0.15)
             fresh = run.desktop.capture()
-            for rect in ((420,402,605,440),(410,365,539,394)):
-                if regular_button([Word(run.reader.line(fresh,rect,.75),.62,.68)]):
-                    tile = Word("Regular Stages",.62,.68)
+            for rect in ((420, 402, 605, 440), (410, 365, 539, 394)):
+                if regular_button([Word(run.reader.line(fresh, rect, 0.75), 0.62, 0.68)]):
+                    tile = Word("Regular Stages", 0.62, 0.68)
                     break
         point = (495, 373) if tile and 0.52 < tile.x < 0.78 and 0.60 < tile.y < 0.77 else REGULAR
         run.note(f"Click Regular Stages at {point}, attempt {attempt + 1}")
@@ -586,7 +601,7 @@ def wait_for_selector(run):
         require_clear(words)
         if room_menu(words, run.frame) or chooser(words):
             break
-        if attempt >= 2 and time.monotonic()-started > 3 and lobby_surface(run.frame,words):
+        if attempt >= 2 and time.monotonic() - started > 3 and lobby_surface(run.frame, words):
             break
     return words
 

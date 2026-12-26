@@ -8,8 +8,8 @@ Reward collection and repeating a finished level live in results.
 
 import re
 import time
-from .spawn import countdown, field_wave, gear_visible
-from aa_cli.config.fixed import MAP_ROWS, PLAY_HERE, SELECT, START, normalized
+
+from aa_cli.config.fixed import MAP_ROWS, PLAY_HERE, SELECT, START, normalized, reference_pixel
 from aa_cli.config.levels import PORTALS
 from aa_cli.navigation.lobby import (
     fixed_hall,
@@ -46,12 +46,11 @@ from aa_cli.navigation.selector import (
     world_thumb,
 )
 from aa_cli.vision.ballot import pair
-from aa_cli.vision.reading import Word
+from aa_cli.vision.reading import Word, is_reference_frame, supports_lines
 from aa_cli.vision.ryn import STORY_CONFIRM, STORY_PLAY_HERE, locate, menu_scroll_hint
 from aa_cli.vision.signals import FIELD, confirmed_lobby, invitation, lobby_surface
-from aa_cli.vision.reading import is_reference_frame
-from aa_cli.vision.reading import supports_lines
-from aa_cli.config.fixed import reference_pixel
+
+from .spawn import countdown, field_wave, gear_visible
 
 
 def launch_control(run, words):
@@ -68,7 +67,12 @@ def launch_control(run, words):
         return 2, STORY_PLAY_HERE if getattr(run, "ryn_selector", False) is True else PLAY_HERE, "Play Here"
     # launch_scan emits the exact host position after checking Start and Cancel.
     button = label(menu, "start", "start game", "start match")
-    if button and is_reference_frame(run.frame) and abs(button.x*800-400) < 45 and abs(button.y*600-465) < 18:
+    if (
+        button
+        and is_reference_frame(run.frame)
+        and abs(button.x * 800 - 400) < 45
+        and abs(button.y * 600 - 465) < 18
+    ):
         return 3, START, "Start the selected match"
     start = locate(run.frame, "StartStoryButton")
     if start:
@@ -95,18 +99,22 @@ def launch_scan(run, frame, step, poll):
         # Select control, and side list independently agree.
         target = Target.parse(run.level)
         if world_thumb(frame) is not None and not invitation(frame):
-            title = reader.line(frame,(232,174,568,201),.78).split("(")[0].strip()
-            mode = reader.line(frame,(388,215,519,246),.75)
-            button = reader.line(frame,(358,420,443,456),.75)
-            r,g,b = frame.getpixel((350,437))[:3]
-            if (title.casefold() == target.name.casefold()
-                    and mode.lower().replace(" ","") == "infinitemode"
-                    and button.casefold() == "select" and g > 145 and max(r,b) < 135):
-                return [Word(title,.45,.31), Word(mode,.56,.38), Word("Select",.5,.73)]
-    if step == 1 and reader.line(frame,(278,339,396,373),.75).lower().replace(" ","") == "playhere":
-        return [Word("Play Here", .42, .54)]
+            title = reader.line(frame, (232, 174, 568, 201), 0.78).split("(")[0].strip()
+            mode = reader.line(frame, (388, 215, 519, 246), 0.75)
+            button = reader.line(frame, (358, 420, 443, 456), 0.75)
+            r, g, b = frame.getpixel((350, 437))[:3]
+            if (
+                title.casefold() == target.name.casefold()
+                and mode.lower().replace(" ", "") == "infinitemode"
+                and button.casefold() == "select"
+                and g > 145
+                and max(r, b) < 135
+            ):
+                return [Word(title, 0.45, 0.31), Word(mode, 0.56, 0.38), Word("Select", 0.5, 0.73)]
+    if step == 1 and reader.line(frame, (278, 339, 396, 373), 0.75).lower().replace(" ", "") == "playhere":
+        return [Word("Play Here", 0.42, 0.54)]
     if step == 2 and (fixed_start(frame, reader) or locate(frame, "StartStoryButton")):
-        return [Word("Start", .50, .775)]
+        return [Word("Start", 0.50, 0.775)]
     if lobby_surface(frame) or locate(frame, "ModeCancel"):
         return None
     field = field_wave(frame, reader)
@@ -125,7 +133,7 @@ def launch_scan(run, frame, step, poll):
     if step:
         if locate(frame, "StartStoryButton"):
             return [Word("Start", 0.5, 0.775)]
-        if step == 1 and play_here_visible(frame,reader):
+        if step == 1 and play_here_visible(frame, reader):
             return [Word("Play Here", 0.42, 0.54)]
     # The first confirmation still checks the chosen world, act and lock.
     return None
@@ -139,20 +147,27 @@ def enter_match(run):
     """Route a level request through the observed menu stages until the field takes over."""
     if run.level == "Infinity Castle":
         from aa_cli.modes.mansion import enter
+
         return enter(run)
     if run.level == "Heaven's Stadium Climb":
         from aa_cli.modes.stadium import climb
+
         return climb(run)
     target = Target.parse(run.level)
     desktop = run.desktop
     multiplayer = public(run)
-    if (multiplayer and run.level not in PORTALS and target.name not in MAP_ROWS.get(target.mode, {})
-            and not (target.mode == "Raid" and is_reference_frame(desktop.capture()))):
+    if (
+        multiplayer
+        and run.level not in PORTALS
+        and target.name not in MAP_ROWS.get(target.mode, {})
+        and not (target.mode == "Raid" and is_reference_frame(desktop.capture()))
+    ):
         raise ValueError(NO_FIND_MATCH)
     if target.mode == "Raid" and is_reference_frame(desktop.capture()):
         from aa_cli.modes.raids import approach, choose
+
         approach(run)
-        return choose(run,target)
+        return choose(run, target)
     deadline = time.monotonic() + 210
     # Track the requests we have sent separately from what we have verified. A click may
     # only start an animation, and the old screen can survive several captures.
@@ -197,11 +212,12 @@ def enter_match(run):
             if getattr(run, "positions_from", None):
                 raise ValueError("Cannot resume a portal from the lobby")
             from aa_cli.modes.portal import open_portal
+
             open_portal(run, run.level)
             if multiplayer:
                 return
             acted = visited = launched = True
-            run.wait(.8)
+            run.wait(0.8)
             continue
         may_enter = not lobby and (launched or not visited or (fixed and acted))
         if FIELD in words and may_enter:
@@ -239,8 +255,13 @@ def enter_match(run):
                 control[0] > launch_step or (control[0] == launch_step and clock() - last_launch > 0.85)
             ):
                 launch_step, point, name = control
-                if (target.mode == "Story" and target.act == "Infinite" and launch_step == 1
-                        and is_reference_frame(run.frame) and supports_lines(run.reader)):
+                if (
+                    target.mode == "Story"
+                    and target.act == "Infinite"
+                    and launch_step == 1
+                    and is_reference_frame(run.frame)
+                    and supports_lines(run.reader)
+                ):
                     title = run.reader.line(run.frame, (388, 215, 519, 246), 0.70)
                     if (selected_act(words) or selected_act([Word(title, 0.56, 0.38)])) != "Infinite":
                         raise ValueError("Cannot verify Infinite Mode in the detail pane. Launch withheld.")
@@ -251,28 +272,34 @@ def enter_match(run):
                         return
                     else:
                         raise ValueError(NO_FIND_MATCH)
-                if getattr(run,"solo",False) is True and launch_step == 1:
+                if getattr(run, "solo", False) is True and launch_step == 1:
                     restrict_room(run)
-                if getattr(run,"solo",False) is True and launch_step == 3:
+                if getattr(run, "solo", False) is True and launch_step == 3:
                     for retry in range(3):
-                        if solo_host(desktop.capture(),run.reader):
+                        if solo_host(desktop.capture(), run.reader):
                             break
-                        run.wait(.22)
-                    if not desktop.confirmed_click(normalized(point), lambda f: solo_host(f,run.reader)):
+                        run.wait(0.22)
+                    if not desktop.confirmed_click(normalized(point), lambda f: solo_host(f, run.reader)):
                         fresh = desktop.capture()
                         if travelling(fresh, run.reader):
                             run.note("Automatic transfer detected. Waiting for solo opening vote")
                             launched = True
                             last_launch = clock()
                             continue
-                        if locate(fresh,"StartStoryButton") and run.reader.line(
-                                fresh,(345,506,456,545),.75).lower()=="cancel":
-                            desktop.confirmed_click(normalized((400,526)),lambda f:
-                                bool(locate(f,"StartStoryButton")) and
-                                run.reader.line(f,(345,506,456,545),.75).lower()=="cancel")
+                        if (
+                            locate(fresh, "StartStoryButton")
+                            and run.reader.line(fresh, (345, 506, 456, 545), 0.75).lower() == "cancel"
+                        ):
+                            desktop.confirmed_click(
+                                normalized((400, 526)),
+                                lambda f: (
+                                    bool(locate(f, "StartStoryButton"))
+                                    and run.reader.line(f, (345, 506, 456, 545), 0.75).lower() == "cancel"
+                                ),
+                            )
                         raise ValueError("Solo requires You (Host) and 1/4. Start withheld.")
                     run.note("Solo host verified. Starting match")
-                    run.wait(.14)
+                    run.wait(0.14)
                 else:
                     click(Word(name, *normalized(point)), name, {1: 0.39, 2: 0.27, 3: 0.12}[launch_step])
                 last_launch = clock()
@@ -376,12 +403,17 @@ def enter_match(run):
                 run.wait(0.4)
             continue
         destination = SPECIAL_AREAS.get(target.mode)
-        if (destination and last is None and lobby and is_reference_frame(run.frame)
-                and confirmed_lobby(run.frame, run.reader)):
+        if (
+            destination
+            and last is None
+            and lobby
+            and is_reference_frame(run.frame)
+            and confirmed_lobby(run.frame, run.reader)
+        ):
             travel_area(run, destination)
             visited = True
             last = "travel"
-            run.wait(.48)
+            run.wait(0.48)
 
             continue
         visited |= bool(label(words, "areas", "area", "play"))
@@ -413,7 +445,11 @@ def enter_match(run):
             run.wait(0.35)
             continue
         mode = label(controls, target.mode, target.mode + " Mode", target.mode + "s")
-        if mode and not (destination and last == "travel") and (visited or label(words, "teleport", "areas")):
+        if (
+            mode
+            and not (destination and last == "travel")
+            and (visited or label(words, "teleport", "areas"))
+        ):
             visited = True
             click(mode, "Travel to " + target.mode)
             last = "travel"
@@ -428,7 +464,7 @@ def enter_match(run):
                 continue
         still += 1
         if last == "travel" and still % 2 == 0 and sweeps < 12:
-            desktop.walk("A" if sweeps % 4 in (0,3) else "D", .28)
+            desktop.walk("A" if sweeps % 4 in (0, 3) else "D", 0.28)
             sweeps += 1
         if still >= 44:
             raise ValueError("Could not locate a queue entrance or a recognized travel control.")

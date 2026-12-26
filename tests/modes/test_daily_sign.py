@@ -13,7 +13,7 @@ class Screens(unittest.TestCase):
         cls.reader = Reader()
 
     def frame(self, name):
-        with gameplay_image(REPORTS/(name+".png")) as f:
+        with gameplay_image(REPORTS / (name + ".png")) as f:
             return f.convert("RGB")
 
     def test_gold_sign_and_purple_doors(self):

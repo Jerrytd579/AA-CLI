@@ -42,24 +42,19 @@ class Teleport(unittest.TestCase):
         ui.add(frame=marker("VoteStartLaptop"), count=2).add(word("Wave 1", 0.5, 0.08))
         ui.enter()
         self.assertTrue(ui.run.prestart)
-        self.assertEqual(ui.index, len(ui.frames)-1)
+        self.assertEqual(ui.index, len(ui.frames) - 1)
         self.assertEqual(ui.run.transitions, 2)
         self.assertGreater(ui.time, 20)
         self.assertEqual(
             ui.desktop.lobby_click.call_args_list,
             [call(normalized(PLAY), "Play"), call(normalized(REGULAR), "Regular Stages")],
         )
-        self.assertEqual(
-            ui.desktop.walk.call_args_list, [call("WD", 4.8, stop_when=doorway, lead=.3)]
-        )
+        self.assertEqual(ui.desktop.walk.call_args_list, [call("WD", 4.8, stop_when=doorway, lead=0.3)])
         ui.desktop.menu_tick.assert_not_called()
         ui.desktop.scroll.assert_not_called()
         self.assertEqual(
             ui.desktop.click.call_args_list,
-            [
-                call(normalized(p))
-                for p in [(696, 375), (288, 308), SELECT, PLAY_HERE, START]
-            ],
+            [call(normalized(p)) for p in [(696, 375), (288, 308), SELECT, PLAY_HERE, START]],
         )
         self.assertGreater(ui.inputs[2][0], 59)
         ui.desktop.orbit.assert_not_called()
@@ -98,24 +93,26 @@ class Teleport(unittest.TestCase):
         ui = Screens()
         ui.run.level = "Magic Town Infinite"
         title = word("Select World")
-        ui.add(title, word("Walled City", .80, .53), count=3)
-        ui.add(title, word("Navy Bay", .80, .42), word("Fiend City", .81, .55))
-        ui.add(title, word("Magic Town", .8, .61))
-        ui.add(word("Magic Town", .3, .235), word("Act 3", .35, .48), count=2)
-        ui.add(word("Magic Town", .3, .235), word("Infinity", .34, .37))
-        ui.add(word("Start")).add(word("Wave 1", .5, .10))
+        ui.add(title, word("Walled City", 0.80, 0.53), count=3)
+        ui.add(title, word("Navy Bay", 0.80, 0.42), word("Fiend City", 0.81, 0.55))
+        ui.add(title, word("Magic Town", 0.8, 0.61))
+        ui.add(word("Magic Town", 0.3, 0.235), word("Act 3", 0.35, 0.48), count=2)
+        ui.add(word("Magic Town", 0.3, 0.235), word("Infinity", 0.34, 0.37))
+        ui.add(word("Start")).add(word("Wave 1", 0.5, 0.10))
         ui.enter()
         self.assertEqual(
             ui.desktop.menu_tick.call_args_list,
-            [call((.8, .53), -1), call((.81, .55), -1), call((.35, .48), 1)],
+            [call((0.8, 0.53), -1), call((0.81, 0.55), -1), call((0.35, 0.48), 1)],
         )
-        self.assertEqual(ui.desktop.click.call_args_list,
-                         [call((.8, .61)), call((.34, .37)), call(normalized(START))])
+        self.assertEqual(
+            ui.desktop.click.call_args_list,
+            [call((0.8, 0.61)), call((0.34, 0.37)), call(normalized(START))],
+        )
         ui.desktop.scroll.assert_not_called()
 
     def test_same_list_rehovers_once_and_does_not_click_wrong_level(self):
         ui = Screens()
-        ui.add(word("Select World"), word("Walled City", .84, .54), count=5)
+        ui.add(word("Select World"), word("Walled City", 0.84, 0.54), count=5)
         with self.assertRaisesRegex(ValueError, "list did not move"):
             ui.enter()
         attempts = ui.desktop.menu_tick.call_args_list
@@ -126,7 +123,7 @@ class Teleport(unittest.TestCase):
 
     def test_background_only_motion_stops_after_one_tick(self):
         ui = Screens()
-        initial = (word("Select World"), word("Walled City", .83, .54))
+        initial = (word("Select World"), word("Walled City", 0.83, 0.54))
         ui.add(*initial, count=3)
         zoom = ui.scene.copy()
         ImageDraw.Draw(zoom).rectangle((0, 65, 460, 200), fill="white")
@@ -157,8 +154,10 @@ class Teleport(unittest.TestCase):
 
     def test_wrong_visible_act_blocks_the_coordinate_click(self):
         ui = Screens()
-        ui.add(word("Select World"), word("Magic Town", .87, .625), count=3)
-        ui.add(word("Magic Town", 0.36, 0.22), word("Act 1", .36, .45), word("Act 4", 0.36, 0.51), count=2)
+        ui.add(word("Select World"), word("Magic Town", 0.87, 0.625), count=3)
+        ui.add(
+            word("Magic Town", 0.36, 0.22), word("Act 1", 0.36, 0.45), word("Act 4", 0.36, 0.51), count=2
+        )
         with self.assertRaisesRegex(ValueError, "Cannot read Act 2"):
             ui.enter()
         ui.desktop.click.assert_called_once_with(normalized((696, 375)))
@@ -166,12 +165,12 @@ class Teleport(unittest.TestCase):
     def test_direct_play_fade_to_hall_without_signs(self):
         ui = Screens()
         ui.add(word("Play", 0.1), word("0/100", 0.4)).fade(15).add(count=10)
-        ui.add(word("Select Stage"), word("Magic Town", .87, .625), count=3)
+        ui.add(word("Select Stage"), word("Magic Town", 0.87, 0.625), count=3)
         ui.add(word("Magic Town", 0.32), word("Act 2", 0.36, 0.51), count=2)
         ui.add(word("Start")).add(word("Wave 1", 0.5, 0.1))
         ui.enter()
         ui.desktop.lobby_click.assert_called_once_with(normalized(PLAY), "Play")
-        ui.desktop.walk.assert_called_once_with("WD", 4.8, stop_when=doorway, lead=.3)
+        ui.desktop.walk.assert_called_once_with("WD", 4.8, stop_when=doorway, lead=0.3)
 
     def test_hud_waits_for_cards_and_starts_new_samples_after_fade(self):
         ui = Screens()
@@ -235,9 +234,7 @@ class Teleport(unittest.TestCase):
         ui.add(word("Replay", 0.42)).fade(20).add(frame=marker("VoteStart"), count=2)
         ui.add(word("Wave 1", 0.5, 0.1))
         replay_match(ui.run)
-        self.assertEqual(
-            ui.desktop.click.call_args_list, [call((0.42, 0.5))]
-        )
+        self.assertEqual(ui.desktop.click.call_args_list, [call((0.42, 0.5))])
 
     def test_wrong_act_and_wrong_world_do_not_launch(self):
         target = Target.parse("Magic Town Act 2")

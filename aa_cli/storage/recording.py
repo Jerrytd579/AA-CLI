@@ -51,6 +51,7 @@ class Recording:
     """Keep a small sequence of observations and the actions the controller chose between
     them.
     """
+
     def __init__(self, run, folder):
         """Keep the opening, a rolling tail and a few examples of important outcomes
         separately.
@@ -169,8 +170,10 @@ class Recording:
             card_counts=self.run.card_counts,
             placement_history=list(self.placement_history),
             evidence=[item for item, _ in self.evidence.values()],
-            towers=[dict(slot=t.slot, point=t.point, maxed=t.maxed, automatic=t.automatic)
-                    for t in self.run.manager.towers],
+            towers=[
+                dict(slot=t.slot, point=t.point, maxed=t.maxed, automatic=t.automatic)
+                for t in self.run.manager.towers
+            ],
             farm_upgrades=dict(self.run.overview.farm_upgrades),
             team_upgrades=dict(self.run.overview.team_upgrades),
             popup_count=self.run.invites_closed,
@@ -195,6 +198,7 @@ class Recording:
 
 class RecordedActions(ABC):
     """Name each simple action once so recording and playback use identical argument order."""
+
     @abstractmethod
     def _send(self, name, *args):
         """Implement the action by either recording a real result or looking up a saved one."""
@@ -235,7 +239,6 @@ class RecordedActions(ABC):
     def upgrade(self):
         """Request one upgrade for the selected tower."""
         return self._send("upgrade")
-
 
     def scroll(self, point, ticks):
         """Turn the wheel by a specified number of ticks at the given point."""

@@ -5,14 +5,16 @@ game keeps its normal input and drawing behavior. Dock.sync checks the fit,
 then shares the verified window and client rectangle through DockLink. The
 driver uses that rectangle to translate a game point into a desktop click.
 """
+
 import ctypes as ct
 import logging
 from ctypes import wintypes as w
 
+from aa_cli.config.fixed import SIZE
+
 from .driver import DockLink, MonitorInfo
 from .viewport import large_enough, proportional
 from .windows import WindowsCapture
-from aa_cli.config.fixed import SIZE
 
 # Windows always measures these in physical pixels on our per-monitor-aware UI thread.
 NOACTIVATE = 0x10
@@ -27,8 +29,15 @@ TRANSPARENT = "#010203"
 
 class Placement(ct.Structure):
     """Windows' saved window position and state, used to put the player back on detach."""
-    _fields_ = [("length", w.UINT), ("flags", w.UINT), ("showCmd", w.UINT),
-                ("minimum", w.POINT), ("maximum", w.POINT), ("normal", w.RECT)]
+
+    _fields_ = [
+        ("length", w.UINT),
+        ("flags", w.UINT),
+        ("showCmd", w.UINT),
+        ("minimum", w.POINT),
+        ("maximum", w.POINT),
+        ("normal", w.RECT),
+    ]
 
 
 def coords(rect):
@@ -44,8 +53,7 @@ def on_display(work, size, origin=None):
     w, h = size
     if origin is None:
         origin = x + (width - w) // 2, y + (height - h) // 2
-    return (max(x, min(origin[0], x + width - w)),
-            max(y, min(origin[1], y + height - h)), w, h)
+    return (max(x, min(origin[0], x + width - w)), max(y, min(origin[1], y + height - h)), w, h)
 
 
 def layout(available, required):
@@ -53,13 +61,18 @@ def layout(available, required):
     and player.
     """
     # Leave room for the control panel and actual Windows borders.
-    w,h = available
-    rw,rh = required
-    for gap,head,foot,sw,sh in ((16,66,72,818,654),(8,36,0,808,636),
-                                 (8,0,0,808,636),(2,0,0,800,626),(0,0,0,800,626)):
-        sw,sh=max(sw,rw),max(sh,rh)
-        if sw+358+3*gap<=w and head+sh+gap+foot<=h:
-            return gap,head,foot,sw,sh
+    w, h = available
+    rw, rh = required
+    for gap, head, foot, sw, sh in (
+        (16, 66, 72, 818, 654),
+        (8, 36, 0, 808, 636),
+        (8, 0, 0, 808, 636),
+        (2, 0, 0, 800, 626),
+        (0, 0, 0, 800, 626),
+    ):
+        sw, sh = max(sw, rw), max(sh, rh)
+        if sw + 358 + 3 * gap <= w and head + sh + gap + foot <= h:
+            return gap, head, foot, sw, sh
     return None
 
 
@@ -71,12 +84,15 @@ def fit_rect(area, outer, visible, client, size=SIZE):
     if vw > width or vh > height:
         raise ValueError("Window borders exceed the dock. Use Detach or reduce display scaling.")
     left, top = (width - vw) // 2, (height - vh) // 2
-    return ((x + left + outer[0] - visible[0], y + top + outer[1] - visible[1],
-             outer[2] + dx, outer[3] + dy), (left, top, vw, vh))
+    return (
+        (x + left + outer[0] - visible[0], y + top + outer[1] - visible[1], outer[2] + dx, outer[3] + dy),
+        (left, top, vw, vh),
+    )
 
 
 class Native(WindowsCapture):
     """Translate between Windows window measurements and the four-number boxes used by Dock."""
+
     def __init__(self):
         """Bind the monitor, window placement and frame measurement functions."""
         super().__init__()
@@ -119,11 +135,17 @@ class Native(WindowsCapture):
     def rects(self, hwnd):
         """Measure the outer resize border, visible window and game drawing size separately."""
         outer, client, visible = w.RECT(), w.RECT(), w.RECT()
-        if not (self.user.GetWindowRect(hwnd, ct.byref(outer))
-                and self.user.GetClientRect(hwnd, ct.byref(client))):
+        if not (
+            self.user.GetWindowRect(hwnd, ct.byref(outer))
+            and self.user.GetClientRect(hwnd, ct.byref(client))
+        ):
             raise OSError("Cannot measure player window.")
-        if self.dwm.DwmGetWindowAttribute(hwnd, EXTENDED_FRAME_BOUNDS, ct.byref(visible),
-                                          ct.sizeof(visible)) != 0:
+        if (
+            self.dwm.DwmGetWindowAttribute(
+                hwnd, EXTENDED_FRAME_BOUNDS, ct.byref(visible), ct.sizeof(visible)
+            )
+            != 0
+        ):
             visible = outer
         return coords(outer), coords(visible), coords(client)[2:]
 
@@ -132,8 +154,10 @@ class Native(WindowsCapture):
         height.
         """
         client, origin = w.RECT(), w.POINT()
-        if not (self.user.GetClientRect(hwnd, ct.byref(client))
-                and self.user.ClientToScreen(hwnd, ct.byref(origin))):
+        if not (
+            self.user.GetClientRect(hwnd, ct.byref(client))
+            and self.user.ClientToScreen(hwnd, ct.byref(origin))
+        ):
             raise OSError("Cannot read the physical client position.")
         return origin.x, origin.y, client.right, client.bottom
 
@@ -151,6 +175,7 @@ class Native(WindowsCapture):
 
 class Dock:
     """Keep a fixed-size transparent opening over a normal top-level game window."""
+
     def __init__(self, root, stage, native):
         """Set up the transparent opening, remember the host and share a lock with the input
         driver.
@@ -228,15 +253,19 @@ class Dock:
         finally:
             self.adjusting = False
 
-    def fit(self,h):
+    def fit(self, h):
         """Move, remeasure and publish an opening only when the window size has settled."""
         # Re-measure on the destination monitor. Windows can change both
         # decorations and client dimensions during the first move.
         for attempt in range(6):
-            outer,visible,client = self.api.rects(h)
-            work,monitor = self.api.work(self.host)
-            display = (work,monitor,self.api.user.GetDpiForWindow(self.host),
-                       self.api.user.GetDpiForWindow(h))
+            outer, visible, client = self.api.rects(h)
+            work, monitor = self.api.work(self.host)
+            display = (
+                work,
+                monitor,
+                self.api.user.GetDpiForWindow(self.host),
+                self.api.user.GetDpiForWindow(h),
+            )
             if self.display != display:
                 self.minimum = SIZE
                 self.display = display
@@ -246,32 +275,43 @@ class Dock:
             if self.api.work(h)[1] != monitor and attempt == 0:
                 # Cross the DPI boundary before deciding that the old title
                 # bar is too tall for the laptop. Measure again after WM_DPICHANGED.
-                width = self.minimum[0]+outer[2]-client[0]
-                height = self.minimum[1]+outer[3]-client[1]
-                self.api.place(h,on_display(work,(width,height)))
+                width = self.minimum[0] + outer[2] - client[0]
+                height = self.minimum[1] + outer[3] - client[1]
+                self.api.place(h, on_display(work, (width, height)))
                 continue
-            required = tuple(visible[i+2]-client[i]+self.minimum[i] for i in range(2))
-            if self.reflow and not self.reflow(work,required):
+            required = tuple(visible[i + 2] - client[i] + self.minimum[i] for i in range(2))
+            if self.reflow and not self.reflow(work, required):
                 self.hole.place_forget()
                 self.opening = None
                 self.message = "More space needed for docking"
                 return
-            area = (self.stage.winfo_rootx(), self.stage.winfo_rooty(),
-                    self.stage.winfo_width(), self.stage.winfo_height())
-            target,opening = fit_rect(area,outer,visible,client,self.minimum)
+            area = (
+                self.stage.winfo_rootx(),
+                self.stage.winfo_rooty(),
+                self.stage.winfo_width(),
+                self.stage.winfo_height(),
+            )
+            target, opening = fit_rect(area, outer, visible, client, self.minimum)
             if target == outer:
                 break
-            self.api.place(h,target)
-            new_outer,new_visible,new_client = self.api.rects(h)
+            self.api.place(h, target)
+            new_outer, new_visible, new_client = self.api.rects(h)
             if new_client == self.minimum and new_visible == (
-                    area[0]+opening[0],area[1]+opening[1],*opening[2:]):
+                area[0] + opening[0],
+                area[1] + opening[1],
+                *opening[2:],
+            ):
                 break
-            if (attempt >= 1 and new_client == client and large_enough(client)
-                    and any(c > requested for c, requested in zip(client, self.minimum))):
+            if (
+                attempt >= 1
+                and new_client == client
+                and large_enough(client)
+                and any(c > requested for c, requested in zip(client, self.minimum))
+            ):
                 # Windows can also adjust the window origin on the same
                 # request. Learn a clamped size independently of that origin.
-                scale = max((client[0]+3)//4,(client[1]+2)//3)
-                self.minimum = (4*scale,3*scale)
+                scale = max((client[0] + 3) // 4, (client[1] + 2) // 3)
+                self.minimum = (4 * scale, 3 * scale)
         else:
             self.opening = None
             self.hole.place_forget()
@@ -338,9 +378,12 @@ class Dock:
             return
         box = self.api.client_box(h)
         left, top, width, height = self.opening
-        area = (self.stage.winfo_rootx()+left, self.stage.winfo_rooty()+top, width, height)
-        if (not proportional(box[2:]) or self.api.rects(h)[1] != area
-                or self.api.work(h)[1] != self.display[1]):
+        area = (self.stage.winfo_rootx() + left, self.stage.winfo_rooty() + top, width, height)
+        if (
+            not proportional(box[2:])
+            or self.api.rects(h)[1] != area
+            or self.api.work(h)[1] != self.display[1]
+        ):
             self.message = "Waiting for window size to settle"
             self.link.pending = True
             return
@@ -365,4 +408,3 @@ class Dock:
             if not self.valid() or not self.opening or self.link.target is None:
                 raise ValueError(self.message + ". Open one windowed Roblox player.")
             self.api.user.SetForegroundWindow(self.window.hwnd)
-

@@ -16,9 +16,14 @@ def navigation_clock(monotonic):
     clock = SimpleNamespace(monotonic=monotonic)
     with ExitStack() as stack:
         for module in (
-            "gameplay.live", "gameplay.observation", "gameplay.positioning",
-            "navigation.journey", "navigation.lobby", "navigation.party",
-            "navigation.results", "desktop.driver",
+            "gameplay.live",
+            "gameplay.observation",
+            "gameplay.positioning",
+            "navigation.journey",
+            "navigation.lobby",
+            "navigation.party",
+            "navigation.results",
+            "desktop.driver",
         ):
             stack.enter_context(patch(f"aa_cli.{module}.time", clock))
         yield

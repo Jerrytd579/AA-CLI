@@ -13,16 +13,24 @@ class Solo(unittest.TestCase):
 
     def test_host_requires_both_labels(self):
         reader = Mock()
-        for count, host, ok in [("1/4", "You (Host)", True), ("2/4", "You (Host)", False),
-                                ("1/4", "Other (Host)", False), ("", "", False)]:
+        for count, host, ok in [
+            ("1/4", "You (Host)", True),
+            ("2/4", "You (Host)", False),
+            ("1/4", "Other (Host)", False),
+            ("", "", False),
+        ]:
             reader.line.side_effect = [count, host]
             self.assertEqual(solo_host(self.frame, reader), ok)
 
     @patch("aa_cli.navigation.party.ballot")
     def test_opening_only(self, ballot):
         reader = Mock()
-        for kind, count, ok in [("start", "0/1", True), ("start", "0/2", False),
-                                ("skip", "0/1", False), ("start", "", False)]:
+        for kind, count, ok in [
+            ("start", "0/1", True),
+            ("start", "0/2", False),
+            ("skip", "0/1", False),
+            ("start", "", False),
+        ]:
             ballot.return_value = (kind, None)
             reader.line.return_value = count
             self.assertEqual(solo_vote(self.frame, reader), ok)

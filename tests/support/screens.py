@@ -66,6 +66,7 @@ def action_rows(offset=0):
 
 class Lines:
     """Stand in for the reader that normally extracts words from an image."""
+
     def __init__(self):
         """Provide editable answers for the vote, wave and full-frame reads."""
         self.full = MagicMock(return_value=[Word("Wave1", 0.24, 0.11)])

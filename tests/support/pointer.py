@@ -12,6 +12,7 @@ from aa_cli.desktop.windows import Window
 
 class CursorCase(unittest.TestCase):
     """Common test setup for the real pointer calculations with a simulated desktop."""
+
     def setUp(self):
         """Connect a negative-origin player window to a fake Windows mouse."""
         # A negative origin exercises mapping on a display left of the primary.
@@ -63,7 +64,6 @@ class CursorCase(unittest.TestCase):
         if self.position == (-1114, 397):
             ImageDraw.Draw(image).rectangle((65, 287, 105, 307), fill="white")
         return image
-
 
     def move_cursor(self, x, y):
         """Set a new physical position without sending input to Windows."""

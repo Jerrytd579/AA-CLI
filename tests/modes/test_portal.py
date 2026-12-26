@@ -20,21 +20,24 @@ class PortalSearch(unittest.TestCase):
             search_word("Shibuya District")
 
     def test_scrolled_labels(self):
-        with patch("aa_cli.modes.portal.region_words", return_value=[
-            Word("Shibuya District", .27, .5), Word("ShibuyaPortal", .45, .59)
-        ]):
+        with patch(
+            "aa_cli.modes.portal.region_words",
+            return_value=[Word("Shibuya District", 0.27, 0.5), Word("ShibuyaPortal", 0.45, 0.59)],
+        ):
             x, y = portal_card(None, None, "Shibuya Portal")
-            self.assertAlmostEqual(x, .45)
-            self.assertAlmostEqual(y, .55)
+            self.assertAlmostEqual(x, 0.45)
+            self.assertAlmostEqual(y, 0.55)
 
     @patch("aa_cli.modes.portal.player_profile", return_value=None)
     def test_use_requires_matching_title_and_green_button(self, _):
-        frame = Image.new("RGB", (800,600), "lime")
+        frame = Image.new("RGB", (800, 600), "lime")
         reader = Mock()
-        point = (332/800, 418/600)
+        point = (332 / 800, 418 / 600)
         for gap, name in ((264, "Shibuya Portal"), (242, "Puppet Portal")):
+
             def line(image, box, threshold):
-                return {407:"Use", 418-gap-11:name}.get(box[1], "")
+                return {407: "Use", 418 - gap - 11: name}.get(box[1], "")
+
             reader.line.side_effect = line
             self.assertTrue(verified_use(frame, reader, name, point))
             self.assertFalse(verified_use(frame, reader, "Noble Portal", point))

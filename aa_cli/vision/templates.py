@@ -1,8 +1,10 @@
 """Conservative region matching for PNGs. Regions use reference-frame coordinates."""
+
 import hashlib
 import json
 import re
 from dataclasses import dataclass
+
 from PIL import Image, ImageChops, ImageStat
 
 from aa_cli.storage.files import read_json, write_bytes
@@ -13,6 +15,7 @@ class Candidate:
     """One expected image patch, its label, and the region of the original screenshot it came
     from.
     """
+
     region: str
     label: str
     size: tuple
@@ -27,7 +30,9 @@ def candidate(region, label, frame, box):
     if not label.strip() or label.lower() == "unknown":
         raise ValueError("Choose a distinctive label")
     x, y, right, bottom = box
-    if not (0 <= x <= right - 8 and 0 <= y <= bottom - 8 and right <= frame.width and bottom <= frame.height):
+    if not (
+        0 <= x <= right - 8 and 0 <= y <= bottom - 8 and right <= frame.width and bottom <= frame.height
+    ):
         raise ValueError("Region must fit the frame and be at least 8 by 8 pixels")
     patch = frame.crop(box).convert("RGB").resize((32, 32), Image.Resampling.BILINEAR)
     # Standard deviation describes how much the pixel values vary. A nearly solid color
@@ -68,7 +73,7 @@ def load_templates(directory):
     return result
 
 
-def recognize(frame, templates, threshold=.93, margin=.04):
+def recognize(frame, templates, threshold=0.93, margin=0.04):
     """Scores are normalized pixel similarity, not probabilities."""
     scores = {}
     for c in templates:
@@ -76,9 +81,11 @@ def recognize(frame, templates, threshold=.93, margin=.04):
         w, h = c.size
         # Scale the saved box for a larger or smaller image of the same shape. A change in
         # aspect ratio may shift the interface, so skip that example.
-        if abs((frame.width / frame.height) / (w / h) - 1) > .015:
+        if abs((frame.width / frame.height) / (w / h) - 1) > 0.015:
             continue
-        box = tuple(round(v * (frame.height / h if i % 2 else frame.width / w)) for i, v in enumerate(c.box))
+        box = tuple(
+            round(v * (frame.height / h if i % 2 else frame.width / w)) for i, v in enumerate(c.box)
+        )
         if box[2] <= box[0] or box[3] <= box[1]:
             continue
         patch = frame.crop(box).convert("RGB").resize((32, 32), Image.Resampling.BILINEAR)

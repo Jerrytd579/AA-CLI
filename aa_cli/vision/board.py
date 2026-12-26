@@ -15,10 +15,10 @@ from statistics import median
 import numpy as np
 from PIL import Image, ImageChops, ImageFilter
 
-from .minimap import read_route, route_lane
-from aa_cli.vision.reading import is_reference_frame
-from aa_cli.vision.reading import same_reference_size
 from aa_cli.config.fixed import SIZE, normalized
+from aa_cli.vision.reading import is_reference_frame, same_reference_size
+
+from .minimap import read_route, route_lane
 
 
 def enemy_lane(frame, size, bounds):
@@ -121,7 +121,9 @@ def arrow_lane(samples, frame, size, bounds):
     if len(samples) < 4 or frame.size != SIZE:
         return set()
     import cv2
+
     from .pose import aligned, terrain_pose
+
     if not aligned(terrain_pose(samples[0], frame)):
         return set()
     tracks = []
@@ -133,12 +135,19 @@ def arrow_lane(samples, frame, size, bounds):
         # Extract bright cores separately. Merging them with the halo
         # turned a 480-pixel arrow into a 950-pixel blob on Sand Village.
         marks = []
-        for mask in (light > 224, (light > 160) & (rgb[:,:,1] >= 185) & (rgb[:,:,2] >= 185)):
+        for mask in (light > 224, (light > 160) & (rgb[:, :, 1] >= 185) & (rgb[:, :, 2] >= 185)):
             stats = cv2.connectedComponentsWithStats(mask.astype(np.uint8))[2]
-            for x,y,w,h,n in stats[1:]:
-                if (80 < x < 775 and 60 < y < 482 and not (280<x<510 and y<180) and 160 <= n <= 680
-                        and 15 <= min(w,h) and 22 <= max(w,h) <= 46 and .28 < n/(w*h) < .74):
-                    center = int(x+w//2), int(y+h//2)
+            for x, y, w, h, n in stats[1:]:
+                if (
+                    80 < x < 775
+                    and 60 < y < 482
+                    and not (280 < x < 510 and y < 180)
+                    and 160 <= n <= 680
+                    and 15 <= min(w, h)
+                    and 22 <= max(w, h) <= 46
+                    and 0.28 < n / (w * h) < 0.74
+                ):
+                    center = int(x + w // 2), int(y + h // 2)
                     if all(dist(center, other) > 8 for other in marks):
                         marks.append(center)
         tracks.append(marks)
@@ -148,33 +157,35 @@ def arrow_lane(samples, frame, size, bounds):
     for i, group in enumerate(tracks):
         for p in group:
             for gap in (1, 2):
-                if i+gap >= len(tracks):
+                if i + gap >= len(tracks):
                     break
-                near = sorted((dist(p,q),q) for q in tracks[i+gap])
+                near = sorted((dist(p, q), q) for q in tracks[i + gap])
                 if near and near[0][0] < 9:
                     break
-                if near and 12*gap <= near[0][0] <= 65*gap:
-                    points.update((p,near[0][1]))
+                if near and 12 * gap <= near[0][0] <= 65 * gap:
+                    points.update((p, near[0][1]))
                     break
     if len(points) < 5:
         return set()
     mask = np.zeros(size[::-1], np.uint8)
+
     def grid(p):
         """Project an opening arrow point into the lane grid."""
-        return (int(p[0]*size[0]/800), int(p[1]*size[1]/600))
+        return (int(p[0] * size[0] / 800), int(p[1] * size[1] / 600))
+
     for p in points:
         for q in points:
-            if p < q and dist(p,q) <= 102:
+            if p < q and dist(p, q) <= 102:
                 cv2.line(mask, grid(p), grid(q), 1, 3)
-    l,t,r,b = bounds
+    l, t, r, b = bounds
     # Measure the complete track before clipping. A bend can enter
     # from beyond the safe click bounds (Snowy Town).
     _, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
     lane = set()
-    for i, (x,y,w,h,n) in enumerate(stats[1:], 1):
-        if max(w,h) >= 17 and sum(labels[grid(p)[1],grid(p)[0]] == i for p in points) >= 4:
-            ys,xs = np.nonzero(labels == i)
-            visible = {(int(i), int(j)) for i,j in zip(xs,ys) if l <= i < r and t <= j < b}
+    for i, (x, y, w, h, n) in enumerate(stats[1:], 1):
+        if max(w, h) >= 17 and sum(labels[grid(p)[1], grid(p)[0]] == i for p in points) >= 4:
+            ys, xs = np.nonzero(labels == i)
+            visible = {(int(i), int(j)) for i, j in zip(xs, ys) if l <= i < r and t <= j < b}
             if visible and max(np.ptp(axis) for axis in zip(*visible)) >= 10:
                 lane.update(visible)
     return lane
@@ -202,7 +213,7 @@ def detect_board(frames, *, early_route=None, report=None, arrows=()):
             report.update(source="Opening arrows")
         # Merge the two estimates only with substantial overlap. Otherwise the more direct
         # arrow trace wins.
-        if lane and len(traced & lane) >= .65 * len(traced):
+        if lane and len(traced & lane) >= 0.65 * len(traced):
             traced |= lane
             if report is not None:
                 report.update(source="Opening arrows + minimap")
@@ -222,32 +233,32 @@ def detect_board(frames, *, early_route=None, report=None, arrows=()):
 
 def dim_road(small, bounds):
     """Storm Hideout's brown road is only slightly brighter than the blue ground."""
-    l,t,r,b = bounds
-    rgb = np.asarray(small,dtype=np.int16)[t:b,l:r]
-    if np.median(rgb)>40:
+    l, t, r, b = bounds
+    rgb = np.asarray(small, dtype=np.int16)[t:b, l:r]
+    if np.median(rgb) > 40:
         return set()
-    red,green,blue = rgb.transpose(2,0,1)
-    mask = (red>green+8)&(red>blue+1)&(red<82)&(green<50)
+    red, green, blue = rgb.transpose(2, 0, 1)
+    mask = (red > green + 8) & (red > blue + 1) & (red < 82) & (green < 50)
     lane = set()
     visited = set()
     axes = set()
-    for y,x in zip(*np.nonzero(mask)):
-        point = (int(x)+l,int(y)+t)
+    for y, x in zip(*np.nonzero(mask)):
+        point = (int(x) + l, int(y) + t)
         if point in visited:
             continue
         region = {point}
         queue = [point]
-        for a,c in queue:
-            for i,j in ((a-1,c),(a+1,c),(a,c-1),(a,c+1)):
-                if l<=i<r and t<=j<b and mask[j-t,i-l] and (i,j) not in region:
-                    region.add((i,j))
-                    queue.append((i,j))
+        for a, c in queue:
+            for i, j in ((a - 1, c), (a + 1, c), (a, c - 1), (a, c + 1)):
+                if l <= i < r and t <= j < b and mask[j - t, i - l] and (i, j) not in region:
+                    region.add((i, j))
+                    queue.append((i, j))
         visited.update(region)
-        width,height = (max(v)-min(v)+1 for v in zip(*region))
-        if max(width,height)>=12 and 2<=min(width,height)<=5 and len(region)>=22:
+        width, height = (max(v) - min(v) + 1 for v in zip(*region))
+        if max(width, height) >= 12 and 2 <= min(width, height) <= 5 and len(region) >= 22:
             lane.update(region)
-            axes.add(width>height)
-    return lane if len(axes)==2 else set()
+            axes.add(width > height)
+    return lane if len(axes) == 2 else set()
 
 
 def terrain_lane(frames, small, bounds, report):
@@ -260,7 +271,7 @@ def terrain_lane(frames, small, bounds, report):
     l, t, r, b = bounds
     # A wide absolute tolerance merges dim roads with adjacent grass
     # and rooftops. Scale it down on low-luminance views.
-    interior = np.asarray(small.convert("L"))[t:b,l:r]
+    interior = np.asarray(small.convert("L"))[t:b, l:r]
     # The median is a typical brightness in the play area. On a dark map even a small color
     # difference can distinguish two surfaces.
     tolerance = 20 if np.median(interior) < 65 else 32
@@ -321,7 +332,7 @@ def terrain_lane(frames, small, bounds, report):
         if report is not None:
             report.update(source="Enemy health bars" if lane else "Unconfirmed")
         if not lane:
-            lane = dim_road(small,bounds)
+            lane = dim_road(small, bounds)
             if lane and report is not None:
                 report.update(source="Dim road edges")
         if not lane:
@@ -426,7 +437,7 @@ def open_ground(frame, tried, anchors):
             gap = min(dist((x, y), q) for q in group)
             if gap < 31:
                 continue
-            patch = gray[y-12:y+12, x-12:x+12]
+            patch = gray[y - 12 : y + 12, x - 12 : x + 12]
             score = float(patch.std()) + 0.10 * gap
             scores.append((score, x, y))
     result = []
@@ -471,9 +482,14 @@ class LaneCoverage:
         # Roughly 54 px on the normalized client. Expand only if no
         # remaining legal candidate is beside the route.
         cols, rows = self.size
-        near = [p for p in candidates if any(
-            (i+.5-p[0]*cols)**2 + (j+.5-p[1]*rows)**2 <= 7**2
-            for i,j in self.reach[p])]
+        near = [
+            p
+            for p in candidates
+            if any(
+                (i + 0.5 - p[0] * cols) ** 2 + (j + 0.5 - p[1] * rows) ** 2 <= 7**2
+                for i, j in self.reach[p]
+            )
+        ]
         return near or [p for p in candidates if self.reach[p]] or candidates
 
     def best(self, candidates):
@@ -490,16 +506,23 @@ def preview_road(before, preview, *, edges=False):
     if not same_reference_size(before, preview):
         return None
     size = (104, 78)
+
     def small(frame):
         """Reduce two views to the same grid so road highlights can be compared cell by cell."""
         return frame.convert("RGB").resize(size, Image.Resampling.BOX)
+
     base = small(before)
     r, g, b = np.asarray(small(preview), dtype=int).transpose(2, 0, 1)
-    red = (r > (135 if edges else 175)) & (r > g + 95) & (r > b + 55) & (r > np.asarray(base)[:,:,0].astype(int) + 65)
+    red = (
+        (r > (135 if edges else 175))
+        & (r > g + 95)
+        & (r > b + 55)
+        & (r > np.asarray(base)[:, :, 0].astype(int) + 65)
+    )
     # A distant bend may be clipped by the HUD. Expand detection only,
     # retaining the original safe bounds for actual placement clicks.
-    red[:9 if edges else 14] = red[59:] = False
-    red[:, :7 if edges else 16] = red[:, 97 if edges else 88:] = False
+    red[: 9 if edges else 14] = red[59:] = False
+    red[:, : 7 if edges else 16] = red[:, 97 if edges else 88 :] = False
     # Cut out patches with a solid 7-cell core. Roads span about 3-5 cells.
     mask = Image.fromarray(red.astype("uint8") * 255)
     broad = mask.filter(ImageFilter.MinFilter(7)).filter(ImageFilter.MaxFilter(9))
@@ -510,20 +533,27 @@ def preview_road(before, preview, *, edges=False):
         todo = [remaining.pop()]
         group = set(todo)
         for x, y in todo:
-            for q in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+            for q in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
                 if q in remaining:
                     group.add(q)
                     todo.append(q)
                     remaining.remove(q)
         xs, ys = zip(*group)
-        w, h = max(xs)-min(xs)+1, max(ys)-min(ys)+1
-        if max(w,h) >= (10 if edges else 19) and (1.25 if edges else 2)*(w+h) <= len(group) <= 5*(w+h) and (
-                min(w,h) <= 5 or len(group) < .55*w*h):
+        w, h = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+        if (
+            max(w, h) >= (10 if edges else 19)
+            and (1.25 if edges else 2) * (w + h) <= len(group) <= 5 * (w + h)
+            and (min(w, h) <= 5 or len(group) < 0.55 * w * h)
+        ):
             lanes.append(group)
     if not lanes:
         return None
-    lane = min(lanes, key=lambda group: min(dist(p,(52,39)) for p in group)) if edges else max(lanes,key=len)
-    return rank_sites(base, lane, (16,15,88,58))
+    lane = (
+        min(lanes, key=lambda group: min(dist(p, (52, 39)) for p in group))
+        if edges
+        else max(lanes, key=len)
+    )
+    return rank_sites(base, lane, (16, 15, 88, 58))
 
 
 def supported_lane(lane):
@@ -531,46 +561,49 @@ def supported_lane(lane):
     cells = set(lane)
     if len(cells) < 6:
         return cells
-    linked = {p for p in cells if any((p[0]+dx,p[1]+dy) in cells
-              for dx in (-1,0,1) for dy in (-1,0,1) if dx or dy)}
-    return linked if len(linked) >= max(5, len(cells)*.65) else cells
+    linked = {
+        p
+        for p in cells
+        if any((p[0] + dx, p[1] + dy) in cells for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)
+    }
+    return linked if len(linked) >= max(5, len(cells) * 0.65) else cells
 
 
 def interior_target(pixels):
     """At the end of a lane, follow its supported section away from spawn."""
-    near = [(x-400,y-300) for x,y in pixels if 45 <= dist((x,y),(400,300)) <= 205]
-    if len(near)<8:
+    near = [(x - 400, y - 300) for x, y in pixels if 45 <= dist((x, y), (400, 300)) <= 205]
+    if len(near) < 8:
         return None
     # A through-road has substantial support behind the avatar too.
-    ux=sum(x/dist((x,y),(0,0)) for x,y in near)
-    uy=sum(y/dist((x,y),(0,0)) for x,y in near)
-    length=dist((ux,uy),(0,0))
-    if length < .72*len(near):
+    ux = sum(x / dist((x, y), (0, 0)) for x, y in near)
+    uy = sum(y / dist((x, y), (0, 0)) for x, y in near)
+    length = dist((ux, uy), (0, 0))
+    if length < 0.72 * len(near):
         return None
-    ux,uy=ux/length,uy/length
-    forward=[(x,y) for x,y in near if x*ux+y*uy>0]
-    if not all(any(lo<=dist(p,(0,0))<lo+36 for p in forward) for lo in (45,81,117)):
+    ux, uy = ux / length, uy / length
+    forward = [(x, y) for x, y in near if x * ux + y * uy > 0]
+    if not all(any(lo <= dist(p, (0, 0)) < lo + 36 for p in forward) for lo in (45, 81, 117)):
         return None
-    x,y=min(forward,key=lambda p:dist(p,(137*ux,137*uy)))
-    if dist((x,y),(0,0))<95:
+    x, y = min(forward, key=lambda p: dist(p, (137 * ux, 137 * uy)))
+    if dist((x, y), (0, 0)) < 95:
         return None
     return normalized((400 + x, 300 + y))
 
 
 def walk_target(lane, size):
     """Nearest visible lane edge, stopping short on the avatar side."""
-    w,h = size
-    pixels = [((x+.5)*800/w,(y+.5)*600/h) for x,y in sorted(supported_lane(lane))]
+    w, h = size
+    pixels = [((x + 0.5) * 800 / w, (y + 0.5) * 600 / h) for x, y in sorted(supported_lane(lane))]
     if not pixels:
         return None
-    x,y = min(pixels,key=lambda p:dist(p,(400,300)))
-    distance = dist((x,y),(400,300))
+    x, y = min(pixels, key=lambda p: dist(p, (400, 300)))
+    distance = dist((x, y), (400, 300))
     if distance <= 115:
         return interior_target(pixels) if distance <= 65 else None
-    scale = min(190,distance-44)/distance
+    scale = min(190, distance - 44) / distance
     # Shorten the step along the same ray to avoid the HUD.
     if y != 300:
-        scale = min(scale, (170 if y < 300 else 145)/abs(y-300))
-    px,py = 400+(x-400)*scale,300+(y-300)*scale
+        scale = min(scale, (170 if y < 300 else 145) / abs(y - 300))
+    px, py = 400 + (x - 400) * scale, 300 + (y - 300) * scale
     if 160 < px < 630 and 125 < py < 454:
-        return float(px/800),float(py/600)
+        return float(px / 800), float(py / 600)

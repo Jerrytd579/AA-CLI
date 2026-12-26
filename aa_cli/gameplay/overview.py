@@ -14,17 +14,14 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
 
+from aa_cli.config.fixed import SIZE, hotbar_center, normalized
 from aa_cli.vision.field import MatchOver, amount
-from aa_cli.vision.reading import Word
-from aa_cli.config.fixed import normalized
 from aa_cli.vision.match_hud import outlined_price
+from aa_cli.vision.reading import Word, is_reference_frame, read_key, supports_lines
 from aa_cli.vision.signals import FIELD
 from aa_cli.vision.text import key
+
 from .squad import currency_slots
-from aa_cli.vision.reading import supports_lines
-from aa_cli.vision.reading import is_reference_frame
-from aa_cli.vision.reading import read_key
-from aa_cli.config.fixed import SIZE, hotbar_center
 
 TITLE = (550, 49, 774, 88)
 # Roblox draws its own cursor over hovered text. Keep its tip on the
@@ -55,13 +52,16 @@ def arrow(frame, opened):
         y, u = np.nonzero(np.asarray(mask) == 2)
         # Hover tints the F blue and separates the yellow triangle into
         # two pieces. Retain only substantial pieces inside the tab.
-        if (len(y) >= 45 and u.min() >= 3 and u.max() <= 36
-                and y.min() >= 3 and y.max() <= 46):
+        if len(y) >= 45 and u.min() >= 3 and u.max() <= 36 and y.min() >= 3 and y.max() <= 46:
             parts.append((y, u))
             y, u = (np.concatenate(axis) for axis in zip(*parts))
-        if (225 <= len(y) <= 530 and 20 <= np.ptp(u) <= 31 and 28 <= np.ptp(y) <= 42
-                and abs((int(u.min()) + int(u.max())) / 2 - 20) <= 5
-                and abs((int(y.min()) + int(y.max())) / 2 - 25) <= 4):
+        if (
+            225 <= len(y) <= 530
+            and 20 <= np.ptp(u) <= 31
+            and 28 <= np.ptp(y) <= 42
+            and abs((int(u.min()) + int(u.max())) / 2 - 20) <= 5
+            and abs((int(y.min()) + int(y.max())) / 2 - 25) <= 4
+        ):
             return normalized((x, 300))
         ImageDraw.floodfill(mask, seed, 0)
     return None
@@ -71,8 +71,10 @@ def overview_visible(frame, reader):
     """Require the open tab shape and title before treating the right side as a drawer."""
     if not arrow(frame, True) or not supports_lines(reader):
         return False
-    return any(read_key(reader, frame, box, 0.84) == "unitoverview"
-               for box in (TITLE, (553, 52, 767, 86), (555, 48, 765, 90)))
+    return any(
+        read_key(reader, frame, box, 0.84) == "unitoverview"
+        for box in (TITLE, (553, 52, 767, 86), (555, 48, 765, 90))
+    )
 
 
 def auto_state(frame, reader):
@@ -132,6 +134,7 @@ def portrait(frame, x, y, radius):
 @dataclass(frozen=True)
 class Row:
     """One visible overview tile with a button center, identity and optional cost."""
+
     x: int
     y: int
     slot: int
@@ -177,7 +180,7 @@ def same_page(before, after):
     a, b = rows(before), rows(after)
     if not a or len(a) != len(b):
         return False
-    return all(x == u and abs(y-v) <= 3 for (x, y), (u, v) in zip(sorted(a), sorted(b)))
+    return all(x == u and abs(y - v) <= 3 for (x, y), (u, v) in zip(sorted(a), sorted(b)))
 
 
 def green_button(frame, x, y):
@@ -190,7 +193,7 @@ def green_button(frame, x, y):
 def progress_width(frame, row):
     """Filled upgrade segments remain visible even on a clipped bottom row."""
     x, y = row.x, row.y
-    band = frame.crop((x-82, y+40, x+29, min(437, y+49)))
+    band = frame.crop((x - 82, y + 40, x + 29, min(437, y + 49)))
     r, g, b = np.moveaxis(np.asarray(band.convert("RGB")), 2, 0)
     return int(((r < 50) & (g > 218) & (b < 60)).sum(axis=1).max(initial=0))
 
@@ -220,6 +223,7 @@ class DrawerUnavailable(ValueError):
 
 class Overview:
     """Control the scrollable team list separately from the left-hand tower panel."""
+
     def __init__(self, run):
         """Start a match with no cached portraits or completed upgrade passes."""
         self.run = run
@@ -268,9 +272,13 @@ class Overview:
             return scores[0][1]
         # After all farms reach Max the name is only used for team attribution.
         # Small labels are often garbled. Require a distinct portrait winner.
-        if (self.economy_done and len(scores) > 1 and scores[0][0] >= 0.50
-                and scores[0][0] - scores[1][0] >= 0.20
-                and scores[0][1] not in currency_slots(self.run.units)):
+        if (
+            self.economy_done
+            and len(scores) > 1
+            and scores[0][0] >= 0.50
+            and scores[0][0] - scores[1][0] >= 0.20
+            and scores[0][1] not in currency_slots(self.run.units)
+        ):
             return scores[0][1]
         if scores[0][0] >= 0.60 and scores[0][1] in currency_slots(self.run.units):
             for inset in (8, 12):
@@ -325,13 +333,13 @@ class Overview:
             # The hover tint and cursor can mask the F. The unoccluded
             # left half must retain the already verified triangle outline.
             x = 493 if opened else 775
-            box = (x-12,286,x+4,314)
-            a, b = (np.asarray(f.crop(box).convert("L")) for f in (frame,fresh))
-            return bool((a < 55).sum() >= 45 and ((a < 55) == (b < 55)).mean() > .84)
+            box = (x - 12, 286, x + 4, 314)
+            a, b = (np.asarray(f.crop(box).convert("L")) for f in (frame, fresh))
+            return bool((a < 55).sum() >= 45 and ((a < 55) == (b < 55)).mean() > 0.84)
 
         sent = r.desktop.confirmed_click(point, still, settle=0.09)
         if getattr(r, "final_audit", False) is True:
-            r.desktop.aim((.57,.30))
+            r.desktop.aim((0.57, 0.30))
             r.desktop.nudge()
         if sent:
             r.wait(0.38)
@@ -500,9 +508,14 @@ class Overview:
         """Repeat only on a verified green Upg control. No price or balance OCR."""
         r = self.run
         income = row.slot in currency_slots(r.units)
-        if (r.phase != "overview" or not r.deployed() or row.slot not in r.capped
-                or income == team or (team and not self.economy_done)
-                or auto_state(source, r.reader) is not team):
+        if (
+            r.phase != "overview"
+            or not r.deployed()
+            or row.slot not in r.capped
+            or income == team
+            or (team and not self.economy_done)
+            or auto_state(source, r.reader) is not team
+        ):
             return False
         x, y = row.x, row.y
         if (x, y) not in rows(source) or not green_button(source, x, y):
@@ -512,17 +525,17 @@ class Overview:
         switch = (545, 450, 622, 465)
         title = (558, 55, 764, 84)
         baseline = [source.crop(box).convert("RGB") for box in (switch, title)]
-        face = portrait(source, x-56, y+11, 22)
+        face = portrait(source, x - 56, y + 11, 22)
 
         def matches(f):
             """Compare the current face to the target or verify the same slot again."""
-            if team and float(face @ portrait(f, x-56, y+11, 22)) >= 0.84:
+            if team and float(face @ portrait(f, x - 56, y + 11, 22)) >= 0.84:
                 return True
             return self.identify(f, x, y) == row.slot
 
         def valid(f):
             """Require the same visible row, unit and enabled button for every purchase."""
-            if not any(cx == x and abs(cy-y) <= 3 for cx, cy in rows(f)):
+            if not any(cx == x and abs(cy - y) <= 3 for cx, cy in rows(f)):
                 return False
             for box, ref in zip((switch, title), baseline):
                 delta = ImageChops.difference(ref, f.crop(box).convert("RGB"))
@@ -530,7 +543,7 @@ class Overview:
                     return False
             return bool(green_button(f, x, y) and matches(f))
 
-        point = normalized((x+12, y+3))
+        point = normalized((x + 12, y + 3))
         start = width = progress_width(source, row)
         misses = sent = 0
         for _ in range(10):
@@ -557,9 +570,11 @@ class Overview:
         if not sent:
             return False
         for attempt in range(3):
-            if (overview_visible(after, r.reader)
-                    and any(cx == x and abs(cy-y) <= 3 for cx, cy in rows(after))
-                    and matches(after)):
+            if (
+                overview_visible(after, r.reader)
+                and any(cx == x and abs(cy - y) <= 3 for cx, cy in rows(after))
+                and matches(after)
+            ):
                 break
             r.wait(0.10)
             after = self.read()
@@ -574,8 +589,9 @@ class Overview:
         result = "Max" if maxed else ("advanced" if advanced else "waiting for income")
         self.note(f"Slot {row.slot} | {sent} upgrade clicks | {result}")
         if r.recording is not None:
-            r.recording.remember(f"upgrade-{row.slot}", after, slot=row.slot, clicks=sent,
-                                 progress=[start, end], maxed=maxed)
+            r.recording.remember(
+                f"upgrade-{row.slot}", after, slot=row.slot, clicks=sent, progress=[start, end], maxed=maxed
+            )
         return advanced
 
     def team_pass(self):
@@ -600,7 +616,9 @@ class Overview:
                 if not self.burst(Row(x, y, slot, None), frame, team=True):
                     return
                 frame = r.frame
-            if not r.desktop.confirmed_menu_tick(LIST, self.direction, lambda f: overview_visible(f, r.reader)):
+            if not r.desktop.confirmed_menu_tick(
+                LIST, self.direction, lambda f: overview_visible(f, r.reader)
+            ):
                 return
             r.wait(0.24)
             if same_page(frame, self.read()):
@@ -627,8 +645,9 @@ class Overview:
             missing = 0
             page = self.targets(f, needed)
             if r.recording is not None:
-                r.recording.remember("currency-upgrades", f,
-                                     cards=[(row.slot, row.x, row.y, row.price) for row in page])
+                r.recording.remember(
+                    "currency-upgrades", f, cards=[(row.slot, row.x, row.y, row.price) for row in page]
+                )
             # Use the largest count seen together, never double-count the
             # same card on overlapping pages or after an income wait.
             seen = Counter(row.slot for row in page if row.price == 0)
@@ -636,8 +655,15 @@ class Overview:
             if all(maxed[s] >= n for s, n in needed.items()):
                 return
             # Find an actionable income row before pausing the team.
-            pending = next((row for row in page if maxed[row.slot] < needed[row.slot]
-                            and (green_button(f, row.x, row.y) if r.visual_mode else row.price)), None)
+            pending = next(
+                (
+                    row
+                    for row in page
+                    if maxed[row.slot] < needed[row.slot]
+                    and (green_button(f, row.x, row.y) if r.visual_mode else row.price)
+                ),
+                None,
+            )
             if time.monotonic() - last > 480:
                 raise ValueError("No currency upgrade confirmed for eight minutes.")
             if pending:

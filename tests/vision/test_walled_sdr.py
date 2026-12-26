@@ -1,4 +1,5 @@
 """Regression checks from Walled City Infinite with HDR disabled."""
+
 import unittest
 
 from PIL import Image
@@ -13,8 +14,8 @@ from tests.support.files import REPORTS, gameplay_image
 
 class Placement(unittest.TestCase):
     def test_prefer_near_even_if_distant_sites_rank_first(self):
-        near = (.5, .48)
-        sites = [(.2, .4)] * 9 + [near]
+        near = (0.5, 0.48)
+        sites = [(0.2, 0.4)] * 9 + [near]
         coverage = LaneCoverage({(50, i) for i in range(35, 44)}, (104, 78), [])
         self.assertEqual(coverage.best(sites), near)
         self.assertEqual(coverage.best(sites[:1]), sites[0])
@@ -41,7 +42,7 @@ class Captures(unittest.TestCase):
         self.assertEqual(settings_step(replay), 1)
         self.assertIsNone(spawn_button(fast_panel(replay, self.reader), replay))
         f = self.frame("wc-settings3")
-        self.assertEqual(spawn_button(fast_panel(f, self.reader), f), (524/800, 315/600))
+        self.assertEqual(spawn_button(fast_panel(f, self.reader), f), (524 / 800, 315 / 600))
 
     def test_opening(self):
         frame = self.frame("w3-team")
@@ -60,12 +61,14 @@ class Captures(unittest.TestCase):
 
     def test_sdr_panel_landmarks(self):
         from aa_cli.vision.signals import tower_close_visible
+
         for name in ("w2-panel6", "w3-panel6", "w3-panel4"):
             self.assertTrue(tower_close_visible(self.frame(name)))
         self.assertFalse(tower_close_visible(self.frame("w3-team")))
 
     def test_real_ant_spawn_hover(self):
         from aa_cli.navigation.spawn import same_spawn_action
+
         before = self.frame("spawn-before")
         hover = self.frame("spawn-hover")
         point = spawn_button(fast_panel(before, self.reader), before)

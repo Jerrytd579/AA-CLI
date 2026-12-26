@@ -9,6 +9,7 @@ import logging
 import threading
 
 from aa_cli.storage.diagnostics import diagnostic
+
 from .placement import PlacementSession
 from .simulation import CONTEXT, SimulatedMatch
 
@@ -17,6 +18,7 @@ TARGETS = {"Aster": 3, "Birch": 1, "Cinder": 1, "Dune": 2}
 
 class Controller:
     """Lock serializes each offline engine transaction with user control commands."""
+
     def __init__(self, settings, store):
         """Start an idle worker. Its event lets close() interrupt the wait between steps."""
         self.settings = settings
@@ -34,7 +36,9 @@ class Controller:
         with self.lock:
             if self.state in ("running", "paused"):
                 raise ValueError("Stop the current session before starting a new one")
-            backend = SimulatedMatch(threshold=self.settings.min_similarity, margin=self.settings.min_margin)
+            backend = SimulatedMatch(
+                threshold=self.settings.min_similarity, margin=self.settings.min_margin
+            )
             self.session = PlacementSession(backend, self.store, CONTEXT, TARGETS, discover)
             self.state = "paused" if manual else "running"
             self.message = "Started simulated placement " + ("discovery" if discover else "strategy")
@@ -66,7 +70,12 @@ class Controller:
             self.state, self.message = "blocked", str(exc)
             logging.exception("Simulation halted")
             try:
-                path = diagnostic(self.settings, self.session.backend.screen, "sim-blocked", {"reason": str(exc), "source": "simulation"})
+                path = diagnostic(
+                    self.settings,
+                    self.session.backend.screen,
+                    "sim-blocked",
+                    {"reason": str(exc), "source": "simulation"},
+                )
                 self.message += f" | {path}"
             except OSError:
                 logging.exception("Unable to save diagnostic")
@@ -100,7 +109,9 @@ class Controller:
             rows = [f"Simulated match | cash {view.cash}"]
             for s in view.team:
                 cap = self.session.caps.get(s.unit, "?")
-                rows.append(f"Slot {s.number}: {s.unit:<8} {s.terrain:<6} cost {s.price:<4} placed {s.count}  cap {cap}  strategy target {TARGETS.get(s.unit, 1)}")
+                rows.append(
+                    f"Slot {s.number}: {s.unit:<8} {s.terrain:<6} cost {s.price:<4} placed {s.count}  cap {cap}  strategy target {TARGETS.get(s.unit, 1)}"
+                )
             return "\n".join(rows)
 
     def close(self):

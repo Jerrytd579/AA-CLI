@@ -6,8 +6,9 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image
 
-from .field import Card, HudPending, amount
 from aa_cli.vision.reading import is_reference_frame
+
+from .field import Card, HudPending, amount
 
 # Five scanlines, 0 (outline) to 4 (bright ink). At this size some glyphs
 # rasterize a pixel wider depending on their subpixel position in the label.
@@ -70,12 +71,12 @@ def outlined_price(frame, x, y):
         ys = np.flatnonzero(a[:, 23:].any(axis=1))
         if not len(ys) or not 4 <= ys[0] <= 8 or ys[-1] - ys[0] != 6:
             return None
-        cols = tuple(map(int, (2 ** np.arange(7)) @ a[ys[0]:ys[0] + 7]))
+        cols = tuple(map(int, (2 ** np.arange(7)) @ a[ys[0] : ys[0] + 7]))
         # The U and colon must be present to the left of the digits.
-        if 108 not in cols[19:24] or not any(cols[i:i+4] == (31, 63, 96, 96) for i in range(1, 7)):
+        if 108 not in cols[19:24] or not any(cols[i : i + 4] == (31, 63, 96, 96) for i in range(1, 7)):
             return None
         end = max(i for i, val in enumerate(cols) if val) + 1
-        suffix = next((s for s in _UPGRADE_SUFFIX if cols[end-len(s):end] == s), None)
+        suffix = next((s for s in _UPGRADE_SUFFIX if cols[end - len(s) : end] == s), None)
         if not suffix:
             return None
         end -= len(suffix)
@@ -87,10 +88,16 @@ def outlined_price(frame, x, y):
             if not cols[start]:
                 start += 1
                 continue
-            matches = [(sum((left ^ right).bit_count() for left, right in zip(cols[start:], glyph)),
-                        digit, len(glyph))
-                       for digit, shapes in _UPGRADE_INK.items() for glyph in shapes
-                       if start + len(glyph) <= end]
+            matches = [
+                (
+                    sum((left ^ right).bit_count() for left, right in zip(cols[start:], glyph)),
+                    digit,
+                    len(glyph),
+                )
+                for digit, shapes in _UPGRADE_INK.items()
+                for glyph in shapes
+                if start + len(glyph) <= end
+            ]
             if not matches:
                 return None
             errors, digit, width = min(matches)
@@ -145,6 +152,7 @@ def _local_amount(text):
 
 def _cash(words, frame, reader):
     """Prefer an unambiguous balance near the expected center of the hotbar."""
+
     def values(items):
         """Collect plausible balances from the expected area of this group of words."""
         results = set()
@@ -178,6 +186,7 @@ def _ocr_price(frame, rect, reader):
 
 class CompactHUD:
     """Read the balance and numbered cards from the compact bottom bar."""
+
     def __init__(self):
         """Start with an empty price cache for this match."""
         self.previous = {}

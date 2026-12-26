@@ -1,9 +1,20 @@
 """Independent end-of-upgrade check using the visible Unit Overview."""
+
 import numpy as np
 
-from .overview import (LIST, rows, same_page, overview_visible, green_button,
-                       upgrade_cost, normalized, portrait, DrawerUnavailable)
 from aa_cli.vision.field import HudPending
+
+from .overview import (
+    LIST,
+    DrawerUnavailable,
+    green_button,
+    normalized,
+    overview_visible,
+    portrait,
+    rows,
+    same_page,
+    upgrade_cost,
+)
 
 
 def card_index(x, y, page, count):
@@ -21,13 +32,12 @@ def card_index(x, y, page, count):
 
 def scroll(run, direction):
     """Request one verified menu tick, then move off the cards before reading the page."""
-    if not run.desktop.confirmed_menu_tick(
-            LIST, direction, lambda f: overview_visible(f, run.reader)):
+    if not run.desktop.confirmed_menu_tick(LIST, direction, lambda f: overview_visible(f, run.reader)):
         raise HudPending("Overview scroll interrupted")
     # Hovering over the right column hides a card landmark.
-    run.desktop.aim((.57, .30))
+    run.desktop.aim((0.57, 0.30))
     run.desktop.nudge()
-    run.wait(.32)
+    run.wait(0.32)
     fresh = run.overview.read()
     if not rows(fresh):
         raise HudPending("Waiting for visible unit cards")
@@ -40,31 +50,36 @@ def available(frame, reader, x, y):
         return True
     # Ability unlocks can be gold. Do not mistake a dark unaffordable
     # button for an unlock, or click on the targeting control below it.
-    area = frame.crop((x-24, y-9, x+24, y+9)).convert("RGB")
-    red, green, blue = np.asarray(area, dtype=int).transpose(2,0,1)
-    gold = (red>160) & (green>100) & (green>blue+60) & (red>=green)
-    cyan = (red < 110) & (green > 135) & (blue > 180) & (blue > red+95)
-    if max(gold.mean(),cyan.mean()) < .25:
+    area = frame.crop((x - 24, y - 9, x + 24, y + 9)).convert("RGB")
+    red, green, blue = np.asarray(area, dtype=int).transpose(2, 0, 1)
+    gold = (red > 160) & (green > 100) & (green > blue + 60) & (red >= green)
+    cyan = (red < 110) & (green > 135) & (blue > 180) & (blue > red + 95)
+    if max(gold.mean(), cyan.mean()) < 0.25:
         return False
-    label = reader.line(frame, (x-27,y-10,x+27,y+10), .72)
+    label = reader.line(frame, (x - 27, y - 10, x + 27, y + 10), 0.72)
     return label.lower().startswith("upg")
 
 
 def buy(run, frame, x, y):
     """Try an outstanding upgrade and let the caller re-read the row afterward."""
-    ref = portrait(frame, x-56, y+11, 22)
+    ref = portrait(frame, x - 56, y + 11, 22)
+
     def valid(f):
         """Require the same portrait at the same location in the still-open drawer."""
-        return (overview_visible(f, run.reader) and (x,y) in rows(f)
-                and available(f,run.reader,x,y)
-                and float(ref @ portrait(f,x-56,y+11,22)) > .85)
+        return (
+            overview_visible(f, run.reader)
+            and (x, y) in rows(f)
+            and available(f, run.reader, x, y)
+            and float(ref @ portrait(f, x - 56, y + 11, 22)) > 0.85
+        )
+
     for _ in range(8):
-        if not run.desktop.confirmed_click(normalized((x+12,y+3)),valid,settle=.04):
+        if not run.desktop.confirmed_click(normalized((x + 12, y + 3)), valid, settle=0.04):
             break
-        run.wait(.12)
-    run.desktop.aim((.57, .30))
+        run.wait(0.12)
+    run.desktop.aim((0.57, 0.30))
     run.desktop.nudge()
-    run.wait(.25)
+    run.wait(0.25)
 
 
 def scan(run):
@@ -73,7 +88,7 @@ def scan(run):
     frame = drawer.drawer(True)
     for _ in range(24):
         fresh = scroll(run, 1)
-        if same_page(frame,fresh):
+        if same_page(frame, fresh):
             frame = fresh
             break
         frame = fresh
@@ -87,21 +102,21 @@ def scan(run):
         visible = rows(frame)
         if run.recording is not None:
             run.recording.remember(f"overview-{page}", frame)
-        for x,y in visible:
+        for x, y in visible:
             # Successive pages may overlap. Remember each card by its inferred list
             # position, since two copies of the same unit can have identical pictures.
             index = card_index(x, y, page, expected)
             if cards.get(index):
                 continue
-            if available(frame,run.reader,x,y):
-                run.note(f"Recovering upgrade on card {index+1}")
-                buy(run,frame,x,y)
+            if available(frame, run.reader, x, y):
+                run.note(f"Recovering upgrade on card {index + 1}")
+                buy(run, frame, x, y)
                 frame = drawer.read()
-                if (x,y) not in rows(frame):
+                if (x, y) not in rows(frame):
                     return False
-            cards[index] = upgrade_cost(frame,run.reader,x,y)==0
+            cards[index] = upgrade_cost(frame, run.reader, x, y) == 0
         fresh = scroll(run, -1)
-        if same_page(frame,fresh):
+        if same_page(frame, fresh):
             break
         frame = fresh
     else:

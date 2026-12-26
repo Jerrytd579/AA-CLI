@@ -12,12 +12,10 @@ import re
 import numpy as np
 from PIL import Image
 
-from .field import Card, placement_feedback
-from aa_cli.vision.reading import Word
-from aa_cli.vision.reading import is_reference_frame
-from aa_cli.vision.reading import supports_lines
-from aa_cli.vision.reading import read_key, read_letters
 from aa_cli.config.fixed import hotbar_center, normalized, reference_pixel
+from aa_cli.vision.reading import Word, is_reference_frame, read_key, read_letters, supports_lines
+
+from .field import Card, placement_feedback
 
 FIELD = Word("Match HUD", 0.905, 0.865)
 
@@ -40,9 +38,12 @@ def visible_cards(frame):
         dim = False
         if level < 8 or name < 12:
             ink = (white > 75) & (np.ptp(tile, axis=2) < 28)
-            dim = (ink[5:18,7:37].sum() >= 18 and ink[47:60,9:60].sum() >= 36
-                   and np.ptp(tile[16:47,9:56],axis=2).mean() > 13
-                   and np.median(white[5:18,7:37]) < 65)
+            dim = (
+                ink[5:18, 7:37].sum() >= 18
+                and ink[47:60, 9:60].sum() >= 36
+                and np.ptp(tile[16:47, 9:56], axis=2).mean() > 13
+                and np.median(white[5:18, 7:37]) < 65
+            )
         if dim or (level >= 8 and name >= 12) or (detail and name >= 24 and level >= 3):
             cards.append(Card.from_slot(i + 1))
     return cards
@@ -164,11 +165,13 @@ def player_profile(frame, reader, *, hovered=False):
     if not hovered and (badge.min(axis=2) > 200).sum() < 28:
         return False
     for x, expected in ((554, "units"), (618, "titles")):
-        tab = np.asarray(frame.crop((x-29, 287, x+29, 304)).convert("RGB"))
-        if ((tab[:,:,1] > 165) & (tab[:,:,0] < 140) & (tab[:,:,2] < 145)).sum() < 160:
+        tab = np.asarray(frame.crop((x - 29, 287, x + 29, 304)).convert("RGB"))
+        if ((tab[:, :, 1] > 165) & (tab[:, :, 0] < 140) & (tab[:, :, 2] < 145)).sum() < 160:
             return False
-        if not any(reader.line(frame, (x-w, 288, x+w, 304), .70).strip().lower() == expected
-                   for w in (25, 29, 22)):
+        if not any(
+            reader.line(frame, (x - w, 288, x + w, 304), 0.70).strip().lower() == expected
+            for w in (25, 29, 22)
+        ):
             return False
     return True
 
@@ -234,15 +237,17 @@ def invitation_hover(before, fresh, point):
     if not is_reference_frame(fresh) or invitation(before) != point:
         return False
     x, y = reference_pixel(point)
-    body = (x-160, y+32, x-25, y+113)
+    body = (x - 160, y + 32, x - 25, y + 113)
     delta = np.asarray(before.crop(body).convert("RGB"), dtype=int) - np.asarray(
-        fresh.crop(body).convert("RGB"))
+        fresh.crop(body).convert("RGB")
+    )
     if np.abs(delta).mean() > 6:
         return False
-    badge = np.asarray(fresh.crop((x-12, y-12, x+13, y+13)).convert("RGB"), dtype=int)
+    badge = np.asarray(fresh.crop((x - 12, y - 12, x + 13, y + 13)).convert("RGB"), dtype=int)
     r, g, b = np.moveaxis(badge, 2, 0)
-    return bool(((r > 140) & (r > g+55) & (r > b+25)).sum() >= 160
-                and (badge.min(axis=2) > 150).sum() >= 30)
+    return bool(
+        ((r > 140) & (r > g + 55) & (r > b + 25)).sum() >= 160 and (badge.min(axis=2) > 150).sum() >= 30
+    )
 
 
 def lower_notice(frame, reader):
@@ -254,11 +259,11 @@ def lower_notice(frame, reader):
     # hotbar outlines and large red overlays during placement.
     # Effects left and right of the toast can obscure its horizontal bounds.
     # Only read the newest row. Old low-funds notices move up on wave payout.
-    center = red[8:32,135:355]
-    if all(85 < part.sum() < 1000 for part in np.array_split(center,3,axis=1)):
-        text = reader.line(frame,(280,448,520,482),.68)
-        if placement_feedback(text)=="funds":
-            return Word(text,.5,464/600)
+    center = red[8:32, 135:355]
+    if all(85 < part.sum() < 1000 for part in np.array_split(center, 3, axis=1)):
+        text = reader.line(frame, (280, 448, 520, 482), 0.68)
+        if placement_feedback(text) == "funds":
+            return Word(text, 0.5, 464 / 600)
     for band in groups(np.flatnonzero(red[:, 160:330].sum(axis=1) >= 9), 2):
         if not 8 <= len(band) <= 27:
             continue
@@ -297,8 +302,7 @@ def selection_count(frame, reader, slot):
     x, _ = hotbar_center(slot)
     readings = []
     red = red_counter(frame, slot)
-    for dx, top, bottom in ((18, 506, 524), (16, 505, 524), (22, 505, 524),
-                            (20, 504, 525), (19, 507, 523)):
+    for dx, top, bottom in ((18, 506, 524), (16, 505, 524), (22, 505, 524), (20, 504, 525), (19, 507, 523)):
         value = reader.line(frame, (x - dx, top, x + dx + 1, bottom), 0.78)
         # Parts of the selected border read as trailing punctuation on e.g.
         # "6/6-". Never reconstruct a missing slash or guess a digit.
@@ -314,10 +318,10 @@ def selection_count(frame, reader, slot):
     # The glowing border on a narrow 1/1 can add dashes on both sides.
     # Require an intact full-width reading before tightening the crop.
     if readings == [(1, 1)]:
-        for dx,top,bottom in ((14,506,523),(15,507,522)):
-            value = reader.line(frame,(x-dx,top,x+dx+1,bottom),.78)
-            if re.fullmatch(r"1\s*/\s*1",value):
-                return (1,1)
+        for dx, top, bottom in ((14, 506, 523), (15, 507, 522)):
+            value = reader.line(frame, (x - dx, top, x + dx + 1, bottom), 0.78)
+            if re.fullmatch(r"1\s*/\s*1", value):
+                return (1, 1)
     return None
 
 
@@ -353,8 +357,9 @@ def tower_close_visible(frame):
     return bool(
         ((r > 165) & (g < 105) & (b < 125)).sum() >= 145
         and all(
-            sum(bool(white[12 + i*k, 12 + j*k]) for k in range(2, 8)) >= 3
-            for i in (-1, 1) for j in (-1, 1)
+            sum(bool(white[12 + i * k, 12 + j * k]) for k in range(2, 8)) >= 3
+            for i in (-1, 1)
+            for j in (-1, 1)
         )
         and (a[35:115, 8:118].max(axis=2) < 105).mean() > 0.55
         and border.any(axis=0).sum() > 65
@@ -452,13 +457,15 @@ def confirmed_lobby(frame, reader):
     # Planet Greenie's blue terrain can satisfy both cyan icon masks.
     if not lobby_icons(frame):
         return False
-    for box, expected in (((741,478,792,501), "areas"), ((65,300,108,323), "play")):
-        if read_letters(reader, frame, box, .6) == expected:
+    for box, expected in (((741, 478, 792, 501), "areas"), ((65, 300, 108, 323), "play")):
+        if read_letters(reader, frame, box, 0.6) == expected:
             return True
     return False
 
 
-def mode_dialog(f,r):
+def mode_dialog(f, r):
     """Recognize the shared event selector by its heading and local play option."""
-    return (read_key(r, f,(278,211,536,265),.58)=="selectmode" and
-            read_key(r, f,(236,344,337,377),.55)=="playhere")
+    return (
+        read_key(r, f, (278, 211, 536, 265), 0.58) == "selectmode"
+        and read_key(r, f, (236, 344, 337, 377), 0.55) == "playhere"
+    )

@@ -8,11 +8,12 @@ from math import dist
 
 from PIL import Image, ImageChops, ImageStat
 
-from .commander import SupportSchedule
-from aa_cli.vision.field import amount, blackout
 from aa_cli.navigation.selector import label
+from aa_cli.vision.field import amount, blackout
 from aa_cli.vision.ryn import locate
 from aa_cli.vision.text import key
+
+from .commander import SupportSchedule
 
 SUPPORTS = {
     "commander": "physical",
@@ -39,6 +40,8 @@ def known_terrain(title):
     """Use a recognized base name to suggest ground, hill or another placement rule."""
     base = title.partition("(")[0].strip().casefold()
     return KNOWN_TERRAIN.get(base, "unknown")
+
+
 DANGEROUS = re.compile(
     r"\b(sacrifice|transform|adaptation|choose a target|select a target|reroll|consume|evolve)\b",
     re.I,
@@ -48,6 +51,7 @@ DANGEROUS = re.compile(
 @dataclass
 class Unit:
     """The identity and placement requirements associated with one hotbar slot."""
+
     name: str = ""
     terrain: str = "unknown"
 
@@ -121,6 +125,7 @@ def terrain_restriction(words):
 @dataclass
 class Tower:
     """One confirmed copy, with its own position, upgrade status and ability checks."""
+
     slot: int
     point: tuple
     upgrades: int = 0
@@ -249,6 +254,7 @@ def cooldown(words):
 
 class Manager:
     """Retain confirmed towers and the shared support schedule for one match."""
+
     def __init__(self, run):
         """Start with empty tower and timing records for this field."""
         self.run = run

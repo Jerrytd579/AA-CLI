@@ -1,8 +1,12 @@
 """An invented HUD and private game rules, exclusively for offline tests."""
+
 from uuid import uuid4
+
 from PIL import Image, ImageDraw
-from .placement import Feedback, Observation, Outcome, Slot
+
 from aa_cli.vision.templates import candidate, recognize
+
+from .placement import Feedback, Observation, Outcome, Slot
 
 CONTEXT = "sim:v1:training:standard"
 # Portrait, deployment terrain, cost and hidden simulator rule.
@@ -32,8 +36,10 @@ def paint(team, state="match"):
             box = region(index)
             draw.rectangle(box, fill=RULES[unit][0])
             left, top, _, _ = box
-            draw.polygon([(left+5, top+33), (left+19, top+5), (left+35, top+33)], fill="#222233")
-            draw.text((left+16, top+16), unit[0], fill="white")
+            draw.polygon(
+                [(left + 5, top + 33), (left + 19, top + 5), (left + 35, top + 33)], fill="#222233"
+            )
+            draw.text((left + 16, top + 16), unit[0], fill="white")
     return frame
 
 
@@ -45,7 +51,7 @@ def templates():
     for unit in SLOTS:
         frame = paint((unit,) * 4)
         for index in range(4):
-            candidates.append(candidate(f"slot{index+1}", unit, frame, region(index)))
+            candidates.append(candidate(f"slot{index + 1}", unit, frame, region(index)))
     return candidates
 
 
@@ -53,7 +59,8 @@ class SimulatedMatch:
     """Provide a repeatable source of pictures, counts and placement responses for offline
     practice.
     """
-    def __init__(self, team=SLOTS, threshold=.93, margin=.04):
+
+    def __init__(self, team=SLOTS, threshold=0.93, margin=0.04):
         """Set up the starting cash, empty map and recognition thresholds for this team."""
         self.team = tuple(team)
         self.counts = [0] * len(self.team)
@@ -71,9 +78,9 @@ class SimulatedMatch:
         readings = recognize(self.screen, self.templates, self.threshold, self.margin)
         slots = []
         for i, n in enumerate(self.counts):
-            name = readings[f"slot{i+1}"]["label"]
+            name = readings[f"slot{i + 1}"]["label"]
             rule = RULES.get(name, ("", "unknown", 0, 0))
-            slots.append(Slot(i+1, name, rule[1], rule[2], n))
+            slots.append(Slot(i + 1, name, rule[1], rule[2], n))
         return Observation(self.match, self.frame, readings["state"]["label"], self.cash, tuple(slots))
 
     def wait_income(self):

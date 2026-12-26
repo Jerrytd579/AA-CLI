@@ -6,12 +6,14 @@ status or request cancellation without issuing its own gameplay clicks.
 """
 
 import threading
+
 from aa_cli.config.plan import Plan
 from aa_cli.gameplay.live import Run
 
 
 class Live:
     """Hold one active worker plus the settings to apply to the next one."""
+
     def __init__(self, settings):
         """Keep a plan and an optional link to the GUI even when no run exists."""
         self.plan = Plan()
@@ -24,7 +26,20 @@ class Live:
         """Check the worker thread because the last completed session is kept for status."""
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, level, mode, *, record_folder=None, placements_only=False, positions_from=None, wave_goal=None, solo=False, multiplayer=False, hordes=False, key_limit=1):
+    def start(
+        self,
+        level,
+        mode,
+        *,
+        record_folder=None,
+        placements_only=False,
+        positions_from=None,
+        wave_goal=None,
+        solo=False,
+        multiplayer=False,
+        hordes=False,
+        key_limit=1,
+    ):
         """Validate combinations and finish attaching options before the worker can read them."""
         if self.active:
             raise ValueError("A live session is already running.")
@@ -35,8 +50,12 @@ class Live:
         self.session.plan = self.plan
         self.session.hordes = hordes
         if multiplayer:
-            if (solo or wave_goal is not None or mode not in ("play", "repeat")
-                    or level.startswith("Dungeon")):
+            if (
+                solo
+                or wave_goal is not None
+                or mode not in ("play", "repeat")
+                or level.startswith("Dungeon")
+            ):
                 raise ValueError("--multiplayer works with match modes, without --solo, --wave or Dungeon.")
             self.session.multiplayer = True
         if wave_goal is not None and (not level.endswith(" Infinite") or not 1 <= wave_goal <= 9998):
@@ -44,8 +63,9 @@ class Live:
         self.session.key_limit = key_limit
         self.session.wave_goal = wave_goal
         if solo:
-            from aa_cli.navigation.selector import Target
             from aa_cli.config.fixed import MAP_ROWS
+            from aa_cli.navigation.selector import Target
+
             target = Target.parse(level)
             if level != "Heaven's Stadium Climb" and target.name not in MAP_ROWS.get(target.mode, {}):
                 raise ValueError("Solo verification is available on Story, Infinite and Legend stages.")
@@ -118,9 +138,15 @@ class Live:
                 if session.reported_limits
                 else "",
                 f"Maxed towers | {sum(t.maxed for t in session.manager.towers)}/{len(session.manager.towers)}"
-                if session.manager.towers else "",
+                if session.manager.towers
+                else "",
                 "Upgrade clicks | "
-                + " | ".join(f"slot {s} {n}" for s, n in list((session.overview.farm_upgrades + session.overview.team_upgrades).items()))
+                + " | ".join(
+                    f"slot {s} {n}"
+                    for s, n in list(
+                        (session.overview.farm_upgrades + session.overview.team_upgrades).items()
+                    )
+                )
                 if session.overview.farm_upgrades or session.overview.team_upgrades
                 else "",
                 "Red highlights skipped | "

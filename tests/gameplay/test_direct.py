@@ -15,37 +15,47 @@ class Direct(unittest.TestCase):
     def test_fast_panel_checks_keep_slow_animation_budget(self):
 
         from aa_cli.gameplay.direct import close_selected, select_panel
-        hidden = Image.new("RGB", (800,600))
-        with gameplay_image(REPORTS/"wind-on.png") as opened:
+
+        hidden = Image.new("RGB", (800, 600))
+        with gameplay_image(REPORTS / "wind-on.png") as opened:
             for slow in (False, True):
                 run = MagicMock()
                 run.desktop.capture.side_effect = [hidden, opened] if slow else [opened]
-                self.assertIs(select_panel(run,Tower(3,(.5,.5))), opened)
+                self.assertIs(select_panel(run, Tower(3, (0.5, 0.5))), opened)
                 run.desktop.click.assert_called_once()
-                self.assertAlmostEqual(sum(c.args[0] for c in run.wait.call_args_list), .39 if slow else .15)
+                self.assertAlmostEqual(
+                    sum(c.args[0] for c in run.wait.call_args_list), 0.39 if slow else 0.15
+                )
                 run.wait.reset_mock()
                 run.desktop.capture.side_effect = [opened, hidden] if slow else [hidden]
-                close_selected(run,opened)
+                close_selected(run, opened)
                 run.desktop.confirmed_click.assert_called_once()
-                self.assertAlmostEqual(sum(c.args[0] for c in run.wait.call_args_list), .23 if slow else .16)
+                self.assertAlmostEqual(
+                    sum(c.args[0] for c in run.wait.call_args_list), 0.23 if slow else 0.16
+                )
 
     def test_dark_mage_keeps_retrying_past_old_cutoff(self):
         run = MagicMock()
         run.units = {2: Unit("Dark Mage"), 4: Unit("Commander")}
         run.manager.schedule = CommanderChain()
-        copies = [Tower(2, (x,.4)) for x in (.3,.35,.4)]
-        run.manager.towers = copies + [Tower(4, (.5,.5))]
+        copies = [Tower(2, (x, 0.4)) for x in (0.3, 0.35, 0.4)]
+        run.manager.towers = copies + [Tower(4, (0.5, 0.5))]
         run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
-        run.clock.side_effect = range(0,10000,4)
+        run.clock.side_effect = range(0, 10000, 4)
         visits = []
+
         def visit(session, tower):
             visits.append(tower.point)
             tower.maxed = tower is not copies[1] or visits.count(tower.point) == 19
-        with patch("aa_cli.gameplay.direct.upgrade", side_effect=visit), patch(
-                "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.watch_match"):
+
+        with (
+            patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.watch_match"),
+        ):
             manage(run)
         self.assertEqual(visits.count(copies[1].point), 19)
-        self.assertEqual(visits[-1], (.5,.5))
+        self.assertEqual(visits[-1], (0.5, 0.5))
         self.assertTrue(all(t.maxed for t in copies))
         run.overview.drawer.assert_not_called()
 
@@ -53,14 +63,17 @@ class Direct(unittest.TestCase):
         run = MagicMock()
         run.units = {2: Unit("Dark Mage")}
         run.manager.schedule = CommanderChain()
-        tower = Tower(2, (.4,.4))
-        run.manager.towers = [tower, Tower(2, (.45,.4))]
+        tower = Tower(2, (0.4, 0.4))
+        run.manager.towers = [tower, Tower(2, (0.45, 0.4))]
         run.reader.line.return_value = "Dark Mage"
-        with patch("aa_cli.gameplay.direct.panel", return_value=True), patch(
-                "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.ability_on_panel"), patch(
-                "aa_cli.gameplay.direct.upgrade_ready", return_value=False), patch(
-                "aa_cli.gameplay.direct.maximum", side_effect=[True,False,True,True]):
-            for expected in (False,False,False,True):
+        with (
+            patch("aa_cli.gameplay.direct.panel", return_value=True),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.ability_on_panel"),
+            patch("aa_cli.gameplay.direct.upgrade_ready", return_value=False),
+            patch("aa_cli.gameplay.direct.maximum", side_effect=[True, False, True, True]),
+        ):
+            for expected in (False, False, False, True):
                 upgrade(run, tower)
                 self.assertEqual(tower.maxed, expected)
         clicks = run.desktop.click.call_args_list
@@ -72,72 +85,99 @@ class Direct(unittest.TestCase):
             run = MagicMock()
             run.units = {6: Unit()}
             run.reader.line.return_value = title
-            with patch("aa_cli.gameplay.direct.select_panel"), patch("aa_cli.gameplay.direct.close_selected") as close:
-                upgrade(run, Tower(6, (.4,.5)))
+            with (
+                patch("aa_cli.gameplay.direct.select_panel"),
+                patch("aa_cli.gameplay.direct.close_selected") as close,
+            ):
+                upgrade(run, Tower(6, (0.4, 0.5)))
                 close.assert_called_once()
                 run.desktop.confirmed_click.assert_not_called()
 
     def test_both_buff_units_wait_for_all_other_copies(self):
         from aa_cli.config.plan import Plan
         from aa_cli.gameplay.commander import SupportSchedule
+
         run = MagicMock()
-        run.plan = Plan(upgrades=(1,5,4,3))
-        run.units = {1: Unit("Wind Song"), 2: Unit("C.E.O."), 3: Unit("Carrot"),
-                     4: Unit("Vego"), 5: Unit("Commander"), 6: Unit("Bulby")}
+        run.plan = Plan(upgrades=(1, 5, 4, 3))
+        run.units = {
+            1: Unit("Wind Song"),
+            2: Unit("C.E.O."),
+            3: Unit("Carrot"),
+            4: Unit("Vego"),
+            5: Unit("Commander"),
+            6: Unit("Bulby"),
+        }
         run.capped = set()
         run.manager.schedule = SupportSchedule()
-        run.manager.towers = [Tower(s,(.3,.4)) for s in (5,1,2,3,4,6,5,1)]
+        run.manager.towers = [Tower(s, (0.3, 0.4)) for s in (5, 1, 2, 3, 4, 6, 5, 1)]
         run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
         run.clock.return_value = 1
         visits = []
+
         def visit(session, tower):
             visits.append(tower.slot)
             tower.maxed = tower.slot != 3 or visits.count(3) == 2
-        with patch("aa_cli.gameplay.direct.upgrade", side_effect=visit), patch(
-                "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.watch_match"):
+
+        with (
+            patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.watch_match"),
+        ):
             manage(run)
-        self.assertEqual(visits, [2,6,4,3,3,1,1,5,5])
+        self.assertEqual(visits, [2, 6, 4, 3, 3, 1, 1, 5, 5])
 
     def test_dungeon_uses_farm_retry_gap(self):
         from aa_cli.config.plan import Plan
+
         run = MagicMock(level="Dungeon")
         run.plan = Plan()
-        run.units = {s: Unit() for s in (1,4)}
+        run.units = {s: Unit() for s in (1, 4)}
         run.capped = set()
         run.manager.schedule = CommanderChain()
-        run.manager.towers = [Tower(s,(.3,.4)) for s in (1,4)]
-        run.observe.return_value = MagicMock(panel=False,feedback="",placement_hint=False)
-        run.clock.return_value = 1
-        visits = []
-        def visit(session,tower):
-            visits.append(tower.slot)
-            if tower.slot==1:
-                raise InterruptedError
-        run.wait.side_effect = [None]*5 + [AssertionError("team starved")]
-        with patch("aa_cli.gameplay.direct.currency_slots",return_value={4}), patch(
-                "aa_cli.gameplay.direct.upgrade",side_effect=visit), self.assertRaises(InterruptedError):
-            manage(run)
-        self.assertEqual(visits,[4,4,4,1])
-
-    def test_plan_keeps_income_first(self):
-        from aa_cli.config.plan import Plan
-        run = MagicMock()
-        run.plan = Plan(upgrades=(2,1))
-        run.units = {s: Unit() for s in (1,2,4)}
-        run.capped = set()
-        run.manager.schedule = CommanderChain()
-        run.manager.towers = [Tower(s,(.3,.4)) for s in (1,2,4)]
+        run.manager.towers = [Tower(s, (0.3, 0.4)) for s in (1, 4)]
         run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
         run.clock.return_value = 1
         visits = []
+
+        def visit(session, tower):
+            visits.append(tower.slot)
+            if tower.slot == 1:
+                raise InterruptedError
+
+        run.wait.side_effect = [None] * 5 + [AssertionError("team starved")]
+        with (
+            patch("aa_cli.gameplay.direct.currency_slots", return_value={4}),
+            patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
+            self.assertRaises(InterruptedError),
+        ):
+            manage(run)
+        self.assertEqual(visits, [4, 4, 4, 1])
+
+    def test_plan_keeps_income_first(self):
+        from aa_cli.config.plan import Plan
+
+        run = MagicMock()
+        run.plan = Plan(upgrades=(2, 1))
+        run.units = {s: Unit() for s in (1, 2, 4)}
+        run.capped = set()
+        run.manager.schedule = CommanderChain()
+        run.manager.towers = [Tower(s, (0.3, 0.4)) for s in (1, 2, 4)]
+        run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
+        run.clock.return_value = 1
+        visits = []
+
         def visit(session, tower):
             visits.append(tower.slot)
             tower.maxed = True
-        with patch("aa_cli.gameplay.direct.currency_slots", return_value={4}), patch(
-            "aa_cli.gameplay.direct.upgrade", side_effect=visit
-        ), patch("aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.watch_match"):
+
+        with (
+            patch("aa_cli.gameplay.direct.currency_slots", return_value={4}),
+            patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.watch_match"),
+        ):
             manage(run)
-        self.assertEqual(visits, [4,2,1])
+        self.assertEqual(visits, [4, 2, 1])
 
     def test_idle_jump_waits_for_clear_field_and_rearms(self):
         run = MagicMock()
@@ -148,7 +188,7 @@ class Direct(unittest.TestCase):
         with self.assertRaises(InterruptedError):
             watch_match(run, False)
         self.assertEqual(run.desktop.jump.call_count, 2)
-        self.assertEqual([c.args[0] for c in run.wait.call_args_list], [.4, .4, 1.5, .4, 1.5])
+        self.assertEqual([c.args[0] for c in run.wait.call_args_list], [0.4, 0.4, 1.5, 0.4, 1.5])
         run.manager.tick.assert_not_called()
 
     @patch.dict("os.environ", {"AA_POST_MAX_ABILITIES": "0"})
@@ -157,7 +197,7 @@ class Direct(unittest.TestCase):
         run.manager.schedule = CommanderChain()
         run.clock.return_value = 0
         run.units = {2: Unit("Zombie")}
-        a, b, c = [Tower(2, (.3 + i * .1, .4)) for i in range(3)]
+        a, b, c = [Tower(2, (0.3 + i * 0.1, 0.4)) for i in range(3)]
         a.maxed = True
         run.manager.towers = [a, b, c]
         run.desktop.capture.return_value = Image.new("RGB", (800, 600))
@@ -171,7 +211,7 @@ class Direct(unittest.TestCase):
             tower.maxed = tower is b or visits.count(tower) == 2
 
         def wait(seconds):
-            if seconds == .4:
+            if seconds == 0.4:
                 raise InterruptedError
 
         run.wait.side_effect = wait
@@ -192,7 +232,7 @@ class Direct(unittest.TestCase):
                 run.units = {4: Unit("Bulby")}
                 run.recording = None
                 run.reader.line.side_effect = lambda f, box, threshold: "Bulby" if box[0] == 10 else "Max"
-                tower = Tower(4, (.5, .5))
+                tower = Tower(4, (0.5, 0.5))
                 clicks = []
                 empty = Image.new("RGB", (800, 600))
 
@@ -228,31 +268,35 @@ class UnitRecovery(unittest.TestCase):
     def test_foreign_max_then_shadow_at_another_point(self):
         run = MagicMock()
         run.units = {4: Unit("Shadow Sorcerer (Ritual)")}
-        tower = Tower(4, (.24,.56))
+        tower = Tower(4, (0.24, 0.56))
         run.manager.towers = [tower]
         run.manager.schedule = CommanderChain()
         run.ritual_sent = False
-        with patch("aa_cli.gameplay.direct.panel", return_value=True), patch(
-                "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.ability_on_panel"), patch(
-                "aa_cli.gameplay.direct.upgrade_ready", return_value=False), patch(
-                "aa_cli.gameplay.direct.maximum", return_value=True) as maximum:
+        with (
+            patch("aa_cli.gameplay.direct.panel", return_value=True),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.ability_on_panel"),
+            patch("aa_cli.gameplay.direct.upgrade_ready", return_value=False),
+            patch("aa_cli.gameplay.direct.maximum", return_value=True) as maximum,
+        ):
             run.reader.line.return_value = "Unknown neighbor"
-            upgrade(run,tower)
+            upgrade(run, tower)
             maximum.assert_not_called()
             self.assertFalse(tower.maxed)
             run.reader.line.return_value = "Shadow Sorcerer (Ritual)"
-            upgrade(run,tower)
+            upgrade(run, tower)
             self.assertIsNotNone(tower.max_probe)
             self.assertFalse(tower.maxed)
             self.assertNotEqual(*run.desktop.click.call_args_list)
 
     def test_post_max_focus_rescans_without_clicking(self):
         from aa_cli.desktop.driver import WindowChanged
+
         run = MagicMock()
         run.visual_mode = True
         run.clock.return_value = 5
-        run.observe.side_effect = [WindowChanged("focus","test"), InterruptedError]
-        run.desktop.guard.side_effect = [WindowChanged("focus","test"), None, None]
+        run.observe.side_effect = [WindowChanged("focus", "test"), InterruptedError]
+        run.desktop.guard.side_effect = [WindowChanged("focus", "test"), None, None]
         with self.assertRaises(InterruptedError):
             watch_match(run, False)
         self.assertEqual(run.desktop.guard.call_count, 3)
@@ -262,17 +306,18 @@ class UnitRecovery(unittest.TestCase):
         from aa_cli.gameplay.direct import maximum, panel, read_identity, upgrade_ready
         from aa_cli.vision.reading import Reader
         from aa_cli.vision.text import key
-        path = REPORTS/"daily-shadow-wave30.jpg"
+
+        path = REPORTS / "daily-shadow-wave30.jpg"
         if not path.exists():
             self.skipTest("Local Daily capture unavailable")
         with gameplay_image(path) as image:
-            frame = image.crop((1,31,801,631))
+            frame = image.crop((1, 31, 801, 631))
         reader = Reader()
         expected = "shadowsorcererritual"
         self.assertTrue(panel(frame))
-        self.assertEqual(key(read_identity(reader,frame,expected)), expected)
+        self.assertEqual(key(read_identity(reader, frame, expected)), expected)
         self.assertTrue(upgrade_ready(frame))
-        self.assertFalse(maximum(frame,reader))
+        self.assertFalse(maximum(frame, reader))
 
     def test_one_overview_only_after_direct_completion(self):
         run = MagicMock()
@@ -280,20 +325,26 @@ class UnitRecovery(unittest.TestCase):
         run.units = {2: Unit("Zombie")}
         run.capped = set()
         run.manager.schedule = CommanderChain()
-        run.manager.towers = [Tower(2,(.4,.4))]
+        run.manager.towers = [Tower(2, (0.4, 0.4))]
         run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
         run.clock.return_value = 1
         visits = []
+
         def visit(session, tower):
             visits.append("direct")
             tower.maxed = True
+
         def check(session):
             self.assertTrue(all(t.maxed for t in session.manager.towers))
             visits.append("overview")
             return False
-        with patch("aa_cli.gameplay.direct.upgrade", side_effect=visit), patch(
-                "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.watch_match"), patch(
-                "aa_cli.gameplay.audit.verify", side_effect=check):
+
+        with (
+            patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.watch_match"),
+            patch("aa_cli.gameplay.audit.verify", side_effect=check),
+        ):
             manage(run)
         self.assertEqual(visits, ["direct", "overview", "direct"])
         run.mark_setup.assert_not_called()

@@ -34,12 +34,12 @@ def words(line):
     ):
         # Map names can include apostrophes, spaces and parentheses.
         tail = raw[1]
-        if raw[0].lower()=="dungeon" and tail.startswith("--keys "):
+        if raw[0].lower() == "dungeon" and tail.startswith("--keys "):
             return [raw[0], *tail.split()]
         if raw[0].lower() in (*RUN_MODES, "repeat", "record"):
             match = re.search(r"\s+(?=--(?:wave|keys|solo|multiplayer|hordes)(?:\s|$))", tail)
             if match:
-                return [raw[0], tail[:match.start()].strip('"'), *tail[match.end():].split()]
+                return [raw[0], tail[: match.start()].strip('"'), *tail[match.end() :].split()]
         if raw[0].lower() == "levels" and tail.lower().startswith("add "):
             return [raw[0], "add", tail[4:].strip().strip('"')]
         return [raw[0], tail.strip('"')]
@@ -68,14 +68,22 @@ def parse_run(cmd, arguments):
             rest.remove(flag)
             options[flag[2:]] = True
     if "--keys" in rest:
-        if (len(rest)!=3 or rest[0].lower()!="dungeon" or rest[-2]!="--keys"
-                or not re.fullmatch(r"0|[1-9][0-9]{0,2}",rest[-1])):
+        if (
+            len(rest) != 3
+            or rest[0].lower() != "dungeon"
+            or rest[-2] != "--keys"
+            or not re.fullmatch(r"0|[1-9][0-9]{0,2}", rest[-1])
+        ):
             raise ValueError("Use dungeon --keys N (0 to 999)")
-        options["key_limit"]=int(rest[-1])
-        rest=rest[:-2]
+        options["key_limit"] = int(rest[-1])
+        rest = rest[:-2]
     if "--wave" in rest:
-        if (len(rest) < 3 or rest[-2] != "--wave" or not re.fullmatch(r"[1-9][0-9]{0,3}", rest[-1])
-                or int(rest[-1]) > 9998):
+        if (
+            len(rest) < 3
+            or rest[-2] != "--wave"
+            or not re.fullmatch(r"[1-9][0-9]{0,3}", rest[-1])
+            or int(rest[-1]) > 9998
+        ):
             raise ValueError("Use infinite LEVEL --wave NUMBER (1 to 9998)")
         options["wave_goal"] = int(rest[-1])
         rest = rest[:-2]

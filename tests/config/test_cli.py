@@ -19,7 +19,7 @@ class CliTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        (self.root/"config.toml").write_text("tick_seconds = 0.02")
+        (self.root / "config.toml").write_text("tick_seconds = 0.02")
         self.shell = Shell(Settings.load(self.root))
         self.addCleanup(self.shell.close)
 
@@ -30,16 +30,16 @@ class CliTests(unittest.TestCase):
         self.cmd("plan place 2:1 4 1")
         self.cmd("plan upgrade 1 2")
         plan = self.shell.live.plan
-        self.assertEqual(plan.pending({1,2,3,4}, set(), {}), [2,4,1])
-        self.assertEqual(plan.pending({1,2,3}, set(), {2:1}), [1])
-        self.assertEqual(plan.pending({1,2,4}, {4}, {2:1}), [1])
-        self.assertEqual(sorted([5,4,2,1], key=plan.rank), [1,2,5,4])
+        self.assertEqual(plan.pending({1, 2, 3, 4}, set(), {}), [2, 4, 1])
+        self.assertEqual(plan.pending({1, 2, 3}, set(), {2: 1}), [1])
+        self.assertEqual(plan.pending({1, 2, 4}, {4}, {2: 1}), [1])
+        self.assertEqual(sorted([5, 4, 2, 1], key=plan.rank), [1, 2, 5, 4])
         for invalid in ("plan place 2 2", "plan place 7", "plan place 1:0", "plan upgrade 3:1"):
             with self.assertRaises(ValueError):
                 self.cmd(invalid)
         self.assertEqual(self.shell.live.plan, plan)
         self.cmd("plan reset")
-        self.assertEqual(self.shell.live.plan.pending({2,1,5}, set(), {}), [1,2,5])
+        self.assertEqual(self.shell.live.plan.pending({2, 1, 5}, set(), {}), [1, 2, 5])
 
     def test_canonical_modes(self):
         from unittest.mock import patch
@@ -47,11 +47,18 @@ class CliTests(unittest.TestCase):
         from prompt_toolkit.document import Document
 
         from aa_cli.terminal import Menu
+
         self.assertIn("Puppet", self.cmd("portal"))
         self.assertNotIn("Puppet Portal", self.cmd("story"))
         menu = Menu(self.shell.levels)
-        self.assertEqual([c.text for c in menu.get_completions(Document("repeat portal Pup"), None)], ["Puppet"])
-        with patch.object(self.shell.live, "start") as start, patch("aa_cli.cli.os.name", "nt"), patch.object(self.shell.stopkey, "active", True):
+        self.assertEqual(
+            [c.text for c in menu.get_completions(Document("repeat portal Pup"), None)], ["Puppet"]
+        )
+        with (
+            patch.object(self.shell.live, "start") as start,
+            patch("aa_cli.cli.os.name", "nt"),
+            patch.object(self.shell.stopkey, "active", True),
+        ):
             for command, level, action in (
                 ("story Walled City 2", "Walled City Act 2", "play"),
                 ("area mansion", "Infinity Mansion", "area"),
@@ -85,8 +92,12 @@ class CliTests(unittest.TestCase):
             start.assert_called_with("Snowy Town Infinite", "repeat", solo=True, wave_goal=10)
             self.cmd("repeat infinite Snowy Town --wave 10")
             start.assert_called_with("Snowy Town Infinite", "repeat", wave_goal=10)
-            for invalid in ("story Walled City 2 --wave 50", "infinite Snowy Town --wave 0",
-                            "infinite Snowy Town --wave", "infinite Snowy Town --wave ten"):
+            for invalid in (
+                "story Walled City 2 --wave 50",
+                "infinite Snowy Town --wave 0",
+                "infinite Snowy Town --wave",
+                "infinite Snowy Town --wave ten",
+            ):
                 with self.assertRaises(ValueError):
                     self.cmd(invalid)
             with self.assertRaises(ValueError):
@@ -98,20 +109,39 @@ class CliTests(unittest.TestCase):
         from prompt_toolkit.document import Document
 
         from aa_cli.terminal import Menu
+
         menu = Menu(self.shell.levels)
         self.assertFalse(list(menu.get_completions(Document("play "), None)))
-        self.assertEqual([c.text for c in menu.get_completions(Document("story Walled City "), None)],
-                         [f"Walled City {i}" for i in range(1,7)])
+        self.assertEqual(
+            [c.text for c in menu.get_completions(Document("story Walled City "), None)],
+            [f"Walled City {i}" for i in range(1, 7)],
+        )
         self.cmd("levels add Tester's Island")
         routes = self.shell.levels.routes()
         self.assertEqual(len(routes), len({v.casefold() for v in routes.values()}))
         self.assertEqual(self.cmd("levels").splitlines(), list(routes))
-        with patch.object(self.shell.live, "start") as start, patch("aa_cli.cli.os.name", "nt"), patch.object(self.shell.stopkey, "active", True):
-            for alias in ("play challenge", "play stadium climb", "play infinite Snowy Town",
-                          "play Puppet Portal", "repeat Puppet Portal", "record Walled City Infinite",
-                          "infinite Snowy Town Infinite", "portal Puppet Portal", "story Walled City",
-                          "legend Magic Hills Act 3", "raid Sand Village (Raid)", "area Infinity Castle",
-                          "other Puppet Portal", "repeat story Walled City Act 1", "play Tester's Island"):
+        with (
+            patch.object(self.shell.live, "start") as start,
+            patch("aa_cli.cli.os.name", "nt"),
+            patch.object(self.shell.stopkey, "active", True),
+        ):
+            for alias in (
+                "play challenge",
+                "play stadium climb",
+                "play infinite Snowy Town",
+                "play Puppet Portal",
+                "repeat Puppet Portal",
+                "record Walled City Infinite",
+                "infinite Snowy Town Infinite",
+                "portal Puppet Portal",
+                "story Walled City",
+                "legend Magic Hills Act 3",
+                "raid Sand Village (Raid)",
+                "area Infinity Castle",
+                "other Puppet Portal",
+                "repeat story Walled City Act 1",
+                "play Tester's Island",
+            ):
                 with self.subTest(alias=alias), self.assertRaises(ValueError):
                     self.cmd(alias)
             start.assert_not_called()
@@ -142,21 +172,21 @@ class CliTests(unittest.TestCase):
         self.cmd("demo strategy")
         self.cmd("pause")
         frame = self.shell.controller.session.backend.frame
-        time.sleep(.07)
+        time.sleep(0.07)
         self.assertEqual(self.shell.controller.session.backend.frame, frame)
         self.cmd("resume")
         until = time.monotonic() + 5
         while time.monotonic() < until and "completed" not in self.cmd("status"):
-            time.sleep(.03)
+            time.sleep(0.03)
         self.assertIn("completed", self.cmd("status"))
 
     def test_unknown_state_writes_evidence_and_blocks(self):
         self.cmd("demo manual")
-        self.shell.controller.session.backend.screen = Image.new("RGB",(280,132))
+        self.shell.controller.session.backend.screen = Image.new("RGB", (280, 132))
         with self.assertLogs(level="ERROR"):
             self.cmd("step")
         self.assertIn("blocked", self.cmd("status"))
-        path, = (self.root/"captures").glob("*.json")
+        (path,) = (self.root / "captures").glob("*.json")
         self.assertEqual(json.loads(path.read_text())["source"], "simulation")
         self.assertTrue(path.with_suffix(".png").is_file())
         with self.assertRaises(ValueError):
@@ -169,7 +199,7 @@ class CliTests(unittest.TestCase):
 
     def test_unknown_config_or_invalid_settings_rejected(self):
         for config in ["timeout = 2", "min_margin = nan", 'tick_seconds = "1"']:
-            (self.root/"config.toml").write_text(config)
+            (self.root / "config.toml").write_text(config)
             with self.assertRaises(ValueError):
                 Settings.load(self.root)
 

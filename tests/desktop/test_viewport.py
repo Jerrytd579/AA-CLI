@@ -13,8 +13,8 @@ from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.overview import auto_state, rows
 from aa_cli.navigation.spawn import fast_panel, spawn_button
 from aa_cli.vision.ballot import ballot
-from aa_cli.vision.reading import Word
 from aa_cli.vision.match_hud import CompactHUD
+from aa_cli.vision.reading import Word
 from tests.support.overview import Drawer
 from tests.support.pointer import CursorCase
 from tests.support.screens import Lines, action_rows, compact, prompt
@@ -31,14 +31,14 @@ class Laptop(unittest.TestCase):
         self.d = m.d
         m.on_frame = lambda: sized(m.frame, m.box[2:])
         self.enterContext(patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture))
-        for module in ('gameplay.live', 'desktop.driver'):
+        for module in ("gameplay.live", "desktop.driver"):
             self.enterContext(patch(f"aa_cli.{module}.time", SimpleNamespace(monotonic=lambda: m.time)))
 
     def start(self, size, origin=(40, 70)):
         self.m.box = self.d.box = origin + size
 
     def link(self):
-        self.start((800,600))
+        self.start((800, 600))
         self.d.dock = link = DockLink(123)
         link.target = self.d.window, self.m.box
         return link
@@ -48,17 +48,19 @@ class Laptop(unittest.TestCase):
         m = self.m
         m.run.navigating = False
         m.foreground = link.host
-        m.box = (-1875,-230,1204,903)
+        m.box = (-1875, -230, 1204, 903)
+
         def settle():
             self.assertFalse(self.m.grabs)
             self.assertFalse(link.lock.locked())
-            if m.time > .1:
+            if m.time > 0.1:
                 link.target = self.d.window, m.box
                 link.pending = False
                 m.foreground = self.d.window.hwnd
+
         m.on_tick = settle
         self.assertEqual(self.d.capture().size, SIZE)
-        self.assertEqual(m.grabs, [(-1875,-230,-671,673)])
+        self.assertEqual(m.grabs, [(-1875, -230, -671, 673)])
         self.assertEqual(self.d.box, m.box)
         self.d.fit()
         m.ui.SetWindowPos.assert_not_called()
@@ -68,17 +70,20 @@ class Laptop(unittest.TestCase):
     def test_docked_capture_rejects_pixels_from_mid_frame_resize(self):
         link = self.link()
         m = self.m
+
         def resize():
             self.assertTrue(link.lock.locked())
-            m.box = (2800,200,800,600)
-            m.on_frame = lambda: sized(m.frame,m.box[2:])
-            return Image.new("RGB",SIZE,"red")
+            m.box = (2800, 200, 800, 600)
+            m.on_frame = lambda: sized(m.frame, m.box[2:])
+            return Image.new("RGB", SIZE, "red")
+
         def update():
             link.target = self.d.window, m.box
             link.pending = False
+
         m.on_frame, m.on_tick = resize, update
-        self.assertEqual(self.d.capture().getpixel((20,20)), m.frame.getpixel((20,20)))
-        self.assertEqual(m.grabs, [(40,70,840,670), (2800,200,3600,800)])
+        self.assertEqual(self.d.capture().getpixel((20, 20)), m.frame.getpixel((20, 20)))
+        self.assertEqual(m.grabs, [(40, 70, 840, 670), (2800, 200, 3600, 800)])
         m.ui.SendInput.assert_not_called()
 
     def test_docked_foreign_focus_and_f8(self):
@@ -90,20 +95,21 @@ class Laptop(unittest.TestCase):
         self.m.on_tick = self.m.set
         with self.assertRaises(InterruptedError):
             self.d.capture()
-        self.assertLess(self.m.time,.1)
+        self.assertLess(self.m.time, 0.1)
         self.assertFalse(self.m.grabs)
         self.m.ui.SetForegroundWindow.assert_not_called()
 
     def test_fast_capture_and_driver_fallback(self):
         from unittest.mock import Mock
+
         self.link()
         self.d.client_pixels = fast = Mock()
-        fast.grab.side_effect = [self.m.frame,OSError("display changed")]
-        self.assertEqual(self.d.capture().size,SIZE)
+        fast.grab.side_effect = [self.m.frame, OSError("display changed")]
+        self.assertEqual(self.d.capture().size, SIZE)
         self.assertFalse(self.m.grabs)
         self.d.capture()
         self.assertIsNone(self.d.client_pixels)
-        self.assertEqual(self.m.grabs,[(40,70,840,670)])
+        self.assertEqual(self.m.grabs, [(40, 70, 840, 670)])
 
     def clamp(self, minimum):
         m = self.m

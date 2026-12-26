@@ -4,19 +4,29 @@ A form produces a command string. The priority editor works on a mutable
 Order and commits a fresh Plan when applied. Profiles persist the commands
 needed to rebuild that Plan, so GUI, terminal and saved teams share validation.
 """
+
 from dataclasses import dataclass
 
+from aa_cli.config.commands import LOCAL_ONLY, SOLO_MODES
 from aa_cli.config.levels import AREAS
 from aa_cli.config.plan import Plan
 from aa_cli.storage.files import read_json, write_json
-from aa_cli.config.commands import LOCAL_ONLY, SOLO_MODES
-
 
 MODES = {
-    "infinite": "Infinite", "story": "Story", "legend": "Legend", "raid": "Raid",
-    "portal": "Portal", "challenge": "Challenge", "daily": "Daily Challenge",
-    "stadium": "Heaven's Stadium", "mansion": "Infinity Mansion", "dungeon": "Dungeon",
-    "summer":"Summer Event", "misty": "Misty Village", "other": "Other", "area": "Lobby teleport",
+    "infinite": "Infinite",
+    "story": "Story",
+    "legend": "Legend",
+    "raid": "Raid",
+    "portal": "Portal",
+    "challenge": "Challenge",
+    "daily": "Daily Challenge",
+    "stadium": "Heaven's Stadium",
+    "mansion": "Infinity Mansion",
+    "dungeon": "Dungeon",
+    "summer": "Summer Event",
+    "misty": "Misty Village",
+    "other": "Other",
+    "area": "Lobby teleport",
 }
 PARTIES = ("Default", "Solo", "Multiplayer")
 ACTIONS = ("Once", "Repeat", "Record")
@@ -26,9 +36,16 @@ SLOTS = tuple(range(1, 7))
 def catalog(levels):
     """mode -> readable destination -> act or empty string -> exact route"""
     result = {mode: {} for mode in MODES}
-    special = {"summer":"Summer Hunt", "dungeon": "Combat", "dungeon keys": "Free key claims",
-               "misty": "Auto · Night first", "misty day": "Day", "misty night": "Night",
-               "stadium climb": "Climb", "daily challenge": "Daily Challenge"}
+    special = {
+        "summer": "Summer Hunt",
+        "dungeon": "Combat",
+        "dungeon keys": "Free key claims",
+        "misty": "Auto · Night first",
+        "misty day": "Day",
+        "misty night": "Night",
+        "stadium climb": "Climb",
+        "daily challenge": "Daily Challenge",
+    }
     for route in levels.routes():
         mode, _, stage = route.partition(" ")
         act = ""
@@ -36,7 +53,7 @@ def catalog(levels):
             stage, _, act = stage.rpartition(" ")
         stage = special.get(route, stage or MODES[mode])
         result[mode].setdefault(stage, {})[act] = route
-    result["area"] = {v: {"": "area " + k} for k,v in AREAS.items()}
+    result["area"] = {v: {"": "area " + k} for k, v in AREAS.items()}
     return result
 
 
@@ -64,6 +81,7 @@ def command(route, action="Once", party="Default", wave="", keys="", hordes=Fals
 @dataclass
 class Order:
     """A draft keeps the implicit (game-defined) order until explicitly edited."""
+
     placement: list
     upgrades: list
     caps: dict
@@ -78,12 +96,22 @@ class Order:
     def from_plan(cls, plan):
         """Expand a saved plan into six editable rows, retaining which slots were selected."""
         caps = dict(plan.placement)
+
         def full(order):
             """Append missing slots so the editor can re-enable them later."""
             return list(order) + [s for s in SLOTS if s not in order]
-        return cls(full(caps), full(plan.upgrades), {s: str(caps.get(s) or "") for s in SLOTS},
-                   set(caps or SLOTS), plan.focus, bool(caps), bool(plan.upgrades),
-                   plan.economy_first, plan.supports_last)
+
+        return cls(
+            full(caps),
+            full(plan.upgrades),
+            {s: str(caps.get(s) or "") for s in SLOTS},
+            set(caps or SLOTS),
+            plan.focus,
+            bool(caps),
+            bool(plan.upgrades),
+            plan.economy_first,
+            plan.supports_last,
+        )
 
     def move(self, placing, slot, index):
         """Reorder a row in one list and mark just that list as explicitly edited."""
@@ -102,7 +130,12 @@ class Order:
         """
         if not self.enabled:
             raise ValueError("Enable at least one placement slot.")
-        plan = Plan(rooms=previous.rooms, cards=previous.cards, economy_first=self.economy_first, supports_last=self.supports_last)
+        plan = Plan(
+            rooms=previous.rooms,
+            cards=previous.cards,
+            economy_first=self.economy_first,
+            supports_last=self.supports_last,
+        )
         if self.custom_place:
             items = []
             for s in self.placement:
@@ -115,7 +148,7 @@ class Order:
             slots = self.upgrades
             if previous.upgrades and slots == Order.from_plan(previous).upgrades:
                 slots = previous.upgrades
-            plan = plan.edit(["upgrade", *(["--focus"] if self.focus else []), *map(str,slots)])
+            plan = plan.edit(["upgrade", *(["--focus"] if self.focus else []), *map(str, slots)])
         return plan
 
 
@@ -131,9 +164,13 @@ def parse_priorities(data):
     if not isinstance(data, dict):
         raise ValueError("Invalid priority settings.")
     commands, labels = data.get("plan"), data.get("labels")
-    if not (isinstance(labels, list) and len(labels) == 6 and
-            all(isinstance(v, str) and len(v) <= 40 for v in labels)
-            and isinstance(commands, list) and len(commands) <= 6):
+    if not (
+        isinstance(labels, list)
+        and len(labels) == 6
+        and all(isinstance(v, str) and len(v) <= 40 for v in labels)
+        and isinstance(commands, list)
+        and len(commands) <= 6
+    ):
         raise ValueError("Invalid priority settings.")
     plan = Plan()
     for args in commands:
@@ -169,6 +206,6 @@ def save_profile(path, name, plan, labels, *, overwrite=False):
     match = next((n for n in saved if n.casefold() == name.casefold()), None)
     if match and not overwrite:
         raise FileExistsError(match)
-    saved[match or name] = parse_priorities({"plan":plan.commands(), "labels":labels})
-    write_json(path, {k: {"plan":v.commands(), "labels":names} for k,(v,names) in saved.items()})
+    saved[match or name] = parse_priorities({"plan": plan.commands(), "labels": labels})
+    write_json(path, {k: {"plan": v.commands(), "labels": names} for k, (v, names) in saved.items()})
     return match or name

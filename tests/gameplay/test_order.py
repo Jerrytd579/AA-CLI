@@ -84,7 +84,7 @@ class Order(unittest.TestCase):
             prompt(),
             prompt(),
             game() if expires else prompt(),
-            *([] if expires else [prompt()]*20),
+            *([] if expires else [prompt()] * 20),
             game(),
         ]
 
@@ -139,8 +139,12 @@ class Economy(unittest.TestCase):
         d = Drawer(False)
         d.opened = True
         f = d.capture()
-        for label, expected in (("Auto Upgs Paused", False), ("Auto Upgs Active", True),
-                                ("uto Upgs Paused", None), ("Auto Upgs Inactive", False)):
+        for label, expected in (
+            ("Auto Upgs Paused", False),
+            ("Auto Upgs Active", True),
+            ("uto Upgs Paused", None),
+            ("Auto Upgs Inactive", False),
+        ):
             d.line = lambda frame, box, threshold: "Unit Overview" if box == TITLE else label
             self.assertIs(auto_state(f, d), expected)
 

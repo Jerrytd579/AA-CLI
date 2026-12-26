@@ -25,7 +25,7 @@ class WindowCaptureContracts(unittest.TestCase):
 
     @patch("aa_cli.desktop.windows.ImageGrab.grab")
     def test_discards_frames_after_focus_change(self, grab):
-        grab.return_value = Image.new("RGB", (128,128))
+        grab.return_value = Image.new("RGB", (128, 128))
         self.capture.identify.side_effect = [self.window, None]
         with self.assertRaisesRegex(OSError, "changed"):
             self.capture.capture()
@@ -33,12 +33,12 @@ class WindowCaptureContracts(unittest.TestCase):
 
     @patch("aa_cli.desktop.windows.ImageGrab.grab")
     def test_rejects_black_capture(self, grab):
-        grab.return_value = Image.new("RGB", (128,128))
+        grab.return_value = Image.new("RGB", (128, 128))
         with self.assertRaisesRegex(OSError, "Blank"):
             self.capture.capture()
 
     @patch("aa_cli.desktop.windows.ImageGrab.grab")
     def test_returns_only_selected_window_image(self, grab):
-        grab.return_value = Image.effect_noise((160,90),64)
-        self.assertEqual(self.capture.capture().size,(160,90))
+        grab.return_value = Image.effect_noise((160, 90), 64)
+        self.assertEqual(self.capture.capture().size, (160, 90))
         grab.assert_called_once_with(window=901)

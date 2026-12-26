@@ -101,7 +101,9 @@ def act_choices(name):
 # saved recordings and replay. Preserve full names in the legacy catalog.
 AREAS = {
     "mansion": "Infinity Mansion",
-    "challenges": "Challenges", "raids": "Raids", "stadium": "Heaven's Stadium",
+    "challenges": "Challenges",
+    "raids": "Raids",
+    "stadium": "Heaven's Stadium",
 }
 
 
@@ -122,7 +124,17 @@ MODES_BY_NAME = {
 }
 
 
-RUN_MODES = (*MODES_BY_NAME, "challenge", "daily", "stadium", "mansion", "dungeon", "misty", "summer", "other")
+RUN_MODES = (
+    *MODES_BY_NAME,
+    "challenge",
+    "daily",
+    "stadium",
+    "mansion",
+    "dungeon",
+    "misty",
+    "summer",
+    "other",
+)
 
 
 def run_catalog(extra=()):
@@ -161,6 +173,7 @@ def run_catalog(extra=()):
 
 class Levels:
     """Combine the built-in catalog with names in the active user data folder."""
+
     def __init__(self, root):
         """Validate the saved list before the terminal or GUI builds its menu."""
         self.path = root / "levels.json"
@@ -201,9 +214,7 @@ class Levels:
                 label = f"{name} {act}"
                 if value == label.casefold():
                     return label
-        raise ValueError(
-            "Unknown level. Type levels, or use levels add NAME for a new map."
-        )
+        raise ValueError("Unknown level. Type levels, or use levels add NAME for a new map.")
 
     def add(self, value):
         """Save a new custom label unless the same destination is already known."""
@@ -233,7 +244,5 @@ class Levels:
             if f"{name} {act}".casefold().startswith(query)
         ]
         if variants:
-            return variants + [
-                name for name in self.names() if name.casefold().startswith(query)
-            ]
+            return variants + [name for name in self.names() if name.casefold().startswith(query)]
         return [name for name in self.names() if query in name.casefold()]

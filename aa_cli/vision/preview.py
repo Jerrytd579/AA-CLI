@@ -9,9 +9,9 @@ the placement code receives evidence from the game.
 
 import numpy as np
 from PIL import Image
-from aa_cli.vision.reading import is_reference_frame
-from aa_cli.vision.reading import same_reference_size
+
 from aa_cli.config.fixed import normalized, reference_pixel
+from aa_cli.vision.reading import is_reference_frame, same_reference_size
 
 
 def red_gain(base, selected):
@@ -23,7 +23,7 @@ def red_gain(base, selected):
     gain = r - r0
     # Walled City dirt has an existing red bias. Its road turns solid
     # scarlet during selection, unlike a red roof that stays unchanged.
-    scarlet = (r > 222) & (g < 35) & (b < 40) & (g0-g > 35) & (b0-b > 25)
+    scarlet = (r > 222) & (g < 35) & (b < 40) & (g0 - g > 35) & (b0 - b > 25)
     already_red = (r0 - g0 > 38) & (r0 - b0 > 16) & ~scarlet
     # White text can become pink without a further increase in its red
     # channel. Require both other channels to fall together in that case.
@@ -42,81 +42,95 @@ def red_gain(base, selected):
 def placement_rings(before, selected):
     """Find circular placement boundaries. A ring is never a placement receipt."""
     import cv2
+
     if not same_reference_size(before, selected):
         return []
-    old = np.asarray(before.convert("RGB"),dtype=np.float32)
-    rgb = np.asarray(selected.convert("RGB"),dtype=np.float32)
+    old = np.asarray(before.convert("RGB"), dtype=np.float32)
+    rgb = np.asarray(selected.convert("RGB"), dtype=np.float32)
     # White-pink rims glow on dark ground. Search for the thin rim, not the
     # solid red tint on paths or rooftops.
-    red = rgb[:,:,0]
-    signal = red - .48*rgb[:,:,1]
-    response = signal - cv2.GaussianBlur(signal,(11,11),2.3)
-    response = np.clip(response,0,36)
-    response[(red < 144) | (red+18 < rgb[:,:,1])] = 0
-    y,x = np.ogrid[-26:27,-26:27]
-    radius = np.hypot(x,y)
+    red = rgb[:, :, 0]
+    signal = red - 0.48 * rgb[:, :, 1]
+    response = signal - cv2.GaussianBlur(signal, (11, 11), 2.3)
+    response = np.clip(response, 0, 36)
+    response[(red < 144) | (red + 18 < rgb[:, :, 1])] = 0
+    y, x = np.ogrid[-26:27, -26:27]
+    radius = np.hypot(x, y)
     hits = []
-    if not np.any(np.abs(old-rgb)>30):
+    if not np.any(np.abs(old - rgb) > 30):
         return []
-    for r in (18,20,22,24):
-        rim = np.exp(-.5*((radius-r)/1.15)**2).astype(np.float32)
-        score = cv2.matchTemplate(response,rim,cv2.TM_CCORR_NORMED)
-        peaks = (score >= .47) & (score == cv2.dilate(score,np.ones((17,17),np.uint8)))
-        for j,i in zip(*np.where(peaks)):
-            cx,cy = int(i+26),int(j+26)
+    for r in (18, 20, 22, 24):
+        rim = np.exp(-0.5 * ((radius - r) / 1.15) ** 2).astype(np.float32)
+        score = cv2.matchTemplate(response, rim, cv2.TM_CCORR_NORMED)
+        peaks = (score >= 0.47) & (score == cv2.dilate(score, np.ones((17, 17), np.uint8)))
+        for j, i in zip(*np.where(peaks)):
+            cx, cy = int(i + 26), int(j + 26)
             if not (130 < cx < 630 and 135 < cy < 470):
                 continue
-            ring = np.abs(radius-r) <= 2
-            gain = red[j:j+53,i:i+53]-old[j:j+53,i:i+53,0]
-            if (gain[ring] > 18).mean() >= .22:
-                hits.append((float(score[j,i]),cx,cy,r))
+            ring = np.abs(radius - r) <= 2
+            gain = red[j : j + 53, i : i + 53] - old[j : j + 53, i : i + 53, 0]
+            if (gain[ring] > 18).mean() >= 0.22:
+                hits.append((float(score[j, i]), cx, cy, r))
     circles = []
-    for _,cx,cy,r in sorted(hits,reverse=True):
-        if all((cx-x)**2+(cy-y)**2 >= 16**2 for x,y,_ in circles):
-            circles.append((cx,cy,r))
+    for _, cx, cy, r in sorted(hits, reverse=True):
+        if all((cx - x) ** 2 + (cy - y) ** 2 >= 16**2 for x, y, _ in circles):
+            circles.append((cx, cy, r))
     return circles
 
 
 def neighboring_sites(before, selected, towers, slot, avoid, cursor):
     """Rank clear patches just beyond occupied circles, including other players."""
-    from math import cos, sin, dist, radians
+    from math import cos, dist, radians, sin
+
     import cv2
+
     if not same_reference_size(before, selected):
         return []
     own = [reference_pixel(t.point) for t in towers if t.slot == slot]
     centers = {reference_pixel(t.point): 22 for t in towers}
-    for x,y,r in placement_rings(before,selected):
-        if dist((x,y),reference_pixel(cursor)) < 15:
+    for x, y, r in placement_rings(before, selected):
+        if dist((x, y), reference_pixel(cursor)) < 15:
             continue
-        nearest = min(centers,key=lambda c: dist(c,(x,y)),default=None)
-        if nearest is not None and dist(nearest,(x,y)) < 12:
+        nearest = min(centers, key=lambda c: dist(c, (x, y)), default=None)
+        if nearest is not None and dist(nearest, (x, y)) < 12:
             centers[nearest] = r
         else:
-            centers[x,y] = r
+            centers[x, y] = r
     if not centers:
         return []
     unavailable = [reference_pixel(p) for p in avoid]
     red = red_gain(before, selected).astype(np.uint8)
     # Keep a buffer against solid red paths and roofs. A few stray
     # particles are allowed. The final hover is still checked separately.
-    density = cv2.boxFilter(red,cv2.CV_32F,(21,21))
+    density = cv2.boxFilter(red, cv2.CV_32F, (21, 21))
     scores = {}
-    for center,radius in centers.items():
-        for angle in range(0,360,30):
-            gap = radius+11
-            x = round(center[0]+gap*cos(radians(angle)))
-            y = round(center[1]+gap*sin(radians(angle)))
-            p = x,y
-            if (not (145 <= x <= 615 and 162 <= y <= 465)
-                    or (x > 570 and y > 422) or dist(p,(400,300)) < 30
-                    or density[y,x] > .18 or any(dist(p,t) < 15 for t in unavailable)
-                    or any(dist(p,t) < max(r+5,27) for t,r in centers.items())):
+    for center, radius in centers.items():
+        for angle in range(0, 360, 30):
+            gap = radius + 11
+            x = round(center[0] + gap * cos(radians(angle)))
+            y = round(center[1] + gap * sin(radians(angle)))
+            p = x, y
+            if (
+                not (145 <= x <= 615 and 162 <= y <= 465)
+                or (x > 570 and y > 422)
+                or dist(p, (400, 300)) < 30
+                or density[y, x] > 0.18
+                or any(dist(p, t) < 15 for t in unavailable)
+                or any(dist(p, t) < max(r + 5, 27) for t, r in centers.items())
+            ):
                 continue
             # Prefer the edge of a group that already accepted this unit.
-            nearest = min((dist(p,t) for t in own),default=0)
-            scores[p] = (nearest > 48, round(density[y,x]*20), nearest,
-                         -sum(dist(p,t) <= 62 for t in centers), x,y)
-    return [normalized((x, y)) for x,y in sorted(scores,key=scores.get)]
+            nearest = min((dist(p, t) for t in own), default=0)
+            scores[p] = (
+                nearest > 48,
+                round(density[y, x] * 20),
+                nearest,
+                -sum(dist(p, t) <= 62 for t in centers),
+                x,
+                y,
+            )
+    return [normalized((x, y)) for x, y in sorted(scores, key=scores.get)]
+
 
 def overlay_only(reference, before, after):
     """Camera guard for a broad tint. Require unchanged, distributed landmarks."""
@@ -126,11 +140,18 @@ def overlay_only(reference, before, after):
     # all four quadrants, excluding the brightened placement effects.
     previous = np.asarray(before, dtype=np.int16)
     current = np.asarray(after, dtype=np.int16)
-    unchanged = (np.max(abs(previous - current), axis=2) < 16)
+    unchanged = np.max(abs(previous - current), axis=2) < 16
     unchanged &= np.max(abs(np.asarray(reference, dtype=np.int16) - current), axis=2) < 32
     green = (current[:, :, 1] > 155) & (current[:, :, 1] - previous[:, :, 1] > 55)
-    if gain.mean() > 0.04 and green.mean() > 0.08 and unchanged.mean() > 0.28 and all(
-        part.sum() >= 3 for row in np.array_split(unchanged, 2) for part in np.array_split(row, 2, axis=1)
+    if (
+        gain.mean() > 0.04
+        and green.mean() > 0.08
+        and unchanged.mean() > 0.28
+        and all(
+            part.sum() >= 3
+            for row in np.array_split(unchanged, 2)
+            for part in np.array_split(row, 2, axis=1)
+        )
     ):
         return True
     diff = np.asarray(reference.convert("L"), dtype=np.int16) - np.asarray(
@@ -149,46 +170,55 @@ def overlay_only(reference, before, after):
 def dim_edge_match(before, current):
     """Check distributed stationary texture outside the central battle and HUD."""
     import cv2
-    a,b = [np.asarray(f.convert("L")) for f in (before,current)]
-    if a.shape != (600,800) or a.shape != b.shape or np.median(a[100:470]) > 55:
+
+    a, b = [np.asarray(f.convert("L")) for f in (before, current)]
+    if a.shape != (600, 800) or a.shape != b.shape or np.median(a[100:470]) > 55:
         return False
     hits = []
-    for y in (100,160,220,280,340,400):
-        for x in range(60,621,70):
+    for y in (100, 160, 220, 280, 340, 400):
+        for x in range(60, 621, 70):
             if 180 < y < 400 and 190 < x < 550:
                 continue
-            patch = a[y:y+48,x:x+56]
+            patch = a[y : y + 48, x : x + 56]
             if patch.std() < 4:
                 continue
-            scores = cv2.matchTemplate(b[y-10:y+58,x-10:x+66],patch,cv2.TM_CCOEFF_NORMED)
-            if scores[10,10] < .86 or scores[10,10] < scores.max()-.003:
+            scores = cv2.matchTemplate(b[y - 10 : y + 58, x - 10 : x + 66], patch, cv2.TM_CCOEFF_NORMED)
+            if scores[10, 10] < 0.86 or scores[10, 10] < scores.max() - 0.003:
                 continue
-            scores[8:13,8:13] = -1
-            if scores.max() < .96:
-                hits.append((x,y))
-    return (len(hits)>=4 and max(x for x,y in hits)-min(x for x,y in hits)>=210
-            and max(y for x,y in hits)-min(y for x,y in hits)>=180)
+            scores[8:13, 8:13] = -1
+            if scores.max() < 0.96:
+                hits.append((x, y))
+    return (
+        len(hits) >= 4
+        and max(x for x, y in hits) - min(x for x, y in hits) >= 210
+        and max(y for x, y in hits) - min(y for x, y in hits) >= 180
+    )
 
 
 def dark_landmarks(before, current):
     """Check fine texture on dim maps when ordinary edges are too faint."""
+
     def tiles(frame):
         """Divide fixed terrain into patches so one large spell cannot decide the comparison."""
-        a = np.asarray(frame.convert("L"), dtype=np.int16)[110:470,80:720]
-        return a.reshape(6,60,8,80).transpose(0,2,1,3)
+        a = np.asarray(frame.convert("L"), dtype=np.int16)[110:470, 80:720]
+        return a.reshape(6, 60, 8, 80).transpose(0, 2, 1, 3)
+
     old, new = tiles(before), tiles(current)
     if np.median(old) > 55:
         return False
+
     def gradient(a):
         """Measure horizontal brightness changes, which preserve edges under uniform lighting."""
-        return np.diff(a,axis=-1)
-    a,b = gradient(old),gradient(new)
-    stable = (abs(a)>=5) & (abs(a-b)<=2) & (abs(old[...,1:]-new[...,1:])<=6)
-    hits = (stable.sum(axis=(2,3))>=48) & ((abs(old-new)<8).mean(axis=(2,3))>.75)
-    hits[1:5,2:6] = False
-    hits[:3,-1] = False
-    return bool(hits.sum()>=5 and hits[:2].any() and hits[-2:].any()
-                and hits[:,:3].any() and hits[:,5:].any())
+        return np.diff(a, axis=-1)
+
+    a, b = gradient(old), gradient(new)
+    stable = (abs(a) >= 5) & (abs(a - b) <= 2) & (abs(old[..., 1:] - new[..., 1:]) <= 6)
+    hits = (stable.sum(axis=(2, 3)) >= 48) & ((abs(old - new) < 8).mean(axis=(2, 3)) > 0.75)
+    hits[1:5, 2:6] = False
+    hits[:3, -1] = False
+    return bool(
+        hits.sum() >= 5 and hits[:2].any() and hits[-2:].any() and hits[:, :3].any() and hits[:, 5:].any()
+    )
 
 
 def landmarks_match(before, selected, *, require_tint=True):
@@ -202,7 +232,9 @@ def landmarks_match(before, selected, *, require_tint=True):
         return np.asarray(small, dtype=np.int16)[58:215, 25:375]
 
     old, new = tile(before), tile(selected)
-    if require_tint and (red_gain(old, new).mean() < 0.035 or (new[:, :, 1] - old[:, :, 1] > 55).mean() < 0.06):
+    if require_tint and (
+        red_gain(old, new).mean() < 0.035 or (new[:, :, 1] - old[:, :, 1] > 55).mean() < 0.06
+    ):
         return False
     same = np.max(abs(old - new), axis=2) < 18
     if same.mean() < 0.21:
@@ -214,10 +246,12 @@ def landmarks_match(before, selected, *, require_tint=True):
     edges[:, 1:] |= (np.max(abs(np.diff(old, axis=1)), axis=2) > 26) & same[:, 1:] & same[:, :-1]
     edges[62:118, 142:208] = False
     edges[:46, 285:] = False
-    cells = np.array([[c.sum() >= 24 for c in np.array_split(row, 4, axis=1)]
-                      for row in np.array_split(edges, 3)])
-    return bool(cells.sum() >= 5 and cells[:, 0].any() and cells[:, -1].any()
-                and cells[0].any() and cells[-1].any())
+    cells = np.array(
+        [[c.sum() >= 24 for c in np.array_split(row, 4, axis=1)] for row in np.array_split(edges, 3)]
+    )
+    return bool(
+        cells.sum() >= 5 and cells[:, 0].any() and cells[:, -1].any() and cells[0].any() and cells[-1].any()
+    )
 
 
 def pink_range(frame, site):
@@ -239,8 +273,11 @@ def pink_range(frame, site):
 
 def highlighted_sites(before, selected):
     """Suggest centers of new solid green platforms. Never certify a placement."""
-    if (not isinstance(before, Image.Image) or not isinstance(selected, Image.Image)
-            or not same_reference_size(before, selected)):
+    if (
+        not isinstance(before, Image.Image)
+        or not isinstance(selected, Image.Image)
+        or not same_reference_size(before, selected)
+    ):
         return []
     old = np.asarray(before.getchannel("G"), dtype=np.int16)
     red, green, blue = np.moveaxis(np.asarray(selected.convert("RGB"), dtype=np.int16), 2, 0)
@@ -253,18 +290,18 @@ def highlighted_sites(before, selected):
     found = []
     # Give separate hills a first pass before a large distant platform
     # can consume all 18 candidates. Lane scoring happens in next_site.
-    ranked = sorted(zip(ys * 4 + 116, xs * 4 + 124),
-                    key=lambda p: -area[p[0]-12, p[1]-12])
+    ranked = sorted(zip(ys * 4 + 116, xs * 4 + 124), key=lambda p: -area[p[0] - 12, p[1] - 12])
     regions = {}
     for y, x in ranked:
-        regions.setdefault((x//96, y//96), (y,x))
+        regions.setdefault((x // 96, y // 96), (y, x))
     from itertools import chain
+
     for y, x in chain(regions.values(), ranked):
         if (x < 260 and y < 160) or (x > 545 and y < 180) or (x > 620 and y > 405):
             continue
-        if (x - 400)**2 + (y - 300)**2 < 32**2:
+        if (x - 400) ** 2 + (y - 300) ** 2 < 32**2:
             continue
-        if all((x-a)**2 + (y-b)**2 >= 27**2 for a, b in found):
+        if all((x - a) ** 2 + (y - b) ** 2 >= 27**2 for a, b in found):
             found.append((int(x), int(y)))
             if len(found) >= 18:
                 break

@@ -6,8 +6,10 @@ distinguish camera movement from the colored placement preview. All site
 coordinates here are fractions of the current picture.
 """
 
-from PIL import Image, ImageChops, ImageStat
 from statistics import median
+
+from PIL import Image, ImageChops, ImageStat
+
 from aa_cli.vision.preview import landmarks_match, overlay_only
 
 
@@ -22,14 +24,16 @@ def scene(frame):
 def balance_changed(before, after):
     """Check whether the yellow digit shapes changed or are too faint to rely on."""
     import numpy as np
+
     def digits(crop):
         """Mark pixels with strong red and green but little blue, the color of the balance."""
-        r,g,b=np.asarray(crop.convert("RGB")).transpose(2,0,1)
-        return (r>205)&(g>146)&(b<95)
-    a,b=digits(before),digits(after)
+        r, g, b = np.asarray(crop.convert("RGB")).transpose(2, 0, 1)
+        return (r > 205) & (g > 146) & (b < 95)
+
+    a, b = digits(before), digits(after)
     # The exclusive OR marks pixels belonging to the digits in only one image. No exact
     # price is assumed, and unreadable digits cannot prove a stable balance.
-    return a.sum()<24 or b.sum()<24 or (a^b).sum()>=14
+    return a.sum() < 24 or b.sum() < 24 or (a ^ b).sum() >= 14
 
 
 def moved(reference, frame):

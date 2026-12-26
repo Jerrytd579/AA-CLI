@@ -6,21 +6,21 @@ and scrollbar to choose the next move. A row click only requests a change.
 The selected title and act provide the evidence needed before launch.
 """
 
-import numpy as np
 import re
-from PIL import Image, ImageChops, ImageStat
 from dataclasses import dataclass
+
+import numpy as np
+from PIL import Image, ImageChops, ImageStat
+
 from aa_cli.config.fixed import LEGEND_ACTS, LEGEND_TAB, MAP_ROWS, STORY_ACTS, normalized
 from aa_cli.config.levels import STORY
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.vision.ballot import pair, purpose
 from aa_cli.vision.field import blackout, loading_text
-from aa_cli.vision.reading import Word
+from aa_cli.vision.reading import Word, is_reference_frame, region_words, supports_lines
 from aa_cli.vision.ryn import first_page_point, locate
 from aa_cli.vision.signals import invitation
-from aa_cli.vision.reading import is_reference_frame, region_words
 from aa_cli.vision.text import letters
-from aa_cli.vision.reading import supports_lines
 
 
 def label(words, *names):
@@ -73,6 +73,7 @@ def act_row(words, act):
 @dataclass
 class Target:
     """A world name, the list that contains it, and the requested act or Infinite option."""
+
     name: str
     mode: str
     act: str
@@ -261,10 +262,10 @@ def world_thumb(frame):
         return None
     # Roblox rounds the three-pixel scrollbar left or right by a pixel.
     # Count contiguous bright pixels instead of averaging in the dark rail.
-    pixels = np.asarray(frame.crop((784,203,790,455)).convert("L"))
+    pixels = np.asarray(frame.crop((784, 203, 790, 455)).convert("L"))
     light = pixels >= 108
     bright = np.flatnonzero((light[:, :-2] & light[:, 1:-1] & light[:, 2:]).any(axis=1))
-    if 28 <= len(bright) <= 175 and np.ptp(bright) <= len(bright)+2:
+    if 28 <= len(bright) <= 175 and np.ptp(bright) <= len(bright) + 2:
         return int(bright[0])
     return None
 
@@ -273,37 +274,38 @@ def quick_world(frame, reader, target, *, all_rows=False):
     """Read only the cyan row labels and accept an unambiguous match."""
     if target.mode != "Story" or world_thumb(frame) is None:
         return None
-    if reader.line(frame,(610,172,783,202),.75).replace(" ","").lower() != "selectworld":
+    if reader.line(frame, (610, 172, 783, 202), 0.75).replace(" ", "").lower() != "selectworld":
         return None
-    rgb = np.asarray(frame.crop((622,202,738,454)).convert("RGB"))
-    r,g,b = rgb.transpose(2,0,1)
+    rgb = np.asarray(frame.crop((622, 202, 738, 454)).convert("RGB"))
+    r, g, b = rgb.transpose(2, 0, 1)
     # Cyan letters have much more green and blue than red. Count matching pixels on each
     # horizontal line and group neighboring lines into candidate text rows.
-    ys = np.flatnonzero(((g>170)&(b>170)&(r<125)).sum(axis=1)>12)+202
+    ys = np.flatnonzero(((g > 170) & (b > 170) & (r < 125)).sum(axis=1) > 12) + 202
     matches = []
-    for group in np.split(ys,np.flatnonzero(np.diff(ys)>2)+1):
+    for group in np.split(ys, np.flatnonzero(np.diff(ys) > 2) + 1):
         if not 5 <= len(group) <= 20:
             continue
         y = round(float(group.mean()))
         # Artwork at the right of a row can read as extra letters.
         # Retry with a tighter crop, still requiring an exact world name.
         for height, right in ((10, 768), (8, 722)):
-            text = reader.line(frame,(621,y-height,right,y+height),.70)
-            key = text.lower().replace(" ","").strip(".,")
-            name = next((n for n in (STORY if all_rows else (target.name,))
-                         if key == n.lower().replace(" ","")), None)
+            text = reader.line(frame, (621, y - height, right, y + height), 0.70)
+            key = text.lower().replace(" ", "").strip(".,")
+            name = next(
+                (n for n in (STORY if all_rows else (target.name,)) if key == n.lower().replace(" ", "")),
+                None,
+            )
             if name:
-                matches.append(Word(name,.85,y/600))
+                matches.append(Word(name, 0.85, y / 600))
                 break
     if all_rows:
         return matches
-    return matches if len(matches)==1 else None
+    return matches if len(matches) == 1 else None
 
 
 def fast_seek(run, target, names, rows):
     """Estimate a scroll from known list order, then verify the menu again."""
-    if (not hasattr(type(run.desktop), "continue_list") or len(rows) < 2
-            or not supports_lines(run.reader)):
+    if not hasattr(type(run.desktop), "continue_list") or len(rows) < 2 or not supports_lines(run.reader):
         return None
     # Visible labels tell us where we are even after a previous run left the menu scrolled.
     # A positive gap is the number of rows beyond the visible range.
@@ -316,7 +318,7 @@ def fast_seek(run, target, names, rows):
     # One wheel notch moves roughly two rows. Use the measured table
     # from the top, and visible labels when resuming a scrolled list.
     ticks = min(11, (gap + 1) // 2)
-    point = normalized((670,335))
+    point = normalized((670, 335))
     thumb = world_thumb(run.frame)
     if thumb is None:
         return None
@@ -324,17 +326,22 @@ def fast_seek(run, target, names, rows):
         ticks = max(1, MAP_ROWS["Story"][target.name][2])
     if goal == len(names) - 1:
         ticks = 11
+
     def verified(frame):
         """Require a recognizable selector during the scroll."""
         nonlocal thumb
         position = world_thumb(frame)
-        if (position is None or invitation(frame) or
-                run.reader.line(frame,(610,172,783,202),.75).replace(" ","").lower() != "selectworld"):
+        if (
+            position is None
+            or invitation(frame)
+            or run.reader.line(frame, (610, 172, 783, 202), 0.75).replace(" ", "").lower() != "selectworld"
+        ):
             return False
-        if (position-thumb)*direction > 1:
+        if (position - thumb) * direction > 1:
             return False
         thumb = position
         return True
+
     if not verified(run.frame):
         return None
     run.note(f"Fast world search | {target.name} | up to {ticks} ticks")
@@ -343,14 +350,14 @@ def fast_seek(run, target, names, rows):
         send = run.desktop.continue_list if i else run.desktop.confirmed_menu_tick
         if not send(point, direction, verified):
             break
-        if i and abs(thumb-prior) < 2:
+        if i and abs(thumb - prior) < 2:
             break
     # The list continues moving after the last wheel tick.
-    run.wait(.38)
-    words = run.read(scan=lambda f: quick_world(f, run.reader, target) or selector_scan(f,run.reader))
+    run.wait(0.38)
+    words = run.read(scan=lambda f: quick_world(f, run.reader, target) or selector_scan(f, run.reader))
     require_clear(words)
-    if not label(words,target.name) and not room_menu(words,run.frame):
-        return selector_view(run,target)
+    if not label(words, target.name) and not room_menu(words, run.frame):
+        return selector_view(run, target)
     return words
 
 
@@ -364,12 +371,17 @@ def seek_row(run, target, world, words=None):
     if words is None:
         words = selector_view(run, target, require_world=not world)
     names, rows = _visible_rows(run, words, target, world, enlarge=False)
-    if (world and len(rows)<2 and name not in rows and hasattr(type(run.desktop),"continue_list")
-            and supports_lines(run.reader)):
-        for delay in (.18, .16, .22):
+    if (
+        world
+        and len(rows) < 2
+        and name not in rows
+        and hasattr(type(run.desktop), "continue_list")
+        and supports_lines(run.reader)
+    ):
+        for delay in (0.18, 0.16, 0.22):
             run.wait(delay)
             frame = run.desktop.capture()
-            visible = quick_world(frame,run.reader,target,all_rows=True)
+            visible = quick_world(frame, run.reader, target, all_rows=True)
             if visible:
                 run.frame = frame
                 names, rows = _visible_rows(run, visible, target, True, enlarge=False)
@@ -389,9 +401,9 @@ def seek_row(run, target, world, words=None):
         words = selector_view(run, target, require_world=not world)
         names, rows = _visible_rows(run, words, target, world)
         if world and name not in rows and advanced is None:
-            advanced = fast_seek(run,target,names,rows)
+            advanced = fast_seek(run, target, names, rows)
             if advanced is not None:
-                names,rows = _visible_rows(run,advanced,target,world)
+                names, rows = _visible_rows(run, advanced, target, world)
     # Ryn's ModeCancel is an independent checkpoint. Keep the extra
     # Regular Stages chooser needed by the newer lobby.
     marker = bool(locate(run.frame, "ModeCancel"))
@@ -482,19 +494,27 @@ def choose_world(run, target, words=None):
     else:
         run.desktop.click(point)
     run.wait(0.12)
-    if (target.mode == "Story" and target.act == "Infinite" and is_reference_frame(run.frame)
-            and supports_lines(run.reader) and hasattr(type(run.desktop),"continue_list")):
+    if (
+        target.mode == "Story"
+        and target.act == "Infinite"
+        and is_reference_frame(run.frame)
+        and supports_lines(run.reader)
+        and hasattr(type(run.desktop), "continue_list")
+    ):
         # Try the tight crops early, then once more at the original
         # animation deadline before invoking the slower selector scan.
-        for delay in (.21, .09):
+        for delay in (0.21, 0.09):
             run.wait(delay)
             frame = run.desktop.capture()
-            title = run.reader.line(frame,(232,174,568,201),.72).split("(")[0].strip()
-            act = run.reader.line(frame,(388,215,519,246),.75)
-            if (title.casefold() == target.name.casefold() and
-                    act.lower().replace(" ","") == "infinitemode" and world_thumb(frame) is not None):
+            title = run.reader.line(frame, (232, 174, 568, 201), 0.72).split("(")[0].strip()
+            act = run.reader.line(frame, (388, 215, 519, 246), 0.75)
+            if (
+                title.casefold() == target.name.casefold()
+                and act.lower().replace(" ", "") == "infinitemode"
+                and world_thumb(frame) is not None
+            ):
                 run.frame = frame
-                return [Word(title,.45,.31),Word(act,.56,.38)]
+                return [Word(title, 0.45, 0.31), Word(act, 0.56, 0.38)]
     return selector_view(run, target, require_world=True)
 
 
@@ -518,8 +538,10 @@ def select_rows(run, target):
         words = selector_view(run, target)
     run.ryn_selector = target.mode == "Story" and bool(locate(run.frame, "ModeCancel"))
     tab = label(controls_in_menu(words), target.mode, target.mode + " stages", target.mode + " mode")
-    if target.mode == "Legend" and (not tab or (
-            is_reference_frame(run.frame) and abs(tab.x*800-701) < 50 and abs(tab.y*600-140) < 18)):
+    if target.mode == "Legend" and (
+        not tab
+        or (is_reference_frame(run.frame) and abs(tab.x * 800 - 701) < 50 and abs(tab.y * 600 - 140) < 18)
+    ):
         tab = Word("Legend", *normalized(LEGEND_TAB))
     if tab:
         run.note("Open " + target.mode + " stage list")
@@ -528,7 +550,11 @@ def select_rows(run, target):
         words = selector_view(run, target)
     if not world_heading(words, target.name):
         words = choose_world(run, target, words)
-        if target.act == "Infinite" and selected_act(words) == "Infinite" and world_heading(words,target.name):
+        if (
+            target.act == "Infinite"
+            and selected_act(words) == "Infinite"
+            and world_heading(words, target.name)
+        ):
             run.note(f"Verified {target.name}. Infinite already selected")
             return
     # The detail pane slides up by a whole act row after the world click.
@@ -548,8 +574,7 @@ def select_rows(run, target):
 def selected_act(words):
     """Read the detail title or host summary, never the scrollable list."""
     for w in words:
-        if not (0.49 < w.x < 0.65 and 0.34 < w.y < 0.47
-                or 0.03 < w.x < 0.22 and 0.42 < w.y < 0.48):
+        if not (0.49 < w.x < 0.65 and 0.34 < w.y < 0.47 or 0.03 < w.x < 0.22 and 0.42 < w.y < 0.48):
             continue
         key = re.sub(r"\s+", "", w.text.casefold())
         if key in ("infinite", "infinity", "infinitemode", "infinitymode"):
@@ -588,8 +613,10 @@ def chooser(words):
         return True
     text = " ".join(w.text.casefold() for w in menu if w.y < 0.65)
     compact = letters(text)
-    return "pickteleport" in compact or "wheredoyouwanttoplay" in compact or (
-        "summerevent" in compact and "mistyvillage" in compact
+    return (
+        "pickteleport" in compact
+        or "wheredoyouwanttoplay" in compact
+        or ("summerevent" in compact and "mistyvillage" in compact)
     )
 
 

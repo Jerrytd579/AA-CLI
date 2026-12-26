@@ -6,6 +6,7 @@ and slower file operations use a background task. Results and log lines
 return through a queue drained by Companion.refresh(). Docking follows the
 window layout independently of the match logic.
 """
+
 import logging
 import os
 import queue
@@ -18,20 +19,39 @@ from PIL import Image, ImageTk
 from prompt_toolkit.document import Document
 
 from aa_cli import __version__
-
-from .appearance import BG, PANEL, FIELD, EDGE, TEXT, MUTED, LILAC, TINT, MINT, RED, MONO
-from .appearance import label, button, entry, font, setup, landscape, logo
 from aa_cli.config.commands import words
-from aa_cli.desktop.dock import Native, Dock, GA_ROOT, layout, on_display
-from .model import load_priorities, save_priorities, catalog, SLOTS
+from aa_cli.desktop.dock import GA_ROOT, Dock, Native, layout, on_display
+from aa_cli.terminal import Menu
+
+from .appearance import (
+    BG,
+    EDGE,
+    FIELD,
+    LILAC,
+    MINT,
+    MONO,
+    MUTED,
+    PANEL,
+    RED,
+    TEXT,
+    TINT,
+    button,
+    entry,
+    font,
+    label,
+    landscape,
+    logo,
+    setup,
+)
+from .model import SLOTS, catalog, load_priorities, save_priorities
 from .priority import PriorityEditor
 from .profiles import Profiles
 from .run_form import RunForm
-from aa_cli.terminal import Menu
 
 
 class LogFeed(logging.Handler):
     """Forward log records from workers to the GUI event queue."""
+
     def __init__(self, events):
         """Attach the queue and accept messages at INFO level or higher."""
         super().__init__(logging.INFO)
@@ -44,42 +64,56 @@ class LogFeed(logging.Handler):
 
 class Console(tk.Frame):
     """Maintain local input history around the same shell used in terminal mode."""
+
     def __init__(self, parent, shell, execute):
         """Build the read-only output, command field and keyboard bindings."""
-        super().__init__(parent,bg=PANEL)
+        super().__init__(parent, bg=PANEL)
         self.menu = Menu(shell.levels)
         self.execute = execute
         self.history = []
         self.position = 0
         self.matches = []
-        for i,cmd in enumerate(("help","stats","status","team")):
-            button(self,cmd.capitalize(),lambda c=cmd:execute(c),FIELD,MUTED,13).place(
-                x=i*81,y=4,width=75,height=30)
-        self.output = tk.Text(self,wrap="word",font=(MONO,-13),bg=BG,fg=TEXT,bd=0,highlightthickness=0,
-                              padx=9,pady=9,state="disabled",selectbackground=TINT,cursor="arrow")
-        self.output.place(x=0,y=44,width=303,height=373)
-        scroll = ttk.Scrollbar(self,command=self.output.yview)
-        scroll.place(x=303,y=44,width=15,height=373)
+        for i, cmd in enumerate(("help", "stats", "status", "team")):
+            button(self, cmd.capitalize(), lambda c=cmd: execute(c), FIELD, MUTED, 13).place(
+                x=i * 81, y=4, width=75, height=30
+            )
+        self.output = tk.Text(
+            self,
+            wrap="word",
+            font=(MONO, -13),
+            bg=BG,
+            fg=TEXT,
+            bd=0,
+            highlightthickness=0,
+            padx=9,
+            pady=9,
+            state="disabled",
+            selectbackground=TINT,
+            cursor="arrow",
+        )
+        self.output.place(x=0, y=44, width=303, height=373)
+        scroll = ttk.Scrollbar(self, command=self.output.yview)
+        scroll.place(x=303, y=44, width=15, height=373)
         self.output.configure(yscrollcommand=scroll.set)
-        for tag,color in (("command",MINT),("error",RED),("log",MUTED)):
-            self.output.tag_configure(tag,foreground=color)
-        label(self,"Command    ·    Tab completes    ·    ↑ history",12,MUTED).place(x=0,y=427)
+        for tag, color in (("command", MINT), ("error", RED), ("log", MUTED)):
+            self.output.tag_configure(tag, foreground=color)
+        label(self, "Command    ·    Tab completes    ·    ↑ history", 12, MUTED).place(x=0, y=427)
         self.var = tk.StringVar(self)
-        self.prompt = entry(self,self.var)
-        self.prompt.place(x=0,y=451,width=318,height=42)
-        self.prompt.bind("<Return>",lambda e:self.submit())
-        self.prompt.bind("<Up>",lambda e:self.recall(-1))
-        self.prompt.bind("<Down>",lambda e:self.recall(1))
-        self.prompt.bind("<Tab>",self.complete)
+        self.prompt = entry(self, self.var)
+        self.prompt.place(x=0, y=451, width=318, height=42)
+        self.prompt.bind("<Return>", lambda e: self.submit())
+        self.prompt.bind("<Up>", lambda e: self.recall(-1))
+        self.prompt.bind("<Down>", lambda e: self.recall(1))
+        self.prompt.bind("<Tab>", self.complete)
         self.write("Type help for all commands. Use F8 to stop live play.")
 
-    def write(self,line,tag=""):
+    def write(self, line, tag=""):
         """Append colored output without moving a reader who scrolled back."""
-        at_end = self.output.yview()[1] >= .995
+        at_end = self.output.yview()[1] >= 0.995
         self.output.config(state="normal")
-        self.output.insert("end",line+"\n",tag)
+        self.output.insert("end", line + "\n", tag)
         if int(self.output.index("end-1c").split(".")[0]) > 1800:
-            self.output.delete("1.0","300.0")
+            self.output.delete("1.0", "300.0")
         if at_end or tag != "log":
             self.output.see("end")
         self.output.config(state="disabled")
@@ -93,19 +127,21 @@ class Console(tk.Frame):
             self.var.set("")
             self.execute(line)
 
-    def recall(self,step):
+    def recall(self, step):
         """Move through previously submitted commands without executing them."""
-        self.position = min(len(self.history),max(0,self.position+step))
-        self.var.set(self.history[self.position] if self.position<len(self.history) else "")
+        self.position = min(len(self.history), max(0, self.position + step))
+        self.var.set(self.history[self.position] if self.position < len(self.history) else "")
         self.prompt.icursor("end")
         return "break"
 
-    def complete(self,event):
+    def complete(self, event):
         """Request suggestions from the shared terminal completion menu."""
         line = self.var.get()
         if not self.matches or self.matches[0] != line:
-            self.matches = [line[:len(line)+c.start_position]+c.text
-                            for c in self.menu.get_completions(Document(line),None)]
+            self.matches = [
+                line[: len(line) + c.start_position] + c.text
+                for c in self.menu.get_completions(Document(line), None)
+            ]
         else:
             self.matches.append(self.matches.pop(0))
         if self.matches:
@@ -116,78 +152,87 @@ class Console(tk.Frame):
 
 class LivePanel(tk.Frame):
     """Only read state published by Live. Never ask for a second capture or move the mouse."""
-    def __init__(self,parent):
+
+    def __init__(self, parent):
         """Build the status view that occupies the form area during a match."""
-        super().__init__(parent,bg=PANEL)
-        self.level = label(self,"",19,TEXT,True,wraplength=318,justify="left")
-        self.level.place(x=20,y=12,width=318,height=54)
-        self.summary = label(self,"",14,MINT,True)
-        self.summary.place(x=20,y=69)
-        self.remaining = label(self,"",12,LILAC,True)
-        self.remaining.place(x=254,y=88,width=84)
-        for text,x in (("HOTBAR",20),("PLACED",223),("MAX",302)):
-            label(self,text,11,MUTED,True).place(x=x,y=108)
+        super().__init__(parent, bg=PANEL)
+        self.level = label(self, "", 19, TEXT, True, wraplength=318, justify="left")
+        self.level.place(x=20, y=12, width=318, height=54)
+        self.summary = label(self, "", 14, MINT, True)
+        self.summary.place(x=20, y=69)
+        self.remaining = label(self, "", 12, LILAC, True)
+        self.remaining.place(x=254, y=88, width=84)
+        for text, x in (("HOTBAR", 20), ("PLACED", 223), ("MAX", 302)):
+            label(self, text, 11, MUTED, True).place(x=x, y=108)
         self.items = []
         for i in range(6):
-            row = tk.Frame(self,bg=FIELD)
-            row.place(x=20,y=132+i*49,width=318,height=44)
+            row = tk.Frame(self, bg=FIELD)
+            row.place(x=20, y=132 + i * 49, width=318, height=44)
             cells = []
-            for x,width,color in ((10,20,LILAC),(35,160,TEXT),(218,40,TEXT),(289,28,MINT)):
-                cell = label(row,"",14,color,True)
-                cell.place(x=x,y=10,width=width,height=23)
+            for x, width, color in ((10, 20, LILAC), (35, 160, TEXT), (218, 40, TEXT), (289, 28, MINT)):
+                cell = label(row, "", 14, color, True)
+                cell.place(x=x, y=10, width=width, height=23)
                 cells.append(cell)
             self.items.append(cells)
-        self.detail = label(self,"",14,MUTED,wraplength=318,justify="left")
-        self.activity = label(self,"",13,LILAC,True,wraplength=318,justify="left")
-        self.activity.place(x=20,y=426,width=318,height=37)
-        self.detail.place(x=20,y=465,width=318,height=51)
-        self.stats = label(self,"",13,MINT,True)
-        self.stats.place(x=20,y=521,width=318)
+        self.detail = label(self, "", 14, MUTED, wraplength=318, justify="left")
+        self.activity = label(self, "", 13, LILAC, True, wraplength=318, justify="left")
+        self.activity.place(x=20, y=426, width=318, height=37)
+        self.detail.place(x=20, y=465, width=318, height=51)
+        self.stats = label(self, "", 13, MINT, True)
+        self.stats.place(x=20, y=521, width=318)
 
-    def refresh(self,session):
+    def refresh(self, session):
         """Update progress from a session snapshot without issuing game inputs."""
-        self.level.config(text=session.level.replace("Infinity Castle","Infinity Mansion"))
-        wave = getattr(session,"last_wave_number",None)
-        self.summary.config(text=f"{session.mode.title()}    /    {session.phase.title()}    /    Wave {wave or '–'}")
-        for s,cells in zip(SLOTS,self.items):
+        self.level.config(text=session.level.replace("Infinity Castle", "Infinity Mansion"))
+        wave = getattr(session, "last_wave_number", None)
+        self.summary.config(
+            text=f"{session.mode.title()}    /    {session.phase.title()}    /    Wave {wave or '–'}"
+        )
+        for s, cells in zip(SLOTS, self.items):
             unit = session.units.get(s)
-            count = session.placed.get(s,0)
-            done = sum(t.maxed for t in list(session.manager.towers) if t.slot==s)
+            count = session.placed.get(s, 0)
+            done = sum(t.maxed for t in list(session.manager.towers) if t.slot == s)
             target = dict(session.plan.placement).get(s) or session.reported_limits.get(s)
             if unit and unit.rotation:
-                target = min(target or 4,4)
+                target = min(target or 4, 4)
             placed = f"{count}/{target}" if target else str(count)
-            for cell,value in zip(cells,(s,(unit.name if unit else "") or "-",placed,done)):
+            for cell, value in zip(cells, (s, (unit.name if unit else "") or "-", placed, done)):
                 cell.config(text=value)
         chains = (session.manager.commander, session.manager.windsong)
         active = [c for c in chains if c.group]
         stats = f"Runs {session.completed}    •    Attempts {sum(session.attempts.values())}"
-        if session.level=="Dungeon":
-            depth = getattr(session,"dungeon_depth",None) or "?"
-            attempt = 2 if getattr(session,"dungeon_retry",False) else 1
-            stats = (f"Depth {depth}   •   Try {attempt}/2   •   Keys {session.dungeon_keys_used}/{session.key_limit}"
-                     f"   •   Buys {getattr(session,'dungeon_purchases',0)}")
+        if session.level == "Dungeon":
+            depth = getattr(session, "dungeon_depth", None) or "?"
+            attempt = 2 if getattr(session, "dungeon_retry", False) else 1
+            stats = (
+                f"Depth {depth}   •   Try {attempt}/2   •   Keys {session.dungeon_keys_used}/{session.key_limit}"
+                f"   •   Buys {getattr(session, 'dungeon_purchases', 0)}"
+            )
         self.stats.config(text=stats)
-        if session.level=="Dungeon" and session.phase=="entry" and session.chest_counts is not None:
-            rare,regular=session.chest_counts
-            self.stats.config(text=f"Chests {rare} rare, {regular} regular  |  Spent {session.dungeon_spent}")
+        if session.level == "Dungeon" and session.phase == "entry" and session.chest_counts is not None:
+            rare, regular = session.chest_counts
+            self.stats.config(
+                text=f"Chests {rare} rare, {regular} regular  |  Spent {session.dungeon_spent}"
+            )
         if session.phase == "entry":
-            activity = getattr(session,"room_selection","")
+            activity = getattr(session, "room_selection", "")
         elif active:
-            activity = " / ".join(c.status.split(" | monotonic")[0][:40 if len(active)>1 else 84]
-                                  for c in active)
+            activity = " / ".join(
+                c.status.split(" | monotonic")[0][: 40 if len(active) > 1 else 84] for c in active
+            )
         else:
-            activity = getattr(session,"lane_summary","")
+            activity = getattr(session, "lane_summary", "")
         self.activity.config(text=activity[:84])
         self.detail.config(text=session.message[:118])
 
 
 class Companion:
     """Own Tk widgets, the docking relationship and the worker-to-UI event queue."""
-    def __init__(self,root,shell,api,*,detached=False):
+
+    def __init__(self, root, shell, api, *, detached=False):
         """Connect the shell to its forms, stop controls and periodic status updates."""
         self.root, self.shell = root, shell
-        self.file = shell.settings.root/"gui-priorities.json"
+        self.file = shell.settings.root / "gui-priorities.json"
         self.events = queue.SimpleQueue()
         self.log = LogFeed(self.events)
         logging.getLogger().addHandler(self.log)
@@ -199,7 +244,7 @@ class Companion:
         self.move_callback = None
         self.constrain = True
         self.borderless = False
-        self.native_border = (0,0)
+        self.native_border = (0, 0)
         self.last_message = None
         self.stop_at = None
         self.started = None
@@ -207,11 +252,14 @@ class Companion:
         root.withdraw()
         root.title("Anime Adventures   •   Macro")
         root.configure(bg=BG)
-        root.resizable(False,False)
+        root.resizable(False, False)
         setup(root)
         root.update_idletasks()
-        work = api.work(api.user.GetAncestor(root.winfo_id(), GA_ROOT))[0] if api else (
-            0,0,root.winfo_screenwidth(),root.winfo_screenheight())
+        work = (
+            api.work(api.user.GetAncestor(root.winfo_id(), GA_ROOT))[0]
+            if api
+            else (0, 0, root.winfo_screenwidth(), root.winfo_screenheight())
+        )
         if api and not detached:
             players = api.windows()
             if len(players) == 1:
@@ -221,74 +269,85 @@ class Companion:
         wide = bool(api)
         compact = work[3] < 866 or work[2] < 1240
         gap = 8 if compact else 16
-        head = (36 if work[3]>=720 else 0) if compact else 66
+        head = (36 if work[3] >= 720 else 0) if compact else 66
         foot = 0 if compact else 72
         sh = 636 if compact else 654
         sw = 808 if compact else 818
-        width = sw+358+3*gap if wide else 358+2*gap
-        height = head+sh+gap+foot
-        x = max(0,(work[2]-width)//2)
-        y = max(0,(work[3]-height-40)//2)
+        width = sw + 358 + 3 * gap if wide else 358 + 2 * gap
+        height = head + sh + gap + foot
+        x = max(0, (work[2] - width) // 2)
+        y = max(0, (work[3] - height - 40) // 2)
         root.geometry(f"{width}x{height}+{x}+{y}")
-        self.header(width,head,wide,gap)
+        self.header(width, head, wide, gap)
         if wide:
-            stage = tk.Frame(root,bg=PANEL,bd=0)
-            stage.place(x=gap,y=head,width=sw,height=sh)
-            self.idle = tk.Canvas(stage,bg=BG,bd=0,highlightthickness=0)
-            self.idle.place(x=0,y=0,relheight=1,relwidth=1)
-            landscape(self.idle,sw,sh)
-            self.idle_title = self.idle.create_text(sw//2,sh-94,text="Waiting for Roblox",font=font(25,True),fill=TEXT)
-            self.idle_note = self.idle.create_text(sw//2,sh-60,text="Open the desktop player in windowed mode to dock it here.",
-                                                   font=font(15),fill="#d1d5ed")
-        pane = tk.Frame(root,bg=PANEL)
-        pane.place(x=width-gap-358,y=head,width=358,height=sh)
+            stage = tk.Frame(root, bg=PANEL, bd=0)
+            stage.place(x=gap, y=head, width=sw, height=sh)
+            self.idle = tk.Canvas(stage, bg=BG, bd=0, highlightthickness=0)
+            self.idle.place(x=0, y=0, relheight=1, relwidth=1)
+            landscape(self.idle, sw, sh)
+            self.idle_title = self.idle.create_text(
+                sw // 2, sh - 94, text="Waiting for Roblox", font=font(25, True), fill=TEXT
+            )
+            self.idle_note = self.idle.create_text(
+                sw // 2,
+                sh - 60,
+                text="Open the desktop player in windowed mode to dock it here.",
+                font=font(15),
+                fill="#d1d5ed",
+            )
+        pane = tk.Frame(root, bg=PANEL)
+        pane.place(x=width - gap - 358, y=head, width=358, height=sh)
         self.tabs = []
-        for i,name in enumerate(("Run","Priority","Console","Profiles")):
-            b = button(pane,name,lambda n=i:self.show(n),PANEL,MUTED,15)
-            b.place(x=1+i*89,y=0,width=88,height=47)
+        for i, name in enumerate(("Run", "Priority", "Console", "Profiles")):
+            b = button(pane, name, lambda n=i: self.show(n), PANEL, MUTED, 15)
+            b.place(x=1 + i * 89, y=0, width=88, height=47)
             self.tabs.append(b)
-        tk.Frame(pane,bg=EDGE).place(x=0,y=47,width=358,height=1)
-        self.underline = tk.Frame(pane,bg=LILAC)
-        self.form = RunForm(pane,shell.levels,lambda:self.show(1))
-        self.priority = PriorityEditor(pane,self.save_plan)
-        self.console = Console(pane,shell,self.execute)
-        self.profiles = Profiles(pane,self)
-        self.pages = (self.form,self.priority,self.console,self.profiles)
+        tk.Frame(pane, bg=EDGE).place(x=0, y=47, width=358, height=1)
+        self.underline = tk.Frame(pane, bg=LILAC)
+        self.form = RunForm(pane, shell.levels, lambda: self.show(1))
+        self.priority = PriorityEditor(pane, self.save_plan)
+        self.console = Console(pane, shell, self.execute)
+        self.profiles = Profiles(pane, self)
+        self.pages = (self.form, self.priority, self.console, self.profiles)
         self.live = LivePanel(pane)
-        self.action = button(pane,"▶    Start run",self.start,LILAC,BG,16)
-        self.action.place(x=20,y=sh-63,width=194,height=45)
-        self.stop_button = button(pane,"Stop   F8",self.stop,"#392233",RED,15)
-        self.stop_button.place(x=222,y=sh-63,width=116,height=45)
+        self.action = button(pane, "▶    Start run", self.start, LILAC, BG, 16)
+        self.action.place(x=20, y=sh - 63, width=194, height=45)
+        self.stop_button = button(pane, "Stop   F8", self.stop, "#392233", RED, 15)
+        self.stop_button.place(x=222, y=sh - 63, width=116, height=45)
         self.compact = compact
-        self.status = label(root,"",14,TEXT)
-        self.timer = label(root,"00:00",16,MINT,True)
+        self.status = label(root, "", 14, TEXT)
+        self.timer = label(root, "00:00", 16, MINT, True)
         self.pane = pane
-        self.caption = label(root,"ACTIVITY",11,LILAC,True)
-        self.small_status = label(pane,"",12,MUTED)
-        self.small_status.bind("<ButtonPress-1>",self.begin_drag)
-        self.small_status.bind("<B1-Motion>",self.drag)
-        self.small_status.bind("<ButtonRelease-1>",self.end_drag)
-        self.small_close = button(pane,"×",self.close,FIELD,RED,16)
+        self.caption = label(root, "ACTIVITY", 11, LILAC, True)
+        self.small_status = label(pane, "", 12, MUTED)
+        self.small_status.bind("<ButtonPress-1>", self.begin_drag)
+        self.small_status.bind("<B1-Motion>", self.drag)
+        self.small_status.bind("<ButtonRelease-1>", self.end_drag)
+        self.small_close = button(pane, "×", self.close, FIELD, RED, 16)
         self.large_status = self.status
-        self.small_attach = button(pane,"Detach",self.toggle_dock,FIELD,LILAC,12)
+        self.small_attach = button(pane, "Detach", self.toggle_dock, FIELD, LILAC, 12)
         self.large_attach = self.attach
         self.stage = stage if wide else None
         self.layout_key = None
-        self.arrange(gap,head,foot,sw if wide else 0,sh)
+        self.arrange(gap, head, foot, sw if wide else 0, sh)
         self.show(0)
-        self.say("Ready. F8 stops the macro." if compact else "Set your stage and priorities, then start a run. F8 stops the macro.")
+        self.say(
+            "Ready. F8 stops the macro."
+            if compact
+            else "Set your stage and priorities, then start a run. F8 stops the macro."
+        )
         try:
             plan, names = load_priorities(self.file)
-        except (OSError,ValueError) as exc:
-            plan,names = shell.live.plan,[""]*6
+        except (OSError, ValueError) as exc:
+            plan, names = shell.live.plan, [""] * 6
             self.error(f"Saved priorities unreadable. Using defaults. {exc}")
-        self.set_plan(plan,names)
-        root.protocol("WM_DELETE_WINDOW",self.close)
-        root.bind("<F8>",lambda e:self.stop())
+        self.set_plan(plan, names)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        root.bind("<F8>", lambda e: self.stop())
         root.deiconify()
         root.update_idletasks()
         if wide:
-            self.dock = Dock(root,stage,api)
+            self.dock = Dock(root, stage, api)
             self.dock.reflow = self.reflow
             host = self.dock.host
             api.place(host, on_display(work, api.rects(host)[0][2:]))
@@ -298,106 +357,118 @@ class Companion:
                 self.dock.message = "Detached"
             shell.prepare_player = self.dock.focus
             shell.live.dock_link = self.dock.link if self.dock.enabled else None
-            root.bind("<Configure>",self.moved,add="+")
-            root.bind("<Map>",self.visibility,add="+")
-            root.bind("<Unmap>",self.visibility,add="+")
-            root.bind("<FocusIn>",self.visibility,add="+")
+            root.bind("<Configure>", self.moved, add="+")
+            root.bind("<Map>", self.visibility, add="+")
+            root.bind("<Unmap>", self.visibility, add="+")
+            root.bind("<FocusIn>", self.visibility, add="+")
         self.tick()
 
-    def header(self,width,head,wide,gap):
+    def header(self, width, head, wide, gap):
         """Draw the window controls for the chosen width and title bar height."""
-        self.banner = header = tk.Frame(self.root,bg=BG)
+        self.banner = header = tk.Frame(self.root, bg=BG)
         if head:
-            header.place(x=0,y=0,width=width,height=head)
-        icon = tk.Canvas(header,bg=BG,width=45,height=36,highlightthickness=0)
-        icon.place(x=gap+1,y=(head-36)//2)
+            header.place(x=0, y=0, width=width, height=head)
+        icon = tk.Canvas(header, bg=BG, width=45, height=36, highlightthickness=0)
+        icon.place(x=gap + 1, y=(head - 36) // 2)
         logo(icon)
-        title = label(header,"Anime Adventures",20,TEXT,True)
-        title.place(x=gap+57,y=head//2-15)
+        title = label(header, "Anime Adventures", 20, TEXT, True)
+        title.place(x=gap + 57, y=head // 2 - 15)
         for widget in (header, icon, title):
-            widget.bind("<ButtonPress-1>",self.begin_drag)
-            widget.bind("<B1-Motion>",self.drag)
-            widget.bind("<ButtonRelease-1>",self.end_drag)
+            widget.bind("<ButtonPress-1>", self.begin_drag)
+            widget.bind("<B1-Motion>", self.drag)
+            widget.bind("<ButtonRelease-1>", self.end_drag)
         if wide:
-            label(header,f"v{__version__}",13,MUTED,True).place(x=gap+244,y=head//2-9)
-        self.connection = label(header,"●   Standalone",14,MUTED,True)
+            label(header, f"v{__version__}", 13, MUTED, True).place(x=gap + 244, y=head // 2 - 9)
+        self.connection = label(header, "●   Standalone", 14, MUTED, True)
         self.connection.config(anchor="e")
         if wide:
-            self.connection.place(x=width-gap-399,y=head//2-12,width=281,height=24)
-        self.attach = button(header,"Detach",self.toggle_dock,FIELD,TEXT,13)
+            self.connection.place(x=width - gap - 399, y=head // 2 - 12, width=281, height=24)
+        self.attach = button(header, "Detach", self.toggle_dock, FIELD, TEXT, 13)
         if wide:
-            self.attach.place(x=width-gap-102,y=head//2-16,width=102,height=32)
+            self.attach.place(x=width - gap - 102, y=head // 2 - 16, width=102, height=32)
         elif head:
-            self.connection.place(x=width-gap-120,y=head//2-12,width=120,height=24)
+            self.connection.place(x=width - gap - 120, y=head // 2 - 12, width=120, height=24)
         # Use the same mark on the taskbar and the standard Windows title bar.
         from PIL import ImageDraw
-        img = Image.new("RGBA",(48,48),BG)
-        pen = ImageDraw.Draw(img)
-        pen.polygon((2,39,18,9,23,18,12,39),fill=LILAC)
-        pen.polygon((16,39,30,9,45,39,35,39,30,27,25,39),fill=MINT)
-        self.icon = ImageTk.PhotoImage(img,master=self.root)
-        self.root.iconphoto(True,self.icon)
 
-    def arrange(self,gap,head,foot,sw,sh):
+        img = Image.new("RGBA", (48, 48), BG)
+        pen = ImageDraw.Draw(img)
+        pen.polygon((2, 39, 18, 9, 23, 18, 12, 39), fill=LILAC)
+        pen.polygon((16, 39, 30, 9, 45, 39, 35, 39, 30, 27, 25, 39), fill=MINT)
+        self.icon = ImageTk.PhotoImage(img, master=self.root)
+        self.root.iconphoto(True, self.icon)
+
+    def arrange(self, gap, head, foot, sw, sh):
         """Position the game area, command pane and status controls for a measured layout."""
-        width = sw+358+(3 if sw else 2)*gap
-        height = head+sh+gap+foot
-        self.expected_client = width,height
+        width = sw + 358 + (3 if sw else 2) * gap
+        height = head + sh + gap + foot
+        self.expected_client = width, height
         self.root.geometry(f"{width}x{height}")
         self.compact = not foot
         self.banner.place_forget()
         if head:
-            self.banner.place(x=0,y=0,width=width,height=head)
+            self.banner.place(x=0, y=0, width=width, height=head)
             if sw:
-                self.connection.place(x=width-gap-399,y=head//2-12,width=281,height=24)
-                self.large_attach.place(x=width-gap-102,y=head//2-16,width=102,height=32)
+                self.connection.place(x=width - gap - 399, y=head // 2 - 12, width=281, height=24)
+                self.large_attach.place(x=width - gap - 102, y=head // 2 - 16, width=102, height=32)
         if self.stage:
             if sw:
-                self.stage.place(x=gap,y=head,width=sw,height=sh)
+                self.stage.place(x=gap, y=head, width=sw, height=sh)
             else:
                 self.stage.place_forget()
-        self.pane.place(x=width-gap-358,y=head,width=358,height=sh)
-        self.action.place_configure(y=max(580,sh-63))
-        self.stop_button.place_configure(y=sh-63)
-        old=self.status["text"]
-        for widget in (self.caption,self.large_status,self.small_status,self.timer,self.small_attach,self.small_close):
+        self.pane.place(x=width - gap - 358, y=head, width=358, height=sh)
+        self.action.place_configure(y=max(580, sh - 63))
+        self.stop_button.place_configure(y=sh - 63)
+        old = self.status["text"]
+        for widget in (
+            self.caption,
+            self.large_status,
+            self.small_status,
+            self.timer,
+            self.small_attach,
+            self.small_close,
+        ):
             widget.place_forget()
         self.attach = self.large_attach
         if foot:
             self.status = self.large_status
-            self.caption.place(x=gap+2,y=head+sh+13)
-            self.status.place(x=gap+2,y=head+sh+33,width=width-147,height=24)
-            self.timer.place(x=width-95,y=head+sh+23)
+            self.caption.place(x=gap + 2, y=head + sh + 13)
+            self.status.place(x=gap + 2, y=head + sh + 33, width=width - 147, height=24)
+            self.timer.place(x=width - 95, y=head + sh + 23)
         else:
             self.status = self.small_status
-            self.status.place(x=20,y=max(558,sh-86),width=222 if not head and self.stage else 318,height=20)
+            self.status.place(
+                x=20, y=max(558, sh - 86), width=222 if not head and self.stage else 318, height=20
+            )
             if not head and self.stage:
                 self.attach = self.small_attach
-                self.attach.place(x=248,y=max(558,sh-88),width=64 if self.borderless else 90,height=22)
+                self.attach.place(
+                    x=248, y=max(558, sh - 88), width=64 if self.borderless else 90, height=22
+                )
                 if self.borderless:
-                    self.small_close.place(x=316,y=max(558,sh-88),width=24,height=22)
+                    self.small_close.place(x=316, y=max(558, sh - 88), width=24, height=22)
         self.small_status.config(cursor="fleur" if self.borderless else "")
-        self.last_message=None
+        self.last_message = None
         self.say(old)
 
-    def reflow(self,work,required):
+    def reflow(self, work, required):
         """Recompute the layout from the current monitor work area and required game size."""
-        api,h = self.dock.api,self.dock.host
-        outer,_,client = api.rects(h)
+        api, h = self.dock.api, self.dock.host
+        outer, _, client = api.rects(h)
         if not self.borderless:
-            self.native_border = tuple(outer[i+2]-client[i] for i in range(2))
-        available = tuple(work[i+2]-self.native_border[i] for i in range(2))
+            self.native_border = tuple(outer[i + 2] - client[i] for i in range(2))
+        available = tuple(work[i + 2] - self.native_border[i] for i in range(2))
         # The work area excludes the taskbar. Subtract the companion border before fitting
         # its contents so a move to a smaller screen does not clip the player.
-        spec = layout(available,required)
+        spec = layout(available, required)
         borderless = False
         if not spec and self.dock.enabled and self.dock.valid():
             # Reclaim only the companion's title bar on short, high-DPI
             # displays. Keep the game window and its borders unchanged.
-            bare = layout(work[2:],required)
+            bare = layout(work[2:], required)
             if bare:
-                gap,_,_,sw,sh = bare
-                spec = (gap,0,0,sw,sh)
+                gap, _, _, sw, sh = bare
+                spec = (gap, 0, 0, sw, sh)
                 available = work[2:]
                 borderless = True
         if self.borderless != borderless:
@@ -405,12 +476,12 @@ class Companion:
             self.root.update_idletasks()
             self.borderless = borderless
             # Tk on Windows may replace the outer wrapper when changing style.
-            h = self.dock.host = api.user.GetAncestor(self.root.winfo_id(),GA_ROOT)
+            h = self.dock.host = api.user.GetAncestor(self.root.winfo_id(), GA_ROOT)
             self.dock.link.host = h
-            outer,_,client = api.rects(h)
+            outer, _, client = api.rects(h)
             self.layout_key = None
-        params = spec or (4,0,0,0,646)
-        key = (work,available,params)
+        params = spec or (4, 0, 0, 0, 646)
+        key = (work, available, params)
         if self.layout_key != key or client != self.expected_client:
             self.layout_key = key
             self.arrange(*params)
@@ -418,185 +489,192 @@ class Companion:
             # Tk may reinterpret a negative coordinate as an offset from
             # the primary monitor's right edge when changing the size.
             previous = outer[:2]
-            outer,_,_ = api.rects(h)
+            outer, _, _ = api.rects(h)
             if not self.drag_origin and api.work(h)[0] != work:
-                api.place(h,on_display(work,outer[2:],previous))
+                api.place(h, on_display(work, outer[2:], previous))
                 self.root.update_idletasks()
-                outer,_,_ = api.rects(h)
+                outer, _, _ = api.rects(h)
             self.constrain = True
         if self.constrain and not self.drag_origin:
             self.constrain = False
-            pos = on_display(work,outer[2:],outer[:2])
+            pos = on_display(work, outer[2:], outer[:2])
             if pos != outer:
-                api.place(h,pos)
+                api.place(h, pos)
                 self.root.update_idletasks()
         return spec is not None
 
-    def begin_drag(self,event):
+    def begin_drag(self, event):
         """Remember the pointer offset so dragging a borderless window does not jump."""
         if self.dock and not self.busy:
             rect = self.dock.api.rects(self.dock.host)[0]
-            self.drag_origin = (event.x_root,event.y_root,rect)
+            self.drag_origin = (event.x_root, event.y_root, rect)
             if self.dock.enabled:
                 self.dock.link.pending = True
                 self.dock.return_focus = self.shell.live.active
 
-    def drag(self,event):
+    def drag(self, event):
         """Move the companion by the pointer displacement in desktop coordinates."""
         if self.drag_origin:
-            x,y,(left,top,_,_) = self.drag_origin
-            width,height = self.dock.api.rects(self.dock.host)[0][2:]
-            self.dock.api.place(self.dock.host,(left+event.x_root-x,top+event.y_root-y,width,height))
+            x, y, (left, top, _, _) = self.drag_origin
+            width, height = self.dock.api.rects(self.dock.host)[0][2:]
+            self.dock.api.place(
+                self.dock.host, (left + event.x_root - x, top + event.y_root - y, width, height)
+            )
 
-    def end_drag(self,event):
+    def end_drag(self, event):
         """Release the drag and request a fresh monitor and docking check."""
         self.drag_origin = None
         self.constrain = True
         self.last_sync = 0
 
-    def set_plan(self,plan,names):
+    def set_plan(self, plan, names):
         """Update the shared session preferences, command preview and priority editor."""
         self.shell.live.plan = plan
         self.form.set_plan(plan)
-        self.priority.load(plan,names)
+        self.priority.load(plan, names)
 
-    def save_plan(self,plan,names):
+    def save_plan(self, plan, names):
         """Store the active team choices while idle, independently of a named profile."""
         if self.shell.live.active:
             raise ValueError("Stop the run before changing your priorities.")
-        save_priorities(self.file,plan,names)
+        save_priorities(self.file, plan, names)
         self.shell.live.plan = plan
         self.form.set_plan(plan)
         self.say("Priorities saved for this hotbar. " + plan.describe().splitlines()[0])
 
-    def show(self,index):
+    def show(self, index):
         """Switch tabs after handling pending edits and active-worker restrictions."""
         if self.shell.live.active or self.busy:
             return
-        if self.tab==1 and index!=1 and not self.priority.apply():
+        if self.tab == 1 and index != 1 and not self.priority.apply():
             return
-        if index==1 and self.shell.live.session:
+        if index == 1 and self.shell.live.session:
             self.priority.suggest(self.shell.live.session.units)
-        if index==3:
+        if index == 3:
             self.profiles.refresh()
-        self.tab=index
-        for i,(b,page) in enumerate(zip(self.tabs,self.pages)):
-            b.configure(fg=LILAC if i==index else MUTED)
+        self.tab = index
+        for i, (b, page) in enumerate(zip(self.tabs, self.pages)):
+            b.configure(fg=LILAC if i == index else MUTED)
             page.place_forget()
-        self.underline.place(x=1+89*index,y=46,width=88,height=3)
-        self.pages[index].place(x=20,y=58,width=318,height=500)
-        self.action.config(text=("▶    Start run","Back to run","Run command","Back to run")[index])
-        if index==2:
+        self.underline.place(x=1 + 89 * index, y=46, width=88, height=3)
+        self.pages[index].place(x=20, y=58, width=318, height=500)
+        self.action.config(text=("▶    Start run", "Back to run", "Run command", "Back to run")[index])
+        if index == 2:
             self.console.prompt.focus_set()
         else:
             self.root.focus_set()
 
-    def say(self,text,color=TEXT):
+    def say(self, text, color=TEXT):
         """Fit a status message to the active layout and avoid redrawing unchanged text."""
-        if self.last_message == (text,color):
+        if self.last_message == (text, color):
             return
-        self.last_message = (text,color)
+        self.last_message = (text, color)
         message = "  ·  ".join(str(text).splitlines())
         width = int(self.status.place_info()["width"])
         if len(message) * 14 > width:
             from tkinter.font import Font
+
             face = Font(root=self.root, font=self.status["font"])
-            if face.measure(message) > width-4:
-                low,high = 0,min(len(message),width)
+            if face.measure(message) > width - 4:
+                low, high = 0, min(len(message), width)
                 while low < high:
-                    mid = (low+high+1)//2
-                    if face.measure(message[:mid]+"…") <= width-4:
+                    mid = (low + high + 1) // 2
+                    if face.measure(message[:mid] + "…") <= width - 4:
                         low = mid
                     else:
-                        high = mid-1
-                message = message[:low]+"…"
-        self.status.config(text=message,fg=color)
+                        high = mid - 1
+                message = message[:low] + "…"
+        self.status.config(text=message, fg=color)
 
-    def error(self,text):
+    def error(self, text):
         """Show a short error in the status bar and retain its full text in the console."""
-        self.say(text,RED)
-        self.console.write(str(text),"error")
+        self.say(text, RED)
+        self.console.write(str(text), "error")
 
     def start(self):
         """Submit the active form or console line and arm a requested repeat time limit."""
-        if self.tab in (1,3):
+        if self.tab in (1, 3):
             self.show(0)
-        elif self.tab==2:
+        elif self.tab == 2:
             self.console.submit()
         else:
-            minutes = int(self.form.minutes.get() or 0) if self.form.action=="Repeat" else 0
+            minutes = int(self.form.minutes.get() or 0) if self.form.action == "Repeat" else 0
             # Only start the timer if this exact submission created a new worker. A
             # validation error or menu command leaves the previous thread unchanged.
             prior = self.shell.live.thread
             self.execute(self.form.line["text"])
             if minutes and self.shell.live.thread is not prior:
-                self.stop_at = self.started + 60*minutes
+                self.stop_at = self.started + 60 * minutes
                 self.console.write(f"Repeat will stop in {minutes} minutes, even during a match.")
 
     def stop(self):
         """Signal the same cancellation path as the keyboard stop control."""
         self.shell.stop()
-        self.say("Stop requested." if self.shell.live.active else "Stopped.",RED)
+        self.say("Stop requested." if self.shell.live.active else "Stopped.", RED)
 
-    def execute(self,line):
+    def execute(self, line):
         """Dispatch one command, leaving time-consuming work off the Tk event loop."""
         if self.busy or self.shell.live.active or self.closing:
             return
-        self.console.write("› "+line,"command")
+        self.console.write("› " + line, "command")
         try:
             args = words(line)
             if not args:
                 return
             cmd = args[0].lower()
-            if cmd in ("quit","exit"):
+            if cmd in ("quit", "exit"):
                 self.close()
                 return
-            if self.dock and cmd=="capture":
+            if self.dock and cmd == "capture":
                 self.dock.focus()
-            if cmd in ("capture","replay","inspect","teach","hotbar","portrait"):
+            if cmd in ("capture", "replay", "inspect", "teach", "hotbar", "portrait"):
                 self.busy = True
                 self.say("Running " + cmd + "…")
                 self.action.config(state="disabled")
-                threading.Thread(target=self.slow,args=(args,),daemon=True).start()
+                threading.Thread(target=self.slow, args=(args,), daemon=True).start()
                 return
             previous = self.shell.live.thread
             reply = self.shell.execute(args)
             if self.shell.live.thread is not previous:
                 # Even a connection failure can finish before the next UI tick.
                 self.begin_live()
-            if cmd=="plan" and len(args)>1:
+            if cmd == "plan" and len(args) > 1:
                 labels = [self.priority.labels[s].get() for s in SLOTS]
-                self.set_plan(self.shell.live.plan,labels)
-                self.save_plan(self.shell.live.plan,labels)
-            if cmd=="levels":
-                self.form.catalog=catalog(self.shell.levels)
+                self.set_plan(self.shell.live.plan, labels)
+                self.save_plan(self.shell.live.plan, labels)
+            if cmd == "levels":
+                self.form.catalog = catalog(self.shell.levels)
                 self.form.change_mode()
             self.respond(reply)
         except Exception as exc:
             self.error(str(exc))
 
-    def slow(self,args):
+    def slow(self, args):
         """Put a background command result or error into the thread-safe queue."""
         try:
-            self.events.put(("result",self.shell.execute(args)))
+            self.events.put(("result", self.shell.execute(args)))
         except Exception as exc:
-            self.events.put(("error",str(exc)))
+            self.events.put(("error", str(exc)))
 
-    def respond(self,reply):
+    def respond(self, reply):
         """Write the full reply to the console and summarize it in the status bar."""
         if reply:
             self.console.write(reply)
             self.say(reply.splitlines()[0])
 
-
-    def moved(self,event):
+    def moved(self, event):
         """Combine rapid window movement notifications into a scheduled docking update."""
-        if (event.widget is self.root and self.dock.enabled and not self.dock.adjusting
-                and not self.busy and not self.closing):
+        if (
+            event.widget is self.root
+            and self.dock.enabled
+            and not self.dock.adjusting
+            and not self.busy
+            and not self.closing
+        ):
             self.dock.link.pending = True
             self.dock.return_focus = self.shell.live.active
             if self.move_callback is None:
-                self.move_callback = self.root.after(25,self.follow)
+                self.move_callback = self.root.after(25, self.follow)
 
     def follow(self):
         """Realign the player once the queued movement callback runs."""
@@ -604,7 +682,7 @@ class Companion:
         if not self.closing and not self.busy:
             self.update_dock(self.shell.live.active)
 
-    def visibility(self,event):
+    def visibility(self, event):
         """Request a fresh alignment after window visibility changes."""
         if event.widget is self.root or event.type == tk.EventType.FocusIn:
             self.last_sync = 0
@@ -622,33 +700,39 @@ class Companion:
         except OSError as exc:
             self.error(str(exc))
 
-    def dock_error(self,exc):
+    def dock_error(self, exc):
         """Present an alignment failure without hiding the rest of the application."""
         self.error(str(exc))
         self.dock.opening = None
         self.dock.hole.place_forget()
         self.dock.message = str(exc)
 
-    def update_dock(self,active):
+    def update_dock(self, active):
         """Synchronize the companion and player and report their current relationship."""
         dock = self.dock
         try:
             if not active and (not dock.enabled or not dock.valid()) and self.root.winfo_viewable():
-                self.reflow(dock.api.work(dock.host)[0],(802,632))
+                self.reflow(dock.api.work(dock.host)[0], (802, 632))
             dock.sync(active, self.drag_origin is not None)
-        except (OSError,ValueError) as exc:
+        except (OSError, ValueError) as exc:
             self.dock_error(exc)
         if dock.opening:
             self.idle.place_forget()
         elif not self.idle.winfo_manager():
-            self.idle.place(x=0,y=0,relwidth=1,relheight=1)
-        self.attach.config(text="Detach" if dock.enabled else "Dock player",
-                           state="disabled" if active else "normal")
-        self.connection.config(text="●   "+dock.message,fg=MINT if dock.opening else MUTED)
-        self.idle.itemconfig(self.idle_title,text=dock.message)
-        self.idle.itemconfig(self.idle_note,text=(
-            "Open the desktop player in windowed mode to dock it here." if dock.enabled
-            else "Roblox moves independently. Select Dock player to link it again."))
+            self.idle.place(x=0, y=0, relwidth=1, relheight=1)
+        self.attach.config(
+            text="Detach" if dock.enabled else "Dock player", state="disabled" if active else "normal"
+        )
+        self.connection.config(text="●   " + dock.message, fg=MINT if dock.opening else MUTED)
+        self.idle.itemconfig(self.idle_title, text=dock.message)
+        self.idle.itemconfig(
+            self.idle_note,
+            text=(
+                "Open the desktop player in windowed mode to dock it here."
+                if dock.enabled
+                else "Roblox moves independently. Select Dock player to link it again."
+            ),
+        )
 
     def tick(self):
         """Run one scheduled GUI refresh and arrange the next one."""
@@ -659,13 +743,13 @@ class Companion:
         except Exception as exc:
             logging.exception("GUI update failed")
             self.error(str(exc))
-        self.root.after(120,self.tick)
+        self.root.after(120, self.tick)
 
     def begin_live(self):
         """Replace editable controls with status and a stop button while a worker runs."""
-        self.live.place(x=0,y=0,width=358,height=552)
+        self.live.place(x=0, y=0, width=358, height=552)
         self.live.lift()
-        self.action.config(text="Running…",state="disabled")
+        self.action.config(text="Running…", state="disabled")
         self.stop_at = None
         self.started = time.monotonic()
         self.was_live = True
@@ -677,13 +761,13 @@ class Companion:
         for _ in range(60):
             if self.events.empty():
                 break
-            tag,value = self.events.get_nowait()
-            if tag=="log":
-                self.console.write(value,tag)
+            tag, value = self.events.get_nowait()
+            if tag == "log":
+                self.console.write(value, tag)
             else:
                 self.busy = False
                 self.action.config(state="normal")
-                if tag=="error":
+                if tag == "error":
                     self.error(value)
                 else:
                     self.respond(value)
@@ -697,22 +781,24 @@ class Companion:
             self.action.config(state="normal")
             self.show(self.tab)
             self.console.write(live.status())
-            self.say(live.session.message,RED if live.session.message.startswith("Blocked") else TEXT)
+            self.say(live.session.message, RED if live.session.message.startswith("Blocked") else TEXT)
         self.was_live = active
         if active:
             self.live.refresh(live.session)
             self.say(live.session.message)
-            self.elapsed = int(now-self.started)
+            self.elapsed = int(now - self.started)
             seconds = self.elapsed
             if self.stop_at is not None:
-                seconds = max(0,int(self.stop_at-now+.999))
+                seconds = max(0, int(self.stop_at - now + 0.999))
                 if now >= self.stop_at:
                     self.stop_at = None
                     self.console.write("Repeat timer expired.")
                     self.stop()
-            self.timer.config(text=f"{seconds//60:02}:{seconds%60:02}")
-            self.live.remaining.config(text=f"{seconds//60:02}:{seconds%60:02} left" if self.stop_at else "")
-        if self.dock and (self.dock.link.pending or now-self.last_sync>.36):
+            self.timer.config(text=f"{seconds // 60:02}:{seconds % 60:02}")
+            self.live.remaining.config(
+                text=f"{seconds // 60:02}:{seconds % 60:02} left" if self.stop_at else ""
+            )
+        if self.dock and (self.dock.link.pending or now - self.last_sync > 0.36):
             self.update_dock(active or self.busy)
             self.last_sync = now
 
@@ -721,7 +807,9 @@ class Companion:
         if self.closing:
             return
         if self.priority.dirty and not self.priority.apply():
-            if not messagebox.askyesno("Unsaved priorities","Close without saving these changes?",parent=self.root):
+            if not messagebox.askyesno(
+                "Unsaved priorities", "Close without saving these changes?", parent=self.root
+            ):
                 return
         self.closing = True
         if self.move_callback is not None:
@@ -734,7 +822,7 @@ class Companion:
         """Wait for worker cleanup without freezing Tk, then release application resources."""
         if self.shell.live.active:
             self.say("Stopping the run and finishing any recording…")
-            self.root.after(100,self.finish)
+            self.root.after(100, self.finish)
             return
         logging.getLogger().removeHandler(self.log)
         self.shell.prepare_player = None
@@ -746,15 +834,14 @@ class Companion:
             self.root.destroy()
 
 
-def run_gui(shell,*,detached=False):
+def run_gui(shell, *, detached=False):
     """Create the platform window adapter and run the Tk event loop."""
     api = Native() if os.name == "nt" else None
     root = tk.Tk()
-    ui = Companion(root,shell,api,detached=detached)
+    ui = Companion(root, shell, api, detached=detached)
     try:
         root.mainloop()
     finally:
         if not ui.closing:
             ui.close()
     return 0
-

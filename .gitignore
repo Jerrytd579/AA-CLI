@@ -16,8 +16,14 @@ tests/fixtures/*
 !tests/fixtures/sim-*.png
 dist/
 .pytest_cache/
+.ruff_cache/
 *.pyc
-# Local development notes and one-off inspection tools
+
+# Local notes and diagnostic scripts may describe a particular player's runs.
+/docs/local/
+/tools/local/
+
+# Keep the earlier locations private when updating an existing checkout.
 /PROGRESS.md
 /ROADMAP.md
 /RYN_REVIEW.md

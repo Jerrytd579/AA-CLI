@@ -35,14 +35,12 @@ class LevelsAndHUD(unittest.TestCase):
                 choices = list(menu.get_completions(Document(line), None))
                 self.assertTrue(choices)
                 for c in choices:
-                    completed = line[:len(line) + c.start_position] + c.text
+                    completed = line[: len(line) + c.start_position] + c.text
                     route = completed.removeprefix("repeat ").removeprefix("record ")
                     self.assertIn(route, levels.routes())
             self.assertEqual(len(STORY), 22)
             levels.add("Tester's Island")
-            self.assertEqual(
-                Levels(Path(path)).resolve("tester's island"), "Tester's Island"
-            )
+            self.assertEqual(Levels(Path(path)).resolve("tester's island"), "Tester's Island")
 
     def test_hud(self):
         words = [
@@ -75,9 +73,7 @@ class LevelsAndHUD(unittest.TestCase):
         sites = ranked_sites(frame, (0.55, 0.60))
         self.assertGreater(len(sites), 2)
         for x, y in sites:
-            self.assertEqual(
-                frame.getpixel((int(x * 900), int(y * 500))), (57, 119, 54)
-            )
+            self.assertEqual(frame.getpixel((int(x * 900), int(y * 500))), (57, 119, 54))
         with self.assertRaises(ValueError):
             ranked_sites(Image.new("RGB", frame.size), (0.55, 0.60))
 
@@ -100,16 +96,27 @@ class PlacementTests(unittest.TestCase):
         return Hud(cash, self.run.initial, feedback, False, True)
 
     def test_rejection_then_success_and_cap_before_switch(self):
-        self.run.sites.extend([(0.45,0.42),(0.41,0.51)])
-        self.run.observe = MagicMock(side_effect=[
-            self.view(1200),self.view(1200),self.view(1200,"terrain"),
-            self.view(1200),self.view(1200),self.view(800),
-            self.view(800),self.view(800,"cap"),
-            self.view(800),self.view(800),self.view(0),
-            self.view(800),self.view(800,"cap")])
+        self.run.sites.extend([(0.45, 0.42), (0.41, 0.51)])
+        self.run.observe = MagicMock(
+            side_effect=[
+                self.view(1200),
+                self.view(1200),
+                self.view(1200, "terrain"),
+                self.view(1200),
+                self.view(1200),
+                self.view(800),
+                self.view(800),
+                self.view(800, "cap"),
+                self.view(800),
+                self.view(800),
+                self.view(0),
+                self.view(800),
+                self.view(800, "cap"),
+            ]
+        )
         self.assertIn("2 placements", self.run.place())
         self.assertEqual(dict(self.run.placed), {1: 1, 2: 1})
-        self.assertEqual(self.run.capped,{1,2})
+        self.assertEqual(self.run.capped, {1, 2})
 
     def test_unknown_receipt_stops_after_one_click(self):
         self.run.observe = lambda: self.view(1000)

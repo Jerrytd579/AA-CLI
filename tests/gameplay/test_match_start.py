@@ -128,10 +128,10 @@ class Start(unittest.TestCase):
         r.reader.wave = "Wave 0"
         self.assertTrue(r.waiting_for_players(game()))
         r.reader.wave = "Wave 1"
-        r.desktop.capture.side_effect = [prompt(),prompt(),game()]
-        r.read(scan=lambda f: [Word("Wave 1", .24,.11)])
+        r.desktop.capture.side_effect = [prompt(), prompt(), game()]
+        r.read(scan=lambda f: [Word("Wave 1", 0.24, 0.11)])
         self.assertIsNone(r.ready_since)
-        self.assertEqual(r.desktop.capture.call_count,3)
+        self.assertEqual(r.desktop.capture.call_count, 3)
         r.desktop.confirmed_click.assert_called_once()
         r.desktop.click.assert_not_called()
 
@@ -272,7 +272,9 @@ class Start(unittest.TestCase):
     def test_timing_markers_once_and_cleared_on_replay(self):
         r = self.r
         r.setup_start = 1.0
-        with patch("aa_cli.gameplay.live.time", SimpleNamespace(monotonic=MagicMock(side_effect=[2.2, 3.3]))):
+        with patch(
+            "aa_cli.gameplay.live.time", SimpleNamespace(monotonic=MagicMock(side_effect=[2.2, 3.3]))
+        ):
             r.mark_setup("First card")
             r.mark_setup("First card")
             r.mark_setup("First placement")
@@ -390,7 +392,9 @@ class DismissSettings(unittest.TestCase):
         r.desktop.capture.side_effect = [game(), self.panel, game(), game(), fresh, fresh, fresh]
         r.read_hud = MagicMock()
         lane = {(x, 40) for x in range(20, 70)}
-        with patch("aa_cli.gameplay.positioning.detect_board", return_value=([(0.4, 0.3)], [], lane, (100, 80))) as detect:
+        with patch(
+            "aa_cli.gameplay.positioning.detect_board", return_value=([(0.4, 0.3)], [], lane, (100, 80))
+        ) as detect:
             r.board()
         self.assertEqual(self.pressed, [self.X])
         self.assertTrue(all(f is fresh for f in detect.call_args.args[0]))

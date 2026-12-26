@@ -122,20 +122,21 @@ class Preview(unittest.TestCase):
 
     def test_verified_walk_does_not_skip_fallback_lane(self):
         def capture(i):
-            with gameplay_image(FIXTURES/f"ant-road{i}.png") as f:
+            with gameplay_image(FIXTURES / f"ant-road{i}.png") as f:
                 return f.convert("RGB")
-        r=self.r
-        r.level="Ant Kingdom Infinite"
-        r.frame=capture(0)
-        r.visual_mode=r.walk_checked=True
-        r.path_info={"source":"Placement previews near player"}
-        r.desktop.capture.side_effect=[capture(1),capture(2)]
-        r.check_counter=MagicMock(return_value=False)
-        r.next_site=MagicMock(side_effect=InterruptedError)
+
+        r = self.r
+        r.level = "Ant Kingdom Infinite"
+        r.frame = capture(0)
+        r.visual_mode = r.walk_checked = True
+        r.path_info = {"source": "Placement previews near player"}
+        r.desktop.capture.side_effect = [capture(1), capture(2)]
+        r.check_counter = MagicMock(return_value=False)
+        r.next_site = MagicMock(side_effect=InterruptedError)
         with self.assertRaises(InterruptedError):
-            r.aim_preview(1,r.initial[0],A)
-        self.assertEqual(r.path_info["source"],"Placement preview road")
-        self.assertGreater(len(r.lane_overlay[0]),200)
+            r.aim_preview(1, r.initial[0], A)
+        self.assertEqual(r.path_info["source"], "Placement preview road")
+        self.assertGreater(len(r.lane_overlay[0]), 200)
         r.desktop.walk.assert_not_called()
 
     def test_early_flash_passes(self):

@@ -6,6 +6,7 @@ panel enables a fast sequence of clicks on a fixed button. The loop yields
 for card votes and timed abilities. A final independent audit may request
 another pass over the saved positions.
 """
+
 import os
 import re
 from collections import Counter
@@ -13,15 +14,16 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from .commander import auto_state, enable, switch_offset, switch_state
 from aa_cli.config.fixed import SIZE, normalized
-from aa_cli.gameplay.squad import currency_slots
-from aa_cli.vision.text import key
 from aa_cli.config.plan import Plan
+from aa_cli.gameplay.squad import currency_slots
 from aa_cli.storage.recording import read_frame, read_manifest
-from aa_cli.vision.signals import tower_close_visible
-from .squad import Tower, Unit, DANGEROUS
 from aa_cli.vision.reading import read_key
+from aa_cli.vision.signals import tower_close_visible
+from aa_cli.vision.text import key
+
+from .commander import auto_state, enable, switch_offset, switch_state
+from .squad import DANGEROUS, Tower, Unit
 
 UPGRADE = normalized((210, 382))
 CLOSE = normalized((283, 226))
@@ -30,6 +32,7 @@ CLOSE = normalized((283, 226))
 def restore(run, path):
     """Only reuse the user's own complete placement tape for this camera."""
     from aa_cli.vision.scene import moved
+
     with ZipFile(path) as z:
         meta = read_manifest(z)
         if meta["level"] != run.level or run.manager.towers:
@@ -39,18 +42,26 @@ def restore(run, path):
             raise ValueError("No placement reference in recording.")
         if moved(run.reference, read_frame(z, ref)):
             raise ValueError("Recorded camera differs from this field.")
-        points = [Tower(t["slot"], tuple(t["point"]), maxed=t.get("maxed") is True,
-                        automatic=t.get("automatic") is True)
-                  for t in meta["towers"]]
+        points = [
+            Tower(
+                t["slot"],
+                tuple(t["point"]),
+                maxed=t.get("maxed") is True,
+                automatic=t.get("automatic") is True,
+            )
+            for t in meta["towers"]
+        ]
         expected = dict(run.reported_limits)
         expected.update({s: run.card_counts[s][0] for s in run.commander_targets})
-        if (Counter(t.slot for t in points) != expected
-                or set(expected) != run.capped | run.commander_targets
-                or len(set(t.point for t in points)) != len(points)):
+        if (
+            Counter(t.slot for t in points) != expected
+            or set(expected) != run.capped | run.commander_targets
+            or len(set(t.point for t in points)) != len(points)
+        ):
             raise ValueError("Recording and current hotbar limits disagree.")
         for tower in points:
             x, y = tower.point
-            if not (0.08 <= x <= 0.92 and 0.17 <= y <= 0.80 and not (x > .79 and y > .71)):
+            if not (0.08 <= x <= 0.92 and 0.17 <= y <= 0.80 and not (x > 0.79 and y > 0.71)):
                 raise ValueError("Saved position is outside the playfield.")
     run.manager.towers.extend(points)
     run.used.update(t.point for t in points)
@@ -61,10 +72,12 @@ def panel(f):
     """Recognize a selected tower by the colors of multiple controls on its left panel."""
     if f.size != SIZE:
         return False
+
     # Independent close badge, Sell and targeting landmarks.
     def colors(box):
         """Split a rectangle into red, green and blue arrays for the panel checks."""
         return np.moveaxis(np.asarray(f.crop(box).convert("RGB")), 2, 0)
+
     r, g, b = colors((264, 214, 293, 240))
     if ((r > 145) & (g < 114) & (b < 140)).sum() < 145:
         return False
@@ -83,15 +96,19 @@ def upgrade_ready(f):
     fusion = (r < 95) & (g > 175) & (b > 175)
     # Hover enlarges the label and the pointer covers the button center.
     # Require both a bright top edge and saturated fill around the text.
-    red, green, blue = np.asarray(f.crop((154,369,264,392)).convert("RGB"), dtype=int).transpose(2,0,1)
+    red, green, blue = np.asarray(f.crop((154, 369, 264, 392)).convert("RGB"), dtype=int).transpose(2, 0, 1)
     filled = (green > 120) & (green > blue + 35) & ((green > red + 55) | ((red > 200) & (green > 165)))
     # The gold unlock button shades down to amber below its white label.
     gold = (red > 155) & (green > 95) & (red >= green) & (green > blue + 48)
     # Hovering the cyan Ritual unlock enlarges its text across the center.
     cyan = (red < 110) & (green > 135) & (blue > 180) & (blue > red + 95)
-    return bool((cyan[:5].mean() > .70 and cyan.mean() > .36) or normal.mean() > .30 or fusion.mean() > .30 or
-                (gold[:5].mean() > .70 and gold.mean() > .30) or
-                (filled[:5].mean() > .78 and filled.mean() > .39))
+    return bool(
+        (cyan[:5].mean() > 0.70 and cyan.mean() > 0.36)
+        or normal.mean() > 0.30
+        or fusion.mean() > 0.30
+        or (gold[:5].mean() > 0.70 and gold.mean() > 0.30)
+        or (filled[:5].mean() > 0.78 and filled.mean() > 0.39)
+    )
 
 
 def maximum(f, reader):
@@ -99,15 +116,15 @@ def maximum(f, reader):
     if not panel(f) or upgrade_ready(f):
         return False
     for box in ((165, 276, 250, 303), (173, 370, 250, 392), (144, 232, 233, 255)):
-        label = read_key(reader, f, box, .75)
+        label = read_key(reader, f, box, 0.75)
         if label in {"max", "maxed", "upgmax", "upgrademax", "maxupgrade"}:
             return True
     # The last crop is the tier header, independent of the cursor over Max.
     return bool(re.fullmatch(r"upg[0-9]{1,2}max", label))
 
 
-BASE_PROBES = ((0,0), (0,-4), (0,5), (-5,0), (5,0), (-4,-5), (4,-5))
-UPGRADE_PROBES = BASE_PROBES + ((0,-9), (-9,0), (9,0), (0,9), (-7,6), (7,6))
+BASE_PROBES = ((0, 0), (0, -4), (0, 5), (-5, 0), (5, 0), (-4, -5), (4, -5))
+UPGRADE_PROBES = BASE_PROBES + ((0, -9), (-9, 0), (9, 0), (0, 9), (-7, 6), (7, 6))
 
 
 def summer_timer(run, frame):
@@ -115,6 +132,7 @@ def summer_timer(run, frame):
     if getattr(run, "level", None) != "Summer Hunt":
         return False
     from aa_cli.modes.summer import timer_visible
+
     return timer_visible(frame)
 
 
@@ -123,6 +141,7 @@ def service_ballot(run, frame):
     if not summer_timer(run, frame):
         return False
     from aa_cli.modes.summer import vote
+
     return vote(run, frame)
 
 
@@ -134,35 +153,37 @@ def select_panel(run, tower, *, spending=False):
     probes = UPGRADE_PROBES if spending else BASE_PROBES
     # Rotate past a wrong neighbor, but return to a point that actually
     # upgraded this unit. A second Max confirmation still uses another point.
-    start = tower.upgrade_probe % len(probes) if spending else getattr(tower, 'ability_probe', 0) % len(probes)
+    start = (
+        tower.upgrade_probe % len(probes) if spending else getattr(tower, "ability_probe", 0) % len(probes)
+    )
     for dx, dy in (probes[start:] + probes[:start])[:3]:
         x, y = tower.point
         if not spending:
-            tower.ability_probe = (probes.index((dx,dy))+1)%len(probes)
+            tower.ability_probe = (probes.index((dx, dy)) + 1) % len(probes)
         if spending:
-            if (dx,dy) == tower.max_probe:
+            if (dx, dy) == tower.max_probe:
                 continue
-            tower.selected_probe = (dx,dy)
-            tower.upgrade_probe = (probes.index((dx,dy))+1)%len(probes)
+            tower.selected_probe = (dx, dy)
+            tower.upgrade_probe = (probes.index((dx, dy)) + 1) % len(probes)
         point = (x + dx / 800, y + dy / 600)
         if spending and getattr(run, "level", None) == "Summer Hunt":
-            if not d.confirmed_click(point, lambda f: not summer_timer(run, f), settle=.018):
+            if not d.confirmed_click(point, lambda f: not summer_timer(run, f), settle=0.018):
                 service_ballot(run, d.capture())
                 return None
         else:
             d.click(point)
         # Check early, retaining the original 390 ms window for slow panels.
-        run.wait(.15)
+        run.wait(0.15)
         f = d.capture()
         if panel(f):
             if not spending:
-                tower.ability_probe = probes.index((dx,dy))
+                tower.ability_probe = probes.index((dx, dy))
             return f
-        run.wait(.24)
+        run.wait(0.24)
         f = d.capture()
         if panel(f):
             if not spending:
-                tower.ability_probe = probes.index((dx,dy))
+                tower.ability_probe = probes.index((dx, dy))
             return f
         if tower_close_visible(f):
             raise ValueError("Unrecognized tower panel. Upgrade withheld.")
@@ -173,7 +194,7 @@ def select_panel(run, tower, *, spending=False):
 
 def ability_on_panel(run, tower, frame, name):
     """Handle ordinary Auto controls while leaving coordinated supports to their scheduler."""
-    if name in {"bulby","ceo"} or "shadowsorcerer" in name or "ritual" in name:
+    if name in {"bulby", "ceo"} or "shadowsorcerer" in name or "ritual" in name:
         return
     if tower.automatic or not panel(frame):
         return
@@ -190,7 +211,7 @@ def ability_on_panel(run, tower, frame, name):
         return
     if state == "off":
         dy = switch_offset(run, frame)
-        words = run.reader(frame.crop((289, 286+dy, 352, 346+dy)))
+        words = run.reader(frame.crop((289, 286 + dy, 352, 346 + dy)))
         if any(DANGEROUS.search(w.text) for w in words):
             return
     _, confirmed = enable(run, tower, frame, expected=name)
@@ -208,30 +229,33 @@ def panel_rotation(name):
 
 def ritual_ready(frame, reader):
     """Require both the Ritual form and its specific ability control."""
-    return (panel(frame)
-            and read_key(reader, frame, (10,228,139,249), .72) == "shadowsorcererritual"
-            and maximum(frame, reader)
-            and read_key(reader, frame, (290,304,350,328), .75) == "ritual")
+    return (
+        panel(frame)
+        and read_key(reader, frame, (10, 228, 139, 249), 0.72) == "shadowsorcererritual"
+        and maximum(frame, reader)
+        and read_key(reader, frame, (290, 304, 350, 328), 0.75) == "ritual"
+    )
 
 
 def replace_ritual(run, tower):
     """Only retire the caster after the selected card confirms one vacancy."""
-    from aa_cli.vision.signals import selection_count
     from aa_cli.vision.field import HudPending
+    from aa_cli.vision.signals import selection_count
+
     slot = tower.slot
-    card = next(c for i,c in enumerate(run.initial,1) if (c.slot or i) == slot)
+    card = next(c for i, c in enumerate(run.initial, 1) if (c.slot or i) == slot)
     # Ritual animation can swallow the first selection. Repeat selection,
     # never the summon, and use the same ghost motion as normal placement.
-    for delay in (.65, 1.2, 2.0, 3.0):
+    for delay in (0.65, 1.2, 2.0, 3.0):
         # A late summon animation must not consume a scheduled support deadline.
         remaining = delay
         while remaining > 0:
             if run.manager.schedule.upcoming(run):
                 run.manager.schedule.service(run)
-            step = min(.25,remaining)
+            step = min(0.25, remaining)
             run.wait(step)
             remaining -= step
-        if run.manager.schedule.upcoming(run,1.2):
+        if run.manager.schedule.upcoming(run, 1.2):
             run.manager.schedule.service(run)
         run.observe()
         if panel(run.frame):
@@ -241,10 +265,10 @@ def replace_ritual(run, tower):
             run.desktop.aim(run.neutral)
             if hasattr(type(run.desktop), "nudge"):
                 run.desktop.nudge()
-            run.wait(.3)
+            run.wait(0.3)
             sample = run.desktop.capture()
             count = selection_count(sample, run.reader, slot)
-            run.wait(.12)
+            run.wait(0.12)
             fresh = run.desktop.capture()
             again = selection_count(fresh, run.reader, slot)
             if getattr(run, "recording", None) is not None:
@@ -255,9 +279,9 @@ def replace_ritual(run, tower):
         if count and again and count != again:
             run.note(f"Ritual | inconsistent card readings {count}, {again}")
             return
-        if count and count == again and count[0] == run.placed[slot]-1:
+        if count and count == again and count[0] == run.placed[slot] - 1:
             break
-    if not count or count != again or count[0] != run.placed[slot]-1:
+    if not count or count != again or count[0] != run.placed[slot] - 1:
         run.note(f"Ritual | vacancy unconfirmed ({count}, {again}). No second summon")
         return
     run.note(f"Ritual | slot {slot} now {count[0]}/{count[1]}. Replacing caster")
@@ -271,12 +295,12 @@ def replace_ritual(run, tower):
     run.unverified[slot].clear()
     run.unresolved_click = run.pending_attempt = None
     run.placement_stalls[slot] = 0
-    run.wait(.2)
+    run.wait(0.2)
     while not run.placement_pass_done():
         try:
             run.place()
         except HudPending:
-            run.wait(.2)
+            run.wait(0.2)
     run.phase = "abilities"
     run.note(f"Ritual | slot {slot} placement pass complete")
 
@@ -285,23 +309,27 @@ def same_unit(expected, actual):
     """Allow a close spelling match while rejecting ambiguous or incompatible names."""
     if expected == actual:
         return True
-    if expected in {"zombiorisan","zombiorison"}:
+    if expected in {"zombiorisan", "zombiorison"}:
         return actual == "zombierisen"
     # Allow small OCR errors in long names, but require the complete
     # Ritual identity before using its one-shot summon or retiring it.
     if "shadowsorcerer" in expected or "shadowsorcerer" in actual:
         return False
     from difflib import SequenceMatcher
-    return len(expected) >= 7 and expected[:3] == actual[:3] and SequenceMatcher(
-        None, expected, actual).ratio() >= .86
+
+    return (
+        len(expected) >= 7
+        and expected[:3] == actual[:3]
+        and SequenceMatcher(None, expected, actual).ratio() >= 0.86
+    )
 
 
 def read_identity(reader, frame, expected):
     """Read the panel title and retry a nearby crop if the first reading is unclear."""
-    title = reader.line(frame, (10, 228, 139, 249), .72)
+    title = reader.line(frame, (10, 228, 139, 249), 0.72)
     if not title or (expected and not same_unit(expected, key(title))):
-        for box in ((8,231,140,247), (10,226,130,250)):
-            alternate = reader.line(frame, box, .60)
+        for box in ((8, 231, 140, 247), (10, 226, 130, 250)):
+            alternate = reader.line(frame, box, 0.60)
             if alternate and (not expected or same_unit(expected, key(alternate))):
                 return alternate
     return title
@@ -319,14 +347,16 @@ def upgrade(run, tower, *, retry_summon=True):
     expected = key(run.units[slot].name)
     title = read_identity(run.reader, f, expected)
     name = key(title)
-    if name in {"abyssaleel","abyssaljelly"}:
+    if name in {"abyssaleel", "abyssaljelly"}:
         close_selected(run, f)
         run.note(f"Slot {slot} | ignored summon {name}")
         if retry_summon and not run.manager.schedule.upcoming(run, 2.5):
-            return upgrade(run,tower,retry_summon=False)
+            return upgrade(run, tower, retry_summon=False)
         return
     if expected and not same_unit(expected, name):
-        run.note(f"Slot {slot} | expected {expected}, saw {name or 'unreadable'} at {tower.selected_probe}. Trying another point")
+        run.note(
+            f"Slot {slot} | expected {expected}, saw {name or 'unreadable'} at {tower.selected_probe}. Trying another point"
+        )
         close_selected(run, f)
         return
     rotation = panel_rotation(title)
@@ -341,20 +371,30 @@ def upgrade(run, tower, *, retry_summon=True):
     other = {key(u.name) for s, u in run.units.items() if s != slot and u.name}
     mismatch = bool(name and name != expected and name in other)
     sent = 0
-    if (not mismatch and name == expected and name in {"ceo", "bulby"}
-            and not upgrade_ready(f) and not maximum(f, run.reader)
-            and sum(not t.maxed and t.slot in currency_slots(run.units)
-                    for t in run.manager.towers) == 1):
+    if (
+        not mismatch
+        and name == expected
+        and name in {"ceo", "bulby"}
+        and not upgrade_ready(f)
+        and not maximum(f, run.reader)
+        and sum(not t.maxed and t.slot in currency_slots(run.units) for t in run.manager.towers) == 1
+    ):
         # When only one farm remains, watch for affordability without
         # clicking its portrait repeatedly. Yield promptly to buff timers.
         # In short Dungeon rooms, give damage dealers a turn between payouts.
-        polls = 2 if run.level == "Dungeon" and any(
-            not t.maxed and t.slot not in currency_slots(run.units) and
-            not run.units[t.slot].rotation for t in run.manager.towers) else 8
+        polls = (
+            2
+            if run.level == "Dungeon"
+            and any(
+                not t.maxed and t.slot not in currency_slots(run.units) and not run.units[t.slot].rotation
+                for t in run.manager.towers
+            )
+            else 8
+        )
         for _ in range(polls):
             if run.manager.schedule.upcoming(run, 1.8):
                 break
-            run.wait(.24)
+            run.wait(0.24)
             fresh = d.capture()
             if service_ballot(run, fresh) or not panel(fresh):
                 return
@@ -371,13 +411,15 @@ def upgrade(run, tower, *, retry_summon=True):
             """Check fresh button state and the absence of an interrupting vote at click time."""
             return panel(fresh) and upgrade_ready(fresh) and not summer_timer(run, fresh)
 
-        counts = run.overview.farm_upgrades if slot in currency_slots(run.units) else run.overview.team_upgrades
+        counts = (
+            run.overview.farm_upgrades if slot in currency_slots(run.units) else run.overview.team_upgrades
+        )
         misses = 0
         while sent < 10:
             if run.manager.schedule.upcoming(run, 1.6):
                 break
-            if not d.confirmed_click(UPGRADE, can_upgrade, settle=.018):
-                run.wait(.14)
+            if not d.confirmed_click(UPGRADE, can_upgrade, settle=0.018):
+                run.wait(0.14)
                 fresh = d.capture()
                 if service_ballot(run, fresh):
                     return
@@ -386,9 +428,9 @@ def upgrade(run, tower, *, retry_summon=True):
                 # A tier purchase dims the button when funds run out. Verify
                 # away from the cursor before ending the burst early.
                 if sent and not upgrade_ready(fresh):
-                    d.aim((.54, .30))
+                    d.aim((0.54, 0.30))
                     d.nudge()
-                    run.wait(.10)
+                    run.wait(0.10)
                     clear = d.capture()
                     if not panel(clear) or not upgrade_ready(clear):
                         break
@@ -399,11 +441,11 @@ def upgrade(run, tower, *, retry_summon=True):
             # A vote can interrupt the burst before its final panel read.
             tower.upgrades += 1
             counts[slot] += 1
-            run.wait(.05)
+            run.wait(0.05)
         if sent:
-            d.aim((.54, .30))
+            d.aim((0.54, 0.30))
             d.nudge()
-            run.wait(.18)
+            run.wait(0.18)
             f = d.capture()
             if service_ballot(run, f):
                 return
@@ -426,9 +468,14 @@ def upgrade(run, tower, *, retry_summon=True):
             if sent and tower.selected_probe in UPGRADE_PROBES:
                 tower.upgrade_probe = UPGRADE_PROBES.index(tower.selected_probe)
     deferred = False
-    if (tower.maxed and name == "shadowsorcererritual" and not run.ritual_sent
-            and not run.manager.schedule.upcoming(run, 2.5) and ritual_ready(f, run.reader)):
-        if d.confirmed_click(normalized((318,335)), lambda fresh: ritual_ready(fresh, run.reader)):
+    if (
+        tower.maxed
+        and name == "shadowsorcererritual"
+        and not run.ritual_sent
+        and not run.manager.schedule.upcoming(run, 2.5)
+        and ritual_ready(f, run.reader)
+    ):
+        if d.confirmed_click(normalized((318, 335)), lambda fresh: ritual_ready(fresh, run.reader)):
             run.ritual_sent = True
             run.note("Shadow Sorcerer | Ritual pressed once")
             replace_ritual(run, tower)
@@ -441,8 +488,9 @@ def upgrade(run, tower, *, retry_summon=True):
         else:
             ability_on_panel(run, tower, f, name)
     if run.recording is not None:
-        run.recording.remember(f"direct-{slot}", f, point=tower.point, clicks=sent,
-                               maxed=tower.maxed, label=name)
+        run.recording.remember(
+            f"direct-{slot}", f, point=tower.point, clicks=sent, maxed=tower.maxed, label=name
+        )
     state = "wrong unit" if mismatch else "Max" if tower.maxed else "retry later"
     run.note(f"Slot {slot} at {tower.point} | {sent} direct upgrade clicks | {state}")
     close_selected(run, f)
@@ -454,9 +502,9 @@ def close_selected(run, frame):
     for _ in range(2):
         visible = panel(frame)
         if visible:
-            run.desktop.confirmed_click(CLOSE, panel, settle=.04)
+            run.desktop.confirmed_click(CLOSE, panel, settle=0.04)
         # Give an animating panel the full 230 ms before another click.
-        for delay in ((.16, .07) if visible else (0,)):
+        for delay in (0.16, 0.07) if visible else (0,):
             if delay:
                 run.wait(delay)
             run.frame = frame = run.desktop.capture()
@@ -500,15 +548,18 @@ def direct_cycle(run, audit_done):
     towers = run.manager.towers
     if not towers:
         return "No confirmed map positions in this run. Direct upgrades withheld."
-    missing = any(sum(t.slot == s for t in towers) < run.reported_limits.get(s, 1)
-                  for s in farms if s in run.capped)
+    missing = any(
+        sum(t.slot == s for t in towers) < run.reported_limits.get(s, 1) for s in farms if s in run.capped
+    )
     run.phase = "abilities"
     run.direct_scan = True
     chain = run.manager.schedule
     chain.register(towers, run.units)
     run.note(f"Using {len(towers)} saved positions for direct upgrades")
-    run.note(f"Upgrade order | income {sorted(farms)} | team "
-             f"{sorted(set(run.units) - farms - supports)} | supports last {sorted(supports)}")
+    run.note(
+        f"Upgrade order | income {sorted(farms)} | team "
+        f"{sorted(set(run.units) - farms - supports)} | supports last {sorted(supports)}"
+    )
     pending = [t for t in towers if not t.maxed]
     if plan.upgrades:
         pending.sort(key=lambda t: plan.rank(t.slot))
@@ -524,9 +575,12 @@ def direct_cycle(run, audit_done):
         # A farm on cooldown cannot use this turn. In Dungeons use the
         # gap for damage upgrades, then resume farm priority on its retry.
         dungeon = getattr(run, "level", "") == "Dungeon"
-        income = [t for t in pending if t.slot in farms and
-                  ((not dungeon and stalled.get(id(t), 0) < 6)
-                   or waiting.get(id(t), 0) <= run.clock())]
+        income = [
+            t
+            for t in pending
+            if t.slot in farms
+            and ((not dungeon and stalled.get(id(t), 0) < 6) or waiting.get(id(t), 0) <= run.clock())
+        ]
         if not any(t.slot in farms for t in pending) and missing:
             run.note("Missing income location. Team upgrades withheld")
             break
@@ -540,15 +594,22 @@ def direct_cycle(run, audit_done):
             if plan.focus:
                 # Yield a full pass after a stall. Skipping only the first
                 # stuck copy could otherwise starve it indefinitely.
-                target = next((t for t in ordinary if t.slot not in farms
-                               and t.slot in plan.upgrades), None)
+                target = next(
+                    (t for t in ordinary if t.slot not in farms and t.slot in plan.upgrades), None
+                )
                 if target and stalled.get(id(target), 0) < 12:
                     ordinary = [target]
             elif dungeon and not plan.upgrades:
-                carry = next((t for t in ordinary
-                              if key(run.units[t.slot].name).startswith("elyss")
-                              and waiting.get(id(t), 0) <= run.clock()
-                              and stalled.get(id(t), 0) < 12), None)
+                carry = next(
+                    (
+                        t
+                        for t in ordinary
+                        if key(run.units[t.slot].name).startswith("elyss")
+                        and waiting.get(id(t), 0) <= run.clock()
+                        and stalled.get(id(t), 0) < 12
+                    ),
+                    None,
+                )
                 if carry is not None:
                     ordinary = [carry]
         for tower in income or ordinary or pending.copy():
@@ -572,7 +633,7 @@ def direct_cycle(run, audit_done):
                         pending.sort(key=lambda t: plan.rank(t.slot))
                     break
                 if chain.upcoming(run, 1.6):
-                    run.wait(.04)
+                    run.wait(0.04)
                     break
                 if waiting.get(id(tower), 0) > run.clock():
                     continue
@@ -589,7 +650,9 @@ def direct_cycle(run, audit_done):
                     if stalled[identity] >= 3:
                         waiting[identity] = run.clock() + 3
                         if stalled[identity] == 3 or stalled[identity] % 10 == 0:
-                            run.note(f"Slot {tower.slot} at {tower.point} | Max unconfirmed. Retrying in 3s")
+                            run.note(
+                                f"Slot {tower.slot} at {tower.point} | Max unconfirmed. Retrying in 3s"
+                            )
                 if tower.maxed:
                     pending.remove(tower)
                     # Ritual can replace its own maxed caster with a new
@@ -601,19 +664,21 @@ def direct_cycle(run, audit_done):
             break
         if chain.upcoming(run, 1.5):
             continue
-        if not income and all(t.maxed or t.slot not in run.units or not run.units[t.slot].support for t in towers):
+        if not income and all(
+            t.maxed or t.slot not in run.units or not run.units[t.slot].support for t in towers
+        ):
             run.direct_scan = False
             run.observe()
             run.manager.tick(False)
             run.direct_scan = True
-        run.wait(.45)
+        run.wait(0.45)
     # A Max tower whose switch yielded to a deadline needs only the switch.
     for tower in deferred:
         run.observe()
         chain.service(run)
         frame = select_panel(run, tower)
         if frame is not None:
-            name = read_key(run.reader, frame, (10, 228, 139, 249), .72)
+            name = read_key(run.reader, frame, (10, 228, 139, 249), 0.72)
             ability_on_panel(run, tower, frame, name)
             close_selected(run, frame)
     run.direct_scan = False
@@ -625,6 +690,7 @@ def direct_cycle(run, audit_done):
             return watch_match(run, post_max_abilities)
         if run.visual_mode is True and not audit_done:
             from .audit import verify
+
             if not verify(run):
                 run.note("Final check incomplete. Returning to saved positions")
                 # The outer loop owns retries so an inconclusive audit cannot
@@ -642,6 +708,7 @@ def watch_match(run, abilities, *, recheck=False):
     """Keep checking results and outstanding work after ordinary upgrade clicks stop."""
     retry_at = run.clock() + 60 if recheck else None
     from aa_cli.desktop.driver import WindowChanged
+
     next_jump = run.clock() + 600
     while True:
         if run.visual_mode is True and not abilities:
@@ -657,7 +724,7 @@ def watch_match(run, abilities, *, recheck=False):
             while stable < 2:
                 if run.clock() >= deadline:
                     raise
-                run.wait(.25)
+                run.wait(0.25)
                 try:
                     run.desktop.guard()
                     stable += 1
@@ -674,23 +741,32 @@ def watch_match(run, abilities, *, recheck=False):
         if getattr(run, "mode", None) == "repeat":
             if run.jump_due(obs):
                 continue
-        elif (not obs.panel and not obs.placement_hint and not obs.feedback
-                and run.clock() >= next_jump):
+        elif not obs.panel and not obs.placement_hint and not obs.feedback and run.clock() >= next_jump:
             run.desktop.jump()
             next_jump = run.clock() + 600
             run.note("Idle prevention – tapped Space")
             # Wait for landing before checking the saved camera or using abilities.
             run.wait(1.5)
             continue
-        if (placement_pending(run) and not obs.panel and not obs.placement_hint and not obs.feedback
-                and run.retry_placement()):
+        if (
+            placement_pending(run)
+            and not obs.panel
+            and not obs.placement_hint
+            and not obs.feedback
+            and run.retry_placement()
+        ):
             if not placement_pending(run) or any(not t.maxed for t in run.manager.towers):
                 return RESUME
             continue
-        if (retry_at is not None and run.clock() >= retry_at and not obs.panel
-                and not obs.placement_hint and not run.manager.schedule.upcoming(run, 3)):
+        if (
+            retry_at is not None
+            and run.clock() >= retry_at
+            and not obs.panel
+            and not obs.placement_hint
+            and not run.manager.schedule.upcoming(run, 3)
+        ):
             run.note("Max audit unresolved. Revisiting saved positions only")
             return RECHECK
         if abilities:
             run.manager.tick(False)
-        run.wait(.4)
+        run.wait(0.4)

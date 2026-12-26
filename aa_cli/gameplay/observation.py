@@ -8,27 +8,40 @@ method here runs on the same worker that requested the observation.
 
 import re
 import time
-from PIL import Image
 from math import dist
-from .overview import overview_visible
-from .squad import Unit, panel_evidence
+
+from PIL import Image
+
+from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, CameraMismatch, LobbyReturn
 from aa_cli.navigation.spawn import field_wave, gear_visible, panel_body, panel_visible, ready_view
 from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
 from aa_cli.vision.board import LaneCoverage, detect_board
 from aa_cli.vision.field import HudPending, MatchOver, blackout, hud, loading_text
-from aa_cli.vision.reading import Word
-from aa_cli.vision.minimap import green_route, approach as map_approach
+from aa_cli.vision.minimap import approach as map_approach
+from aa_cli.vision.minimap import green_route
 from aa_cli.vision.pose import close_view, field_offset, terrain_pose
 from aa_cli.vision.preview import landmarks_match
+from aa_cli.vision.reading import Word, is_reference_frame, region_words, supports_lines
 from aa_cli.vision.results import replay_strip, result_sheet, results_controls
 from aa_cli.vision.scene import moved, scene, stable_preview
-from aa_cli.vision.signals import FIELD, confirmed_lobby, feedback_lines, field_visible, horizon_visible, invitation, invitation_hover, lobby_surface, player_profile, tower_close_visible, visible_cards
-from aa_cli.vision.reading import is_reference_frame, region_words
-from aa_cli.vision.reading import supports_lines
-from aa_cli.config.fixed import SIZE, normalized
+from aa_cli.vision.signals import (
+    FIELD,
+    confirmed_lobby,
+    feedback_lines,
+    field_visible,
+    horizon_visible,
+    invitation,
+    invitation_hover,
+    lobby_surface,
+    player_profile,
+    tower_close_visible,
+    visible_cards,
+)
 
+from .overview import overview_visible
+from .squad import Unit, panel_evidence
 
 
 class ObservationMixin:
@@ -37,6 +50,7 @@ class ObservationMixin:
     A mixin groups related Run methods in one file. Every method has the
     same self as Run. It owns no separate match state and starts no thread.
     """
+
     def handle_ballot(self, frame):
         """Only respond to verified Start and wave Skip prompts on live runs."""
         if self.mode not in ("play", "repeat") or not supports_lines(self.reader):
@@ -50,8 +64,15 @@ class ObservationMixin:
             self.vote_state = None
             return False
         kind, yes = proposal
-        if kind == "start" and self.phase != "opening" and not (
-            self.phase == "placing" and self.zoom_tried and not self.placed and self.preview_base is None
+        if (
+            kind == "start"
+            and self.phase != "opening"
+            and not (
+                self.phase == "placing"
+                and self.zoom_tried
+                and not self.placed
+                and self.preview_base is None
+            )
         ):
             return False
         if self.multiplayer and kind == "start" and self.saw_start:
@@ -65,19 +86,28 @@ class ObservationMixin:
             # Let the match continue without endlessly retrying the same Yes.
             return False
         if attempts < 2 and now >= retry_at:
-            if (kind == "start" and self.level == "Heaven's Stadium Climb"
-                    and not self.stadium_defense_checked):
+            if (
+                kind == "start"
+                and self.level == "Heaven's Stadium Climb"
+                and not self.stadium_defense_checked
+            ):
                 from aa_cli.modes.stadium import try_decoy
+
                 self.stadium_defense_checked = True
                 try_decoy(self, frame)
                 return True  # Re-read the ballot after moving the mouse.
-            if (kind == "start" and self.visual_mode and not self.opening_scan_done
-                    and not self.used and not self.manager.towers):
+            if (
+                kind == "start"
+                and self.visual_mode
+                and not self.opening_scan_done
+                and not self.used
+                and not self.manager.towers
+            ):
                 self.opening_scan_done = True
                 self.route_samples = [frame]
                 self.early_route = green_route(frame)
                 for _ in range(9):
-                    self.wait(.13)
+                    self.wait(0.13)
                     fresh = self.desktop.capture()
                     if not pair(fresh):
                         self.walk_checked = True
@@ -85,8 +115,12 @@ class ObservationMixin:
                     self.route_samples.append(fresh)
                 report = {}
                 try:
-                    road = detect_board(self.route_samples[-3:],early_route=self.early_route,
-                                        report=report,arrows=self.route_samples)
+                    road = detect_board(
+                        self.route_samples[-3:],
+                        early_route=self.early_route,
+                        report=report,
+                        arrows=self.route_samples,
+                    )
                 except ValueError:
                     road = None
                 # Arrows can be between passes when Spawn finishes. Give
@@ -94,44 +128,64 @@ class ObservationMixin:
                 step = map_approach(fresh, self.early_route)
                 if step and step.target:
                     prior = map_approach(self.route_samples[-2], self.early_route)
-                    if not prior or not prior.target or dist(prior.target, step.target) > .04:
+                    if not prior or not prior.target or dist(prior.target, step.target) > 0.04:
                         step = None
                 steer = bool(step and step.target)
-                if not steer and not report.get("source","").startswith(("Opening arrows","Minimap")):
+                if not steer and not report.get("source", "").startswith(("Opening arrows", "Minimap")):
                     from aa_cli.vision.board import arrow_lane, rank_sites
+
                     for _ in range(10):
-                        self.wait(.12)
+                        self.wait(0.12)
                         fresh = self.desktop.capture()
                         if not pair(fresh):
                             self.walk_checked = True
                             return True
                         self.route_samples.append(fresh)
-                    lane = arrow_lane(self.route_samples,fresh,(104,78),(8,8,96,63))
+                    lane = arrow_lane(self.route_samples, fresh, (104, 78), (8, 8, 96, 63))
                     if lane:
-                        small = fresh.convert("RGB").resize((104,78),Image.Resampling.BOX)
+                        small = fresh.convert("RGB").resize((104, 78), Image.Resampling.BOX)
                         try:
-                            road = rank_sites(small,lane,(16,15,88,58))
+                            road = rank_sites(small, lane, (16, 15, 88, 58))
                         except ValueError:
                             pass
                         else:
                             report["source"] = "Opening arrows"
-                source = report.get("source","unconfirmed")
+                source = report.get("source", "unconfirmed")
                 self.note(f"Before Yes | {source}")
-                trusted = road and road[2] and (self.level != "Dungeon" or source.startswith(("Opening arrows", "Minimap", "Enemy health bars")))
+                trusted = (
+                    road
+                    and road[2]
+                    and (
+                        self.level != "Dungeon"
+                        or source.startswith(("Opening arrows", "Minimap", "Enemy health bars"))
+                    )
+                )
                 if steer or trusted:
                     if trusted:
-                        self.opening_road = (road,source,scene(self.route_samples[-1]))
-                    if self.approach_lane(road if trusted else None, before_vote=True, step=step if steer else None):
+                        self.opening_road = (road, source, scene(self.route_samples[-1]))
+                    if self.approach_lane(
+                        road if trusted else None, before_vote=True, step=step if steer else None
+                    ):
                         self.opening_road = None
                         if self.route_samples:
                             report = {}
                             try:
-                                road = detect_board(self.route_samples[-3:],early_route=self.early_route,
-                                                    report=report,arrows=self.route_samples)
-                                self.opening_road = (road,report.get("source","Terrain"),scene(self.route_samples[-1]))
+                                road = detect_board(
+                                    self.route_samples[-3:],
+                                    early_route=self.early_route,
+                                    report=report,
+                                    arrows=self.route_samples,
+                                )
+                                self.opening_road = (
+                                    road,
+                                    report.get("source", "Terrain"),
+                                    scene(self.route_samples[-1]),
+                                )
                                 self.note("Before Yes | remapped after movement")
                             except ValueError:
-                                self.note("Before Yes | new lane unclear. Will verify with placement preview")
+                                self.note(
+                                    "Before Yes | new lane unclear. Will verify with placement preview"
+                                )
                 # No world input after the start vote. A placement preview
                 # can still refine the sites without moving the avatar.
                 self.walk_checked = True
@@ -149,6 +203,7 @@ class ObservationMixin:
                     self.note("Ready | Waiting for other players and wave 1")
                 if kind == "start" and self.level == "Heaven's Stadium Climb":
                     from aa_cli.modes.stadium import confirm_opening
+
                     confirm_opening(self)
                 if self.phase == "opening":
                     self.mark_setup("Opening Yes")
@@ -164,12 +219,13 @@ class ObservationMixin:
         for attempt in range(2):
             if not player_profile(frame, self.reader):
                 return frame
-            self.note(f"Closing player profile | attempt {attempt+1}/2")
-            self.desktop.confirmed_click(normalized((718, 212)),
-                lambda f: player_profile(f, self.reader, hovered=True), settle=.06)
-            self.desktop.aim((.51, .32))
+            self.note(f"Closing player profile | attempt {attempt + 1}/2")
+            self.desktop.confirmed_click(
+                normalized((718, 212)), lambda f: player_profile(f, self.reader, hovered=True), settle=0.06
+            )
+            self.desktop.aim((0.51, 0.32))
             self.desktop.nudge()
-            self.wait(.45)
+            self.wait(0.45)
             frame = self.desktop.capture()
             if not blackout(frame) and not player_profile(frame, self.reader):
                 self.note("Player profile dismissed. Rechecking screen")
@@ -188,6 +244,7 @@ class ObservationMixin:
     def waiting_for_players(self, frame):
         """The vote may disappear locally while the server still waits."""
         from aa_cli.modes.wave_goal import wave
+
         if not blackout(frame) and not lobby_surface(frame):
             proposal = ballot(frame, self.reader)
             if proposal and proposal[0] == "start" and not self.saw_start:
@@ -196,7 +253,7 @@ class ObservationMixin:
                 return False
             started = proposal and proposal[0] == "skip"
             if not proposal:
-                started = (wave(frame,self.reader) or wave(frame,self.reader,True) or 0) > 0
+                started = (wave(frame, self.reader) or wave(frame, self.reader, True) or 0) > 0
             if started:
                 self.ready_since = None
                 self.prestart = False
@@ -204,12 +261,16 @@ class ObservationMixin:
                 return False
         if self.clock() - self.ready_since >= 180:
             raise ValueError("No active wave confirmed within 3 minutes of voting Ready.")
-        self.wait(.3)
+        self.wait(0.3)
         return True
 
     def check_match_end(self, frame):
         """Hand control to the mode's results handler before any field action."""
-        if self.phase == "replay" or not is_reference_frame(frame) or not supports_lines(getattr(self, 'reader', None)):
+        if (
+            self.phase == "replay"
+            or not is_reference_frame(frame)
+            or not supports_lines(getattr(self, "reader", None))
+        ):
             return
         result = result_sheet(frame, self.reader)
         if not result and self.mode in ("play", "repeat"):
@@ -218,12 +279,13 @@ class ObservationMixin:
             elif self.phase in ("placing", "abilities", "opening", "overview"):
                 if self.level == "Summer Hunt":
                     from aa_cli.modes.summer import replay_point
+
                     if replay_point(frame, self.reader):
                         result = "Summer results available"
                 # Two-button lobby/next and portal results use different x
                 # positions. Only run extra OCR on a plausible control strip.
                 if not result:
-                    red, green, blue = frame.getpixel((241,107))[:3]
+                    red, green, blue = frame.getpixel((241, 107))[:3]
                     if red < 115 and green > 160 and blue < 110:
                         if results_controls(frame, self.reader):
                             result = "Match results"
@@ -252,34 +314,50 @@ class ObservationMixin:
                 self.check_match_end(frame)
                 # Tower actions use their own direct captures. On returning to
                 # the field loop dismiss any lingering selection before OCR.
-                if self.visual_mode and self.phase=="abilities" and self.preview_base is None:
-                    from .direct import panel, close_selected
+                if self.visual_mode and self.phase == "abilities" and self.preview_base is None:
+                    from .direct import close_selected, panel
+
                     if panel(frame):
-                        close_selected(self,frame)
+                        close_selected(self, frame)
                         continue
-                if self.level == "Summer Hunt" and self.phase in ("setup","opening","placing","overview","abilities"):
+                if self.level == "Summer Hunt" and self.phase in (
+                    "setup",
+                    "opening",
+                    "placing",
+                    "overview",
+                    "abilities",
+                ):
                     from aa_cli.modes.summer import vote
-                    if vote(self,frame):
+
+                    if vote(self, frame):
                         if self.preview_base is not None:
                             raise BallotInterrupted("Summer vote closed. Reselecting the unit")
                         continue
                 frame = self.clear_profile(frame)
-                if (self.mode == "repeat" and (self.level.endswith(" Infinite") or self.level == "Dungeon")
-                        and self.phase in ("placing", "abilities") and self.visual_mode
-                        and self.clock() >= getattr(self, "lobby_probe_at", 0)
-                        and self.check_return(frame)):
-                    self.wait(.6)
+                if (
+                    self.mode == "repeat"
+                    and (self.level.endswith(" Infinite") or self.level == "Dungeon")
+                    and self.phase in ("placing", "abilities")
+                    and self.visual_mode
+                    and self.clock() >= getattr(self, "lobby_probe_at", 0)
+                    and self.check_return(frame)
+                ):
+                    self.wait(0.6)
                     again = self.desktop.capture()
                     if confirmed_lobby(again, self.reader):
                         raise LobbyReturn("Unexpected return to lobby")
                     continue
-                if (self.ritual_sent and self.phase in ("abilities", "placing")
-                        and self.clock() >= self.adapt_check
-                        and not self.manager.schedule.upcoming(self, 1.5)):
+                if (
+                    self.ritual_sent
+                    and self.phase in ("abilities", "placing")
+                    and self.clock() >= self.adapt_check
+                    and not self.manager.schedule.upcoming(self, 1.5)
+                ):
                     from .ritual import adapt
+
                     self.adapt_check = self.clock() + 2
                     if adapt(self, frame):
-                        self.wait(.35)
+                        self.wait(0.35)
                         continue
                 dark = blackout(frame)
                 words = []
@@ -305,7 +383,9 @@ class ObservationMixin:
                                 button.
                                 """
                                 updated = invitation(fresh)
-                                return bool(updated and dist(point, updated) < 0.008) or invitation_hover(prior, fresh, point)
+                                return bool(updated and dist(point, updated) < 0.008) or invitation_hover(
+                                    prior, fresh, point
+                                )
 
                             sent = self.desktop.confirmed_click(close, same_ad, settle=0.07)
                             # A hovering pointer hides the X. Clear it even if
@@ -318,7 +398,9 @@ class ObservationMixin:
                                 if sent and not blackout(check):
                                     self.invites_closed += 1
                             elif ad_attempts >= 3:
-                                raise ValueError("Event invitation still visible. Stage selection withheld.")
+                                raise ValueError(
+                                    "Event invitation still visible. Stage selection withheld."
+                                )
                             self.note(previous_step)
                             visible = 0
                             continue
@@ -335,11 +417,17 @@ class ObservationMixin:
                         self.overview.tab(frame, opened=True)
                         overview_closes += 1
                         continue
-                    if self.phase == "opening" and self.camera_before is not None and is_reference_frame(frame):
-                        self.camera_checks.append(dict(
-                            scene_changed=moved(self.camera_before, frame),
-                            horizon=horizon_visible(frame),
-                        ))
+                    if (
+                        self.phase == "opening"
+                        and self.camera_before is not None
+                        and is_reference_frame(frame)
+                    ):
+                        self.camera_checks.append(
+                            dict(
+                                scene_changed=moved(self.camera_before, frame),
+                                horizon=horizon_visible(frame),
+                            )
+                        )
                         self.camera_before = None
                     if (
                         self.phase == "opening"
@@ -373,13 +461,20 @@ class ObservationMixin:
                 continue
             # Discard observations that spanned a focus or client-area change.
             self.frame, self.words = frame, words
-            if (not dark and self.mode == "repeat" and (self.level.endswith(" Infinite") or self.level == "Dungeon")
-                    and self.phase in ("placing", "abilities")
-                    and any(w.text.casefold().strip() == "disconnected" for w in words)):
+            if (
+                not dark
+                and self.mode == "repeat"
+                and (self.level.endswith(" Infinite") or self.level == "Dungeon")
+                and self.phase in ("placing", "abilities")
+                and any(w.text.casefold().strip() == "disconnected" for w in words)
+            ):
                 from .recovery import reconnect, reconnect_target
+
                 point = reconnect_target(words)
                 if point is None or self.lobby_retries >= 2:
-                    raise ValueError("Disconnected. Cannot confirm safe reconnect or retry budget exhausted.")
+                    raise ValueError(
+                        "Disconnected. Cannot confirm safe reconnect or retry budget exhausted."
+                    )
                 reconnect(self, point)
                 raise LobbyReturn("Reconnected to lobby")
             if dark or loading_text(self.words):
@@ -416,10 +511,16 @@ class ObservationMixin:
         if not field_visible(frame, gear_visible(frame)):
             # Stadium's red base bar and horde icons can hide the normal
             # green health bar and minimap. Verify the stage and hotbar.
-            if not (self.level == "Heaven's Stadium Climb" and self.initial
-                    and visible_cards(frame) and supports_lines(self.reader)
-                    and re.fullmatch(r"heaven'sstadiumclimb:floor[1-9]\d*",
-                        self.reader.line(frame, (257,20,542,49), .75).lower().replace(" ",""))):
+            if not (
+                self.level == "Heaven's Stadium Climb"
+                and self.initial
+                and visible_cards(frame)
+                and supports_lines(self.reader)
+                and re.fullmatch(
+                    r"heaven'sstadiumclimb:floor[1-9]\d*",
+                    self.reader.line(frame, (257, 20, 542, 49), 0.75).lower().replace(" ", ""),
+                )
+            ):
                 return None
         # A results sheet or a card vote can cover an otherwise intact HUD.
         if panel_body(frame):
@@ -432,9 +533,10 @@ class ObservationMixin:
         if not self.visual_mode or now - self.last_detail < 1.4:
             return ""
         self.last_detail = now
-        if self.level=="Summer Hunt":
+        if self.level == "Summer Hunt":
             from aa_cli.modes.summer import vote
-            if vote(self,self.frame):
+
+            if vote(self, self.frame):
                 raise HudPending("Summer vote closed. Refreshing placement")
         words = region_words(self.frame, self.reader, (146, 60, 655, 486))
         self.words.extend(words)
@@ -474,9 +576,12 @@ class ObservationMixin:
                         self.overview.remember(self.frame)
                     # Stadium horde arrows can obscure one portrait for a
                     # whole wave. Only reuse an already verified roster slot.
-                    covered = (self.level == "Heaven's Stadium Climb"
-                               and current in {c.slot for c in self.initial}
-                               and len(seen) >= 2 and len(seen) == len(self.initial) - 1)
+                    covered = (
+                        self.level == "Heaven's Stadium Climb"
+                        and current in {c.slot for c in self.initial}
+                        and len(seen) >= 2
+                        and len(seen) == len(self.initial) - 1
+                    )
                     if current is not None and current not in seen and not covered:
                         raise HudPending(f"Waiting for the portrait in slot {current}.")
                     cards = self.initial
@@ -493,14 +598,17 @@ class ObservationMixin:
         """Decide if a colored preview still lines up with the previously verified field."""
         if stable_preview(self.reference, before, after):
             return True
-        if (not self.visual_mode or self.map_frame is None
-                or (before is not self.verified_field and self.field_shift(before))):
+        if (
+            not self.visual_mode
+            or self.map_frame is None
+            or (before is not self.verified_field and self.field_shift(before))
+        ):
             return False
         # Compare with the just-verified clean field, not the empty arena.
         if landmarks_match(before, after, require_tint=False):
             return True
         pose = terrain_pose(before, after)
-        return close_view(before,after,pose)
+        return close_view(before, after, pose)
 
     def field_shift(self, frame):
         """Test whether fixed terrain has moved far enough to invalidate stored click points."""
@@ -512,113 +620,131 @@ class ObservationMixin:
         # Both matchers reject bright references and require distributed edges.
         if frame.size == self.map_frame.size == SIZE:
             from aa_cli.vision.preview import dark_landmarks, dim_edge_match
-            if dark_landmarks(self.map_frame,frame) or dim_edge_match(self.map_frame,frame):
+
+            if dark_landmarks(self.map_frame, frame) or dim_edge_match(self.map_frame, frame):
                 return False
         pose = terrain_pose(self.map_frame, frame)
-        return not close_view(self.map_frame,frame,pose)
+        return not close_view(self.map_frame, frame, pose)
 
     def translate_field(self, frame, delta):
         """Move only world-space points. Keep tower objects shared with the scheduler."""
-        if (not hasattr(self,"lane_overlay") or self.preview_base is not None
-                or not 0 < dist(delta,(0,0)) <= 30):
+        if (
+            not hasattr(self, "lane_overlay")
+            or self.preview_base is not None
+            or not 0 < dist(delta, (0, 0)) <= 30
+        ):
             return False
-        dx,dy=delta
+        dx, dy = delta
+
         def shift(point):
             """Convert the measured pixel offset to fractions of the client before adding it."""
-            x,y=point
-            return (x+dx/800, y+dy/600)
+            x, y = point
+            return (x + dx / 800, y + dy / 600)
 
         def safe(point):
             """Keep projected points in the playfield and out of the minimap corner."""
-            x,y=point
-            return .15<=x<=.79 and .20<=y<=.79 and not (x>.76 and y>.71)
+            x, y = point
+            return 0.15 <= x <= 0.79 and 0.20 <= y <= 0.79 and not (x > 0.76 and y > 0.71)
 
         def candidates(points):
             """Translate uncommitted possibilities and drop ones that left the usable area."""
-            return [p for p in map(shift,points) if safe(p)]
+            return [p for p in map(shift, points) if safe(p)]
 
         # Candidates are disposable. Existing towers and outstanding clicks are
         # commitments. Reject the entire translation if any of these would move under a
         # menu or off screen.
-        critical=set(self.used) | {tower.point for tower in self.manager.towers}
-        for attempt in (self.unresolved_click,self.pending_attempt,*self.held_clicks.values()):
+        critical = set(self.used) | {tower.point for tower in self.manager.towers}
+        for attempt in (self.unresolved_click, self.pending_attempt, *self.held_clicks.values()):
             if attempt and attempt[1] is not None:
                 critical.add(attempt[1])
         if not all(safe(shift(p)) for p in critical):
             return False
-        sites,hills=candidates(self.sites),candidates(self.hills)
-        if self.phase=="placing" and not (sites or hills):
+        sites, hills = candidates(self.sites), candidates(self.hills)
+        if self.phase == "placing" and not (sites or hills):
             return False
 
-        lane,(cols,rows)=self.lane_overlay
+        lane, (cols, rows) = self.lane_overlay
+
         def grid(cells):
             """Apply the same offset to coarse lane cells, which use a different scale."""
-            return {(x,y) for i,j in cells
-                    for x,y in [(round(i+dx*cols/800),round(j+dy*rows/600))]
-                    if 0<=x<cols and 0<=y<rows}
+            return {
+                (x, y)
+                for i, j in cells
+                for x, y in [(round(i + dx * cols / 800), round(j + dy * rows / 600))]
+                if 0 <= x < cols and 0 <= y < rows
+            }
+
         # Compute the replacement map before publishing it. The lane, sites and towers must
         # all refer to the same camera view.
-        shifted_lane=grid(lane)
+        shifted_lane = grid(lane)
         if self.coverage is not None:
-            coverage=LaneCoverage(shifted_lane,(cols,rows),candidates(self.coverage.reach))
-            coverage.covered=grid(self.coverage.covered)
-            self.coverage=coverage
-        self.lane_overlay=shifted_lane,(cols,rows)
-        self.sites,self.hills=sites,hills
-        self.used=set(map(shift,self.used))
-        self.crowded_sites=set(map(shift,self.crowded_sites))
-        for slot,points in self.rejected.items():
-            self.rejected[slot]=set(map(shift,points))
-        for collection in (self.extra_sites,self.platforms,self.unverified):
-            for slot,points in collection.items():
-                collection[slot]=candidates(points)
+            coverage = LaneCoverage(shifted_lane, (cols, rows), candidates(self.coverage.reach))
+            coverage.covered = grid(self.coverage.covered)
+            self.coverage = coverage
+        self.lane_overlay = shifted_lane, (cols, rows)
+        self.sites, self.hills = sites, hills
+        self.used = set(map(shift, self.used))
+        self.crowded_sites = set(map(shift, self.crowded_sites))
+        for slot, points in self.rejected.items():
+            self.rejected[slot] = set(map(shift, points))
+        for collection in (self.extra_sites, self.platforms, self.unverified):
+            for slot, points in collection.items():
+                collection[slot] = candidates(points)
         for tower in self.manager.towers:
-            tower.point=shift(tower.point)
+            tower.point = shift(tower.point)
         if self.pending_attempt and self.pending_attempt[1] is not None:
-            slot,site,when=self.pending_attempt
-            self.pending_attempt=slot,shift(site),when
-        for slot,site,count in list(self.held_clicks.values()):
-            self.held_clicks[slot] = slot,shift(site),count
+            slot, site, when = self.pending_attempt
+            self.pending_attempt = slot, shift(site), when
+        for slot, site, count in list(self.held_clicks.values()):
+            self.held_clicks[slot] = slot, shift(site), count
         if self.unresolved_click:
-            slot,site,count=self.unresolved_click
-            self.unresolved_click=slot,shift(site),count
-            self.defer_site(slot,shift(site))
+            slot, site, count = self.unresolved_click
+            self.unresolved_click = slot, shift(site), count
+            self.defer_site(slot, shift(site))
         if shifted_lane:
-            x,y=min(shifted_lane,key=lambda p: dist((p[0]/cols,p[1]/rows),(.62,.52)))
-            self.neutral=((x+.5)/cols,(y+.5)/rows)
-        self.map_frame=frame.copy()
+            x, y = min(shifted_lane, key=lambda p: dist((p[0] / cols, p[1] / rows), (0.62, 0.52)))
+            self.neutral = ((x + 0.5) / cols, (y + 0.5) / rows)
+        self.map_frame = frame.copy()
         self.field_backup = self.verified_field = None
         self.next_field_sample = 0
-        self.reference=scene(frame)
-        self.route_samples=[]
-        self.opening_road=None
-        self.note(f"Camera | confirmed shift x={dx:+d}px y={dy:+d}px. Updated {len(self.manager.towers)} saved towers and lane")
+        self.reference = scene(frame)
+        self.route_samples = []
+        self.opening_road = None
+        self.note(
+            f"Camera | confirmed shift x={dx:+d}px y={dy:+d}px. Updated {len(self.manager.towers)} saved towers and lane"
+        )
         return True
 
     def restore_heading(self):
         """Compare terrain after each correction and stop once the view is aligned."""
         # Measure each correction against the original view. The input
         # sensitivity varies by client, so bound each drag and verify again.
-        rate = -.175
+        rate = -0.175
         for step in range(4):
             if landmarks_match(self.map_frame, self.frame, require_tint=False):
                 return True
             pose = terrain_pose(self.map_frame, self.frame)
             if close_view(self.map_frame, self.frame, pose):
                 return True
-            if (not pose or abs(pose[0]) < .8 or abs(pose[1]-1) > .12
-                    or pose[2] > 30 or step == 3 or not self.camera_screen(self.frame)):
+            if (
+                not pose
+                or abs(pose[0]) < 0.8
+                or abs(pose[1] - 1) > 0.12
+                or pose[2] > 30
+                or step == 3
+                or not self.camera_screen(self.frame)
+            ):
                 return False
             angle = pose[0]
             drag = max(-360, min(360, round(-angle / rate)))
-            self.note(f"Camera rotated {angle:+.1f} degrees. Correcting heading ({step+1}/3)")
+            self.note(f"Camera rotated {angle:+.1f} degrees. Correcting heading ({step + 1}/3)")
             self.desktop.orbit(drag, 0)
-            self.wait(.65)
+            self.wait(0.65)
             self.read(scan=self.placement_scan)
             updated = terrain_pose(self.map_frame, self.frame)
             if updated and drag:
-                measured = (updated[0]-angle)/drag
-                if -.9 < measured < -.035:
+                measured = (updated[0] - angle) / drag
+                if -0.9 < measured < -0.035:
                     rate = measured
         return False
 
@@ -627,6 +753,7 @@ class ObservationMixin:
         obs = self.observe_field()
         if self.wave_goal and self.phase in ("placing", "abilities"):
             from aa_cli.modes.wave_goal import check_goal
+
             if check_goal(self, obs):
                 if self.loss_sent:
                     self.phase = "ending"
@@ -639,12 +766,19 @@ class ObservationMixin:
 
     def check_progress(self):
         """Sample the printed wave only on clean fields, outside ability deadlines."""
-        if (not self.visual_mode or self.phase not in ("placing", "abilities")
-                or self.preview_base is not None or self.last_hud.panel
-                or not self.level.endswith(" Infinite") or not supports_lines(self.reader)
-                or self.clock() < self.wave_probe_at or self.manager.schedule.upcoming(self, 1.5)):
+        if (
+            not self.visual_mode
+            or self.phase not in ("placing", "abilities")
+            or self.preview_base is not None
+            or self.last_hud.panel
+            or not self.level.endswith(" Infinite")
+            or not supports_lines(self.reader)
+            or self.clock() < self.wave_probe_at
+            or self.manager.schedule.upcoming(self, 1.5)
+        ):
             return
         from aa_cli.modes.wave_goal import wave
+
         now = self.clock()
         self.wave_probe_at = now + 30
         number = wave(self.frame, self.reader)
@@ -662,9 +796,15 @@ class ObservationMixin:
 
     def remember_field(self):
         """Keep one recent clear view, always tied to the original geometry."""
-        if (not self.visual_mode or self.map_frame is None or self.preview_base is not None
-                or self.phase not in ("placing", "abilities") or self.last_hud.panel
-                or self.last_hud.placement_hint or self.clock() < self.next_field_sample):
+        if (
+            not self.visual_mode
+            or self.map_frame is None
+            or self.preview_base is not None
+            or self.phase not in ("placing", "abilities")
+            or self.last_hud.panel
+            or self.last_hud.placement_hint
+            or self.clock() < self.next_field_sample
+        ):
             return
         self.next_field_sample = self.clock() + 8
         # Never chain observations. Otherwise small errors can accumulate until
@@ -677,21 +817,31 @@ class ObservationMixin:
         prior_offset = prior_frame = None
         for attempt in range(attempts):
             if attempt < 3 or attempt % 30 == 0:
-                label = "Summer | tower clicks paused, watching for terrain or results" if attempts > 8 else "Checking camera landmarks"
+                label = (
+                    "Summer | tower clicks paused, watching for terrain or results"
+                    if attempts > 8
+                    else "Checking camera landmarks"
+                )
                 self.note(f"{label} | {attempt + 1}/{attempts}")
             self.wait(delay)
             self.read(scan=self.placement_scan)
             fresh = self.frame
             if self.level == "Summer Hunt" and self.launched_match:
                 from aa_cli.modes.summer import replay_point
+
                 if replay_point(fresh, self.reader):
                     raise MatchOver("Summer results available")
             if not self.field_shift(fresh):
                 self.last_hud = self.read_hud()
                 return self.last_hud
-            if (not self.visual_mode or self.map_frame is None
-                    or self.phase not in ("placing", "abilities")
-                    or panel_visible(fresh) or tower_close_visible(fresh) or blackout(fresh)):
+            if (
+                not self.visual_mode
+                or self.map_frame is None
+                or self.phase not in ("placing", "abilities")
+                or panel_visible(fresh)
+                or tower_close_visible(fresh)
+                or blackout(fresh)
+            ):
                 prior_offset = prior_frame = None
                 continue
 
@@ -705,8 +855,11 @@ class ObservationMixin:
                     delta = field_offset(source, fresh)
             if delta is not None and delta == prior_offset and fresh is not prior_frame:
                 pose = terrain_pose(source, fresh)
-                pure = pose is None or (abs(pose[0]) < .4 and abs(pose[1]-1) < .009
-                                        and abs(pose[2]-dist(delta,(0,0))) < 2)
+                pure = pose is None or (
+                    abs(pose[0]) < 0.4
+                    and abs(pose[1] - 1) < 0.009
+                    and abs(pose[2] - dist(delta, (0, 0))) < 2
+                )
                 if pure:
                     obs = self.read_hud()
                     if not obs.panel and not obs.placement_hint:
@@ -754,12 +907,12 @@ class ObservationMixin:
             )
         if (
             not self.last_hud.panel
-            and (moved(self.reference, self.frame) if self.preview_base is not None
-                 else self.field_shift(self.frame))
-            and not (
-                self.preview_base is not None
-                and self.preview_stable(self.preview_base, self.frame)
+            and (
+                moved(self.reference, self.frame)
+                if self.preview_base is not None
+                else self.field_shift(self.frame)
             )
+            and not (self.preview_base is not None and self.preview_stable(self.preview_base, self.frame))
         ):
             if self.visual_mode and self.preview_base is not None:
                 # A crowded preview can hide the last stable landmarks.
@@ -769,14 +922,22 @@ class ObservationMixin:
                     self.recording.remember("obscured-field", self.preview_base)
                     self.recording.remember("obscured-preview", self.frame)
                 raise HudPending("Checking camera stability without the placement overlay")
-            if self.recheck_field(3, .25) is not None:
+            if self.recheck_field(3, 0.25) is not None:
                 return self.last_hud
             fresh = self.frame
-            active = (self.visual_mode and self.map_frame is not None
-                      and self.phase in ("placing", "abilities") and self.launched_match)
+            active = (
+                self.visual_mode
+                and self.map_frame is not None
+                and self.phase in ("placing", "abilities")
+                and self.launched_match
+            )
+
             def obscured(view):
                 """Check whether both the shift and rotation measurements lack enough terrain."""
-                return field_offset(self.map_frame, view) is None and terrain_pose(self.map_frame, view) is None
+                return (
+                    field_offset(self.map_frame, view) is None
+                    and terrain_pose(self.map_frame, view) is None
+                )
 
             # A failed measurement tells us nothing about the direction of motion. Blind
             # camera input at this point could cause the very shift we are trying to
@@ -785,12 +946,17 @@ class ObservationMixin:
                 # No measurable motion. Let spells and notices clear before
                 # trying a camera correction that could move a stationary view.
                 self.note("Camera | waiting for terrain to reappear")
-                if self.recheck_field(8, .55) is not None:
+                if self.recheck_field(8, 0.55) is not None:
                     return self.last_hud
                 fresh = self.frame
-            if (self.visual_mode and self.map_frame is not None and self.camera_recoveries < 2
-                    and not self.last_hud.placement_hint and not self.unresolved_click
-                    and not (active and self.level == "Summer Hunt" and obscured(fresh))):
+            if (
+                self.visual_mode
+                and self.map_frame is not None
+                and self.camera_recoveries < 2
+                and not self.last_hud.placement_hint
+                and not self.unresolved_click
+                and not (active and self.level == "Summer Hunt" and obscured(fresh))
+            ):
                 previous = self.phase
                 try:
                     self.phase = "setup"
@@ -798,7 +964,7 @@ class ObservationMixin:
                         self.camera_recoveries += 1
                         self.note("Restoring overhead view and checking original map edges")
                         if self.desktop.top_down() is not False:
-                            self.wait(.6)
+                            self.wait(0.6)
                             self.read(scan=self.placement_scan)
                             if self.restore_heading():
                                 self.last_hud = self.read_hud()
@@ -807,20 +973,27 @@ class ObservationMixin:
                                 return self.last_hud
                 finally:
                     self.phase = previous
-            if (self.visual_mode and self.phase=="placing" and not self.used
-                    and not self.manager.towers and not any(self.placed.values())
-                    and not self.unresolved_click and not self.pending_attempt
-                    and not getattr(self,"remapped_empty_field",False)
-                    and not self.last_hud.placement_hint and self.camera_screen(fresh)):
-                self.remapped_empty_field=True
+            if (
+                self.visual_mode
+                and self.phase == "placing"
+                and not self.used
+                and not self.manager.towers
+                and not any(self.placed.values())
+                and not self.unresolved_click
+                and not self.pending_attempt
+                and not getattr(self, "remapped_empty_field", False)
+                and not self.last_hud.placement_hint
+                and self.camera_screen(fresh)
+            ):
+                self.remapped_empty_field = True
                 self.note("No towers placed. Rebuilding the lane from the current view")
-                self.opening_road=self.early_route=None
-                self.route_samples=[]
-                self.phase="opening"
+                self.opening_road = self.early_route = None
+                self.route_samples = []
+                self.phase = "opening"
                 try:
-                    self.last_hud=self.board()
+                    self.last_hud = self.board()
                 finally:
-                    self.phase="placing"
+                    self.phase = "placing"
                 self.overview.remember(self.frame)
                 self.rejected.clear()
                 self.unverified.clear()
@@ -836,8 +1009,9 @@ class ObservationMixin:
                     if self.phase == "placing":
                         raise HudPending("Rechecking the placement counter after camera recovery")
                     return self.last_hud
-            raise CameraMismatch("Could not verify the saved tower positions. "
-                                 "Restore the original view before resuming.")
+            raise CameraMismatch(
+                "Could not verify the saved tower positions. Restore the original view before resuming."
+            )
         self.remember_field()
         return self.last_hud
 
@@ -845,8 +1019,9 @@ class ObservationMixin:
         """Close a selected tower and verify that its controls have gone away."""
         if self.visual_mode and self.phase == "abilities":
             from .direct import CLOSE, panel
-            if panel(self.frame) and self.desktop.confirmed_click(CLOSE, panel, settle=.04):
-                self.wait(.23)
+
+            if panel(self.frame) and self.desktop.confirmed_click(CLOSE, panel, settle=0.04):
+                self.wait(0.23)
                 self.frame = self.desktop.capture()
                 if not panel(self.frame):
                     self.last_hud.panel = False
@@ -865,8 +1040,13 @@ class ObservationMixin:
             self.wait(delay)
             obs = self.observe()
             last = self.pending_attempt
-            if (self.visual_mode and self.phase == "placing" and obs.feedback == "cap"
-                    and last and self.clock() - last[2] <= 5):
+            if (
+                self.visual_mode
+                and self.phase == "placing"
+                and obs.feedback == "cap"
+                and last
+                and self.clock() - last[2] <= 5
+            ):
                 self.refusal(last[0], last[1], "cap")
             if not obs.panel:
                 return

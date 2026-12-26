@@ -17,49 +17,59 @@ from aa_cli.vision.reading import read_key
 
 def board(frame, reader):
     """Recognize the branching room map by its Dungeon Depth heading."""
-    return read_key(reader, frame,(290,182,408,201),.65) == "dungeondepth"
+    return read_key(reader, frame, (290, 182, 408, 201), 0.65) == "dungeondepth"
 
 
 def green(frame, x, y):
     """Check the green fill of a likely action button near the given center."""
-    r,g,b = np.asarray(frame.crop((x-60,y-10,x+60,y+10)).convert("RGB")).transpose(2,0,1)
-    return ((g>140)&(r<130)&(b<105)).mean()>.35
+    r, g, b = np.asarray(frame.crop((x - 60, y - 10, x + 60, y + 10)).convert("RGB")).transpose(2, 0, 1)
+    return ((g > 140) & (r < 130) & (b < 105)).mean() > 0.35
 
 
-ROOM_VALUES = {"rarechest": 200, "chest": 100, "hoard": 8, "shop": 150,
-               "shrine": 4, "relic": 3, "boss": 2, "curse": -30}
+ROOM_VALUES = {
+    "rarechest": 200,
+    "chest": 100,
+    "hoard": 8,
+    "shop": 150,
+    "shrine": 4,
+    "relic": 3,
+    "boss": 2,
+    "curse": -30,
+}
 
 
-ROOM_CENTERS = (245,322,400,477,555)
+ROOM_CENTERS = (245, 322, 400, 477, 555)
 
 
-def active_card(frame,x):
+def active_card(frame, x):
     """Distinguish an available room from a dimmed card with a readable title."""
     # Locked cards still have legible text, but their rim and art dim.
-    rim = np.asarray(frame.crop((x-32,310,x+32,324)).convert("RGB"))
-    tile = np.asarray(frame.crop((x-29,331,x+29,387)).convert("RGB"))
-    return (rim[:,:,2]>95).sum() >= 65 and np.median(tile[:,:,2]) >= 28
+    rim = np.asarray(frame.crop((x - 32, 310, x + 32, 324)).convert("RGB"))
+    tile = np.asarray(frame.crop((x - 29, 331, x + 29, 387)).convert("RGB"))
+    return (rim[:, :, 2] > 95).sum() >= 65 and np.median(tile[:, :, 2]) >= 28
 
 
 def rewards(frame, reader, x):
     """Collect the reward types visible on a single room card."""
     found = set()
-    for y in (356,389,372):
-        for center in ((x-16,x+17) if y!=372 else (x,x-17,x+17)):
-            if y==372:
-                label = frame.crop((center-17,366,center+17,379)).resize((136,52))
-                name = read_key(reader, label,(0,0,136,52),.60)
+    for y in (356, 389, 372):
+        for center in (x - 16, x + 17) if y != 372 else (x, x - 17, x + 17):
+            if y == 372:
+                label = frame.crop((center - 17, 366, center + 17, 379)).resize((136, 52))
+                name = read_key(reader, label, (0, 0, 136, 52), 0.60)
             else:
-                label = frame.crop((center-16,y-6,center+16,y+6)).resize((160,60))
-                name = read_key(reader, label,(0,0,160,60),.48)
+                label = frame.crop((center - 16, y - 6, center + 16, y + 6)).resize((160, 60))
+                name = read_key(reader, label, (0, 0, 160, 60), 0.48)
             # The retry hearts can cover the CHEST caption. The chest
             # itself has a burgundy body with gold or silver trim.
-            r,g,b=np.asarray(frame.crop((center-13,y-22,center+13,y-6)).convert("RGB"),dtype=int).transpose(2,0,1)
-            body = ((r>60)&(g<55)&(b<60)&(r>g*1.6)).sum()
-            if name in {"chest","cheat","chcst"} or body>=140:
-                gold = ((r>170)&(g>90)&(b<65)).sum()>20
+            r, g, b = np.asarray(
+                frame.crop((center - 13, y - 22, center + 13, y - 6)).convert("RGB"), dtype=int
+            ).transpose(2, 0, 1)
+            body = ((r > 60) & (g < 55) & (b < 60) & (r > g * 1.6)).sum()
+            if name in {"chest", "cheat", "chcst"} or body >= 140:
+                gold = ((r > 170) & (g > 90) & (b < 65)).sum() > 20
                 found.add("rarechest" if gold else "chest")
-            elif name in {"curae","curse"}:
+            elif name in {"curae", "curse"}:
                 found.add("curse")
             elif name == "rare":
                 found.add("rarechest")
@@ -73,88 +83,96 @@ def room_rank(labels, order=ROOM_ORDER):
     # Compare each priority in order, then use curse and boss weights for ties.
     # Python compares tuples left to right. A room with the first requested reward beats
     # one without it, regardless of their final numeric scores.
-    return (*(item in labels for item in order),
-            sum(ROOM_VALUES[label] for label in labels))
+    return (*(item in labels for item in order), sum(ROOM_VALUES[label] for label in labels))
 
 
 def room_choice(frame, reader, order=ROOM_ORDER):
     """Handle an already selected room or choose the highest-ranked available card."""
-    for x in (539,411,384,337,461,616,260,694):
-        if (green(frame,x,448) and
-                (read_key(reader, frame,(x-72,244,x+74,275),.63)=="dungeonroom"
-                 or (board(frame,reader) and read_key(reader, frame,(x-42,434,x+42,461),.65)=="enter"))):
-            return "enterroom",normalized((x, 448))
-        if (green(frame,x,409) and
-                (read_key(reader, frame,(x-72,284,x+74,315),.68)=="dungeonroom"
-                 or (board(frame,reader) and read_key(reader, frame,(x-42,394,x+42,424),.6)=="enter"))):
+    for x in (539, 411, 384, 337, 461, 616, 260, 694):
+        if green(frame, x, 448) and (
+            read_key(reader, frame, (x - 72, 244, x + 74, 275), 0.63) == "dungeonroom"
+            or (
+                board(frame, reader)
+                and read_key(reader, frame, (x - 42, 434, x + 42, 461), 0.65) == "enter"
+            )
+        ):
+            return "enterroom", normalized((x, 448))
+        if green(frame, x, 409) and (
+            read_key(reader, frame, (x - 72, 284, x + 74, 315), 0.68) == "dungeonroom"
+            or (
+                board(frame, reader) and read_key(reader, frame, (x - 42, 394, x + 42, 424), 0.6) == "enter"
+            )
+        ):
             return "enterroom", normalized((x, 409))
     # Green checkpoint cards can put OPEN below other rewards.
     # Activating this card leads to the save/open dialog, not a chest spend.
-    if board(frame,reader):
+    if board(frame, reader):
         # The final tile has a red rim and both BOSS and OPEN badges.
-        red,g,b = np.asarray(frame.crop((372,329,428,345)).convert("RGB")).transpose(2,0,1)
-        if (((red>30)&(g<20)&(b<20)).mean()>.65 and
-                reader.line(frame,(423,180,485,200),.50).strip()=="20/20"):
-            return "openchest",normalized((400, 339))
+        red, g, b = np.asarray(frame.crop((372, 329, 428, 345)).convert("RGB")).transpose(2, 0, 1)
+        if ((red > 30) & (g < 20) & (b < 20)).mean() > 0.65 and reader.line(
+            frame, (423, 180, 485, 200), 0.50
+        ).strip() == "20/20":
+            return "openchest", normalized((400, 339))
         for x in ROOM_CENTERS:
-            rim=np.asarray(frame.crop((x-32,305,x+32,325)).convert("RGB"))
-            tile=np.asarray(frame.crop((x-29,331,x+29,387)).convert("RGB"))
-            if (rim[:,:,1]>95).sum()<60 or np.median(tile[:,:,1])<35:
+            rim = np.asarray(frame.crop((x - 32, 305, x + 32, 325)).convert("RGB"))
+            tile = np.asarray(frame.crop((x - 29, 331, x + 29, 387)).convert("RGB"))
+            if (rim[:, :, 1] > 95).sum() < 60 or np.median(tile[:, :, 1]) < 35:
                 continue
-            for cx,cy in ((x-17,389),(x+17,389),(x,372),(x-17,372),(x+17,372)):
-                box=(cx-18,cy-6,cx+18,cy+6)
-                badge=frame.crop(box).resize((180,60))
-                if read_key(reader, badge,(0,0,180,60),.52)=="open":
-                    return "openchest",normalized((x, 339))
-    if any(read_key(reader, frame,(378,y,422,y+16),.65)=="open" for y in (365,366,367)):
-        return "openchest",normalized((400, 339))
+            for cx, cy in ((x - 17, 389), (x + 17, 389), (x, 372), (x - 17, 372), (x + 17, 372)):
+                box = (cx - 18, cy - 6, cx + 18, cy + 6)
+                badge = frame.crop(box).resize((180, 60))
+                if read_key(reader, badge, (0, 0, 180, 60), 0.52) == "open":
+                    return "openchest", normalized((x, 339))
+    if any(read_key(reader, frame, (378, y, 422, y + 16), 0.65) == "open" for y in (365, 366, 367)):
+        return "openchest", normalized((400, 339))
     choices = []
     for x in ROOM_CENTERS:
-        if not active_card(frame,x):
+        if not active_card(frame, x):
             continue
-        labels = rewards(frame,reader,x)
+        labels = rewards(frame, reader, x)
         if labels:
-            score = room_rank(labels,order)
-            choices.append((score,x,labels))
+            score = room_rank(labels, order)
+            choices.append((score, x, labels))
     if not choices:
-        for x in (322,477,400,245,555):
-            if not active_card(frame,x):
+        for x in (322, 477, 400, 245, 555):
+            if not active_card(frame, x):
                 continue
-            tile = np.asarray(frame.crop((x-32,329,x+32,391)),dtype=int)
-            rim = np.asarray(frame.crop((x-30,317,x+30,322)))
-            if ((abs(tile-[30,31,44])<5).all(axis=2).mean()>.95 and
-                    (rim[:,:,2]>95).mean()>.08):
-                return "emptyroom",normalized((x, 341))
+            tile = np.asarray(frame.crop((x - 32, 329, x + 32, 391)), dtype=int)
+            rim = np.asarray(frame.crop((x - 30, 317, x + 30, 322)))
+            if (abs(tile - [30, 31, 44]) < 5).all(axis=2).mean() > 0.95 and (
+                rim[:, :, 2] > 95
+            ).mean() > 0.08:
+                return "emptyroom", normalized((x, 341))
     if choices:
-        _,x,labels = max(choices)
+        _, x, labels = max(choices)
         # Avoid obscuring the small reward labels with the pointer.
         return "+".join(sorted(labels)), normalized((x, 341))
 
 
 def room_depth(frame, reader):
     """Read the active battle depth from the title above the field."""
-    title = read_key(reader, frame,(155,15,650,50),.50)
-    match = re.search(r"dungeonroomdepth([0-9]{1,2})(?![0-9])",title)
+    title = read_key(reader, frame, (155, 15, 650, 50), 0.50)
+    match = re.search(r"dungeonroomdepth([0-9]{1,2})(?![0-9])", title)
     return int(match[1]) if match else None
 
 
 def board_depth(frame, reader):
     """Read the same depth from the map between battles."""
-    if board(frame,reader):
-        label = reader.line(frame,(423,180,485,200),.5).replace(" ","")
-        m = re.fullmatch(r"([1-9]|1[0-9]|20)/20",label)
+    if board(frame, reader):
+        label = reader.line(frame, (423, 180, 485, 200), 0.5).replace(" ", "")
+        m = re.fullmatch(r"([1-9]|1[0-9]|20)/20", label)
         if m:
             return int(m[1])
 
 
 def retry_allowed(frame, reader, depth):
     """Require the expected depth and a visible remaining heart on a usable room."""
-    if not depth or board_depth(frame,reader) != depth:
+    if not depth or board_depth(frame, reader) != depth:
         return False
     for x in ROOM_CENTERS:
-        if active_card(frame,x) or (depth == 20 and x == 400):
-            red,g,b = np.asarray(frame.crop((x-32,393,x+32,405)).convert("RGB")).transpose(2,0,1)
-            if ((red>120)&(g<55)&(b<55)).sum() >= 28:
+        if active_card(frame, x) or (depth == 20 and x == 400):
+            red, g, b = np.asarray(frame.crop((x - 32, 393, x + 32, 405)).convert("RGB")).transpose(2, 0, 1)
+            if ((red > 120) & (g < 55) & (b < 55)).sum() >= 28:
                 return True
     return False
 
@@ -183,6 +201,7 @@ def same_choice(frame, reader, original, fresh):
         return bool(((g > 65) & (g > r.astype(int) + 25) & (g > b.astype(int) + 15)).sum() > 35)
     if set(action.split("+")) <= ROOM_VALUES.keys():
         x, _ = reference_pixel(point)
-        return (set(fresh[0].split("+")) <= ROOM_VALUES.keys()
-                and fresh[1] == point and active_card(frame, x))
-    return fresh[0] == action and max(abs(a - b) for a, b in zip(fresh[1], point)) < .008
+        return (
+            set(fresh[0].split("+")) <= ROOM_VALUES.keys() and fresh[1] == point and active_card(frame, x)
+        )
+    return fresh[0] == action and max(abs(a - b) for a, b in zip(fresh[1], point)) < 0.008

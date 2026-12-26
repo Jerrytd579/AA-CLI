@@ -7,13 +7,14 @@ When proof arrives late, reconcile_click() checks the previous attempt
 before another click can accidentally spend currency twice.
 """
 
-from PIL import Image
 from math import cos, dist, radians, sin
-from .commander import MAX_SPAN, distance
-from aa_cli.gameplay.squad import currency_slots
-from .squad import Tower, Unit, terrain_restriction
+
+from PIL import Image
+
+from aa_cli.config.fixed import SIZE, hotbar_center, normalized
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite
+from aa_cli.gameplay.squad import currency_slots
 from aa_cli.navigation.spawn import panel_visible
 from aa_cli.vision.ballot import pair
 from aa_cli.vision.board import LaneCoverage, open_ground
@@ -29,9 +30,9 @@ from aa_cli.vision.signals import (
     selection_count,
     tower_close_visible,
 )
-from aa_cli.config.fixed import SIZE, hotbar_center, normalized
 
-
+from .commander import MAX_SPAN, distance
+from .squad import Tower, Unit, terrain_restriction
 
 # Changes in this strip of gold digits indicate that income may have arrived.
 BALANCE_BOX = (365, 489, 436, 508)
@@ -39,6 +40,7 @@ BALANCE_BOX = (365, 489, 436, 508)
 
 class PlacementMixin:
     """Methods of Run for choosing a slot and proving one placement at a time."""
+
     def cards(self, obs):
         """Pair each verified hotbar entry with its one-based slot, preserving any empty gaps."""
         if len(obs.cards) != len(self.initial) or any(
@@ -53,25 +55,33 @@ class PlacementMixin:
         slots = {c.slot or i for i, c in enumerate(self.initial, 1)}
         if slots and self.plan.placement and slots.isdisjoint(dict(self.plan.placement)):
             raise ValueError("No detected hotbar slots match plan place.")
-        pending = self.plan.pending(slots, self.capped | self.commander_targets | self.planned_done, self.placed)
-        if (self.level == "Heaven's Stadium Climb" and not self.plan.placement
-                and self.visual_mode and any(not self.rotation_slot(s) for s in self.capped)):
+        pending = self.plan.pending(
+            slots, self.capped | self.commander_targets | self.planned_done, self.placed
+        )
+        if (
+            self.level == "Heaven's Stadium Climb"
+            and not self.plan.placement
+            and self.visual_mode
+            and any(not self.rotation_slot(s) for s in self.capped)
+        ):
             # Start the buff clock while the rest of the team deploys.
             # Keep the current slot until its last click has a receipt.
             active = self.unresolved_click[0] if self.unresolved_click else None
             # Establish coverage before committing to four support placements.
             income = currency_slots(self.units)
+
             def priority(s):
                 """Keep a pending click with its slot and favor initial damage coverage in
                 Stadium.
                 """
                 first = not self.placed[s] and s not in income and not self.units.get(s, Unit()).support
                 return (s != active, not first, not self.rotation_slot(s))
+
             pending.sort(key=priority)
         if self.slot_retry_at:
             now = self.clock()
             owner = self.unresolved_click[0] if self.unresolved_click else None
-            pending.sort(key=lambda slot: (slot != owner, self.slot_retry_at.get(slot,0)>now))
+            pending.sort(key=lambda slot: (slot != owner, self.slot_retry_at.get(slot, 0) > now))
         return [s for s in pending if s not in self.placement_retries]
 
     def deployed(self):
@@ -82,8 +92,12 @@ class PlacementMixin:
         """Allow upgrades after deployment or when only explicitly deferred work remains."""
         # A deferred slot is still below its limit. Allow direct upgrades
         # only once every other planned slot has had its placement turn.
-        return self.deployed() or (bool(self.placement_retries) and bool(self.manager.towers)
-                                   and not self.placements_only and not self.remaining_slots())
+        return self.deployed() or (
+            bool(self.placement_retries)
+            and bool(self.manager.towers)
+            and not self.placements_only
+            and not self.remaining_slots()
+        )
 
     def postpone_placement(self, slot, delay=12):
         """Save unfinished evidence and schedule a later retry for a blocked slot."""
@@ -108,8 +122,11 @@ class PlacementMixin:
     def retry_placement(self):
         """Take a short placement turn between upgrades and after Max."""
         slot = min(self.placement_retries, key=self.placement_retries.get, default=None)
-        if (slot is None or self.clock() < self.placement_retries[slot]
-                or self.manager.schedule.upcoming(self, 6.0)):
+        if (
+            slot is None
+            or self.clock() < self.placement_retries[slot]
+            or self.manager.schedule.upcoming(self, 6.0)
+        ):
             return False
         prior = self.phase
         count = self.placed[slot]
@@ -137,58 +154,87 @@ class PlacementMixin:
         # Hill-only units need a platform from the placement highlight. A useful patch of
         # ordinary ground beside the road cannot satisfy that requirement.
         if self.visual_mode and unit.terrain == "hill":
-            pads = [p for p in self.platforms.get(slot, ()) if p not in self.used
-                    and p not in rejected and p not in blocked
-                    and all(distance(p, q) >= 22 for q in self.used)]
+            pads = [
+                p
+                for p in self.platforms.get(slot, ())
+                if p not in self.used
+                and p not in rejected
+                and p not in blocked
+                and all(distance(p, q) >= 22 for q in self.used)
+            ]
             if not pads:
                 return None
             if self.level == "Heaven's Stadium Climb":
                 from aa_cli.modes.stadium import defend_center
+
                 return defend_center(pads, self.manager.towers)
             if self.coverage:
                 return self.coverage.best(pads)
-            return min(pads, key=lambda p: min((distance(p,q) for q in self.used), default=0))
+            return min(pads, key=lambda p: min((distance(p, q) for q in self.used), default=0))
         if self.level == "Heaven's Stadium Climb" and not unit.support:
             from aa_cli.modes.stadium import defend_center
-            pads = [p for p in self.platforms.get(slot, ()) if p not in self.used
-                    and p not in rejected and p not in blocked
-                    and 175 <= p[0]*800 <= 580 and 145 <= p[1]*600 <= 435
-                    and all(distance(p, q) >= 22 for q in self.used)]
+
+            pads = [
+                p
+                for p in self.platforms.get(slot, ())
+                if p not in self.used
+                and p not in rejected
+                and p not in blocked
+                and 175 <= p[0] * 800 <= 580
+                and 145 <= p[1] * 600 <= 435
+                and all(distance(p, q) >= 22 for q in self.used)
+            ]
             if pads:
                 return defend_center(pads, self.manager.towers)
-        if (self.visual_mode and self.placement_stalls[slot] >= 5
-                and not self.rotation_slot(slot) and not unit.support):
+        if (
+            self.visual_mode
+            and self.placement_stalls[slot] >= 5
+            and not self.rotation_slot(slot)
+            and not unit.support
+        ):
             # A silent preview failure must not keep selecting the same
             # highest-ranked cluster. Explore distinct terrain candidates.
             # Spread probes across previously unexplored open patches.
-            fresh = [p for p in self.extra_sites.get(slot, ())
-                     if p not in blocked and p not in rejected and p not in self.used
-                     and p not in self.crowded_sites and all(distance(p,q) >= 28 for q in self.used)]
+            fresh = [
+                p
+                for p in self.extra_sites.get(slot, ())
+                if p not in blocked
+                and p not in rejected
+                and p not in self.used
+                and p not in self.crowded_sites
+                and all(distance(p, q) >= 28 for q in self.used)
+            ]
             if self.coverage:
                 fresh = self.coverage.near_lane(fresh)
             if fresh:
                 tried = set(blocked) | rejected | self.crowded_sites
                 if tried:
-                    return max(fresh, key=lambda p: min(85, min(distance(p,q) for q in tried)))
-                return fresh[(self.placement_stalls[slot]-5) % len(fresh)]
+                    return max(fresh, key=lambda p: min(85, min(distance(p, q) for q in tried)))
+                return fresh[(self.placement_stalls[slot] - 5) % len(fresh)]
             pool = list(dict.fromkeys(self.sites + (self.hills if unit.terrain == "unknown" else [])))
             pool = [p for p in pool if p not in self.used and p not in rejected and p not in blocked]
             if self.coverage:
                 pool = self.coverage.near_lane(pool)
             if pool:
+
                 def separation_from_towers(p):
                     """Measure available space around a possible extra placement."""
                     return min((distance(p, t.point) for t in self.manager.towers), default=110)
-                pool.sort(key=lambda p: (p in self.crowded_sites,
-                                         separation_from_towers(p) < 30))
+
+                pool.sort(key=lambda p: (p in self.crowded_sites, separation_from_towers(p) < 30))
                 # Visit the whole pool before revisiting the first site.
                 return pool[(self.placement_stalls[slot] - 5) % len(pool)]
         # Silent preview failures do not populate rejected. Alternate terrain
         # probes for unknown units after repeated failures as well.
-        probe_hills = (self.visual_mode and unit.terrain == "unknown"
-                       and self.placement_stalls[slot] >= 5
-                       and (self.placement_stalls[slot] // 5) % 2 == 1)
-        use_hills = unit.terrain == "hill" or probe_hills or (unit.terrain == "unknown" and len(rejected) % 2)
+        probe_hills = (
+            self.visual_mode
+            and unit.terrain == "unknown"
+            and self.placement_stalls[slot] >= 5
+            and (self.placement_stalls[slot] // 5) % 2 == 1
+        )
+        use_hills = (
+            unit.terrain == "hill" or probe_hills or (unit.terrain == "unknown" and len(rejected) % 2)
+        )
         primary = self.hills if use_hills and (self.hills or unit.terrain == "hill") else self.sites
         if self.rotation_slot(slot) and self.placed[slot]:
             points = [t.point for t in self.manager.towers if t.slot == slot]
@@ -213,6 +259,7 @@ class PlacementMixin:
             candidates = [p for p in primary if p not in self.used]
         if not candidates:
             raise NoPlacementSite(f"Slot {slot} has no unused sites left. Upgrades withheld.")
+
         def separation(p, q):
             """Measure between normalized sites using the reference image proportions."""
             return dist((p[0] * 800, p[1] * 600), (q[0] * 800, q[1] * 600))
@@ -225,15 +272,15 @@ class PlacementMixin:
             candidates = [p for p in candidates if p not in self.crowded_sites] or candidates
             if self.placement_stalls[slot] >= 2 and self.crowded_sites:
                 # A neighboring grid cell may still lie on the same blocked footprint.
-                clear = [p for p in candidates if all(separation(p,q)>=20 for q in self.crowded_sites)]
+                clear = [p for p in candidates if all(separation(p, q) >= 20 for q in self.crowded_sites)]
                 candidates = clear or candidates
         if self.visual_mode and self.rotation_slot(slot):
             from .commander import cluster_options
+
             candidates = cluster_options(candidates, 3 - self.placed[slot])
             # The selected-unit chevron appears above the unit. Keep it
             # clear of the fixed ability switch where the cluster permits.
-            clear = [p for p in candidates if not
-                     (276 <= 800*p[0] <= 363 and 248 <= 600*p[1] <= 312)]
+            clear = [p for p in candidates if not (276 <= 800 * p[0] <= 363 and 248 <= 600 * p[1] <= 312)]
             candidates = clear or candidates
         if self.coverage and not unit.support:
             candidates = self.coverage.near_lane(candidates)
@@ -244,18 +291,27 @@ class PlacementMixin:
                 candidates = clear or candidates
         highlights = [p for p in self.platforms.get(slot, ()) if p in candidates]
         if self.rotation_slot(slot) and self.placed[slot]:
-            return min(candidates, key=lambda p: (max(distance(p, q) for q in points),
-                                                   sum(distance(p, q) for q in points)))
+            return min(
+                candidates,
+                key=lambda p: (max(distance(p, q) for q in points), sum(distance(p, q) for q in points)),
+            )
         if unit.rotation == "magic" and self.manager.towers:
             income = currency_slots(self.units)
-            damage = [t.point for t in self.manager.towers
-                      if t.slot not in income and not self.units[t.slot].support]
+            damage = [
+                t.point
+                for t in self.manager.towers
+                if t.slot not in income and not self.units[t.slot].support
+            ]
             if damage:
                 # Anchor on the damage group before considering highlighted
                 # terrain, which can be on the opposite side of the map.
-                return min(candidates, key=lambda p: (
-                    sum(min(distance(p,q), MAX_SPAN) for q in damage),
-                    min(distance(p,q) for q in damage)))
+                return min(
+                    candidates,
+                    key=lambda p: (
+                        sum(min(distance(p, q), MAX_SPAN) for q in damage),
+                        min(distance(p, q) for q in damage),
+                    ),
+                )
         if unit.support and self.manager.towers:
             allies = [t.point for t in self.manager.towers if not self.units[t.slot].support]
             if allies:
@@ -265,6 +321,7 @@ class PlacementMixin:
                     highlights = [p for p in highlights if p in nearby]
         if self.level == "Heaven's Stadium Climb" and not unit.support:
             from aa_cli.modes.stadium import defend_center
+
             return defend_center(candidates, self.manager.towers)
         if highlights:
             candidates = highlights
@@ -279,7 +336,10 @@ class PlacementMixin:
             if allies:
                 return min(
                     candidates,
-                    key=lambda p: (max(separation(p, q) for q in allies), sum(separation(p, q) for q in allies)),
+                    key=lambda p: (
+                        max(separation(p, q) for q in allies),
+                        sum(separation(p, q) for q in allies),
+                    ),
                 )
         if self.visual_mode and self.manager.towers:
             # Points are normalized to 800 x 600. Preserve terrain, preview
@@ -293,9 +353,11 @@ class PlacementMixin:
             best = max(scores.values())
             if best[1]:
                 candidates = [p for p in candidates if scores[p] == best]
+
                 def nearest(p):
                     """Find the distance to the closest confirmed tower for a clustering tie."""
                     return min(separation(p, t.point) for t in self.manager.towers)
+
                 radius = min(map(nearest, candidates)) + 14
                 candidates = sorted((p for p in candidates if nearest(p) <= radius), key=nearest)
         return self.coverage.best(candidates) if self.coverage and not unit.support else candidates[0]
@@ -303,8 +365,12 @@ class PlacementMixin:
     def refusal(self, slot, site, feedback, *, counter_limit=None):
         """Distinguish a full slot, unsuitable ground and a temporary lack of currency."""
         if self.recording is not None:
-            self.recording.remember(f"slot-{slot}-{feedback}", self.frame, point=site,
-                                    counter=self.card_counts.get(slot) if counter_limit else None)
+            self.recording.remember(
+                f"slot-{slot}-{feedback}",
+                self.frame,
+                point=site,
+                counter=self.card_counts.get(slot) if counter_limit else None,
+            )
         self.pending_attempt = None
         if feedback == "cap":
             self.unresolved_click = None
@@ -330,8 +396,8 @@ class PlacementMixin:
             # Waiting for cash says nothing about the selected terrain.
             self.placement_stalls[slot] = max(0, self.placement_stalls[slot] - 1)
             self.funds_until = self.clock() + 2.4
-            if self.visual_mode and getattr(self.frame,"size",None)==SIZE:
-                self.funds_watch = (slot, self.clock()+7, self.frame.crop(BALANCE_BOX))
+            if self.visual_mode and getattr(self.frame, "size", None) == SIZE:
+                self.funds_watch = (slot, self.clock() + 7, self.frame.crop(BALANCE_BOX))
             self.note(f"Slot {slot} needs income. Retrying the same card")
         else:
             raise ValueError("Unexpected placement response. Upgrades withheld.")
@@ -350,12 +416,14 @@ class PlacementMixin:
             # fraction, then verify it again on the fresh capture below.
             x, _ = hotbar_center(slot)
             box = (x - 18, 506, x + 19, 524)
-            if (before.crop(box).tobytes() == frame.crop(box).tobytes()
-                    or selection_count(before, self.reader, slot) == count):
+            if (
+                before.crop(box).tobytes() == frame.crop(box).tobytes()
+                or selection_count(before, self.reader, slot) == count
+            ):
                 return False
         limit = dict(self.plan.placement).get(slot)
         if limit and limit <= count[0] < count[1]:
-            self.wait(.08)
+            self.wait(0.08)
             fresh = self.desktop.capture()
             if selection_count(fresh, self.reader, slot) == count:
                 self.reconcile_click(slot, count, proof=fresh)
@@ -363,15 +431,22 @@ class PlacementMixin:
                 self.note(f"Slot {slot} | requested {limit} reached")
             return True
         if rotating and 4 <= count[0] < count[1]:
-            self.wait(.08)
+            self.wait(0.08)
             fresh = self.desktop.capture()
-            if (blackout(fresh) or panel_visible(fresh) or tower_close_visible(fresh)
-                    or invitation(fresh) or selection_count(fresh, self.reader, slot) != count):
+            if (
+                blackout(fresh)
+                or panel_visible(fresh)
+                or tower_close_visible(fresh)
+                or invitation(fresh)
+                or selection_count(fresh, self.reader, slot) != count
+            ):
                 return False
             self.frame = fresh
             self.reconcile_click(slot, count, proof=fresh)
             self.commander_targets.add(slot)
-            self.note(f"{self.units[slot].name} target reached | {count[0]}/{count[1]} | {self.placed[slot]} positions confirmed")
+            self.note(
+                f"{self.units[slot].name} target reached | {count[0]}/{count[1]} | {self.placed[slot]} positions confirmed"
+            )
             return True
         if count[0] != count[1]:
             if self.preview_base is not None:
@@ -380,29 +455,40 @@ class PlacementMixin:
             # cannot discard the only outstanding location while the ghost
             # animates. Consume unchanged readings only at the next click.
             last = self.unresolved_click
-            if (last and last[0] == slot and count[0] < count[1]
-                    and count == (last[2][0] + 1, last[2][1])):
+            if last and last[0] == slot and count[0] < count[1] and count == (last[2][0] + 1, last[2][1]):
                 self.reconcile_click(slot, count, proof=frame)
-            elif (last and last[0] == slot and last[2] == count
-                  and self.placement_stalls[slot] >= 5 and self.placement_stalls[slot] % 5 == 0 and not rotating
-                  and not self.plan.placement and len(self.remaining_slots()) > 1
-                  and self.clock() >= self.slot_retry_at.get(slot,0)):
+            elif (
+                last
+                and last[0] == slot
+                and last[2] == count
+                and self.placement_stalls[slot] >= 5
+                and self.placement_stalls[slot] % 5 == 0
+                and not rotating
+                and not self.plan.placement
+                and len(self.remaining_slots()) > 1
+                and self.clock() >= self.slot_retry_at.get(slot, 0)
+            ):
                 # Confirm a stale count again before giving another slot a turn.
                 # Never lose the one location awaiting a server receipt.
-                self.wait(.22)
+                self.wait(0.22)
                 fresh = self.desktop.capture()
-                if selection_count(fresh,self.reader,slot) == count:
-                    self.reconcile_click(slot,count)
+                if selection_count(fresh, self.reader, slot) == count:
+                    self.reconcile_click(slot, count)
                     self.pending_attempt = None
-                    self.slot_retry_at[slot] = self.clock()+12
-                    self.note(f"Slot {slot} unchanged at {count[0]}/{count[1]}. Trying another unit before retrying")
+                    self.slot_retry_at[slot] = self.clock() + 12
+                    self.note(
+                        f"Slot {slot} unchanged at {count[0]}/{count[1]}. Trying another unit before retrying"
+                    )
                     return True
             return False
         self.wait(0.08)
         fresh = self.desktop.capture()
         if (
-            blackout(fresh) or panel_visible(fresh) or tower_close_visible(fresh)
-            or invitation(fresh) or selection_count(fresh, self.reader, slot) != count
+            blackout(fresh)
+            or panel_visible(fresh)
+            or tower_close_visible(fresh)
+            or invitation(fresh)
+            or selection_count(fresh, self.reader, slot) != count
         ):
             return False
         self.frame = fresh
@@ -417,6 +503,7 @@ class PlacementMixin:
         candidates = set(self.sites + self.hills) - self.used - self.rejected[slot]
         excluded = set(self.unverified[slot])
         neighbors = []
+
         def alternative_site(avoid):
             """Choose another point without reusing a location already ruled out."""
             for p in neighbors:
@@ -438,9 +525,10 @@ class PlacementMixin:
                 early = self.desktop.capture() if isinstance(before, Image.Image) else None
                 if early is not None:
                     self.check_match_end(early)
-                if self.level=="Summer Hunt" and early is not None:
+                if self.level == "Summer Hunt" and early is not None:
                     from aa_cli.modes.summer import vote
-                    if vote(self,early):
+
+                    if vote(self, early):
                         raise BallotInterrupted("Summer vote closed. Reselecting the unit")
                 placed = self.placed[slot]
                 if self.check_counter(slot, site, before, early):
@@ -448,28 +536,40 @@ class PlacementMixin:
                 # The fallback grid is provisional even when the pre-vote walk
                 # already finished. Verify it against the actual placement overlay.
                 verify_lane = getattr(self, "path_info", {}).get("source") in (
-                    "Terrain", "Placement previews near player")
-                if (self.visual_mode and attempt == 0 and not self.used
-                        and (verify_lane or not self.walk_checked or self.walk_distance is not None)
-                        and isinstance(early, Image.Image) and self.units[slot].terrain != "hill"):
+                    "Terrain",
+                    "Placement previews near player",
+                )
+                if (
+                    self.visual_mode
+                    and attempt == 0
+                    and not self.used
+                    and (verify_lane or not self.walk_checked or self.walk_distance is not None)
+                    and isinstance(early, Image.Image)
+                    and self.units[slot].terrain != "hill"
+                ):
                     from aa_cli.vision.board import preview_road
-                    edges = self.level == "Dungeon" or not self.walk_checked or self.walk_distance is not None
+
+                    edges = (
+                        self.level == "Dungeon" or not self.walk_checked or self.walk_distance is not None
+                    )
                     if edges:
                         # Keep the ghost and its range ring away from the lane.
-                        self.desktop.aim((.29,.80))
+                        self.desktop.aim((0.29, 0.80))
                         self.desktop.nudge()
-                        self.wait(.18)
+                        self.wait(0.18)
                         early = self.desktop.capture()
                     road = preview_road(before, early, edges=edges)
                     fresh = None
                     if road:
-                        self.wait(.09)
+                        self.wait(0.09)
                         fresh = preview_road(before, self.desktop.capture(), edges=edges)
                     if edges:
-                        self.note(f"Lane preview | {len(road[2]) if road else 0} cells | repeat {len(fresh[2]) if fresh else 0}")
+                        self.note(
+                            f"Lane preview | {len(road[2]) if road else 0} cells | repeat {len(fresh[2]) if fresh else 0}"
+                        )
                         self.desktop.aim(site)
                         self.desktop.nudge()
-                    if road and fresh and len(fresh[2] & road[2]) >= .8 * max(len(fresh[2]), len(road[2])):
+                    if road and fresh and len(fresh[2] & road[2]) >= 0.8 * max(len(fresh[2]), len(road[2])):
                         if self.approach_lane(fresh):
                             self.preview_base = None
                             return "remapped"
@@ -483,22 +583,25 @@ class PlacementMixin:
                             site = self.next_site(slot, excluded) or site
                             continue
                     if edges:
-                        self.wait(.085)
+                        self.wait(0.085)
                         early = self.desktop.capture()
                 hill = self.visual_mode and self.units[slot].terrain == "hill"
-                if self.visual_mode and attempt == 0 and (hill or (
-                        not self.platforms.get(slot) and self.units[slot].terrain != "ground")):
+                if (
+                    self.visual_mode
+                    and attempt == 0
+                    and (hill or (not self.platforms.get(slot) and self.units[slot].terrain != "ground"))
+                ):
                     pads = highlighted_sites(before, early)
                     if hill:
-                        self.wait(.10)
+                        self.wait(0.10)
                         fresh = highlighted_sites(before, self.desktop.capture())
                         if not pads and fresh:
                             pads = fresh
-                            self.wait(.09)
+                            self.wait(0.09)
                             fresh = highlighted_sites(before, self.desktop.capture())
-                        pads = [p for p in fresh if any(distance(p,q) <= 16 for q in pads)]
+                        pads = [p for p in fresh if any(distance(p, q) <= 16 for q in pads)]
                     if self.level == "Heaven's Stadium Climb":
-                        pads = [p for p in pads if 175 <= p[0]*800 <= 580 and 145 <= p[1]*600 <= 435]
+                        pads = [p for p in pads if 175 <= p[0] * 800 <= 580 and 145 <= p[1] * 600 <= 435]
                     self.platforms[slot] = pads
                     if hill:
                         candidates = set(pads) - self.used - self.rejected[slot]
@@ -507,7 +610,9 @@ class PlacementMixin:
                             self.unverified[slot].clear()
                             self.note(f"Slot {slot} | no clear green hill. Withholding placement")
                             return None
-                        self.note(f"Slot {slot} | targeting green hill at {round(site[0]*800)}, {round(site[1]*600)}")
+                        self.note(
+                            f"Slot {slot} | targeting green hill at {round(site[0] * 800)}, {round(site[1] * 600)}"
+                        )
                         continue
                     if pads:
                         self.hills.extend(p for p in pads if p not in self.hills)
@@ -520,13 +625,27 @@ class PlacementMixin:
                             site = alternate
                             continue
                 farm = slot in currency_slots(self.units)
-                if (attempt == 0 and self.visual_mode and not hill and not self.units[slot].support
-                        and isinstance(early, Image.Image)
-                        and (farm or (self.placement_stalls[slot] >= 4
-                                      and self.level != "Heaven's Stadium Climb"))):
+                if (
+                    attempt == 0
+                    and self.visual_mode
+                    and not hill
+                    and not self.units[slot].support
+                    and isinstance(early, Image.Image)
+                    and (
+                        farm
+                        or (self.placement_stalls[slot] >= 4 and self.level != "Heaven's Stadium Climb")
+                    )
+                ):
                     from aa_cli.vision.preview import neighboring_sites
-                    neighbors = neighboring_sites(before, early, self.manager.towers, slot,
-                                                  excluded | self.rejected[slot] | self.crowded_sites, site)
+
+                    neighbors = neighboring_sites(
+                        before,
+                        early,
+                        self.manager.towers,
+                        slot,
+                        excluded | self.rejected[slot] | self.crowded_sites,
+                        site,
+                    )
                     if neighbors:
                         if self.coverage and not farm:
                             neighbors = self.coverage.near_lane(neighbors)
@@ -544,8 +663,13 @@ class PlacementMixin:
                         continue
                 red = blocked_sites(before, early, candidates)
                 self.wait(0.055)
-                if (self.visual_mode and attempt < 4 and site not in red and pink_range(early, site)
-                        and pink_range(self.desktop.capture(), site)):
+                if (
+                    self.visual_mode
+                    and attempt < 4
+                    and site not in red
+                    and pink_range(early, site)
+                    and pink_range(self.desktop.capture(), site)
+                ):
                     alternative = alternative_site(excluded | {site})
                     if alternative is not None:
                         excluded.add(site)
@@ -654,9 +778,12 @@ class PlacementMixin:
     def record_tower(self, slot, site, *, proof=None):
         """Commit one confirmed copy and share its position with upgrade and ability logic."""
         if self.recording is not None:
-            self.recording.remember(f"slot-{slot}-placed-{min(6, self.placed[slot]+1)}",
-                                    proof if proof is not None else self.frame, point=site,
-                                    counter=self.card_counts.get(slot))
+            self.recording.remember(
+                f"slot-{slot}-placed-{min(6, self.placed[slot] + 1)}",
+                proof if proof is not None else self.frame,
+                point=site,
+                counter=self.card_counts.get(slot),
+            )
         self.pending_attempt = None
         self.unresolved_click = None
         # Only this confirmation step reserves the location. Adding a point when the mouse
@@ -685,7 +812,7 @@ class PlacementMixin:
             self.coverage.confirm(site)
         self.placed[slot] += 1
         self.placement_stalls[slot] = 0
-        self.slot_retry_at.pop(slot,None)
+        self.slot_retry_at.pop(slot, None)
         self.manager.towers.append(Tower(slot, site))
         self.note(f"Slot {slot} | confirmed tower position {site}")
         if self.rotation_slot(slot):
@@ -693,11 +820,10 @@ class PlacementMixin:
                 # Seed nearby terrain probes even on sparse lane maps.
                 for radius in (32, 54, 78, 102):
                     for angle in range(0, 360, 30):
-                        x = site[0]*800 + radius*cos(radians(angle))
-                        y = site[1]*600 + radius*sin(radians(angle))
+                        x = site[0] * 800 + radius * cos(radians(angle))
+                        y = site[1] * 600 + radius * sin(radians(angle))
                         p = normalized((x, y))
-                        if (165 < x < 635 and 153 < y < 425
-                                and all(distance(p, q) > 14 for q in self.sites)):
+                        if 165 < x < 635 and 153 < y < 425 and all(distance(p, q) > 14 for q in self.sites):
                             self.sites.append(p)
             if self.placed[slot] == 4:
                 self.commander_targets.add(slot)
@@ -717,8 +843,10 @@ class PlacementMixin:
         _, point, old = outstanding
         if count == old and point in self.unverified[slot]:
             self.crowded_sites.add(point)
-            if self.placement_stalls[slot]>=3:
-                self.note(f"Slot {slot} | no counter change at {round(point[0]*800)}, {round(point[1]*600)} | {count[0]}/{count[1]}")
+            if self.placement_stalls[slot] >= 3:
+                self.note(
+                    f"Slot {slot} | no counter change at {round(point[0] * 800)}, {round(point[1] * 600)} | {count[0]}/{count[1]}"
+                )
         if old and count == (old[0] + 1, old[1]) and point not in self.used:
             self.note(f"Slot {slot} | verified previous click from {count[0]}/{count[1]}")
             self.record_tower(slot, point, proof=proof)
@@ -747,9 +875,15 @@ class PlacementMixin:
             self.wait(0.18)
             return
 
-        if (self.level == "Dungeon" and self.visual_mode and self.click_count
-                and self.unresolved_click and not response.panel and not response.placement_hint
-                and response.cash is None):
+        if (
+            self.level == "Dungeon"
+            and self.visual_mode
+            and self.click_count
+            and self.unresolved_click
+            and not response.panel
+            and not response.placement_hint
+            and response.cash is None
+        ):
             # The next selection must reconcile this press before another click.
             self.defer_site(slot, site)
             return
@@ -809,10 +943,17 @@ class PlacementMixin:
 
     def jump_due(self, obs):
         """Use a quiet gap in repeat play only when no pending input needs the cursor."""
-        if (self.mode != "repeat" or self.next_repeat_jump is None
-                or self.clock() < self.next_repeat_jump or obs.panel
-                or obs.placement_hint or obs.feedback or self.pending_attempt
-                or self.unresolved_click or self.manager.schedule.upcoming(self, 3)):
+        if (
+            self.mode != "repeat"
+            or self.next_repeat_jump is None
+            or self.clock() < self.next_repeat_jump
+            or obs.panel
+            or obs.placement_hint
+            or obs.feedback
+            or self.pending_attempt
+            or self.unresolved_click
+            or self.manager.schedule.upcoming(self, 3)
+        ):
             return False
         self.desktop.jump()
         self.next_repeat_jump = self.clock() + 600
@@ -836,14 +977,24 @@ class PlacementMixin:
             return True
         # A crowded placement can occupy the mouse for over four seconds.
         # Leave the panel closed until service is due, and keep reading votes.
-        if (self.visual_mode and not obs.placement_hint and not self.unresolved_click
-                and self.manager.schedule.upcoming(self, 5.0)):
-            self.wait(.15)
+        if (
+            self.visual_mode
+            and not obs.placement_hint
+            and not self.unresolved_click
+            and self.manager.schedule.upcoming(self, 5.0)
+        ):
+            self.wait(0.15)
             return True
-        if (self.hordes and not self.hordes_checked and self.manager.towers
-                and self.level == "Heaven's Stadium Climb"
-                and not obs.placement_hint and not self.unresolved_click):
+        if (
+            self.hordes
+            and not self.hordes_checked
+            and self.manager.towers
+            and self.level == "Heaven's Stadium Climb"
+            and not obs.placement_hint
+            and not self.unresolved_click
+        ):
             from aa_cli.modes.stadium import enable_hordes
+
             self.hordes_checked = True
             enable_hordes(self)
             return True
@@ -857,11 +1008,10 @@ class PlacementMixin:
             return True
         if self.visual_mode and self.funds_watch:
             watched, until, crop = self.funds_watch
-            if (slot == watched and self.clock()<until and not obs.feedback and
-                    not self.pending_attempt):
+            if slot == watched and self.clock() < until and not obs.feedback and not self.pending_attempt:
                 # Compare only the gold digit mask. Animated scenery is irrelevant.
-                if not balance_changed(crop,self.frame.crop(BALANCE_BOX)):
-                    self.wait(.35)
+                if not balance_changed(crop, self.frame.crop(BALANCE_BOX)):
+                    self.wait(0.35)
                     return True
             self.funds_watch = None
         if obs.feedback and obs.feedback != "funds":
@@ -893,16 +1043,19 @@ class PlacementMixin:
 
     def _starting_site(self, slot):
         """Try new ground first and allow previously uncertain points on a second pass."""
-        if (self.visual_mode and slot not in self.extra_sites
-                and self.units[slot].terrain != "hill"
-                and (len(self.unverified[slot]) >= 4 or self.placement_stalls[slot] >= 5)):
+        if (
+            self.visual_mode
+            and slot not in self.extra_sites
+            and self.units[slot].terrain != "hill"
+            and (len(self.unverified[slot]) >= 4 or self.placement_stalls[slot] >= 5)
+        ):
             extra = self._extend_ground()
             self.extra_sites[slot] = extra
             self.note(f"Slot {slot} | checking {len(extra)} more open ground sites")
         site = self.next_site(slot, set(self.unverified[slot]))
         if self.visual_mode and self.units[slot].terrain == "hill":
             # Hover away until selecting this slot reveals the green platforms.
-            return (.50, .74)
+            return (0.50, 0.74)
         if site is None:
             self.unverified[slot].clear()
             site = self.next_site(slot)
@@ -913,6 +1066,7 @@ class PlacementMixin:
         if self.level != "Summer Hunt":
             return False
         from aa_cli.modes.summer import prompt
+
         return prompt(frame, self.reader)
 
     def _begin_attempt(self, slot, card):
@@ -927,11 +1081,13 @@ class PlacementMixin:
             self.unverified[slot].clear()
             self.rejected[slot].clear()
             self.desktop.deselect()
-            self.wait(.5)
+            self.wait(0.5)
             return False
         if not self.visual_mode and self.placement_stalls[slot] >= 40:
-            raise ValueError(f"Slot {slot}: placement stalled after refreshing candidates. "
-                             "Stopping without sending further world clicks.")
+            raise ValueError(
+                f"Slot {slot}: placement stalled after refreshing candidates. "
+                "Stopping without sending further world clicks."
+            )
         self.note(f"Trying slot {slot} | attempt {self.attempts[slot]} | placed {self.placed[slot]}")
         self.preview_count = None
         return True
@@ -939,13 +1095,15 @@ class PlacementMixin:
     def _select_card(self, slot, card):
         """Select one hotbar card. A failed hover check leaves the map untouched."""
         if self.visual_mode and hasattr(type(self.desktop), "confirmed_click"):
+
             def can_select(fresh):
                 """Recheck the hotbar and field after hovering, before selecting a card."""
                 self.check_match_end(fresh)
                 if self._summer_vote_visible(fresh):
                     return False
                 return not blackout(fresh) and not panel_visible(fresh)
-            if not self.desktop.confirmed_click((card.x, card.y), can_select, settle=.018):
+
+            if not self.desktop.confirmed_click((card.x, card.y), can_select, settle=0.018):
                 self.placement_stalls[slot] -= 1
                 return False
         else:
@@ -970,8 +1128,8 @@ class PlacementMixin:
         if not count and self.preview_count and self.preview_count[0] == slot:
             count = self.preview_count[1]
         if hasattr(type(self.desktop), "confirmed_click"):
-
             ballot_open = False
+
             def still_clear(f):
                 """Revalidate the preview, location and counter before committing the map
                 click.
@@ -981,8 +1139,11 @@ class PlacementMixin:
                 if self._summer_vote_visible(f):
                     ballot_open = True
                     return False
-                if (self.visual_mode and self.units[slot].terrain == "hill"
-                        and site not in self.platforms.get(slot, ())):
+                if (
+                    self.visual_mode
+                    and self.units[slot].terrain == "hill"
+                    and site not in self.platforms.get(slot, ())
+                ):
                     return False
                 if (
                     blackout(f)
@@ -995,7 +1156,7 @@ class PlacementMixin:
                     return False
                 if self.visual_mode and not landmarks_match(before_select, f, require_tint=False):
                     pose = terrain_pose(before_select, f)
-                    if pose is not None and not close_view(before_select,f,pose):
+                    if pose is not None and not close_view(before_select, f, pose):
                         return False
                 if moved(self.reference, f) and not self.preview_stable(before_select, f):
                     return False
@@ -1056,8 +1217,10 @@ class PlacementMixin:
         # A horde marker may hide the fraction for the whole preview.
         # Carry a confirmed baseline across exactly one world press.
         # A second blind press would make the location ambiguous.
-        if not count and not self.unresolved_click and (
-            self.level == "Heaven's Stadium Climb" or self.card_counts.get(slot, (0, 0))[1] == 1
+        if (
+            not count
+            and not self.unresolved_click
+            and (self.level == "Heaven's Stadium Climb" or self.card_counts.get(slot, (0, 0))[1] == 1)
         ):
             known = self.card_counts.get(slot)
             if known and self.placed[slot] == known[0] < known[1]:
@@ -1096,7 +1259,7 @@ class PlacementMixin:
                 # Continue observing votes and results between retries.
                 slot = min(self.placement_retries, key=self.placement_retries.get)
                 if self.clock() < self.placement_retries[slot]:
-                    self.wait(.4)
+                    self.wait(0.4)
                     continue
                 self.reopen_slot(slot)
                 continue
@@ -1120,10 +1283,14 @@ class PlacementMixin:
             idle = 0
             if self._await_feedback(obs, slot):
                 continue
-            if slot in self.deferred and (not self.visual_mode or (self.attempts[slot] and self.rejected[slot])):
+            if slot in self.deferred and (
+                not self.visual_mode or (self.attempts[slot] and self.rejected[slot])
+            ):
                 self.inspect_card(slot, card)
                 continue
-            if self.visual_mode and self.placement_stalls[slot] >= (8 if slot in currency_slots(self.units) else 12):
+            if self.visual_mode and self.placement_stalls[slot] >= (
+                8 if slot in currency_slots(self.units) else 12
+            ):
                 self.postpone_placement(slot)
                 continue
             try:
@@ -1166,16 +1333,22 @@ class PlacementMixin:
             if choice == "remapped":
                 return
             if not choice:
-                if (self.visual_mode and slot not in self.capped and not self.rotation_slot(slot)
-                        and self.clock() >= self.funds_until):
+                if (
+                    self.visual_mode
+                    and slot not in self.capped
+                    and not self.rotation_slot(slot)
+                    and self.clock() >= self.funds_until
+                ):
                     self.crowded_sites.add(site)
                 self.desktop.deselect()
                 self.wait(0.32 if slot not in self.capped else 0.12)
                 continue
             site, selected = choice
-            if (self.manager.schedule.upcoming(self)
-                    or self.check_counter(slot, site, before_select, self.frame)
-                    or site in self.used):
+            if (
+                self.manager.schedule.upcoming(self)
+                or self.check_counter(slot, site, before_select, self.frame)
+                or site in self.used
+            ):
                 self.desktop.deselect()
                 continue
             self._commit_preview(slot, card, site, before_select, selected, prior_attempt)

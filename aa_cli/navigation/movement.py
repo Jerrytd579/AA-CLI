@@ -47,6 +47,7 @@ def scene_changes(before, after):
 
 class WalkMonitor:
     """Compare what the keyboard driver sent with what changed on screen."""
+
     def __init__(self):
         """Keep a short event history and the most recent pair of pictures."""
         self.events = []
@@ -70,9 +71,7 @@ class WalkMonitor:
         else:
             scores = scene_changes(before, after)
             outcome = (
-                "unknown"
-                if not scores
-                else ("changed" if sum(s >= 12 for s in scores) >= 2 else "still")
+                "unknown" if not scores else ("changed" if sum(s >= 12 for s in scores) >= 2 else "still")
             )
         event = dict(trace, scene_change_percent=scores, outcome=outcome)
         if error:

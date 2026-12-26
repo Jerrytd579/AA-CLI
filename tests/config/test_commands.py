@@ -13,8 +13,10 @@ from aa_cli.terminal import Menu
 
 class CommandFlow(unittest.TestCase):
     def test_form_preserves_route_and_filters_stale_fields(self):
-        for party, expected in (("Solo", {"solo": True, "wave_goal": 50}),
-                                ("Multiplayer", {"multiplayer": True})):
+        for party, expected in (
+            ("Solo", {"solo": True, "wave_goal": 50}),
+            ("Multiplayer", {"multiplayer": True}),
+        ):
             text = command("infinite Snowy Town", "Repeat", party, "50", "1", True)
             action, *args = words(text)
             original = list(args)
@@ -26,8 +28,10 @@ class CommandFlow(unittest.TestCase):
 
         with TemporaryDirectory() as folder:
             menu = Menu(Levels(Path(folder)))
-            for chosen, excluded in (("--multiplayer", {"--solo", "--wave"}),
-                                     ("--solo", {"--multiplayer"})):
+            for chosen, excluded in (
+                ("--multiplayer", {"--solo", "--wave"}),
+                ("--solo", {"--multiplayer"}),
+            ):
                 line = f"infinite Snowy Town {chosen} "
                 hints = {c.text.strip() for c in menu.get_completions(Document(line), None)}
                 self.assertTrue(hints.isdisjoint(excluded))

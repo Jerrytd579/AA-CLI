@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image, ImageFilter
+
 from aa_cli.vision.reading import is_reference_frame
 
 # Normalized capture coordinates, excluding both outlines and the rounded corners.
@@ -74,6 +75,7 @@ def _arrow(frame, box=BOX):
 @dataclass(frozen=True)
 class Approach:
     """Progress along the lane, a possible movement target and the player marker."""
+
     progress: float  # fraction of the traced lane measured from the base
     target: tuple[float, float] | None
     marker: tuple[float, float]
@@ -94,22 +96,25 @@ def approach(frame, early=None, *, reference=None):
     # Reuse only the route and heart while the live green line still agrees.
     if reference is not None:
         original = green_route(reference)
-        if original is None or (original & green).sum() < .78 * max(original.sum(), green.sum()):
+        if original is None or (original & green).sum() < 0.78 * max(original.sum(), green.sum()):
             return None
         green = original
     else:
         reference = frame
     white = np.min(np.asarray(reference.crop(box).convert("RGB")), axis=2) >= 172
-    hearts = [(x.mean(), y.mean()) for y, x in _components(white, 35, 85)
-              if 6 <= np.ptp(x) <= 13 and 6 <= np.ptp(y) <= 13]
+    hearts = [
+        (x.mean(), y.mean())
+        for y, x in _components(white, 35, 85)
+        if 6 <= np.ptp(x) <= 13 and 6 <= np.ptp(y) <= 13
+    ]
     if len(hearts) != 1:
         return None
     hx, hy = hearts[0]
-    if early is not None and early.shape == green.shape and (early & green).sum() >= .85 * green.sum():
+    if early is not None and early.shape == green.shape and (early & green).sum() >= 0.85 * green.sum():
         green = green | early  # fill the short gap under the moving arrow
     y, x = np.nonzero(green)
     x, y = x + BOX[0] - box[0], y + BOX[1] - box[1]
-    d2 = (x-hx)**2 + (y-hy)**2
+    d2 = (x - hx) ** 2 + (y - hy) ** 2
     if d2.min() > 13**2:
         return None
     start = int(x[d2.argmin()]), int(y[d2.argmin()])
@@ -118,13 +123,13 @@ def approach(frame, early=None, *, reference=None):
     queue = [start]
     parent = {start: None}
     for u, v in queue:
-        for i in range(u-1, u+2):
-            for j in range(v-1, v+2):
-                if (i,j) in remaining:
-                    remaining.remove((i,j))
-                    parent[i,j] = (u,v)
-                    queue.append((i,j))
-    if len(queue) < .72 * len(x):
+        for i in range(u - 1, u + 2):
+            for j in range(v - 1, v + 2):
+                if (i, j) in remaining:
+                    remaining.remove((i, j))
+                    parent[i, j] = (u, v)
+                    queue.append((i, j))
+    if len(queue) < 0.72 * len(x):
         return None
     path = []
     point = queue[-1]
@@ -136,19 +141,23 @@ def approach(frame, early=None, *, reference=None):
     delta = np.asarray(path[::-1]) - [ax, ay]
     distances = np.linalg.norm(delta, axis=1)
     idx = int(distances.argmin())
-    progress = idx / (len(path)-1)
-    if distances[idx] > 25 or .26 <= progress <= .74:
-        return Approach(progress, None, (ax,ay))
+    progress = idx / (len(path) - 1)
+    if distances[idx] > 25 or 0.26 <= progress <= 0.74:
+        return Approach(progress, None, (ax, ay))
     # Follow a bend instead of aiming through scenery at the far side of a loop.
-    mid = len(path)//2
-    goal = min(idx+22, mid) if idx < mid else max(idx-22, mid)
+    mid = len(path) // 2
+    goal = min(idx + 22, mid) if idx < mid else max(idx - 22, mid)
     dx, dy = delta[goal]
     co, si = np.cos(heading), np.sin(heading)
-    sx, sy = dx*co + dy*si, dy*co - dx*si
+    sx, sy = dx * co + dy * si, dy * co - dx * si
     if distances[goal] < 8:
         return None
-    scale = min(198/distances[goal], 140/max(1,abs(sy)))
-    return Approach(progress, (round(float(.5+sx*scale/800),4), round(float(.5+sy*scale/600),4)), (ax,ay))
+    scale = min(198 / distances[goal], 140 / max(1, abs(sy)))
+    return Approach(
+        progress,
+        (round(float(0.5 + sx * scale / 800), 4), round(float(0.5 + sy * scale / 600), 4)),
+        (ax, ay),
+    )
 
 
 def _dilate(mask, width):
@@ -209,6 +218,7 @@ def _strips(mask):
 @dataclass
 class Route:
     """Player position, heading and relative lane offsets measured in the corner map."""
+
     x: float
     y: float
     heading: float  # clockwise radians, zero points towards the top of the map

@@ -16,6 +16,7 @@ from aa_cli.storage.recording import RecordedActions, event_args, read_frame, re
 
 class ReplayEnd(Exception):
     """The available evidence ended or the current controller chose a different action."""
+
     pass
 
 
@@ -123,9 +124,7 @@ class Playback(RecordedActions):
 
     def walk(self, keys, seconds, **kwargs):
         """Compare the requested movement and restore the key observations used by the caller."""
-        item = self._event(
-            "walk", walk_args(keys, seconds, kwargs)
-        )
+        item = self._event("walk", walk_args(keys, seconds, kwargs))
         self.last_walk = item.get("keys_seen")
         return item["result"]
 
@@ -160,9 +159,9 @@ class Playback(RecordedActions):
 
 def replay(path, settings, reader=None):
     """Run the usual match logic against saved evidence, reporting where the two runs diverge."""
+    from aa_cli.gameplay.live import Run
     from aa_cli.vision.field import MatchOver
     from aa_cli.vision.reading import Reader
-    from aa_cli.gameplay.live import Run
 
     try:
         with ZipFile(path) as archive:

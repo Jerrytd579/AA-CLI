@@ -14,8 +14,10 @@ from itertools import pairwise
 from math import dist
 
 from PIL import Image, ImageFilter
-from .text import key as text_key
+
 from aa_cli.config.fixed import hotbar_center, normalized
+
+from .text import key as text_key
 
 
 def blackout(frame):
@@ -47,6 +49,7 @@ def amount(text):
 @dataclass(frozen=True)
 class Card:
     """A unit button with a relative center, optional price and optional slot number."""
+
     x: float
     y: float
     cost: int | None
@@ -61,6 +64,7 @@ class Card:
 @dataclass
 class Hud:
     """What one frame shows about the balance, hotbar, selected unit and placement attempt."""
+
     cash: int | None
     cards: list
     feedback: str
@@ -70,6 +74,7 @@ class Hud:
 
 class MatchOver(Exception):
     """Signal results immediately, even inside a placement or upgrade."""
+
     pass
 
 

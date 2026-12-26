@@ -12,13 +12,15 @@ from aa_cli.desktop.viewport import analysis_frame
 from aa_cli.gameplay.live import Run
 from aa_cli.vision.board import detect_board
 from aa_cli.vision.field import HudPending
-from aa_cli.vision.reading import Word
 from aa_cli.vision.minimap import green_route, read_route, route_lane
+from aa_cli.vision.reading import Word
 from tests.support.screens import WAVE, game, panel
 from tests.support.terrain import POS, arrow, field, project
 
 SIZE = (104, 78)
 BOUNDS = (16, 15, 88, 58)
+
+
 def lane_for(f, early=None):
     small = f.resize(SIZE, Image.Resampling.BOX).filter(ImageFilter.MedianFilter(3))
     return route_lane(read_route(f, early), small, BOUNDS)
@@ -35,7 +37,9 @@ class Minimap(unittest.TestCase):
                     self.assertAlmostEqual(r.heading, turn * math.pi / 2, places=2)
                     self.assertLess(math.dist((r.x, r.y), POS), 1)
                     report = {}
-                    with patch("aa_cli.vision.board.terrain_lane", side_effect=AssertionError("slow fallback")):
+                    with patch(
+                        "aa_cli.vision.board.terrain_lane", side_effect=AssertionError("slow fallback")
+                    ):
                         ground, hills, lane, size = detect_board([frame] * 2, report=report)
                     self.assertEqual(report["source"], "Minimap + terrain")
                     self.assertTrue(ground and hills)
@@ -134,7 +138,9 @@ class MappingFlow(unittest.TestCase):
 
     def test_one_tilt_only_then_stop(self):
         r = self.r
-        with patch("aa_cli.gameplay.positioning.detect_board", side_effect=ValueError("ambiguous lane")) as detect:
+        with patch(
+            "aa_cli.gameplay.positioning.detect_board", side_effect=ValueError("ambiguous lane")
+        ) as detect:
             with self.assertRaisesRegex(ValueError, "ambiguous"):
                 r.board()
         self.assertEqual(detect.call_count, 2)
@@ -208,7 +214,10 @@ class MappingFlow(unittest.TestCase):
     def test_unstable_camera_is_bounded(self):
         r = self.r
         r.zoom_tried = True
-        with patch("aa_cli.gameplay.positioning.moved", return_value=True), patch("aa_cli.gameplay.positioning.detect_board") as detect:
+        with (
+            patch("aa_cli.gameplay.positioning.moved", return_value=True),
+            patch("aa_cli.gameplay.positioning.detect_board") as detect,
+        ):
             with self.assertRaisesRegex(ValueError, "still moving"):
                 r.board()
         self.assertEqual(r.desktop.capture.call_count, 12)

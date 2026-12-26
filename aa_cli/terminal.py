@@ -7,8 +7,9 @@ the completed command when the user submits it.
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.key_binding import KeyBindings
-from aa_cli.config.levels import AREAS, RUN_MODES
+
 from aa_cli.config.commands import LOCAL_ONLY, SOLO_MODES, STANDALONE
+from aa_cli.config.levels import AREAS, RUN_MODES
 
 COMMANDS = (
     "modes",
@@ -47,6 +48,7 @@ COMMANDS = (
 
 class Menu(Completer):
     """Suggest valid next words based on the catalog and text before the cursor."""
+
     def __init__(self, levels):
         """Keep the catalog object so custom levels appear immediately after they are added."""
         self.levels = levels
@@ -84,7 +86,9 @@ class Menu(Completer):
                 if not sep:
                     for name in RUN_MODES:
                         if name.startswith(mode.casefold()):
-                            yield Completion(name + ("" if name in STANDALONE else " "), start_position=-len(mode))
+                            yield Completion(
+                                name + ("" if name in STANDALONE else " "), start_position=-len(mode)
+                            )
                     return
                 mode, query = mode.casefold(), tail
             for route in self.levels.routes():
@@ -92,14 +96,21 @@ class Menu(Completer):
                 if category != mode or not name:
                     continue
                 if query.casefold().startswith(name.casefold() + " "):
-                    flags = query[len(name)+1:].split()
+                    flags = query[len(name) + 1 :].split()
                     if mode in SOLO_MODES and not {"--solo", "--multiplayer"} & set(flags):
                         if query.endswith(" "):
                             yield Completion("--solo")
-                    if (query.endswith(" ") and mode not in LOCAL_ONLY
-                            and not {"--solo", "--wave", "--multiplayer"} & set(flags)):
+                    if (
+                        query.endswith(" ")
+                        and mode not in LOCAL_ONLY
+                        and not {"--solo", "--wave", "--multiplayer"} & set(flags)
+                    ):
                         yield Completion("--multiplayer")
-                    if query.endswith(" ") and mode == "infinite" and not {"--wave", "--multiplayer"} & set(flags):
+                    if (
+                        query.endswith(" ")
+                        and mode == "infinite"
+                        and not {"--wave", "--multiplayer"} & set(flags)
+                    ):
                         yield Completion("--wave ", display_meta="Stop after completing a wave")
                     if query.endswith(" ") and mode == "stadium" and "--hordes" not in flags:
                         yield Completion("--hordes")

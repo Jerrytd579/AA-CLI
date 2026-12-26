@@ -6,10 +6,11 @@ not confirm a placement or authorize a special ability.
 """
 
 import re
-from .squad import Unit, identify
-from aa_cli.vision.text import letters
-from aa_cli.config.fixed import hotbar_center
 
+from aa_cli.config.fixed import hotbar_center
+from aa_cli.vision.text import letters
+
+from .squad import Unit, identify
 
 # Names provide initial hints only. Actual price and placement feedback
 # always come from the current match.
@@ -38,10 +39,10 @@ PRINTED_UNITS = {
 def ritual_card(frame, reader, slot):
     """Require both lines of the small Ritual card, even when unaffordable."""
     x, _ = hotbar_center(slot)
-    title = reader.line(frame, (x-15, 558, x+30, 566), .45)
+    title = reader.line(frame, (x - 15, 558, x + 30, 566), 0.45)
     if not letters(title).startswith(("shad", "shod", "shot", "shat")):
         return False
-    form = reader.line(frame, (x, 564, x+29, 573), .45)
+    form = reader.line(frame, (x, 564, x + 29, 573), 0.45)
     return letters(form).startswith("ritua")
 
 

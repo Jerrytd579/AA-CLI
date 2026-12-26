@@ -43,9 +43,7 @@ class Perception(unittest.TestCase):
         f = field()
         g, h, lane, (w, height) = detect_board([f, f])
         self.assertGreater(len(g), 2)
-        self.assertTrue(
-            any(550 < x * f.width < 630 and 215 < y * f.height < 247 for x, y in h[:8])
-        )
+        self.assertTrue(any(550 < x * f.width < 630 and 215 < y * f.height < 247 for x, y in h[:8]))
         self.assertIn((int(w * 0.563), int(height * 0.54)), lane)
         with self.assertRaises(ValueError):
             detect_board([Image.new("RGB", f.size)] * 2)
@@ -57,9 +55,7 @@ class Perception(unittest.TestCase):
         )
         self.assertEqual(identify([word("Unit: Unknown Hero")]), Unit("Unknown Hero"))
         self.assertEqual(identify([word("Wenda")]).support, "magic")
-        self.assertEqual(
-            terrain_restriction([word("Can only be placed on hills")]), "hill"
-        )
+        self.assertEqual(terrain_restriction([word("Can only be placed on hills")]), "hill")
         self.assertEqual(upgrade_price([word("Upgrade ¥1,150")]), 1150)
         self.assertIsNone(upgrade_price([word("Sell ¥500")]))
         self.assertEqual(cooldown([word("Cooldown: 5s")]), 5)
@@ -118,7 +114,7 @@ class ScreenGame:
     """Scripted visible UI driving the actual Run, placement and panel managers."""
 
     def __init__(self):
-        self.vote_seen=False
+        self.vote_seen = False
         self.screen = "lobby"
         self.image = field()
         self.hover = self.selected = self.panel = None
@@ -181,12 +177,12 @@ class ScreenGame:
             "vote": "match",
         }
         if self.screen == "lobby":
-            assert self.fitted and p == (86/800, 297/600)
+            assert self.fitted and p == (86 / 800, 297 / 600)
         if self.screen == "world":
-            assert p == (696/800, 375/600)
+            assert p == (696 / 800, 375 / 600)
         if self.screen == "act":
-            assert p == (288/800, 308/600)
-        if self.screen == "travel_menu" and p != (530/800, 325/600):
+            assert p == (288 / 800, 308 / 600)
+        if self.screen == "travel_menu" and p != (530 / 800, 325 / 600):
             return
         if self.screen in transitions:
             self.screen = transitions[self.screen]
@@ -220,7 +216,11 @@ class ScreenGame:
             raise AssertionError("Replay stalled")
         menus = {
             "lobby": [word("Areas", 0.9, 0.8), word("Play", 0.1, 0.49)],
-            "travel_menu": [word("Regular", .55, .46), word("Stages", .55, .50), word("Cancel", .50, .92)],
+            "travel_menu": [
+                word("Regular", 0.55, 0.46),
+                word("Stages", 0.55, 0.50),
+                word("Cancel", 0.50, 0.92),
+            ],
             "door": [word("Players: 0 / 4")],
             "world": [word("Select World"), word("Magic Town", 0.76, 0.625)],
             "act": [
@@ -232,10 +232,10 @@ class ScreenGame:
             "vote": [word("Vote Start")],
             "victory": [word("Victory")],
         }
-        if self.screen=="vote" and getattr(self,"vote_seen",False):
-            self.screen="match"  # automatic countdown when the gear is absent
-        if self.screen=="vote":
-            self.vote_seen=True
+        if self.screen == "vote" and getattr(self, "vote_seen", False):
+            self.screen = "match"  # automatic countdown when the gear is absent
+        if self.screen == "vote":
+            self.vote_seen = True
         if self.screen in menus:
             return menus[self.screen]
         words = [
@@ -260,9 +260,7 @@ class ScreenGame:
         if self.selected:
             words.append(
                 word(
-                    "Max placements"
-                    if self.selected in self.built.values()
-                    else "Rotate",
+                    "Max placements" if self.selected in self.built.values() else "Rotate",
                     0.52,
                     0.65,
                 )
@@ -280,9 +278,7 @@ class ScreenGame:
             else:
                 words.append(
                     word(
-                        "Auto ability on"
-                        if self.panel in self.auto
-                        else "Auto ability off",
+                        "Auto ability on" if self.panel in self.auto else "Auto ability off",
                         0.22,
                         0.46,
                     )
@@ -302,9 +298,7 @@ class FullRun(unittest.TestCase):
     def test_lobby_to_victory(self):
         game = ScreenGame()
         with tempfile.TemporaryDirectory() as d:
-            run = Run(
-                SimpleNamespace(root=Path(d)), "Magic Town Act 2", threading.Event()
-            )
+            run = Run(SimpleNamespace(root=Path(d)), "Magic Town Act 2", threading.Event())
             run.wait = lambda s: None
             with (
                 patch("aa_cli.gameplay.live.Desktop", return_value=game),
@@ -334,12 +328,12 @@ class ReplayRun(unittest.TestCase):
                 raise InterruptedError("Stopped")
             words = real_ocr(frame)
             if game.screen == "victory":
-                words.append(word("Replay", .63, .46))
+                words.append(word("Replay", 0.63, 0.46))
             return words
 
         def click(point):
             if game.screen == "victory":
-                self.assertEqual(point, (.63, .46))
+                self.assertEqual(point, (0.63, 0.46))
                 rounds.append(dict(game.built))
                 game.__init__()
                 # ScreenGame's upgrade installs this instance attribute.
@@ -352,7 +346,10 @@ class ReplayRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as path:
             run = Run(SimpleNamespace(root=Path(path)), "Magic Town Act 2", threading.Event(), "repeat")
             run.wait = lambda delay: None
-            with patch("aa_cli.gameplay.live.Desktop", return_value=game), patch("aa_cli.gameplay.live.Reader", return_value=read):
+            with (
+                patch("aa_cli.gameplay.live.Desktop", return_value=game),
+                patch("aa_cli.gameplay.live.Reader", return_value=read),
+            ):
                 run.worker()
         self.assertEqual(run.message, "Stopped")
         self.assertEqual(run.completed, 1)

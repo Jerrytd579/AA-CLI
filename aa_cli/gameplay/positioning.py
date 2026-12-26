@@ -9,9 +9,11 @@ Movement invalidates the old view, so later observations must check it.
 import logging
 import re
 import time
-from PIL import ImageStat
 from math import dist
-from .overview import overview_visible
+
+from PIL import ImageStat
+
+from aa_cli.config.fixed import normalized
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.navigation.spawn import (
     close_settings,
@@ -27,33 +29,33 @@ from aa_cli.navigation.spawn import (
     settings_words,
     wave_number,
 )
-
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.board import LaneCoverage, detect_board, open_ground
 from aa_cli.vision.field import HudPending, blackout, loading_text
-from aa_cli.vision.reading import Word
-from aa_cli.vision.minimap import green_route, approach as map_approach
+from aa_cli.vision.minimap import approach as map_approach
+from aa_cli.vision.minimap import green_route
 from aa_cli.vision.pose import aligned, close_view, terrain_pose
+from aa_cli.vision.reading import Word, is_reference_frame, supports_lines
 from aa_cli.vision.ryn import locate
 from aa_cli.vision.scene import moved, scene
 from aa_cli.vision.signals import FIELD, field_visible, invitation, lobby_surface, visible_cards
-from aa_cli.vision.reading import is_reference_frame
-from aa_cli.vision.reading import supports_lines
-from aa_cli.config.fixed import normalized
 
-
+from .overview import overview_visible
 
 logger = logging.getLogger(__name__)
 
 
 class PositioningMixin:
     """Methods of Run that establish and verify the field coordinate system."""
+
     def prepare_view(self):
         """Try the Spawn action and wait for the settings panel to clear before tilting."""
         if lobby_surface(self.frame, self.words):
             return
         try:
-            self.note(f"Spawn check | gear {gear_visible(self.frame)} | vote {self.prestart} | wave {wave_number(self.words)}")
+            self.note(
+                f"Spawn check | gear {gear_visible(self.frame)} | vote {self.prestart} | wave {wave_number(self.words)}"
+            )
             positioned = position_at_spawn(self)
         except WindowChanged as exc:
             self.recover_window(exc)
@@ -226,8 +228,13 @@ class PositioningMixin:
                     except WindowChanged as change:
                         self.recover_window(change)
                         continue
-                if (self.multiplayer and self.phase == "opening" and self.prestart
-                        and not self.saw_start and not pair(self.frame)):
+                if (
+                    self.multiplayer
+                    and self.phase == "opening"
+                    and self.prestart
+                    and not self.saw_start
+                    and not pair(self.frame)
+                ):
                     # A manual vote can remove the buttons before our first scan.
                     self.ready_since = self.clock()
                     self.note("Waiting for the multiplayer start")
@@ -282,9 +289,10 @@ class PositioningMixin:
                         or overview_visible(frame, self.reader)
                     ):
                         break
-                    if self.level=="Summer Hunt":
+                    if self.level == "Summer Hunt":
                         from aa_cli.modes.summer import vote
-                        if vote(self,frame):
+
+                        if vote(self, frame):
                             break
                     frames.append(frame)
                 if len(frames) == count:
@@ -294,7 +302,9 @@ class PositioningMixin:
                         self.note("Waiting for a stable hotbar")
                         continue
                     if moved(scene(frames[0]), frames[-1]):
-                        if self.visual_mode and close_view(frames[0],frames[-1],terrain_pose(frames[0],frames[-1])):
+                        if self.visual_mode and close_view(
+                            frames[0], frames[-1], terrain_pose(frames[0], frames[-1])
+                        ):
                             self.note("Map edges stable despite animation")
                             break
                         unstable += 1
@@ -310,31 +320,34 @@ class PositioningMixin:
             try:
                 if self.level == "Heaven's Stadium Climb":
                     from aa_cli.modes.stadium import base_sites
+
                     self.sites = base_sites()
                     self.hills = open_ground(frames[-1], self.sites, self.used) or self.sites.copy()
                     self.coverage = None
-                    lane, (w,h) = set(), (104,78)
+                    lane, (w, h) = set(), (104, 78)
                     report["source"] = "Stadium central base"
                     self.note("Stadium | covering the base from multiple sides")
                     break
-                if self.opening_road and not moved(self.opening_road[2],frames[-1]):
-                    (self.sites,self.hills,lane,(w,h)),report["source"],_ = self.opening_road
+                if self.opening_road and not moved(self.opening_road[2], frames[-1]):
+                    (self.sites, self.hills, lane, (w, h)), report["source"], _ = self.opening_road
                     self.note("Using verified pre-vote lane")
                 else:
                     self.sites, self.hills, lane, (w, h) = detect_board(
-                        frames, early_route=self.early_route, report=report,
-                        **({"arrows": self.route_samples} if self.route_samples else {})
+                        frames,
+                        early_route=self.early_route,
+                        report=report,
+                        **({"arrows": self.route_samples} if self.route_samples else {}),
                     )
                 self.opening_road = None
                 self.coverage = LaneCoverage(lane, (w, h), set(self.sites + self.hills))
             except ValueError:
                 if panel_body(frames[-1]) and (
-                    panel_visible(frames[-1]) or not field_visible(frames[-1],gear_visible(frames[-1]))
+                    panel_visible(frames[-1]) or not field_visible(frames[-1], gear_visible(frames[-1]))
                 ):
                     raise
                 if dungeon_retry and view + 1 < views:
                     self.note("Dungeon | waiting for lane evidence in the same view")
-                    self.wait(.45)
+                    self.wait(0.45)
                     continue
                 if view + 1 == views or not gear_visible(frames[-1]):
                     if not self.visual_mode or not all(field_visible(f, gear_visible(f)) for f in frames):
@@ -393,7 +406,7 @@ class PositioningMixin:
     def covered_view(frame):
         """Detect a roof or other obstruction that removed most detail around the avatar."""
         # A tree or roof between the camera and avatar wipes out central detail.
-        area = frame.crop((345,245,455,355)).convert("L")
+        area = frame.crop((345, 245, 455, 355)).convert("L")
         return ImageStat.Stat(area).stddev[0] < 4
 
     def follow_minimap(self, current, step):
@@ -404,13 +417,20 @@ class PositioningMixin:
         jumped = False
         obscured_steps = []
         for index in range(7):
-            if (not step or not step.target or not pair(current) or panel_visible(current)
-                    or blackout(current) or self.clock() >= deadline):
+            if (
+                not step
+                or not step.target
+                or not pair(current)
+                or panel_visible(current)
+                or blackout(current)
+                or self.clock() >= deadline
+            ):
                 break
-            x,y = step.target
-            dx,dy = (x-.5)*800, (y-.5)*600
-            keys = (("D" if dx>0 else "A") if abs(dx)>.38*abs(dy) else "") + (
-                ("S" if dy>0 else "W") if abs(dy)>.38*abs(dx) else "")
+            x, y = step.target
+            dx, dy = (x - 0.5) * 800, (y - 0.5) * 600
+            keys = (("D" if dx > 0 else "A") if abs(dx) > 0.38 * abs(dy) else "") + (
+                ("S" if dy > 0 else "W") if abs(dy) > 0.38 * abs(dx) else ""
+            )
             self.note(f"Minimap | {step.progress:.0%} from heart. Following lane {keys}")
             if stalled:
                 if jumped:
@@ -419,44 +439,49 @@ class PositioningMixin:
                 jumped = True
             # Clear the heart icon on the first stride so the markers stay separate.
             stride = 1.35 if index == 0 else 1.05
-            if abs(step.progress-.5) < .25:
-                stride = .4
-            self.desktop.walk(keys,stride,stop_when=lambda f: not pair(f))
-            self.wait(.21)
+            if abs(step.progress - 0.5) < 0.25:
+                stride = 0.4
+            self.desktop.walk(keys, stride, stop_when=lambda f: not pair(f))
+            self.wait(0.21)
             current = self.desktop.capture()
             if self.covered_view(current) and pair(current):
-                self.wait(.14)
+                self.wait(0.14)
                 current = self.desktop.capture()
             if self.covered_view(current) and pair(current) and not panel_visible(current):
-                obscured_steps.append((keys,stride))
-                under = map_approach(current,self.early_route,reference=reference)
+                obscured_steps.append((keys, stride))
+                under = map_approach(current, self.early_route, reference=reference)
                 # Adjacent trees can obscure successive steps. Stay on the
                 # minimap only while the arrow advances toward the middle.
-                if (len(obscured_steps)<3 and under and under.target
-                        and abs(under.progress-.5)<abs(step.progress-.5)-.02
-                        and index<6 and self.clock()+1.4 < deadline):
+                if (
+                    len(obscured_steps) < 3
+                    and under
+                    and under.target
+                    and abs(under.progress - 0.5) < abs(step.progress - 0.5) - 0.02
+                    and index < 6
+                    and self.clock() + 1.4 < deadline
+                ):
                     self.note("Minimap | crossing obstruction toward clear ground")
                     step = under
                     continue
                 self.note("Minimap | view obstructed. Backing out toward last clear view")
-                for keys,stride in reversed(obscured_steps):
-                    reverse = keys.translate(str.maketrans("WASD","SDWA"))
-                    self.desktop.walk(reverse,stride,stop_when=lambda f: not pair(f))
-                    self.wait(.3)
+                for keys, stride in reversed(obscured_steps):
+                    reverse = keys.translate(str.maketrans("WASD", "SDWA"))
+                    self.desktop.walk(reverse, stride, stop_when=lambda f: not pair(f))
+                    self.wait(0.3)
                     current = self.desktop.capture()
                     if not self.covered_view(current) or not pair(current) or panel_visible(current):
                         break
-                step = map_approach(current,self.early_route,reference=reference)
+                step = map_approach(current, self.early_route, reference=reference)
                 break
             obscured_steps.clear()
-            previous, step = step, map_approach(current,self.early_route,reference=reference)
+            previous, step = step, map_approach(current, self.early_route, reference=reference)
             if step is None and pair(current):
-                self.wait(.16)
+                self.wait(0.16)
                 current = self.desktop.capture()
-                step = map_approach(current,self.early_route,reference=reference)
-            if not step or abs(step.progress-.5) > abs(previous.progress-.5)+.035:
+                step = map_approach(current, self.early_route, reference=reference)
+            if not step or abs(step.progress - 0.5) > abs(previous.progress - 0.5) + 0.035:
                 break
-            stalled = dist(previous.marker,step.marker) < 5
+            stalled = dist(previous.marker, step.marker) < 5
         if step:
             self.lane_summary = f"Minimap | {step.progress:.0%} along lane from heart after movement"
             self.note(self.lane_summary)
@@ -467,27 +492,32 @@ class PositioningMixin:
     def walk_to_road(self, start, point, distance):
         """Use the temporary movement setting, check scene changes and restore controls."""
         from aa_cli.navigation.roblox_mode import movement_mode
+
         try:
             movement_mode(self, True)
-            self.wait(.48)
+            self.wait(0.48)
             self.desktop.walk_to(point)
-            self.wait(.65)
-            if not moved(scene(start),self.desktop.capture()):
+            self.wait(0.65)
+            if not moved(scene(start), self.desktop.capture()):
                 self.note("Lane | retrying on the road")
-                x,y = point
-                scale = 1.0 if distance<=65 else min(1.24,distance/max(1,distance-44))
-                self.desktop.walk_to((max(.19,min(.79,.5+(x-.5)*scale)),
-                                      max(.2,min(.74,.5+(y-.5)*scale))))
+                x, y = point
+                scale = 1.0 if distance <= 65 else min(1.24, distance / max(1, distance - 44))
+                self.desktop.walk_to(
+                    (
+                        max(0.19, min(0.79, 0.5 + (x - 0.5) * scale)),
+                        max(0.2, min(0.74, 0.5 + (y - 0.5) * scale)),
+                    )
+                )
             prior = start
             stable = 0
             for i in range(24):
-                self.wait(.22)
+                self.wait(0.22)
                 current = self.desktop.capture()
-                changing = moved(scene(prior),current)
+                changing = moved(scene(prior), current)
                 # Animated summons and votes can keep a still map visually busy.
-                if changing and i>=6 and aligned(terrain_pose(prior,current)):
+                if changing and i >= 6 and aligned(terrain_pose(prior, current)):
                     changing = False
-                stable = 0 if changing else stable+1
+                stable = 0 if changing else stable + 1
                 prior = current
                 if i >= 5 and stable >= 3:
                     break
@@ -496,29 +526,37 @@ class PositioningMixin:
         finally:
             if not self.cancel.is_set():
                 movement_mode(self, False)
-        self.wait(.25)
+        self.wait(0.25)
         current = self.desktop.capture()
-        if not moved(scene(start),current):
-            x,y = point
-            keys = (("D" if x>.5 else "A") if abs(x-.5)>.065 else "") + (
-                ("S" if y>.5 else "W") if abs(y-.5)>.085 else "")
+        if not moved(scene(start), current):
+            x, y = point
+            keys = (("D" if x > 0.5 else "A") if abs(x - 0.5) > 0.065 else "") + (
+                ("S" if y > 0.5 else "W") if abs(y - 0.5) > 0.085 else ""
+            )
             if keys and not panel_visible(current) and not blackout(current):
                 self.note(f"Lane | short keyboard approach {keys}")
-                self.desktop.walk(keys,.46)
-                self.wait(.35)
+                self.desktop.walk(keys, 0.46)
+                self.wait(0.35)
                 current = self.desktop.capture()
         return current
 
     def approach_lane(self, road, *, before_vote=False, step=None):
         """Move toward a supported section of the road before any tower position is recorded."""
-        from aa_cli.vision.board import walk_target, supported_lane
+        from aa_cli.vision.board import supported_lane, walk_target
+
         lane = supported_lane(road[2]) if road else set()
         if not lane and step is None:
             return False
         # Lane cells belong to a small analysis grid. Convert each center back to the
         # reference image, then measure from the avatar near its center. This distance
         # depends on the current spawn and zoom.
-        distance = min((dist((400,300),((x+.5)*800/road[3][0], (y+.5)*600/road[3][1])) for x,y in lane), default=None)
+        distance = min(
+            (
+                dist((400, 300), ((x + 0.5) * 800 / road[3][0], (y + 0.5) * 600 / road[3][1]))
+                for x, y in lane
+            ),
+            default=None,
+        )
         # The two displayed measurements are before and after a walk. Measuring again helps
         # decide whether an additional short approach is justified.
         previous_distance = self.walk_distance
@@ -527,12 +565,22 @@ class PositioningMixin:
             self.note(self.lane_summary)
             self.walk_distance = None
         # Only the rescan from moving arrows can extend a pre-vote approach.
-        follow = (before_vote and distance is not None and previous_distance is not None and self.walk_steps == 1
-                  and 115 < distance <= previous_distance - 25)
-        if (self.walk_checked and not follow) or self.used or any(self.placed.values()) or self.manager.towers:
+        follow = (
+            before_vote
+            and distance is not None
+            and previous_distance is not None
+            and self.walk_steps == 1
+            and 115 < distance <= previous_distance - 25
+        )
+        if (
+            (self.walk_checked and not follow)
+            or self.used
+            or any(self.placed.values())
+            or self.manager.towers
+        ):
             return False
         self.walk_checked = True
-        point = step.target if step else walk_target(lane,road[3])
+        point = step.target if step else walk_target(lane, road[3])
         if point is None:
             self.lane_summary = f"Lane | distance {distance:.0f}px. Keeping position"
             self.note(self.lane_summary)
@@ -540,7 +588,7 @@ class PositioningMixin:
         if not before_vote:
             self.desktop.deselect()
             self.pending_attempt = None
-            self.wait(.22)
+            self.wait(0.22)
         start = self.desktop.capture()
         if panel_visible(start) or blackout(start) or (before_vote and not pair(start)):
             return False
@@ -549,10 +597,14 @@ class PositioningMixin:
             current = self.follow_minimap(start, step)
         else:
             self.walk_distance = distance
-            destination = "track interior" if distance<=65 else "nearest edge"
+            destination = "track interior" if distance <= 65 else "nearest edge"
             self.note(f"Lane | walking toward {destination} {point}")
             current = self.walk_to_road(start, point, distance)
-        self.note("Lane | " + ("view changed" if moved(scene(start),current) else "movement unconfirmed") + ". Rescanning")
+        self.note(
+            "Lane | "
+            + ("view changed" if moved(scene(start), current) else "movement unconfirmed")
+            + ". Rescanning"
+        )
         self.route_samples = []
         self.early_route = None
         self.frame = current
@@ -561,15 +613,16 @@ class PositioningMixin:
                 self.route_samples = [current]
                 self.early_route = green_route(current)
                 for _ in range(7):
-                    self.wait(.13)
+                    self.wait(0.13)
                     fresh = self.desktop.capture()
                     if not pair(fresh):
                         break
                     self.route_samples.append(fresh)
                 from aa_cli.vision.board import arrow_lane
-                lane = arrow_lane(self.route_samples,self.route_samples[-1],(104,78),(7,8,97,62))
+
+                lane = arrow_lane(self.route_samples, self.route_samples[-1], (104, 78), (7, 8, 97, 62))
                 if lane:
-                    if self.approach_lane(([],[],lane,(104,78)),before_vote=True):
+                    if self.approach_lane(([], [], lane, (104, 78)), before_vote=True):
                         return True
             self.note("Pre-vote positioning complete")
             return True

@@ -1,4 +1,5 @@
 """Windows-wide F8 stop without reserving the key for other applications."""
+
 import ctypes
 import os
 import threading
@@ -6,6 +7,7 @@ import threading
 
 class StopKey:
     """Watch F8 independently of the game worker so a wait or slow read can be interrupted."""
+
     def __init__(self, stop):
         """Give Windows a moment to start polling and leave the listener inactive on other
         systems.
@@ -29,7 +31,7 @@ class StopKey:
             self.active = True
             self.ready.set()
             held = False
-            while not self.finish.wait(.015):
+            while not self.finish.wait(0.015):
                 state = user.GetAsyncKeyState(0x77)
                 # The high bit means held now. The low bit can report a press since the
                 # previous check, even if the key has already been released.

@@ -52,7 +52,7 @@ class ReplayTests(unittest.TestCase):
 
         self.run.phase = "placing"
         reference = self.source.capture()
-        self.run.manager.towers.extend([Tower(2, (.4, .4), maxed=True), Tower(2, (.5, .5))])
+        self.run.manager.towers.extend([Tower(2, (0.4, 0.4), maxed=True), Tower(2, (0.5, 0.5))])
         path = self.tape.save("Stopped")
         resumed = Run(self.settings, LEVEL, threading.Event())
         resumed.reference = scene(reference)
@@ -122,7 +122,7 @@ class ReplayTests(unittest.TestCase):
         device = Mock(box=Screen.box)
         device.walk_to.return_value = device.scroll.return_value = device.interact.return_value = None
         source = RecordDesktop(device, self.tape)
-        point = (.42, .53)
+        point = (0.42, 0.53)
         source.walk_to(point)
         source.scroll(point, -1)
         source.interact()
@@ -147,8 +147,8 @@ class ReplayTests(unittest.TestCase):
             meta = json.loads(archive.read("run.json"))
             del meta["navigation_inputs"]
             backend = Playback(archive, meta)
-            backend.walk_to((.4, .6))
-            backend.scroll((.5, .5), 1)
+            backend.walk_to((0.4, 0.6))
+            backend.scroll((0.5, 0.5), 1)
             backend.interact()
             self.assertEqual(backend.n, 0)
             self.assertEqual(backend.capture(), start_image())

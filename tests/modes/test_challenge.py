@@ -37,6 +37,7 @@ class Challenges(unittest.TestCase):
 
     def test_lost_camera_still_returns_and_reenters(self):
         from aa_cli.gameplay.errors import CameraMismatch
+
         self.run.play_field.side_effect = CameraMismatch()
         self.mock("await_result").side_effect = MatchOver("Victory")
         with self.assertRaises(InterruptedError):
@@ -45,7 +46,7 @@ class Challenges(unittest.TestCase):
         self.assertEqual(self.enter.call_count, 2)
 
     def test_pad_walk(self):
-        walk_from_pad(self.run, .474375)
+        walk_from_pad(self.run, 0.474375)
         self.run.desktop.orbit.assert_not_called()
         self.run.desktop.walk.assert_called_once_with("W", 2.85)
 
@@ -73,15 +74,22 @@ class Challenges(unittest.TestCase):
         self.run.desktop.jump.assert_not_called()
 
     def test_controls(self):
-        self.assertEqual(action([Word("Time Until Daily Rewards", .9, .1),
-                                 Word("Walled City", .3, .22),
-                                 Word("Act 3", .31, .3)]), ("approach", (.31, .3)))
-        start = Word("Start", .5, .7)
-        self.assertIsNone(action([Word("Daily Challenge", .5, .2), start]))
-        self.assertIsNone(action([Word("Play Here", .5, .4), Word("Act 3", .4, .2)]))
+        self.assertEqual(
+            action(
+                [
+                    Word("Time Until Daily Rewards", 0.9, 0.1),
+                    Word("Walled City", 0.3, 0.22),
+                    Word("Act 3", 0.31, 0.3),
+                ]
+            ),
+            ("approach", (0.31, 0.3)),
+        )
+        start = Word("Start", 0.5, 0.7)
+        self.assertIsNone(action([Word("Daily Challenge", 0.5, 0.2), start]))
+        self.assertIsNone(action([Word("Play Here", 0.5, 0.4), Word("Act 3", 0.4, 0.2)]))
         reader = Mock()
         reader.line.side_effect = ["Play Here", "", "Start", "Cancel"]
         self.assertEqual(room_action(None, reader)[0], "playhere")
         self.assertEqual(room_action(None, reader)[0], "start")
-        self.assertIsNone(lobby_button([Word("Replay", .5, .2)]))
-        self.assertEqual(lobby_button([Word("Return to Lobby", .3, .2)]), (.3, .2))
+        self.assertIsNone(lobby_button([Word("Replay", 0.5, 0.2)]))
+        self.assertEqual(lobby_button([Word("Return to Lobby", 0.3, 0.2)]), (0.3, 0.2))

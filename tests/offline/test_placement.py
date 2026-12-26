@@ -25,6 +25,7 @@ class PlacementTests(unittest.TestCase):
         def fake(slot, terrain, site):
             self.sim.frame += 1
             return replace(Feedback(self.sim.match, self.sim.frame, slot, outcome), **overrides)
+
         self.sim.place = fake
 
     def finish(self, session):
@@ -83,10 +84,12 @@ class PlacementTests(unittest.TestCase):
     def test_inconsistent_cap_does_not_write(self):
         self.session.step()  # invalid first site
         self.session.step()  # verified first placement
+
         def fake(slot, terrain, site):
             self.sim.frame += 1
             self.sim.counts[1] += 1
             return Feedback(self.sim.match, self.sim.frame, slot, Outcome.UNIT_CAP)
+
         self.sim.place = fake
         with self.assertRaisesRegex(Uncertain, "counts"):
             self.session.step()

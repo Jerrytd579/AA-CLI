@@ -5,35 +5,39 @@ public queues have different controls. Check the chosen option before
 starting and wait for evidence of a transition after sending input.
 """
 
-import numpy as np
 import re
 import time
-from .popup import locate_popup, solve_popup
-from .spawn import field_wave
+
+import numpy as np
+
 from aa_cli.config.fixed import normalized
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import blackout
-from aa_cli.vision.reading import is_reference_frame
+from aa_cli.vision.reading import is_reference_frame, read_letters, supports_lines
 from aa_cli.vision.text import letters
-from aa_cli.vision.reading import supports_lines
-from aa_cli.vision.reading import read_letters
+
+from .popup import locate_popup, solve_popup
+from .spawn import field_wave
 
 
 def friends_only(frame, reader):
     """Return checked, unchecked or unknown. An obscured check box is ambiguous."""
-    if not is_reference_frame(frame) or reader.line(frame,(484,426,565,451),.72).lower().replace(" ","") != "friendsonly":
+    if (
+        not is_reference_frame(frame)
+        or reader.line(frame, (484, 426, 565, 451), 0.72).lower().replace(" ", "") != "friendsonly"
+    ):
         return None
-    box = np.asarray(frame.crop((466,429,484,447)).convert("RGB"))
-    red = (box[:,:,0]>180).sum()
-    white = (box.min(2)>170).sum()
+    box = np.asarray(frame.crop((466, 429, 484, 447)).convert("RGB"))
+    red = (box[:, :, 0] > 180).sum()
+    white = (box.min(2) > 170).sum()
     check = box.min(2) > 170
-    tick = check[7:14,3:9].sum() >= 5 and check[2:9,9:16].sum() >= 5
+    tick = check[7:14, 3:9].sum() >= 5 and check[2:9, 9:16].sum() >= 5
     if (red > 200 and white > 12) or (red >= 135 and white >= 20 and tick):
         return True
     # Current Walled City selector uses a dim red outline while unchecked.
-    outline = (box[:,:,0] > 75) & (box[:,:,1] < 45) & (box[:,:,2] < 45)
-    dark_center = box[4:14,4:14].max(2) < 60
+    outline = (box[:, :, 0] > 75) & (box[:, :, 1] < 45) & (box[:, :, 2] < 45)
+    dark_center = box[4:14, 4:14].max(2) < 60
     if white < 6 and (20 < red < 130 or (outline.sum() >= 30 and dark_center.all())):
         return False
     return None
@@ -42,17 +46,21 @@ def friends_only(frame, reader):
 def restrict_room(run, private=True):
     """Change the setting only from a known state, then verify the requested state."""
     d = run.desktop
-    state = friends_only(d.capture(),run.reader)
+    state = friends_only(d.capture(), run.reader)
     if state is not None and state is not private:
         # Hover covers the small checkmark. Recheck the adjacent label
         # here and verify the box after moving the cursor away.
-        if d.confirmed_click(normalized((475,438)),lambda f:
-                run.reader.line(f,(487,426,565,451),.64).lower().replace(" ","") == "friendsonly"):
-            d.aim((.51,.52))
+        if d.confirmed_click(
+            normalized((475, 438)),
+            lambda f: (
+                run.reader.line(f, (487, 426, 565, 451), 0.64).lower().replace(" ", "") == "friendsonly"
+            ),
+        ):
+            d.aim((0.51, 0.52))
             d.nudge()
-            for delay in (.24, .16):
+            for delay in (0.24, 0.16):
                 run.wait(delay)
-                state = friends_only(d.capture(),run.reader)
+                state = friends_only(d.capture(), run.reader)
                 if state is private:
                     break
     if not private:
@@ -69,33 +77,35 @@ def travelling(frame, reader):
     """Recognize the short transition banner before the old room disappears."""
     if not is_reference_frame(frame) or not supports_lines(reader):
         return False
-    return reader.line(frame, (14,37,157,68), .65).lower().startswith(("travelling", "traveling"))
+    return reader.line(frame, (14, 37, 157, 68), 0.65).lower().startswith(("travelling", "traveling"))
 
 
-def solo_host(frame,reader):
+def solo_host(frame, reader):
     """Require the host label and a single occupant before launching alone."""
     if not is_reference_frame(frame):
         return False
-    count = reader.line(frame,(167,303,196,324),.8).replace(" ","")
-    host = reader.line(frame,(59,339,149,362),.75).lower().replace(" ","")
+    count = reader.line(frame, (167, 303, 196, 324), 0.8).replace(" ", "")
+    host = reader.line(frame, (59, 339, 149, 362), 0.75).lower().replace(" ", "")
     return count == "1/4" and host == "you(host)"
 
 
-def solo_vote(frame,reader):
+def solo_vote(frame, reader):
     """Verify the start ballot is waiting for exactly one voter."""
-    vote = ballot(frame,reader)
-    return bool(vote and vote[0] == "start" and
-                reader.line(frame,(375,64,425,88),.75).replace(" ","") == "0/1")
+    vote = ballot(frame, reader)
+    return bool(
+        vote
+        and vote[0] == "start"
+        and reader.line(frame, (375, 64, 425, 88), 0.75).replace(" ", "") == "0/1"
+    )
 
 
-def solo_replay(frame,reader):
+def solo_replay(frame, reader):
     """Require a single-player count on the results screen."""
     # Settings can stay behind the strip and bleed into the wider crop.
-    for box in ((263,151,539,182), (252,148,550,185)):
-        text = reader.line(frame, box, .75).lower().replace(" ", "")
+    for box in ((263, 151, 539, 182), (252, 148, 550, 185)):
+        text = reader.line(frame, box, 0.75).lower().replace(" ", "")
         if re.fullmatch(r"waitingforplayers:?\d+/\d+", text):
-            return bool(
-                re.fullmatch(r"waitingforplayers:?0/1", text))
+            return bool(re.fullmatch(r"waitingforplayers:?0/1", text))
     return False
 
 
@@ -103,21 +113,22 @@ def fixed_start(frame, reader):
     """The green host Start and red Cancel buttons share a stable layout."""
     if not is_reference_frame(frame) or not supports_lines(reader):
         return False
-    r,g,b = frame.getpixel((333,458))[:3]
+    r, g, b = frame.getpixel((333, 458))[:3]
     if g < 160 or r > 125 or b > 130:
         return False
-    return (reader.line(frame,(343,445,458,485),.70).strip().lower() == "start"
-            and reader.line(frame,(344,506,456,545),.70).strip().lower() == "cancel")
+    return (
+        reader.line(frame, (343, 445, 458, 485), 0.70).strip().lower() == "start"
+        and reader.line(frame, (344, 506, 456, 545), 0.70).strip().lower() == "cancel"
+    )
 
 
 def play_here_visible(frame, reader):
     """Check the local start option at the known dialog positions."""
-    for y in (356,326):
-        text = reader.line(frame,(278,y-17,396,y+17),.70)
+    for y in (356, 326):
+        text = reader.line(frame, (278, y - 17, 396, y + 17), 0.70)
         if letters(text) == "playhere":
             return True
     return False
-
 
 
 def public(run):
@@ -127,13 +138,14 @@ def public(run):
 
 def find_match(frame, reader):
     """Return the Find Match click point only when Play Here is visible beside it."""
+
     def text(left, top, right, bottom):
         """Read one button title inside the supplied rectangle."""
-        return read_letters(reader, frame, (left, top, right, bottom), .70)
+        return read_letters(reader, frame, (left, top, right, bottom), 0.70)
 
     names = ("findmatch", "findamatch")
     for y in (356, 326):
-        if text(278, y-17, 396, y+17) == "playhere" and text(405, y-17, 528, y+17) in names:
+        if text(278, y - 17, 396, y + 17) == "playhere" and text(405, y - 17, 528, y + 17) in names:
             return (465, y)
     # Misty Village: Play Here, Find Match, Auto. Find Match is in the middle.
     if text(236, 343, 337, 377) == "playhere" and text(350, 343, 450, 377) in names:
@@ -145,8 +157,7 @@ def join_public(run):
     point = find_match(run.desktop.capture(), run.reader)
     if not point:
         return False
-    if not run.desktop.confirmed_click(normalized(point),
-            lambda f: find_match(f, run.reader) == point):
+    if not run.desktop.confirmed_click(normalized(point), lambda f: find_match(f, run.reader) == point):
         raise ValueError("Find Match prompt changed. No local launch sent.")
     wait_for_public_match(run)
     return True
@@ -158,7 +169,7 @@ NO_FIND_MATCH = "No Find Match button found. Nothing was started locally."
 def await_public(run):
     """Allow the room prompt time to appear, without choosing a local fallback."""
     for _ in range(25):
-        run.wait(.4)
+        run.wait(0.4)
         if join_public(run):
             return
     raise ValueError(NO_FIND_MATCH)
@@ -170,7 +181,7 @@ def wait_for_public_match(run):
     run.note("Find Match clicked. Waiting for match controls")
     attempts = 0
     while time.monotonic() < deadline:
-        run.wait(.4)
+        run.wait(0.4)
         try:
             frame = run.desktop.capture()
         except WindowChanged as change:

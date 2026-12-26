@@ -18,6 +18,8 @@ SPAWN = Word("Teleport back to Spawn", 0.42, 0.52)
 TELEPORT = Word("Teleport", 0.64, 0.52)
 LOBBY = Word("Teleport to Lobby", 0.42, 0.64)
 OTHER = Word("Teleport", 0.64, 0.64)
+
+
 class Positioning(unittest.TestCase):
     def test_scaled_ant_kingdom_gear_needs_the_full_rim(self):
         # The 1204 x 903 player leaves a 34-pixel outline after normalization.

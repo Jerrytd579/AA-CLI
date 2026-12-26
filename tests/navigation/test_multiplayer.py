@@ -14,7 +14,7 @@ class Reader:
         self.labels = labels  # left edge and centre y of each OCR box
 
     def line(self, frame, box, score):
-        return self.labels.get((box[0], (box[1]+box[3])//2), "")
+        return self.labels.get((box[0], (box[1] + box[3]) // 2), "")
 
 
 class Multiplayer(unittest.TestCase):

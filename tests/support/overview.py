@@ -15,6 +15,7 @@ from tests.support.screens import game
 
 class Drawer:
     """Keep one model of the roster and use it for both controls and text answers."""
+
     def __init__(self, active):
         """Begin with a closed panel, four example prices and a known auto-upgrade state."""
         self.active = active
@@ -72,8 +73,11 @@ class Drawer:
         else:
             assert not self.active
             x, y = round(p[0] * 800), round(p[1] * 600)
-            i, = [index for index, (cx, cy) in enumerate(rows(self.capture()))
-                  if abs(cx - x) <= 25 and abs(cy - y) <= 9]
+            (i,) = [
+                index
+                for index, (cx, cy) in enumerate(rows(self.capture()))
+                if abs(cx - x) <= 25 and abs(cy - y) <= 9
+            ]
             assert i >= 2 and self.prices[i] > 0
             self.actions.append(i)
             self.cash -= self.prices[i]

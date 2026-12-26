@@ -49,41 +49,46 @@ class FieldChecks(unittest.TestCase):
     @staticmethod
     def snowy(wave):
         from PIL import Image
-        frame = Image.new("RGB", (800,600))
-        with gameplay_image(FIXTURES/f"snowy-field-{wave}.png") as crop:
-            frame.paste(crop,(0,120))
+
+        frame = Image.new("RGB", (800, 600))
+        with gameplay_image(FIXTURES / f"snowy-field-{wave}.png") as crop:
+            frame.paste(crop, (0, 120))
         return frame
 
     @staticmethod
     def blizzard(name):
         from PIL import Image
-        frame=Image.new("RGB",(800,600))
-        with gameplay_image(FIXTURES/f"blizzard-{name}.png") as crop:
-            frame.paste(crop,(0,118))
+
+        frame = Image.new("RGB", (800, 600))
+        with gameplay_image(FIXTURES / f"blizzard-{name}.png") as crop:
+            frame.paste(crop, (0, 118))
         return frame
 
     def blizzard_run(self):
         from aa_cli.gameplay.squad import Tower
-        r=run()
-        r.level="Summer Hunt"
-        r.map_frame=self.blizzard("start")
-        r.frame=self.blizzard("blocked")
-        r.lane_overlay=({(44,36),(45,36)},(104,78))
-        r.coverage=LaneCoverage(*r.lane_overlay,r.sites)
+
+        r = run()
+        r.level = "Summer Hunt"
+        r.map_frame = self.blizzard("start")
+        r.frame = self.blizzard("blocked")
+        r.lane_overlay = ({(44, 36), (45, 36)}, (104, 78))
+        r.coverage = LaneCoverage(*r.lane_overlay, r.sites)
         r.coverage.confirm(SITE)
         r.used.add(SITE)
-        r.manager.towers.append(Tower(1,SITE,upgrades=3,automatic=True))
-        r.placed[1]=1
-        r.unresolved_click=(2,NEAR,(1,4))
-        r.pending_attempt=(2,NEAR,42.0)
-        r.read_hud=MagicMock(return_value=Hud(None,r.initial,"",False,False))
+        r.manager.towers.append(Tower(1, SITE, upgrades=3, automatic=True))
+        r.placed[1] = 1
+        r.unresolved_click = (2, NEAR, (1, 4))
+        r.pending_attempt = (2, NEAR, 42.0)
+        r.read_hud = MagicMock(return_value=Hud(None, r.initial, "", False, False))
         return r
 
     def plane_run(self):
         r = self.blizzard_run()
+
         def capture(name):
-            with gameplay_image(FIXTURES/f"plane-{name}.png") as image:
+            with gameplay_image(FIXTURES / f"plane-{name}.png") as image:
                 return image.convert("RGB")
+
         r.map_frame = capture("opening")
         r.frame = capture("crowded")
         r.launched_match = True
@@ -94,17 +99,18 @@ class FieldChecks(unittest.TestCase):
         from PIL import ImageChops
 
         from aa_cli.vision.pose import _patch_offset, field_offset
+
         r = self.plane_run()
         self.assertIsNone(_patch_offset(r.map_frame, r.frame, "L"))
         self.assertEqual(field_offset(r.map_frame, r.frame), (0, 0))
         r.observe()
         self.assertEqual(r.read.call_count, 1)
-        self.assertEqual(r.unresolved_click, (2, NEAR, (1,4)))
+        self.assertEqual(r.unresolved_click, (2, NEAR, (1, 4)))
         self.assertEqual(r.pending_attempt, (2, NEAR, 42.0))
         self.assertEqual(len(r.manager.towers), 1)
         r.desktop.top_down.assert_not_called()
-        shifted = ImageChops.offset(r.frame,-15,8)
-        self.assertEqual(field_offset(r.map_frame,shifted), (-15,8))
+        shifted = ImageChops.offset(r.frame, -15, 8)
+        self.assertEqual(field_offset(r.map_frame, shifted), (-15, 8))
         self.assertTrue(r.field_shift(shifted))
         self.assertTrue(r.field_shift(r.frame.rotate(3)))
         self.assertTrue(r.field_shift(self.blizzard("blocked")))
@@ -116,9 +122,9 @@ class FieldChecks(unittest.TestCase):
         sample = r.field_backup
         self.assertIsNotNone(sample)
         covered = r.frame.copy()
-        covered.paste((8,62,100),(515,110,636,317))
+        covered.paste((8, 62, 100), (515, 110, 636, 317))
         self.assertTrue(r.field_shift(covered))
-        r.read = MagicMock(side_effect=lambda **kw:setattr(r, "frame", covered.copy()))
+        r.read = MagicMock(side_effect=lambda **kw: setattr(r, "frame", covered.copy()))
         r.observe()
         self.assertEqual(r.read.call_count, 3)
         self.assertIs(r.verified_field, r.frame)
@@ -131,29 +137,31 @@ class FieldChecks(unittest.TestCase):
 
     def test_spell_hides_map_past_original_retry_limit(self):
         from PIL import Image
+
         r = self.plane_run()
-        obscured = Image.new("RGB", (800,600), (70,113,255))
-        frames = iter([obscured]*5 + [r.frame])
-        r.read = MagicMock(side_effect=lambda **kw:setattr(r,"frame",next(frames)))
+        obscured = Image.new("RGB", (800, 600), (70, 113, 255))
+        frames = iter([obscured] * 5 + [r.frame])
+        r.read = MagicMock(side_effect=lambda **kw: setattr(r, "frame", next(frames)))
         r.observe()
         self.assertEqual(r.read.call_count, 6)
-        self.assertEqual(r.unresolved_click, (2,NEAR,(1,4)))
+        self.assertEqual(r.unresolved_click, (2, NEAR, (1, 4)))
         self.assertFalse(r.placed[2])
         r.desktop.top_down.assert_not_called()
         r.desktop.click.assert_not_called()
 
     def test_summer_recovers_upgrades_after_extended_obstruction(self):
         from PIL import Image
+
         r = self.plane_run()
         r.phase = "abilities"
         r.pending_attempt = r.unresolved_click = None
         r.camera_screen = MagicMock(return_value=True)
-        frames = iter([Image.new("RGB",(800,600),(70,113,255))]*13 + [r.frame])
-        r.read = MagicMock(side_effect=lambda **kw:setattr(r,"frame",next(frames)))
+        frames = iter([Image.new("RGB", (800, 600), (70, 113, 255))] * 13 + [r.frame])
+        r.read = MagicMock(side_effect=lambda **kw: setattr(r, "frame", next(frames)))
         r.observe()
-        self.assertEqual(r.read.call_count,14)
-        self.assertEqual(r.manager.towers[0].point,SITE)
-        self.assertEqual(r.manager.towers[0].upgrades,3)
+        self.assertEqual(r.read.call_count, 14)
+        self.assertEqual(r.manager.towers[0].point, SITE)
+        self.assertEqual(r.manager.towers[0].upgrades, 3)
         r.desktop.top_down.assert_not_called()
         r.desktop.click.assert_not_called()
 
@@ -162,12 +170,13 @@ class FieldChecks(unittest.TestCase):
 
         from aa_cli.vision.field import MatchOver
         from aa_cli.vision.reading import Reader
+
         r = self.plane_run()
         r.reader = Reader()
-        with gameplay_image(FIXTURES/"summer-results.png") as image:
+        with gameplay_image(FIXTURES / "summer-results.png") as image:
             results = image.convert("RGB")
-        frames = iter([Image.new("RGB",(800,600),(70,113,255))]*12 + [results])
-        r.read = MagicMock(side_effect=lambda **kw:setattr(r,"frame",next(frames)))
+        frames = iter([Image.new("RGB", (800, 600), (70, 113, 255))] * 12 + [results])
+        r.read = MagicMock(side_effect=lambda **kw: setattr(r, "frame", next(frames)))
         with self.assertRaisesRegex(MatchOver, "Summer results"):
             r.observe()
         self.assertEqual(r.read.call_count, 13)
@@ -177,99 +186,106 @@ class FieldChecks(unittest.TestCase):
 
     def test_blizzard_banner_and_zombie_range_are_not_motion(self):
         from aa_cli.vision.pose import field_offset
-        r=self.blizzard_run()
-        r.read=MagicMock()
-        self.assertEqual(field_offset(r.map_frame,r.frame),(0,0))
+
+        r = self.blizzard_run()
+        r.read = MagicMock()
+        self.assertEqual(field_offset(r.map_frame, r.frame), (0, 0))
         r.observe()
-        self.assertEqual(r.read.call_count,1)
-        self.assertEqual(r.unresolved_click,(2,NEAR,(1,4)))
-        self.assertEqual(r.manager.towers[0].point,SITE)
+        self.assertEqual(r.read.call_count, 1)
+        self.assertEqual(r.unresolved_click, (2, NEAR, (1, 4)))
+        self.assertEqual(r.manager.towers[0].point, SITE)
         r.desktop.top_down.assert_not_called()
 
     def test_translate_two_live_views_preserving_pending_counter(self):
         from PIL import ImageChops
 
         from aa_cli.vision.field import HudPending
-        r=self.blizzard_run()
-        tower=r.manager.towers[0]
-        hotbar=[(card.x,card.y) for card in r.initial]
-        r.extra_sites[2]=[FAR]
+
+        r = self.blizzard_run()
+        tower = r.manager.towers[0]
+        hotbar = [(card.x, card.y) for card in r.initial]
+        r.extra_sites[2] = [FAR]
         r.rejected[2].add(FAR)
-        r.platforms[2]=[NEAR]
-        first=ImageChops.offset(r.frame,-15,8)
-        second=ImageChops.offset(self.blizzard("later"),-15,8)
-        frames=iter([first,first.copy(),second])
-        r.read=lambda **kw:setattr(r,"frame",next(frames))
-        with self.assertRaisesRegex(HudPending,"coordinates updated"):
+        r.platforms[2] = [NEAR]
+        first = ImageChops.offset(r.frame, -15, 8)
+        second = ImageChops.offset(self.blizzard("later"), -15, 8)
+        frames = iter([first, first.copy(), second])
+        r.read = lambda **kw: setattr(r, "frame", next(frames))
+        with self.assertRaisesRegex(HudPending, "coordinates updated"):
             r.observe()
+
         def shifted(p):
-            return p[0]-15/800,p[1]+8/600
-        self.assertIs(r.manager.towers[0],tower)
+            return p[0] - 15 / 800, p[1] + 8 / 600
+
+        self.assertIs(r.manager.towers[0], tower)
         self.assertTrue(tower.automatic)
-        self.assertEqual(tower.upgrades,3)
-        self.assertEqual(tower.point,shifted(SITE))
-        self.assertEqual(r.used,{shifted(SITE)})
-        self.assertEqual(r.extra_sites[2],[shifted(FAR)])
-        self.assertIn(shifted(FAR),r.rejected[2])
-        self.assertEqual(r.platforms[2],[shifted(NEAR)])
-        self.assertEqual(r.coverage.lane,{(42,37),(43,37)})
-        self.assertIn(shifted(SITE),r.coverage.reach)
-        self.assertEqual(r.unresolved_click,(2,shifted(NEAR),(1,4)))
-        self.assertEqual(r.pending_attempt,(2,shifted(NEAR),42.0))
+        self.assertEqual(tower.upgrades, 3)
+        self.assertEqual(tower.point, shifted(SITE))
+        self.assertEqual(r.used, {shifted(SITE)})
+        self.assertEqual(r.extra_sites[2], [shifted(FAR)])
+        self.assertIn(shifted(FAR), r.rejected[2])
+        self.assertEqual(r.platforms[2], [shifted(NEAR)])
+        self.assertEqual(r.coverage.lane, {(42, 37), (43, 37)})
+        self.assertIn(shifted(SITE), r.coverage.reach)
+        self.assertEqual(r.unresolved_click, (2, shifted(NEAR), (1, 4)))
+        self.assertEqual(r.pending_attempt, (2, shifted(NEAR), 42.0))
         self.assertFalse(r.placed[2])
-        r.reconcile_click(2,(2,4))
-        self.assertEqual(r.manager.towers[-1].point,shifted(NEAR))
-        self.assertEqual(hotbar,[(card.x,card.y) for card in r.initial])
+        r.reconcile_click(2, (2, 4))
+        self.assertEqual(r.manager.towers[-1].point, shifted(NEAR))
+        self.assertEqual(hotbar, [(card.x, card.y) for card in r.initial])
         self.assertFalse(r.field_shift(second))
         r.desktop.click.assert_not_called()
 
     def test_upgrade_translation_applied_once(self):
         from PIL import ImageChops
-        r=self.blizzard_run()
-        r.phase="abilities"
-        r.unresolved_click=r.pending_attempt=None
-        tower=r.manager.towers[0]
-        first=ImageChops.offset(r.frame,13,-7)
-        later=ImageChops.offset(self.blizzard("later"),13,-7)
-        frames=iter([first,first.copy(),later,later.copy()])
-        r.read=lambda **kw:setattr(r,"frame",next(frames))
+
+        r = self.blizzard_run()
+        r.phase = "abilities"
+        r.unresolved_click = r.pending_attempt = None
+        tower = r.manager.towers[0]
+        first = ImageChops.offset(r.frame, 13, -7)
+        later = ImageChops.offset(self.blizzard("later"), 13, -7)
+        frames = iter([first, first.copy(), later, later.copy()])
+        r.read = lambda **kw: setattr(r, "frame", next(frames))
         for _ in range(2):
             r.observe()
-            self.assertEqual(tower.point,(SITE[0]+13/800,SITE[1]-7/600))
-            self.assertEqual(tower.upgrades,3)
+            self.assertEqual(tower.point, (SITE[0] + 13 / 800, SITE[1] - 7 / 600))
+            self.assertEqual(tower.upgrades, 3)
         r.desktop.click.assert_not_called()
-        self.assertFalse(r.translate_field(later,(31,0)))
+        self.assertFalse(r.translate_field(later, (31, 0)))
 
     def test_recovery_rejects_moving_scene_and_off_field_tower(self):
         from PIL import ImageChops
 
         from aa_cli.gameplay.errors import CameraMismatch
         from aa_cli.vision.pose import field_offset
-        r=self.blizzard_run()
-        self.assertIsNone(field_offset(r.map_frame,r.frame.rotate(3)))
-        frames=iter(ImageChops.offset(r.frame,x,0) for x in (12,13,16,19))
-        r.read=lambda **kw:setattr(r,"frame",next(frames))
+
+        r = self.blizzard_run()
+        self.assertIsNone(field_offset(r.map_frame, r.frame.rotate(3)))
+        frames = iter(ImageChops.offset(r.frame, x, 0) for x in (12, 13, 16, 19))
+        r.read = lambda **kw: setattr(r, "frame", next(frames))
         with self.assertRaises(CameraMismatch):
             r.observe()
-        self.assertEqual(r.manager.towers[0].point,SITE)
-        r.manager.towers[0].point=(.78,.55)
-        self.assertFalse(r.translate_field(r.frame,(23,0)))
-        self.assertEqual(r.used,{SITE})
-        self.assertEqual(r.unresolved_click,(2,NEAR,(1,4)))
+        self.assertEqual(r.manager.towers[0].point, SITE)
+        r.manager.towers[0].point = (0.78, 0.55)
+        self.assertFalse(r.translate_field(r.frame, (23, 0)))
+        self.assertEqual(r.used, {SITE})
+        self.assertEqual(r.unresolved_click, (2, NEAR, (1, 4)))
 
     def test_weather_and_summons_preserve_pending_receipt(self):
         from aa_cli.vision.pose import stable_patches
+
         r = run()
         r.map_frame = self.snowy(1)
-        r.unresolved_click = pending = (1,SITE,(0,1))
-        r.pending_attempt = (1,SITE,0)
+        r.unresolved_click = pending = (1, SITE, (0, 1))
+        r.pending_attempt = (1, SITE, 0)
         r.read = MagicMock()
-        r.read_hud = MagicMock(return_value=Hud(None,r.initial,"",False,False))
-        for level,wave in [("Summer Hunt",5), ("Dungeon",13), ("Planet Greenie Infinite",13)]:
+        r.read_hud = MagicMock(return_value=Hud(None, r.initial, "", False, False))
+        for level, wave in [("Summer Hunt", 5), ("Dungeon", 13), ("Planet Greenie Infinite", 13)]:
             r.level, r.frame = level, self.snowy(wave)
-            self.assertTrue(stable_patches(r.map_frame,r.frame))
+            self.assertTrue(stable_patches(r.map_frame, r.frame))
             r.observe()
-            self.assertEqual(r.unresolved_click,pending)
+            self.assertEqual(r.unresolved_click, pending)
             self.assertFalse(r.manager.towers)
             self.assertFalse(r.placed[1])
         r.desktop.top_down.assert_not_called()
@@ -279,13 +295,14 @@ class FieldChecks(unittest.TestCase):
         from PIL import ImageChops
 
         from aa_cli.gameplay.errors import CameraMismatch
+
         r = run()
         r.level = "Summer Hunt"
         r.map_frame = self.snowy(1)
-        r.frame = ImageChops.offset(self.snowy(5),12,0)
-        r.unresolved_click = (1,SITE,(0,1))
+        r.frame = ImageChops.offset(self.snowy(5), 12, 0)
+        r.unresolved_click = (1, SITE, (0, 1))
         r.read = MagicMock()
-        r.read_hud = MagicMock(return_value=Hud(None,r.initial,"",False,False))
+        r.read_hud = MagicMock(return_value=Hud(None, r.initial, "", False, False))
         with self.assertRaises(CameraMismatch):
             r.observe()
         r.desktop.click.assert_not_called()
@@ -295,31 +312,30 @@ class FieldChecks(unittest.TestCase):
         r = run()
         r.map_frame = self.snowy(1)
         r.frame = self.snowy(5)
-        r.desktop.last_lobby_click = {"before":game()}
-        with patch("aa_cli.gameplay.live.diagnostic",side_effect=["field.png","ref.png"]) as save:
-            msg=r.click_report("Camera changed")
-        self.assertIn("ref.png",msg)
-        self.assertEqual([c.args[2] for c in save.call_args_list],
-                         ["placement-blocked","field-reference"])
-        self.assertIs(save.call_args_list[1].args[1],r.map_frame)
+        r.desktop.last_lobby_click = {"before": game()}
+        with patch("aa_cli.gameplay.live.diagnostic", side_effect=["field.png", "ref.png"]) as save:
+            msg = r.click_report("Camera changed")
+        self.assertIn("ref.png", msg)
+        self.assertEqual([c.args[2] for c in save.call_args_list], ["placement-blocked", "field-reference"])
+        self.assertIs(save.call_args_list[1].args[1], r.map_frame)
 
     def test_stalled_card_yields_after_two_fresh_counter_checks(self):
         r = run()
         r.clock = lambda: 10
-        r.unresolved_click = (1,SITE,(0,2))
+        r.unresolved_click = (1, SITE, (0, 2))
         r.placement_stalls[1] = 5
         r.desktop.capture.return_value = r.frame
-        with patch("aa_cli.gameplay.placement.selection_count",return_value=(0,2)):
-            self.assertTrue(r.check_counter(1,NEAR,r.frame,r.frame))
-        self.assertEqual(r.remaining_slots()[0],2)
-        self.assertNotIn(1,r.capped)
+        with patch("aa_cli.gameplay.placement.selection_count", return_value=(0, 2)):
+            self.assertTrue(r.check_counter(1, NEAR, r.frame, r.frame))
+        self.assertEqual(r.remaining_slots()[0], 2)
+        self.assertNotIn(1, r.capped)
         self.assertFalse(r.deployed())
         r.clock = lambda: 24
-        r.unresolved_click=(2,FAR,(0,4))
-        self.assertEqual(r.remaining_slots()[0],2)
-        r.reconcile_click(2,(1,4))
-        self.assertEqual(r.remaining_slots()[0],1)
-        self.assertEqual(r.placed[2],1)
+        r.unresolved_click = (2, FAR, (0, 4))
+        self.assertEqual(r.remaining_slots()[0], 2)
+        r.reconcile_click(2, (1, 4))
+        self.assertEqual(r.remaining_slots()[0], 1)
+        self.assertEqual(r.placed[2], 1)
 
     def test_glowing_card_border_is_not_part_of_fraction(self):
         r = run()
@@ -481,30 +497,33 @@ class FieldChecks(unittest.TestCase):
 
         from aa_cli.gameplay.errors import BallotInterrupted
         from aa_cli.vision.reading import Reader
-        r=run()
-        r.level="Summer Hunt"
-        r.reader=Reader()
-        previous=(2,NEAR,r.clock())
-        r.pending_attempt=previous
-        r.observe=MagicMock(return_value=Hud(None,r.initial,"",False))
-        r.next_site=MagicMock(return_value=SITE)
-        r.refresh_priority_unit=MagicMock()
-        with gameplay_image(FIXTURES/"summer-boss.png") as image:
-            ballot=image.convert("RGB")
-        blank=Image.new("RGB",ballot.size)
-        with gameplay_image(FIXTURES/"summer-boss-selected.png") as image:
-            selected=image.convert("RGB")
-        r.desktop.capture.side_effect=[ballot,ballot,selected,selected,blank,blank]
-        hovers=iter([ballot,selected])
-        r.desktop.confirmed_click.side_effect=lambda pt,check:check(next(hovers))
+
+        r = run()
+        r.level = "Summer Hunt"
+        r.reader = Reader()
+        previous = (2, NEAR, r.clock())
+        r.pending_attempt = previous
+        r.observe = MagicMock(return_value=Hud(None, r.initial, "", False))
+        r.next_site = MagicMock(return_value=SITE)
+        r.refresh_priority_unit = MagicMock()
+        with gameplay_image(FIXTURES / "summer-boss.png") as image:
+            ballot = image.convert("RGB")
+        blank = Image.new("RGB", ballot.size)
+        with gameplay_image(FIXTURES / "summer-boss-selected.png") as image:
+            selected = image.convert("RGB")
+        r.desktop.capture.side_effect = [ballot, ballot, selected, selected, blank, blank]
+        hovers = iter([ballot, selected])
+        r.desktop.confirmed_click.side_effect = lambda pt, check: check(next(hovers))
         with self.assertRaises(BallotInterrupted):
             r.place()
         r.desktop.deselect.assert_called_once()
         r.desktop.click.assert_called_once()
-        self.assertEqual([c.args[0] for c in r.desktop.confirmed_click.call_args_list],
-                         [(222/800,.59),(.422,.829)])
+        self.assertEqual(
+            [c.args[0] for c in r.desktop.confirmed_click.call_args_list],
+            [(222 / 800, 0.59), (0.422, 0.829)],
+        )
         self.assertIsNone(r.preview_base)
-        self.assertEqual(r.pending_attempt,previous)
+        self.assertEqual(r.pending_attempt, previous)
         self.assertFalse(r.used)
         self.assertFalse(any(r.unverified.values()))
         self.assertFalse(any(r.placement_stalls.values()))
@@ -544,7 +563,7 @@ class FieldChecks(unittest.TestCase):
         r.setup_start = r.clock()
         r.setup_times = {"Camera": 1}
         events = []
-        r.desktop.capture.side_effect = [sky]*23 + [game()]
+        r.desktop.capture.side_effect = [sky] * 23 + [game()]
         r.desktop.top_down.side_effect = lambda: events.append("overhead")
 
         def vote(p, check):

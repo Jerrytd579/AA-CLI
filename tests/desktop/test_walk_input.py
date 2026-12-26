@@ -43,6 +43,7 @@ class Walking(unittest.TestCase):
     def test_one_forward_hold_adds_d_without_stopping_for_scans(self):
         m = self.m
         samples, packets = [], []
+
         def send(count, ptr, size):
             m.keyboard(count, ptr, size)
             packets.append((round(m.time, 2), set(m.held)))
@@ -53,9 +54,9 @@ class Walking(unittest.TestCase):
             return m.time >= 1.55
 
         m.ui.SendInput.side_effect = send
-        self.assertTrue(m.d.walk("WD", 4.8, lead=.3, stop_when=inspect))
+        self.assertTrue(m.d.walk("WD", 4.8, lead=0.3, stop_when=inspect))
         self.assertEqual([state for _, state in packets], [{"W"}, {"W", "D"}, {"W"}, set()])
-        self.assertEqual(packets[1][0], .30)
+        self.assertEqual(packets[1][0], 0.30)
         self.assertGreater(len(samples), 5)
         self.assertEqual(samples[0], {"W"})
         self.assertTrue(all(s == {"W", "D"} for s in samples[1:]))
@@ -64,11 +65,11 @@ class Walking(unittest.TestCase):
 
     def test_cancel_and_early_door_during_lead_never_press_d(self):
         m = self.m
-        self.assertTrue(m.d.walk("WD", 4.8, lead=.3, stop_when=lambda _: True))
+        self.assertTrue(m.d.walk("WD", 4.8, lead=0.3, stop_when=lambda _: True))
         self.assertEqual(m.d.last_walk["released"], ["W"])
         m.on_tick = lambda: setattr(m, "cancelled", True)
         with self.assertRaises(InterruptedError):
-            m.d.walk("WD", 4.8, lead=.3)
+            m.d.walk("WD", 4.8, lead=0.3)
         self.assertEqual(m.d.last_walk["pressed"], ["W"])
         self.assertFalse(m.held)
 
@@ -166,9 +167,7 @@ class Walking(unittest.TestCase):
         with self.assertRaisesRegex(WalkBlocked, "No hall movement detected"):
             fixed_hall(m.run, HALL)
         events = m.run.walk_monitor.events
-        self.assertEqual(
-            [(e["keys"], e["mode"]) for e in events], [("WD", "scan"), ("WD", "virtual")]
-        )
+        self.assertEqual([(e["keys"], e["mode"]) for e in events], [("WD", "scan"), ("WD", "virtual")])
         self.assertTrue(all(e["outcome"] == "still" for e in events))
         self.assertFalse(m.held)
         m.ui.SetCursorPos.assert_not_called()
@@ -191,9 +190,7 @@ class Walking(unittest.TestCase):
 
         m.ui.SendInput.side_effect = next_action
         self.assertEqual(walk_to_room(m.run, STORY_WALKS[0], 1), [word("Select World")])
-        self.assertEqual(
-            [e["outcome"] for e in m.run.walk_monitor.events], ["still", "changed"]
-        )
+        self.assertEqual([e["outcome"] for e in m.run.walk_monitor.events], ["still", "changed"])
         self.assertFalse(m.held)
 
     def test_delayed_menu_wins_before_retry(self):

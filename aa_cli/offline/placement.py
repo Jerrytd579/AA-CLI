@@ -5,6 +5,7 @@ the simulator's reply. It must match the selected slot and the change in
 its count before a limit can be saved. Live placement uses screenshots
 and lives in gameplay.placement.
 """
+
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -14,6 +15,7 @@ class Outcome(StrEnum):
     """Distinguish a real per-unit limit from an unaffordable, blocked or unverified
     placement.
     """
+
     PLACED = "placed"
     UNIT_CAP = "unit-specific cap"
     POOR = "insufficient funds"
@@ -26,6 +28,7 @@ class Outcome(StrEnum):
 @dataclass(frozen=True)
 class Slot:
     """One numbered portrait, the terrain it needs and how many copies are already placed."""
+
     number: int
     unit: str
     terrain: str
@@ -36,6 +39,7 @@ class Slot:
 @dataclass(frozen=True)
 class Observation:
     """A snapshot of one simulated match, including the team and spendable cash."""
+
     match: str
     frame: int
     state: str
@@ -46,6 +50,7 @@ class Observation:
 @dataclass(frozen=True)
 class Feedback:
     """A reply tied to one placement attempt by match, frame and slot."""
+
     match: str
     frame: int
     slot: int
@@ -54,12 +59,15 @@ class Feedback:
 
 class Backend(Protocol):
     """The small set of operations an offline placement exercise needs."""
+
     def observe(self) -> Observation:
         """Read the simulated state without advancing the exercise."""
         ...
+
     def place(self, slot: int, terrain: str, site: int) -> Feedback:
         """Try one slot at one numbered site and report what happened."""
         ...
+
     def wait_income(self) -> None:
         """Advance to the next simulated cash payment."""
         ...
@@ -67,11 +75,13 @@ class Backend(Protocol):
 
 class Uncertain(RuntimeError):
     """Stop the exercise when there is too little evidence to learn a rule."""
+
     pass
 
 
 class PlacementSession:
     """Work through one team in order and save only limits confirmed by the simulator."""
+
     def __init__(self, backend: Backend, store, context, targets, discover=False):
         """Record the starting roster and choose whether to use or rediscover known limits."""
         self.backend = backend
@@ -101,7 +111,9 @@ class PlacementSession:
             raise Uncertain("Match or team identity changed, or the match screen is unknown")
         if not view.team or any(s.unit == "unknown" or s.price <= 0 or s.count < 0 for s in view.team):
             raise Uncertain("Missing unit identity, price or count")
-        if len({s.unit for s in view.team}) != len(view.team) or len({s.number for s in view.team}) != len(view.team):
+        if len({s.unit for s in view.team}) != len(view.team) or len({s.number for s in view.team}) != len(
+            view.team
+        ):
             raise Uncertain("Cannot attribute placements to distinct equipped units")
 
     def advance(self, message):
@@ -141,8 +153,11 @@ class PlacementSession:
         self.next_site += 1
         after = self.backend.observe()
         self.check(after)
-        if (receipt.match != before.match or receipt.slot != slot.number or
-                not before.frame < receipt.frame <= after.frame):
+        if (
+            receipt.match != before.match
+            or receipt.slot != slot.number
+            or not before.frame < receipt.frame <= after.frame
+        ):
             raise Uncertain("Stale or mismatched placement feedback")
         changes = [new.count - old.count for old, new in zip(before.team, after.team)]
         # For a successful placement only the selected count may rise, and only by one. A

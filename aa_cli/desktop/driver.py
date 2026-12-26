@@ -13,14 +13,15 @@ import ctypes
 import logging
 import threading
 import time
-from functools import wraps
 from ctypes import wintypes as w
+from functools import wraps
 
 from PIL import ImageChops, ImageGrab
 
-from aa_cli.vision.field import blackout
 from aa_cli.config.fixed import SIZE as CLIENT_SIZE
+from aa_cli.vision.field import blackout
 from aa_cli.vision.signals import lobby_surface
+
 from .viewport import (
     analysis_frame,
     choose_size,
@@ -61,6 +62,7 @@ class WindowChanged(ValueError):
 
 class DockLink:
     """The only data shared between the GUI and the gameplay thread."""
+
     def __init__(self, host):
         """Start without a usable target until the GUI finishes its first alignment."""
         self.host = host
@@ -71,6 +73,7 @@ class DockLink:
 
 def docked_action(action):
     """Move only between complete inputs. Never wait here with a key held."""
+
     @wraps(action)
     def wrapped(self, *args, **kwargs):
         """Hold one lock across a complete action, including nested calls to capture or guard."""
@@ -99,8 +102,9 @@ def docked_action(action):
                 link.pending = True
             if time.monotonic() - started >= 90:
                 raise WindowChanged("dock", "Restore the docked Roblox window and check the display size.")
-            if self.cancel.wait(.045):
+            if self.cancel.wait(0.045):
                 raise InterruptedError("Stopped")
+
     return wrapped
 
 
@@ -108,11 +112,13 @@ def docked_action(action):
 # to match Windows even for values we never inspect.
 class MonitorInfo(ctypes.Structure):
     """Mirror the Windows monitor record for full bounds and the region available to apps."""
+
     _fields_ = [("size", w.DWORD), ("monitor", w.RECT), ("work", w.RECT), ("flags", w.DWORD)]
 
 
 class MouseInput(ctypes.Structure):
     """Lay out one Windows mouse event, including wheel distance or movement."""
+
     _fields_ = [
         ("dx", ctypes.c_int32),
         ("dy", ctypes.c_int32),
@@ -125,6 +131,7 @@ class MouseInput(ctypes.Structure):
 
 class KeyboardInput(ctypes.Structure):
     """Lay out a key event using either a key name code or a physical key position."""
+
     _fields_ = [
         ("wVk", ctypes.c_uint16),
         ("wScan", ctypes.c_uint16),
@@ -136,11 +143,13 @@ class KeyboardInput(ctypes.Structure):
 
 class InputPayload(ctypes.Union):
     """Reserve space for either event in the same bytes, as expected by Windows."""
+
     _fields_ = [("mi", MouseInput), ("ki", KeyboardInput)]
 
 
 class Input(ctypes.Structure):
     """Pair the event data with a tag that tells Windows which layout to read."""
+
     # SendInput requires sizeof(INPUT), including the larger mouse union member.
     _anonymous_ = ("payload",)
     _fields_ = [("type", ctypes.c_uint32), ("payload", InputPayload)]
@@ -150,6 +159,7 @@ class Desktop(WindowsCapture):
     """Connect one worker to the foreground player and keep all input tied to its measured
     rectangle.
     """
+
     # Live runs supply a phase-aware final check. A driver used on its own
     # still rejects dark frames and the lobby sidebar.
     camera_check = None
@@ -165,9 +175,13 @@ class Desktop(WindowsCapture):
         if link.target is not None:
             window, box = link.target
             if window != self.window:
-                if (window.pid != self.window.pid or window.exe != self.window.exe
-                        or self.window_pid(self.window.hwnd) == self.window.pid
-                        or window.hwnd != foreground or self.identify(foreground) != window):
+                if (
+                    window.pid != self.window.pid
+                    or window.exe != self.window.exe
+                    or self.window_pid(self.window.hwnd) == self.window.pid
+                    or window.hwnd != foreground
+                    or self.identify(foreground) != window
+                ):
                     raise WindowChanged("process", "Docked Roblox player changed.")
                 self.window = window
         self.check_focus()
@@ -521,7 +535,7 @@ class Desktop(WindowsCapture):
         self.confirm_pointer(target)
         self.send_mouse(RIGHT_DOWN)
         try:
-            self.wait_input(.09)
+            self.wait_input(0.09)
         finally:
             self.send_mouse(RIGHT_UP)
 
@@ -576,7 +590,7 @@ class Desktop(WindowsCapture):
         """Keep the pointer stationary between verified world-list ticks."""
         if direction not in (-1, 1):
             raise ValueError("Expected a single wheel tick")
-        self.wait_input(.105)
+        self.wait_input(0.105)
         self.guard()
         target = screen_point(point, self.box)
         self.confirm_pointer(target)
@@ -654,10 +668,10 @@ class Desktop(WindowsCapture):
             self.guard()
             self.send_walk_key(letter, 0, release=False, mode="virtual")
             try:
-                self.wait_input(.035)
+                self.wait_input(0.035)
             finally:
                 self.send_walk_key(letter, 0, release=True, mode="virtual")
-            self.wait_input(.025)
+            self.wait_input(0.025)
 
         self.guard()
         self.send_walk_key(chr(17), 0, release=False, mode="virtual")
@@ -764,8 +778,8 @@ class Desktop(WindowsCapture):
                 self.guard()
                 # Round the cumulative endpoints before subtracting. This keeps six small
                 # moves equal to the requested total, even for a one-pixel drag.
-                dx = round(horizontal * (i+1) / 6) - round(horizontal * i / 6)
-                dy = round(vertical * (i+1) / 6) - round(vertical * i / 6)
+                dx = round(horizontal * (i + 1) / 6) - round(horizontal * i / 6)
+                dy = round(vertical * (i + 1) / 6) - round(vertical * i / 6)
                 self.user.mouse_event(1, dx, dy, 0, 0)
                 self.cancel.wait(0.018)
         finally:
@@ -777,7 +791,7 @@ class Desktop(WindowsCapture):
         self.guard()
         self.send_walk_key("E", 0x12, release=False, mode="scan")
         try:
-            self.wait_input(.14)
+            self.wait_input(0.14)
         finally:
             self.send_walk_key("E", 0x12, release=True, mode="scan")
 
@@ -785,7 +799,7 @@ class Desktop(WindowsCapture):
         """Take a short sideways step toward an off-center door or walk forward if aligned."""
         # Reacquire the door after a short lateral correction.
         if abs(target_x - 0.5) > 0.08:
-            self.walk("A" if target_x < .5 else "D", .32)
+            self.walk("A" if target_x < 0.5 else "D", 0.32)
             return
         self.walk("W", 0.39)
 

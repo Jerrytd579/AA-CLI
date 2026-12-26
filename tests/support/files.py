@@ -1,4 +1,5 @@
 """Optional local gameplay captures are excluded from the public tree."""
+
 from pathlib import Path
 from unittest import SkipTest
 

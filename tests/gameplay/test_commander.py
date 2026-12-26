@@ -1,4 +1,5 @@
 """Fixed, one-shot Auto scheduling on confirmed live positions."""
+
 import threading
 import unittest
 from unittest.mock import MagicMock, patch
@@ -24,27 +25,27 @@ def panel(state):
     if state:
         d.rectangle((290, 256, 348, 282), fill=(0, 74, 38))
         x = 303 if state == "off" else 336
-        d.ellipse((x-11, 258, x+11, 280), fill=(53, 53, 53))
+        d.ellipse((x - 11, 258, x + 11, 280), fill=(53, 53, 53))
         x = 330 if state == "off" else 307
-        d.rectangle((x-5, 267, x+5, 271), fill="white")
+        d.rectangle((x - 5, 267, x + 5, 271), fill="white")
     return frame
 
 
 class Commander(unittest.TestCase):
     @patch("aa_cli.gameplay.direct.close_selected")
     @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
-    def test_windsong_late_and_unconfirmed_dungeon(self,select,close):
-        r=self.run_game
-        r.level="Dungeon"
-        r.units[6]=printed_unit("Wind Song")
-        r.reader.line.return_value="Windsong"
-        self.chain=r.manager.windsong
+    def test_windsong_late_and_unconfirmed_dungeon(self, select, close):
+        r = self.run_game
+        r.level = "Dungeon"
+        r.units[6] = printed_unit("Wind Song")
+        r.reader.line.return_value = "Windsong"
+        self.chain = r.manager.windsong
         self.place_four()
         self.chain.service(r)
-        self.now=108
+        self.now = 108
         self.chain.service(r)
-        self.assertEqual(self.chain.reset_index,0)
-        self.assertEqual(len(self.clicks),1)
+        self.assertEqual(self.chain.reset_index, 0)
+        self.assertEqual(len(self.clicks), 1)
         self.assertIsNone(self.chain.started)
 
     def test_shibuya_hotbar_misreads_still_use_windsong_chain(self):
@@ -54,18 +55,18 @@ class Commander(unittest.TestCase):
     def test_windsong_prefers_damage_over_distant_highlights(self):
         r = self.run_game
         r.units = {1: printed_unit("Dark Mage"), 5: printed_unit("Bulby"), 6: printed_unit("Windsong")}
-        r.record_tower(1, (.4,.55))
-        r.record_tower(5, (.8,.6))
-        r.sites = [(.45,.55), (.75,.6)]
-        r.platforms[6] = [(.75,.6)]
-        self.assertEqual(r.next_site(6), (.45,.55))
+        r.record_tower(1, (0.4, 0.55))
+        r.record_tower(5, (0.8, 0.6))
+        r.sites = [(0.45, 0.55), (0.75, 0.6)]
+        r.platforms[6] = [(0.75, 0.6)]
+        self.assertEqual(r.next_site(6), (0.45, 0.55))
 
     def setUp(self):
         r = self.run_game = Run(None, "Walled City Infinite", threading.Event())
         r.visual_mode = True
         r.units = {6: printed_unit("Commander")}
-        r.initial = [Card(.7, .9, None, 6)]
-        r.sites = [(.5, .4), (.8, .6)]
+        r.initial = [Card(0.7, 0.9, None, 6)]
+        r.sites = [(0.5, 0.4), (0.8, 0.6)]
         self.now = 100
         r.clock = lambda: self.now
         r.wait = self.wait
@@ -96,7 +97,7 @@ class Commander(unittest.TestCase):
             self.assertFalse(self.chain.upcoming(r))
             site = r.next_site(6)
             r.unresolved_click = (6, site, (i, 6))
-            r.reconcile_click(6, (i+1, 6))
+            r.reconcile_click(6, (i + 1, 6))
 
     def test_placement_quota_separate_from_game_cap(self):
         self.place_four()
@@ -122,16 +123,16 @@ class Commander(unittest.TestCase):
         self.assertTrue(r.deployed())
         self.assertFalse(r.manager.commander.group)
         self.assertEqual(self.chain.cooldown, 64.02)
-        self.assertFalse(r.manager.due(self.chain.group[0],100))
+        self.assertFalse(r.manager.due(self.chain.group[0], 100))
         for now in (100, 105.25, 131, 136):
             self.state = "off"
             self.now = now
             self.assertTrue(r.manager.schedule.service(r))
-        self.assertEqual(len(self.clicks),4)
-        self.assertEqual([a["elapsed"] for a in self.chain.activations],[0,5.25,32.01,37.01])
+        self.assertEqual(len(self.clicks), 4)
+        self.assertEqual([a["elapsed"] for a in self.chain.activations], [0, 5.25, 32.01, 37.01])
         self.assertTrue(all(a["confirmed"] for a in self.chain.activations))
-        for actual, target in zip(self.clicks, (100,105.25,132.01,137.01)):
-            self.assertAlmostEqual(actual,target)
+        for actual, target in zip(self.clicks, (100, 105.25, 132.01, 137.01)):
+            self.assertAlmostEqual(actual, target)
         self.now += 600
         self.assertFalse(r.manager.schedule.service(r))
         self.assertTrue(all(t.automatic for t in self.chain.group))
@@ -145,28 +146,28 @@ class Commander(unittest.TestCase):
         self.place_four()
         r.units[2] = printed_unit("Windsong")
         for i in range(3):
-            r.record_tower(2,(.65+i*.03,.55))
+            r.record_tower(2, (0.65 + i * 0.03, 0.55))
         self.assertFalse(r.manager.windsong.group)
-        ability_on_panel(r,r.manager.towers[-1],panel("off"),"windsong")
+        ability_on_panel(r, r.manager.towers[-1], panel("off"), "windsong")
         self.assertFalse(self.clicks)
-        r.record_tower(2,(.74,.55))
-        self.assertEqual([t.slot for t in r.manager.windsong.group],[2]*4)
+        r.record_tower(2, (0.74, 0.55))
+        self.assertEqual([t.slot for t in r.manager.windsong.group], [2] * 4)
         self.assertTrue(r.manager.schedule.service(r))
-        self.assertEqual(self.clicks,[100])
+        self.assertEqual(self.clicks, [100])
         self.state = "off"
         r.manager.schedule.service(r)  # Commander title over a Windsong location.
-        self.assertEqual(self.clicks,[100])
+        self.assertEqual(self.clicks, [100])
         r.reader.line.return_value = "Wind Song"
         self.now = 102
         r.manager.schedule.service(r)
-        self.assertEqual(r.manager.windsong.started,102)
-        self.assertEqual(r.manager.commander.started,100)
+        self.assertEqual(r.manager.windsong.started, 102)
+        self.assertEqual(r.manager.commander.started, 100)
         self.now = 106
         self.state = "off"
         r.reader.line.return_value = "Commander"
         r.manager.schedule.service(r)
-        self.assertEqual(r.manager.commander.index,2)
-        self.assertEqual(r.manager.windsong.index,1)
+        self.assertEqual(r.manager.commander.index, 2)
+        self.assertEqual(r.manager.windsong.index, 1)
 
     @patch("aa_cli.gameplay.direct.close_selected")
     @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
@@ -179,7 +180,7 @@ class Commander(unittest.TestCase):
         self.chain.begin_reset("partial")
         for _ in range(4):
             r.manager.schedule.service(r)
-        self.assertAlmostEqual(self.chain.ready_at,164.02)
+        self.assertAlmostEqual(self.chain.ready_at, 164.02)
         self.now = 164
         self.assertFalse(r.manager.schedule.upcoming(r))
 
@@ -189,7 +190,7 @@ class Commander(unittest.TestCase):
         r.desktop.capture.side_effect = None
         r.desktop.capture.return_value = f
         with patch("aa_cli.gameplay.placement.selection_count", return_value=(4, 6)):
-            self.assertTrue(r.check_counter(6, (.5,.4), f, f))
+            self.assertTrue(r.check_counter(6, (0.5, 0.4), f, f))
         self.assertTrue(r.deployed())
         self.assertFalse(self.chain.service(r))
         self.assertFalse(self.clicks)
@@ -215,8 +216,8 @@ class Commander(unittest.TestCase):
         self.chain.service(r)
         self.now = 106.938
         self.chain.service(r)
-        self.assertEqual(self.clicks,[100])
-        self.assertEqual(self.chain.reset_index,0)
+        self.assertEqual(self.clicks, [100])
+        self.assertEqual(self.chain.reset_index, 0)
         self.assertIsNone(self.chain.started)
 
     @patch("aa_cli.gameplay.direct.close_selected")
@@ -248,7 +249,7 @@ class Commander(unittest.TestCase):
             self.now = 100 + offset
             self.state = None
             self.assertTrue(self.chain.service(r))
-            self.assertEqual(self.chain.index, i+1)
+            self.assertEqual(self.chain.index, i + 1)
             self.assertIn("press unconfirmed", self.chain.status)
         self.assertFalse(self.chain.service(r))
         self.assertEqual(len(self.clicks), 4)
@@ -266,16 +267,22 @@ class Commander(unittest.TestCase):
     def test_live_challenge_windsong_dim_switch(self):
         from aa_cli.gameplay.commander import enable, support_matches
         from aa_cli.vision.reading import Reader
+
         r = self.run_game
         r.level = "Challenge"
         r.reader = Reader()
         root = REPORTS
-        with gameplay_image(root/"challenge-wind-idle.png") as before, gameplay_image(root/"challenge-wind-after.png") as after:
+        with (
+            gameplay_image(root / "challenge-wind-idle.png") as before,
+            gameplay_image(root / "challenge-wind-after.png") as after,
+        ):
             self.assertTrue(support_matches(r, before, "magic"))
             r.desktop.capture.side_effect = lambda: after
+
             def press(point, verify, **kwargs):
                 self.assertEqual(point, AUTO)
                 return verify(before)
+
             r.desktop.confirmed_click.side_effect = press
             self.assertEqual(enable(r, MagicMock(), before, family="magic"), (100, True))
             r.desktop.confirmed_click.assert_called_once()
@@ -301,11 +308,11 @@ class Commander(unittest.TestCase):
         self.place_four()
         r = self.run_game
         self.chain.begin_reset("late")
-        r.desktop.confirmed_click.side_effect = lambda point,check: check(panel("on"))
-        r.desktop.capture.side_effect = [panel("on"),panel("off")]
-        self.chain.reset_switch(r,panel("on"),self.chain.group[0])
-        self.assertEqual(self.chain.reset_index,1)
-        self.assertEqual(r.desktop.confirmed_click.call_count,1)
+        r.desktop.confirmed_click.side_effect = lambda point, check: check(panel("on"))
+        r.desktop.capture.side_effect = [panel("on"), panel("off")]
+        self.chain.reset_switch(r, panel("on"), self.chain.group[0])
+        self.assertEqual(self.chain.reset_index, 1)
+        self.assertEqual(r.desktop.confirmed_click.call_count, 1)
 
     def test_reset_changes_probe_on_unreadable_toggle(self):
         self.place_four()
@@ -314,15 +321,15 @@ class Commander(unittest.TestCase):
         tower = self.chain.group[1]
         self.chain.reset_index = 1
         r.desktop.capture.side_effect = lambda: panel(None)
-        self.chain.reset_switch(r,panel(None),tower)
-        self.assertEqual(self.chain.reset_index,1)
-        self.assertEqual(tower.ability_probe,1)
+        self.chain.reset_switch(r, panel(None), tower)
+        self.assertEqual(self.chain.reset_index, 1)
+        self.assertEqual(tower.ability_probe, 1)
         r.desktop.confirmed_click.assert_not_called()
 
     def test_regular_auto_only_once_and_never_for_commander(self):
         r = self.run_game
         r.units[2] = Unit("Regular")
-        tower = Tower(2, (.6, .3))
+        tower = Tower(2, (0.6, 0.3))
         self.assertIsNone(auto_state(panel(None)))
         ability_on_panel(r, tower, panel("off"), "commander")
         self.assertFalse(self.clicks)

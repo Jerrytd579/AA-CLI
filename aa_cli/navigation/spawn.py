@@ -6,15 +6,12 @@ import re
 import numpy as np
 from PIL import ImageChops, ImageStat
 
+from aa_cli.config.fixed import SIZE, normalized, reference_pixel
 from aa_cli.vision.ballot import ballot
-from aa_cli.vision.reading import Word
-from aa_cli.config.fixed import normalized
+from aa_cli.vision.reading import Word, is_reference_frame, supports_lines
 from aa_cli.vision.ryn import locate
 from aa_cli.vision.signals import FIELD, field_visible, lobby_surface
 from aa_cli.vision.text import letters
-from aa_cli.vision.reading import supports_lines
-from aa_cli.vision.reading import is_reference_frame
-from aa_cli.config.fixed import SIZE, reference_pixel
 
 GEAR = normalized((28, 574))
 SETTINGS = (0.245, 0.17, 0.77, 0.78)
@@ -55,7 +52,7 @@ def gear_visible(frame):
     # The normalized 1204 x 903 client has a 34-pixel rim. Translating a
     # 32-pixel square alone cannot see its left and right edges together.
     for x, y, size in GEAR_WINDOWS:
-        tile = patch[y:y+size, x:x+size]
+        tile = patch[y : y + size, x : x + size]
         sides = (tile[:3, 4:-4], tile[-3:, 4:-4], tile[4:-4, :3].T, tile[4:-4, -3:].T)
         if not all((side.max(axis=0) > 145).mean() >= 0.74 for side in sides):
             continue
@@ -110,8 +107,7 @@ def _action_rows(strip, rim, threshold):
         y = (bottom + top) // 2
         inner = strip[y - 6 : y + 6]
         dark = max(inner[:, 10:20].mean(), inner[:, 49:59].mean())
-        if (dark < 57 and min(rim[top], rim[bottom]) > dark + 24
-                and inner[:, 23:45].mean() > dark + 12):
+        if dark < 57 and min(rim[top], rim[bottom]) > dark + 24 and inner[:, 23:45].mean() > dark + 12:
             found.append(y + 160)
     return found
 
@@ -265,7 +261,7 @@ def ready_view(words):
 
 def settings_words(run, *, closing=False):
     """Read the settings panel, falling back to wider text detection when needed."""
-    if supports_lines(getattr(run, 'reader', None)):
+    if supports_lines(getattr(run, "reader", None)):
 
         def scan(frame):
             """Use the small panel reader before asking the caller for more detail."""
@@ -367,13 +363,15 @@ def settings_hover(before, fresh, target):
     if ImageStat.Stat(delta).mean[0] >= 10:
         return False
     x, y = reference_pixel(target)
-    a = np.asarray(fresh.crop((x-16, y-16, x+17, y+17)).convert("RGB"), dtype=int)
+    a = np.asarray(fresh.crop((x - 16, y - 16, x + 17, y + 17)).convert("RGB"), dtype=int)
     r, g, b = np.moveaxis(a, 2, 0)
-    if ((r > 145) & (r > g+55) & (r > b+15)).sum() < 400:
+    if ((r > 145) & (r > g + 55) & (r > b + 15)).sum() < 400:
         return False
     light = a.min(axis=2) > 135
-    return all(sum(light[16+dy*k, 16+dx*k] for k in range(2, 9)) >= 4
-               for dx, dy in ((-1, 1), (-1, -1), (1, -1)))
+    return all(
+        sum(light[16 + dy * k, 16 + dx * k] for k in range(2, 9)) >= 4
+        for dx, dy in ((-1, 1), (-1, -1), (1, -1))
+    )
 
 
 def close_settings(run, words):
@@ -449,7 +447,9 @@ def position_at_spawn(run):
     run.spawn_checked = True
     wave = wave_number(run.words)
     before_wave = run.launched_match and (
-        run.prestart or countdown(run.words) or FIELD in run.words
+        run.prestart
+        or countdown(run.words)
+        or FIELD in run.words
         or (gear_visible(run.frame) and field_visible(run.frame, True))
     )
     if (
@@ -511,7 +511,7 @@ def search_settings(run, words):
                 heading = [w for w in words if has_settings([w])]
                 point = spawn_button([*heading, *detail], run.frame)
         if point:
-            run.note(f"Checking Teleport to Spawn at row {round(point[1]*600)}")
+            run.note(f"Checking Teleport to Spawn at row {round(point[1] * 600)}")
             # Reject scroll inertia or a panel that disappeared while reading.
             if gray_actions(run.frame):
                 before = run.frame

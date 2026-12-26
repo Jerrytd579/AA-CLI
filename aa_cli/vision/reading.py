@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from PIL import Image
 
 from aa_cli.config.fixed import SIZE
+
 from .text import key, letters
 
 
@@ -29,6 +30,7 @@ class Word:
     """A text reading with its center and optional bounding rectangle in fractions of the
     image.
     """
+
     text: str
     x: float
     y: float
@@ -39,6 +41,7 @@ class Reader:
     """Convert images to text using optical character recognition (OCR). Use line() for a
     known location and reader(frame) to locate unknown text.
     """
+
     def __init__(self):
         """Load the recognition model once per reader and limit its worker threads."""
         from rapidocr_onnxruntime import RapidOCR
