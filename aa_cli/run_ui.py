@@ -73,11 +73,6 @@ class RunForm(tk.Frame):
 
     def select_action(self,action):
         self.action = action
-        if self.mode=="summer":
-            if action=="Repeat":
-                self.lobby.place(x=0,y=149,width=318,height=64)
-            else:
-                self.lobby.place_forget()
         if action == "Repeat":
             self.time_label.place(x=145,y=0)
             self.duration.place(x=257,y=0,width=61,height=22)
@@ -178,7 +173,6 @@ class RunForm(tk.Frame):
             "raid":"Single runs may use an attempt. Repeat requires a verified Unlimited act.",
             "area":"Teleport only. This does not launch a match.",
             "stadium":"Auto Hordes speeds up waves after the first confirmed placement.",
-            "summer":"Solo Summer Hunt. Edit card priorities in Profiles. Default uses RYN order.",
             "misty":"Experimental route. Auto tries Night before Day.",
             "dungeon":"Repeat retries once with a heart. Keys count new entries. Chests wait for the final boss.",
         }.get(self.mode, "Repeat continues between matches. Record saves one run to your reports folder.")
@@ -189,10 +183,13 @@ class RunForm(tk.Frame):
                 "raid":" A run may use an attempt.",
             }.get(self.mode,"")
         if self.mode=="summer":
-            message="Once stops at results. Edit Summer cards in Profiles."
-            if self.action=="Repeat":
-                message=("Starts solo from the lobby. Uses Find Match at results." if party=="Multiplayer"
-                         else "Uses Replay at solo results. Edit Summer cards in Profiles.")
+            if party=="Multiplayer":
+                message=("Uses Find Match from the lobby and again at results." if self.action=="Repeat"
+                         else "Uses Find Match from the lobby and stops at results.")
+            else:
+                message=("Uses Replay at solo results." if self.action=="Repeat"
+                         else "Starts solo and stops at results.")
+            message += " Edit Summer cards in Profiles."
         if route=="dungeon keys":
             message="Checks free rewards only. Repeat checks every five minutes."
         self.info.config(text=message)
