@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from aa_cli.config.levels import AREAS
 from aa_cli.config.plan import Plan
 from aa_cli.storage.files import read_json, write_json
+from aa_cli.config.commands import LOCAL_ONLY, SOLO_MODES
 
 
 MODES = {
@@ -47,9 +48,9 @@ def command(route, action="Once", party="Default", wave="", keys="", hordes=Fals
     args = [route]
     if action != "Once":
         args.insert(0, action.lower())
-    if party == "Solo" and mode in ("story", "legend", "infinite", "stadium"):
+    if party == "Solo" and mode in SOLO_MODES:
         args.append("--solo")
-    if party == "Multiplayer" and mode != "dungeon":
+    if party == "Multiplayer" and mode not in LOCAL_ONLY:
         args.append("--multiplayer")
     if mode == "infinite" and party != "Multiplayer" and wave.strip():
         args.extend(("--wave", wave.strip()))

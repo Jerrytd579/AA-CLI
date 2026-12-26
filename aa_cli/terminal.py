@@ -1,7 +1,14 @@
+"""Interactive command suggestions. Accepting a completion only edits the line.
+
+The GUI console uses the same Menu as the terminal. Shell.execute validates
+the completed command when the user submits it.
+"""
+
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.key_binding import KeyBindings
 from aa_cli.config.levels import AREAS, RUN_MODES
+from aa_cli.config.commands import LOCAL_ONLY, SOLO_MODES, STANDALONE
 
 COMMANDS = (
     "modes",
@@ -39,10 +46,13 @@ COMMANDS = (
 
 
 class Menu(Completer):
+    """Suggest valid next words based on the catalog and text before the cursor."""
     def __init__(self, levels):
+        """Keep the catalog object so custom levels appear immediately after they are added."""
         self.levels = levels
 
     def get_completions(self, document, complete_event):
+        """Offer categories, stage names and compatible options for the current input."""
         if document.text_after_cursor:
             return
         line = document.text_before_cursor.lstrip()
@@ -74,7 +84,7 @@ class Menu(Completer):
                 if not sep:
                     for name in RUN_MODES:
                         if name.startswith(mode.casefold()):
-                            yield Completion(name + ("" if name in ("challenge","mansion","dungeon","misty") else " "), start_position=-len(mode))
+                            yield Completion(name + ("" if name in STANDALONE else " "), start_position=-len(mode))
                     return
                 mode, query = mode.casefold(), tail
             for route in self.levels.routes():
@@ -83,10 +93,10 @@ class Menu(Completer):
                     continue
                 if query.casefold().startswith(name.casefold() + " "):
                     flags = query[len(name)+1:].split()
-                    if mode in ("story", "legend", "infinite", "stadium") and "--solo" not in flags:
+                    if mode in SOLO_MODES and not {"--solo", "--multiplayer"} & set(flags):
                         if query.endswith(" "):
                             yield Completion("--solo")
-                    if (query.endswith(" ") and mode not in ("area", "dungeon")
+                    if (query.endswith(" ") and mode not in LOCAL_ONLY
                             and not {"--solo", "--wave", "--multiplayer"} & set(flags)):
                         yield Completion("--multiplayer")
                     if query.endswith(" ") and mode == "infinite" and not {"--wave", "--multiplayer"} & set(flags):
@@ -98,10 +108,12 @@ class Menu(Completer):
 
 
 def interactive_prompt(levels, live_bar=None):
+    """Build a terminal prompt with history and optional completion choices."""
     keys = KeyBindings()
 
     @keys.add("tab")
     def complete(event):
+        """Open the suggestions list or step through existing suggestions."""
         buf = event.current_buffer
         state = buf.complete_state
         if state and state.completions:

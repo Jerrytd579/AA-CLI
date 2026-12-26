@@ -8,7 +8,9 @@ from aa_cli.config.plan import Plan
 
 
 class PriorityEditor(tk.Frame):
+    """Edit a draft of the six hotbar slots without changing a running session."""
     def __init__(self, parent, commit):
+        """Connect row labels and copy limits to the unsaved-change indicator."""
         super().__init__(parent, bg=PANEL)
         self.commit = commit
         self.placing = False
@@ -42,6 +44,7 @@ class PriorityEditor(tk.Frame):
             self.caps[s].trace_add("write",lambda *_: self.change(place=True))
 
     def load(self, plan, labels):
+        """Set the last applied plan and label values as the editing baseline."""
         self.previous = plan
         for s in SLOTS:
             self.labels[s].set(labels[s-1])
@@ -50,18 +53,21 @@ class PriorityEditor(tk.Frame):
         self.save.config(text="Save priorities")
 
     def change(self, place=False):
+        """Mark the draft as modified, distinguishing manual placement preferences."""
         if place and hasattr(self, "order"):
             self.order.custom_place = True
         self.dirty = True
         self.save.config(text="Save changes")
 
     def suggest(self, units):
+        """Show recognized names as hints without overwriting user-entered labels."""
         # Use the last identified names only as hints. Never feed an alias
         # into the game's placement, ability or income classifiers.
         self.suggestions = {s:u.name for s,u in list(units.items()) if u.name}
         self.render()
 
     def rebuild(self, plan):
+        """Expand an immutable plan into the current editable row order."""
         self.order = Order.from_plan(plan)
         for s in SLOTS:
             self.caps[s].set(self.order.caps[s])
@@ -69,10 +75,12 @@ class PriorityEditor(tk.Frame):
         self.switch(self.placing)
 
     def defaults(self):
+        """Restore default choices in the draft until Apply is pressed."""
         self.rebuild(Plan())
         self.change()
 
     def switch(self, placing):
+        """Choose whether rows control placement or upgrading."""
         self.placing = placing
         for i,b in enumerate(self.modes):
             b.config(bg=TINT if i==placing else FIELD,fg=LILAC if i==placing else MUTED)
@@ -92,11 +100,13 @@ class PriorityEditor(tk.Frame):
         self.render()
 
     def toggle_rule(self,rule):
+        """Flip a priority preference in the draft and redraw."""
         setattr(self.order,rule,not getattr(self.order,rule))
         self.change()
         self.render()
 
     def render(self):
+        """Draw one row per slot in priority order while keeping its actual slot number."""
         for child in self.rows.winfo_children():
             child.destroy()
         order = self.order
@@ -155,37 +165,45 @@ class PriorityEditor(tk.Frame):
                     b.config(state="disabled",disabledforeground=EDGE)
 
     def begin(self,slot):
+        """Remember the selected slot across drag events."""
         self.drag = slot
 
     def index(self,event):
+        """Convert a desktop mouse height into a bounded destination row."""
         return max(0,min(5,(event.y_root-self.rows.winfo_rooty())//45))
 
     def hover(self,event):
+        """Highlight the destination row without changing the order yet."""
         if self.drag:
             for i,row in enumerate(self.items):
                 row.config(bg=LILAC if i == self.index(event) else FIELD)
 
     def drop(self,event):
+        """Complete a drag using the original slot and the final pointer location."""
         if self.drag:
             slot, self.drag = self.drag, None
             self.move(slot,self.index(event))
 
     def move(self,slot,index):
+        """Update the draft order and refresh the displayed rows."""
         self.order.move(self.placing,slot,index)
         self.change()
         self.render()
 
     def toggle_slot(self,s):
+        """Include or exclude one hotbar entry from manual placement."""
         self.order.enabled.symmetric_difference_update({s})
         self.change(place=True)
         self.render()
 
     def toggle_focus(self):
+        """Choose between following one damage tower and cycling through copies."""
         self.order.focus = not self.order.focus
         self.change()
         self.render()
 
     def apply(self):
+        """Validate and commit the draft, keeping edits available if saving fails."""
         if not self.dirty:
             return True
         try:

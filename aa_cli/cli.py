@@ -1,9 +1,15 @@
+"""Application entry point shared by the command line and desktop interface.
+
+Follow main() for startup and Shell.execute() for a submitted command.
+A live command returns after launching a worker. The shell remains available
+to read status or request a stop while the worker handles game input.
+"""
+
 import argparse
 import json
 import logging
 import os
 import re
-import shlex
 import sqlite3
 import sys
 import threading
@@ -27,6 +33,7 @@ from aa_cli.offline.store import Store
 from .terminal import interactive_prompt
 from aa_cli.vision.templates import load_templates, recognize, teach
 from aa_cli.desktop.windows import WindowsCapture
+from aa_cli.config.commands import STANDALONE, parse_run, words
 
 logger = logging.getLogger(__name__)
 
@@ -94,45 +101,16 @@ F8 stops a session globally when registered on Windows. Ctrl+C stops in the term
 Quote paths or names containing spaces. Use status for the last live result or diagnostic path."""
 
 
-def words(line):
-    # Keep Windows backslashes literal while supporting quoted filenames.
-    raw = line.strip().split(maxsplit=1)
-    if len(raw) == 2 and raw[0].lower() in (
-        *RUN_MODES,
-        "area",
-        "play",
-        "repeat",
-        "record",
-        "replay",
-        "preview",
-        "pick",
-        "levels",
-    ):
-        # Map names can include apostrophes, spaces and parentheses.
-        tail = raw[1]
-        if raw[0].lower()=="dungeon" and tail.startswith("--keys "):
-            return [raw[0], *tail.split()]
-        if raw[0].lower() in (*RUN_MODES, "repeat", "record"):
-            match = re.search(r"\s+(?=--(?:wave|keys|solo|multiplayer|hordes)(?:\s|$))", tail)
-            if match:
-                return [raw[0], tail[:match.start()].strip('"'), *tail[match.end():].split()]
-        if raw[0].lower() == "levels" and tail.lower().startswith("add "):
-            return [raw[0], "add", tail[4:].strip().strip('"')]
-        return [raw[0], tail.strip('"')]
-    lexer = shlex.shlex(line, posix=True)
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    lexer.escape = ""
-    return list(lexer)
-
-
 def read_png(path):
+    """Restrict file input to PNG and detach the color pixels from the open file."""
     with Image.open(path, formats=["PNG"]) as im:
         return im.convert("RGB")
 
 
 class Shell:
+    """Own the catalog, simulator, live session and stop key for either interface."""
     def __init__(self, settings):
+        """Construct the command services once for the selected data directory."""
         self.settings = settings
         self.store = Store(settings.root / "knowledge.sqlite3")
         self.controller = Controller(settings, self.store)
@@ -143,16 +121,19 @@ class Shell:
         self.stopkey = StopKey(self.stop)
 
     def stop(self):
+        """Signal a running worker through its cancellation event."""
         self.cancel.set()
         self.live.stop()
         return self.controller.control("stop")
 
     def close(self):
+        """Let workers finish and release the hotkey before the interface exits."""
         self.live.close()
         self.stopkey.close()
         self.controller.close()
 
     def inspect(self, frame):
+        """Compare the supplied image to the saved templates and calibrated portraits."""
         templates = load_templates(self.settings.root / "templates") + portrait_templates(
             self.settings.root
         )
@@ -160,6 +141,7 @@ class Shell:
         return {"state": {"label": "unknown", "score": 0}, **readings}
 
     def execute(self, args):
+        """Dispatch parsed arguments and return a message for the terminal or GUI."""
         if not args:
             return ""
         cmd, *rest = args
@@ -183,38 +165,14 @@ class Shell:
             return "\n".join(k for k in self.levels.routes() if query in k.casefold()) or "No matching levels"
         options = {}
         if cmd in RUN_MODES or cmd in ("repeat", "record"):
-            if cmd in RUN_MODES:
-                rest = [cmd, *rest]
-                cmd = "play"
-            for flag in ("--solo", "--multiplayer", "--hordes"):
-                if flag in rest:
-                    rest.remove(flag)
-                    options[flag[2:]] = True
-            if "--keys" in rest:
-                if (len(rest)!=3 or rest[0].lower()!="dungeon" or rest[-2]!="--keys"
-                        or not re.fullmatch(r"0|[1-9][0-9]{0,2}",rest[-1])):
-                    raise ValueError("Use dungeon --keys N (0 to 999)")
-                options["key_limit"]=int(rest[-1])
-                rest=rest[:-2]
-            if "--wave" in rest:
-                if (len(rest) < 3 or rest[-2] != "--wave" or not re.fullmatch(r"[1-9][0-9]{0,3}", rest[-1])
-                        or int(rest[-1]) > 9998):
-                    raise ValueError("Use infinite LEVEL --wave NUMBER (1 to 9998)")
-                options["wave_goal"] = int(rest[-1])
-                rest = rest[:-2]
-            selection = " ".join(rest).strip()
-            mode = selection.casefold().partition(" ")[0]
-            if not options and selection.casefold() in RUN_MODES and mode not in ("challenge","mansion","dungeon","misty","summer"):
+            # Both interfaces use this parser. A category such as story can list
+            # destinations, while a complete route resolves to the label expected by the
+            # match worker.
+            cmd, selection, options = parse_run(cmd, rest)
+            mode = selection.casefold()
+            if not options and mode in RUN_MODES and mode not in STANDALONE:
                 return "\n".join(k for k in self.levels.routes() if k.startswith(mode + " "))
             level = self.levels.destination(selection)
-            if "multiplayer" in options and (mode == "dungeon" or {"solo", "wave_goal"} & set(options)):
-                raise ValueError("--multiplayer cannot be used with --solo, --wave, Dungeon.")
-            if "hordes" in options and mode != "stadium":
-                raise ValueError("--hordes applies only to stadium climb.")
-            if "solo" in options and mode not in ("story", "legend", "infinite", "stadium"):
-                raise ValueError("--solo requires Story, Infinite, Legend or Stadium.")
-            if "wave_goal" in options and mode != "infinite":
-                raise ValueError("--wave is only available on Infinite stages")
         if cmd == "replay" and len(rest) == 1:
             if self.live.active:
                 raise ValueError("Stop live play before replaying a recording.")
@@ -239,6 +197,8 @@ class Shell:
                 raise ValueError("Stop the simulator before starting a live session.")
             if getattr(self, "prepare_player", None):
                 self.prepare_player()
+            # Recording follows the normal single-play route. Passing a folder attaches a
+            # recorder without maintaining a separate gameplay implementation.
             if cmd == "record":
                 folder = Path(os.environ.get("AA_REPORT_DIR", self.settings.root / "reports"))
                 return (
@@ -347,6 +307,9 @@ class Shell:
 
 
 def main(argv=None):
+    """Read process options, create the shell and run the chosen interface or one-shot
+    operation.
+    """
     parser = argparse.ArgumentParser(description="AA CLI | level picker and live placement")
     parser.add_argument("--data-dir", type=Path, help="override the local settings and evidence directory")
     parser.add_argument(
@@ -456,6 +419,7 @@ def main(argv=None):
               "Infinite accepts --wave 50. Only repeat replays. Use area for lobby teleports.")
 
         def live_bar():
+            """Read the latest session message without interrupting the command prompt."""
             session = shell.live.session
             if not session:
                 return ""

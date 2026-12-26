@@ -8,7 +8,9 @@ from aa_cli.config.plan import ROOM_ORDER, CARD_ORDER, CARD_NAMES
 
 
 class Profiles(tk.Frame):
+    """Manage named teams and the active dungeon and event priority lists."""
     def __init__(self, parent, app):
+        """Build the saved profile controls and a shared area for priority rows."""
         super().__init__(parent, bg=PANEL)
         self.app = app
         self.path = app.file.with_name("team-profiles.json")
@@ -32,10 +34,12 @@ class Profiles(tk.Frame):
         self.rows.place(x=0,y=245,width=318,height=253)
 
     def switch(self,kind):
+        """Choose whether to edit dungeon room or Summer card order."""
         self.section=kind
         self.draw()
 
     def draw_cards(self):
+        """Show the ordered list of card categories, including the pearl divider."""
         items=tk.Listbox(self.rows,bg=FIELD,fg=TEXT,font=font(14),borderwidth=0,
                          selectbackground=TINT,selectforeground=LILAC,highlightthickness=0,
                          activestyle="none",exportselection=False)
@@ -54,6 +58,7 @@ class Profiles(tk.Frame):
             button(self.rows,title,fn,TINT,LILAC,12).place(x=x,y=214,width=w,height=34)
 
     def shift(self,step):
+        """Move the selected card and scroll the list to keep it visible."""
         if not self.cards.curselection():
             return
         i=self.cards.curselection()[0]
@@ -66,9 +71,11 @@ class Profiles(tk.Frame):
         self.cards.see(j)
 
     def feedback(self,text,color=MUTED):
+        """Show the outcome of a profile operation in this editor."""
         self.info.config(text=text,fg=color)
 
     def refresh(self):
+        """Reload team names from the active data directory."""
         try:
             self.name.configure(values=sorted(profiles(self.path),key=str.casefold))
             self.feedback("Type a name to save your slot labels, placement, upgrades, rooms and Summer cards. Select a name to load.")
@@ -77,6 +84,7 @@ class Profiles(tk.Frame):
         self.draw()
 
     def draw(self):
+        """Replace the current priority rows with the selected section."""
         for child in self.rows.winfo_children():
             child.destroy()
         for k,tab in self.sections.items():
@@ -101,14 +109,17 @@ class Profiles(tk.Frame):
                         x=x,y=3,width=41,height=33)
 
     def move(self,i,step):
+        """Swap adjacent room choices and apply the new ordering."""
         order=list(self.app.shell.live.plan.rooms)
         order[i],order[i+step]=order[i+step],order[i]
         self.apply(order)
 
     def labels(self):
+        """Read the six editable names in slot order."""
         return [self.app.priority.labels[s].get() for s in SLOTS]
 
     def apply(self,order):
+        """Validate the new order through Plan.edit and update the active settings."""
         try:
             plan=self.app.shell.live.plan.edit([self.section,*order])
             labels=self.labels()
@@ -120,6 +131,7 @@ class Profiles(tk.Frame):
             self.feedback(str(exc),RED)
 
     def load(self):
+        """Apply a named team without changing the stage or key budget."""
         try:
             plan,names=profiles(self.path)[self.name.get().strip()]
             self.app.save_plan(plan,names)
@@ -132,6 +144,7 @@ class Profiles(tk.Frame):
             self.feedback(str(exc),RED)
 
     def save(self):
+        """Save a named copy and handle collisions with existing profile names."""
         args=(self.path,self.name.get(),self.app.shell.live.plan,self.labels())
         try:
             try:

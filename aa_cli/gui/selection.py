@@ -3,6 +3,7 @@ from PIL import Image
 
 
 def select_box(frame, title):
+    """Return a user-drawn rectangle in original screenshot pixels for calibration."""
     try:
         import tkinter as tk
         from PIL import ImageTk
@@ -25,15 +26,18 @@ def select_box(frame, title):
         result = []
 
         def begin(event):
+            """Remember the first corner and clear the previous outline."""
             start[:] = [event.x, event.y]
             canvas.delete("selection")
 
         def move(event):
+            """Redraw the selection preview as the pointer moves."""
             if start:
                 canvas.delete("selection")
                 canvas.create_rectangle(*start, event.x, event.y, outline="#ff3560", width=2, tags="selection")
 
         def end(event):
+            """Finish the selection and allow the modal window to return."""
             if start:
                 xs = sorted(max(0,min(frame.width, round(x*frame.width/preview.width))) for x in (start[0], event.x))
                 ys = sorted(max(0,min(frame.height, round(y*frame.height/preview.height))) for y in (start[1], event.y))

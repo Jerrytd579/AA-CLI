@@ -1,0 +1,92 @@
+"""The command grammar shared by the GUI, terminal and script entry points.
+
+The form produces a line of text. words() keeps a multi-word destination
+together. parse_run() separates the action, canonical route and options.
+Levels resolves the route to the game label before Live starts a worker.
+This module does not import any GUI or desktop code.
+"""
+
+import re
+import shlex
+
+from .levels import RUN_MODES
+
+# A bare mode may be a complete command or the start of a longer route.
+STANDALONE = {"challenge", "mansion", "dungeon", "misty", "summer"}
+SOLO_MODES = {"story", "legend", "infinite", "stadium"}
+LOCAL_ONLY = {"area", "dungeon"}
+
+
+def words(line):
+    """Split a command line without breaking quoted paths or multi-word level names."""
+    # Keep Windows backslashes literal while supporting quoted filenames.
+    raw = line.strip().split(maxsplit=1)
+    if len(raw) == 2 and raw[0].lower() in (
+        *RUN_MODES,
+        "area",
+        "play",
+        "repeat",
+        "record",
+        "replay",
+        "preview",
+        "pick",
+        "levels",
+    ):
+        # Map names can include apostrophes, spaces and parentheses.
+        tail = raw[1]
+        if raw[0].lower()=="dungeon" and tail.startswith("--keys "):
+            return [raw[0], *tail.split()]
+        if raw[0].lower() in (*RUN_MODES, "repeat", "record"):
+            match = re.search(r"\s+(?=--(?:wave|keys|solo|multiplayer|hordes)(?:\s|$))", tail)
+            if match:
+                return [raw[0], tail[:match.start()].strip('"'), *tail[match.end():].split()]
+        if raw[0].lower() == "levels" and tail.lower().startswith("add "):
+            return [raw[0], "add", tail[4:].strip().strip('"')]
+        return [raw[0], tail.strip('"')]
+    lexer = shlex.shlex(line, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    lexer.escape = ""
+    return list(lexer)
+
+
+def parse_run(cmd, arguments):
+    """Split a mode, repeat or record command without mutating the input list.
+
+    For example, repeat infinite Snowy Town --wave 10 produces the action
+    repeat, route infinite Snowy Town and the option wave_goal=10.
+    """
+    options = {}
+    rest = list(arguments)
+    if cmd in RUN_MODES:
+        rest = [cmd, *rest]
+        cmd = "play"
+    # Remove the on/off switches wherever they occur before parsing options with values.
+    # This allows a solo flag on either side of a wave cutoff.
+    for flag in ("--solo", "--multiplayer", "--hordes"):
+        if flag in rest:
+            rest.remove(flag)
+            options[flag[2:]] = True
+    if "--keys" in rest:
+        if (len(rest)!=3 or rest[0].lower()!="dungeon" or rest[-2]!="--keys"
+                or not re.fullmatch(r"0|[1-9][0-9]{0,2}",rest[-1])):
+            raise ValueError("Use dungeon --keys N (0 to 999)")
+        options["key_limit"]=int(rest[-1])
+        rest=rest[:-2]
+    if "--wave" in rest:
+        if (len(rest) < 3 or rest[-2] != "--wave" or not re.fullmatch(r"[1-9][0-9]{0,3}", rest[-1])
+                or int(rest[-1]) > 9998):
+            raise ValueError("Use infinite LEVEL --wave NUMBER (1 to 9998)")
+        options["wave_goal"] = int(rest[-1])
+        rest = rest[:-2]
+    selection = " ".join(rest).strip()
+    mode = selection.casefold().partition(" ")[0]
+    if "multiplayer" in options and (mode in LOCAL_ONLY or {"solo", "wave_goal"} & set(options)):
+        raise ValueError("--multiplayer cannot be used with --solo, --wave, Dungeon.")
+    if "hordes" in options and mode != "stadium":
+        raise ValueError("--hordes applies only to stadium climb.")
+    if "solo" in options and mode not in SOLO_MODES:
+        raise ValueError("--solo requires Story, Infinite, Legend or Stadium.")
+    if "wave_goal" in options and mode != "infinite":
+        raise ValueError("--wave is only available on Infinite stages")
+    return cmd, selection, options

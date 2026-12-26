@@ -1,4 +1,11 @@
-"""Windows desktop companion. All game commands run on the existing Shell."""
+"""Desktop companion for the shared command shell.
+
+Tk requires all widget changes on its event thread. The form and console
+submit commands to the same shell. A live session owns the gameplay worker,
+and slower file operations use a background task. Results and log lines
+return through a queue drained by Companion.refresh(). Docking follows the
+window layout independently of the match logic.
+"""
 import logging
 import os
 import queue
@@ -14,7 +21,7 @@ from aa_cli import __version__
 
 from .appearance import BG, PANEL, FIELD, EDGE, TEXT, MUTED, LILAC, TINT, MINT, RED, MONO
 from .appearance import label, button, entry, font, setup, landscape, logo
-from aa_cli.cli import words
+from aa_cli.config.commands import words
 from aa_cli.desktop.dock import Native, Dock, GA_ROOT, layout, on_display
 from .model import load_priorities, save_priorities, catalog, SLOTS
 from .priority import PriorityEditor
@@ -24,16 +31,21 @@ from aa_cli.terminal import Menu
 
 
 class LogFeed(logging.Handler):
+    """Forward log records from workers to the GUI event queue."""
     def __init__(self, events):
+        """Attach the queue and accept messages at INFO level or higher."""
         super().__init__(logging.INFO)
         self.events = events
 
     def emit(self, record):
+        """Store formatted text so the GUI thread can draw it later."""
         self.events.put(("log", self.format(record)))
 
 
 class Console(tk.Frame):
+    """Maintain local input history around the same shell used in terminal mode."""
     def __init__(self, parent, shell, execute):
+        """Build the read-only output, command field and keyboard bindings."""
         super().__init__(parent,bg=PANEL)
         self.menu = Menu(shell.levels)
         self.execute = execute
@@ -62,6 +74,7 @@ class Console(tk.Frame):
         self.write("Type help for all commands. Use F8 to stop live play.")
 
     def write(self,line,tag=""):
+        """Append colored output without moving a reader who scrolled back."""
         at_end = self.output.yview()[1] >= .995
         self.output.config(state="normal")
         self.output.insert("end",line+"\n",tag)
@@ -72,6 +85,7 @@ class Console(tk.Frame):
         self.output.config(state="disabled")
 
     def submit(self):
+        """Store the submitted line and hand it to the companion command handler."""
         line = self.var.get().strip()
         if line:
             self.history.append(line)
@@ -80,12 +94,14 @@ class Console(tk.Frame):
             self.execute(line)
 
     def recall(self,step):
+        """Move through previously submitted commands without executing them."""
         self.position = min(len(self.history),max(0,self.position+step))
         self.var.set(self.history[self.position] if self.position<len(self.history) else "")
         self.prompt.icursor("end")
         return "break"
 
     def complete(self,event):
+        """Request suggestions from the shared terminal completion menu."""
         line = self.var.get()
         if not self.matches or self.matches[0] != line:
             self.matches = [line[:len(line)+c.start_position]+c.text
@@ -101,6 +117,7 @@ class Console(tk.Frame):
 class LivePanel(tk.Frame):
     """Only read state published by Live. Never ask for a second capture or move the mouse."""
     def __init__(self,parent):
+        """Build the status view that occupies the form area during a match."""
         super().__init__(parent,bg=PANEL)
         self.level = label(self,"",19,TEXT,True,wraplength=318,justify="left")
         self.level.place(x=20,y=12,width=318,height=54)
@@ -128,6 +145,7 @@ class LivePanel(tk.Frame):
         self.stats.place(x=20,y=521,width=318)
 
     def refresh(self,session):
+        """Update progress from a session snapshot without issuing game inputs."""
         self.level.config(text=session.level.replace("Infinity Castle","Infinity Mansion"))
         wave = getattr(session,"last_wave_number",None)
         self.summary.config(text=f"{session.mode.title()}    /    {session.phase.title()}    /    Wave {wave or '–'}")
@@ -165,7 +183,9 @@ class LivePanel(tk.Frame):
 
 
 class Companion:
+    """Own Tk widgets, the docking relationship and the worker-to-UI event queue."""
     def __init__(self,root,shell,api,*,detached=False):
+        """Connect the shell to its forms, stop controls and periodic status updates."""
         self.root, self.shell = root, shell
         self.file = shell.settings.root/"gui-priorities.json"
         self.events = queue.SimpleQueue()
@@ -285,6 +305,7 @@ class Companion:
         self.tick()
 
     def header(self,width,head,wide,gap):
+        """Draw the window controls for the chosen width and title bar height."""
         self.banner = header = tk.Frame(self.root,bg=BG)
         if head:
             header.place(x=0,y=0,width=width,height=head)
@@ -318,6 +339,7 @@ class Companion:
         self.root.iconphoto(True,self.icon)
 
     def arrange(self,gap,head,foot,sw,sh):
+        """Position the game area, command pane and status controls for a measured layout."""
         width = sw+358+(3 if sw else 2)*gap
         height = head+sh+gap+foot
         self.expected_client = width,height
@@ -359,11 +381,14 @@ class Companion:
         self.say(old)
 
     def reflow(self,work,required):
+        """Recompute the layout from the current monitor work area and required game size."""
         api,h = self.dock.api,self.dock.host
         outer,_,client = api.rects(h)
         if not self.borderless:
             self.native_border = tuple(outer[i+2]-client[i] for i in range(2))
         available = tuple(work[i+2]-self.native_border[i] for i in range(2))
+        # The work area excludes the taskbar. Subtract the companion border before fitting
+        # its contents so a move to a smaller screen does not clip the player.
         spec = layout(available,required)
         borderless = False
         if not spec and self.dock.enabled and self.dock.valid():
@@ -408,6 +433,7 @@ class Companion:
         return spec is not None
 
     def begin_drag(self,event):
+        """Remember the pointer offset so dragging a borderless window does not jump."""
         if self.dock and not self.busy:
             rect = self.dock.api.rects(self.dock.host)[0]
             self.drag_origin = (event.x_root,event.y_root,rect)
@@ -416,22 +442,26 @@ class Companion:
                 self.dock.return_focus = self.shell.live.active
 
     def drag(self,event):
+        """Move the companion by the pointer displacement in desktop coordinates."""
         if self.drag_origin:
             x,y,(left,top,_,_) = self.drag_origin
             width,height = self.dock.api.rects(self.dock.host)[0][2:]
             self.dock.api.place(self.dock.host,(left+event.x_root-x,top+event.y_root-y,width,height))
 
     def end_drag(self,event):
+        """Release the drag and request a fresh monitor and docking check."""
         self.drag_origin = None
         self.constrain = True
         self.last_sync = 0
 
     def set_plan(self,plan,names):
+        """Update the shared session preferences, command preview and priority editor."""
         self.shell.live.plan = plan
         self.form.set_plan(plan)
         self.priority.load(plan,names)
 
     def save_plan(self,plan,names):
+        """Store the active team choices while idle, independently of a named profile."""
         if self.shell.live.active:
             raise ValueError("Stop the run before changing your priorities.")
         save_priorities(self.file,plan,names)
@@ -440,6 +470,7 @@ class Companion:
         self.say("Priorities saved for this hotbar. " + plan.describe().splitlines()[0])
 
     def show(self,index):
+        """Switch tabs after handling pending edits and active-worker restrictions."""
         if self.shell.live.active or self.busy:
             return
         if self.tab==1 and index!=1 and not self.priority.apply():
@@ -461,6 +492,7 @@ class Companion:
             self.root.focus_set()
 
     def say(self,text,color=TEXT):
+        """Fit a status message to the active layout and avoid redrawing unchanged text."""
         if self.last_message == (text,color):
             return
         self.last_message = (text,color)
@@ -481,16 +513,20 @@ class Companion:
         self.status.config(text=message,fg=color)
 
     def error(self,text):
+        """Show a short error in the status bar and retain its full text in the console."""
         self.say(text,RED)
         self.console.write(str(text),"error")
 
     def start(self):
+        """Submit the active form or console line and arm a requested repeat time limit."""
         if self.tab in (1,3):
             self.show(0)
         elif self.tab==2:
             self.console.submit()
         else:
             minutes = int(self.form.minutes.get() or 0) if self.form.action=="Repeat" else 0
+            # Only start the timer if this exact submission created a new worker. A
+            # validation error or menu command leaves the previous thread unchanged.
             prior = self.shell.live.thread
             self.execute(self.form.line["text"])
             if minutes and self.shell.live.thread is not prior:
@@ -498,10 +534,12 @@ class Companion:
                 self.console.write(f"Repeat will stop in {minutes} minutes, even during a match.")
 
     def stop(self):
+        """Signal the same cancellation path as the keyboard stop control."""
         self.shell.stop()
         self.say("Stop requested." if self.shell.live.active else "Stopped.",RED)
 
     def execute(self,line):
+        """Dispatch one command, leaving time-consuming work off the Tk event loop."""
         if self.busy or self.shell.live.active or self.closing:
             return
         self.console.write("› "+line,"command")
@@ -538,18 +576,21 @@ class Companion:
             self.error(str(exc))
 
     def slow(self,args):
+        """Put a background command result or error into the thread-safe queue."""
         try:
             self.events.put(("result",self.shell.execute(args)))
         except Exception as exc:
             self.events.put(("error",str(exc)))
 
     def respond(self,reply):
+        """Write the full reply to the console and summarize it in the status bar."""
         if reply:
             self.console.write(reply)
             self.say(reply.splitlines()[0])
 
 
     def moved(self,event):
+        """Combine rapid window movement notifications into a scheduled docking update."""
         if (event.widget is self.root and self.dock.enabled and not self.dock.adjusting
                 and not self.busy and not self.closing):
             self.dock.link.pending = True
@@ -558,15 +599,18 @@ class Companion:
                 self.move_callback = self.root.after(25,self.follow)
 
     def follow(self):
+        """Realign the player once the queued movement callback runs."""
         self.move_callback = None
         if not self.closing and not self.busy:
             self.update_dock(self.shell.live.active)
 
     def visibility(self,event):
+        """Request a fresh alignment after window visibility changes."""
         if event.widget is self.root or event.type == tk.EventType.FocusIn:
             self.last_sync = 0
 
     def toggle_dock(self):
+        """Change the player attachment only while the session is idle."""
         if self.shell.live.active or self.busy:
             return
         try:
@@ -579,12 +623,14 @@ class Companion:
             self.error(str(exc))
 
     def dock_error(self,exc):
+        """Present an alignment failure without hiding the rest of the application."""
         self.error(str(exc))
         self.dock.opening = None
         self.dock.hole.place_forget()
         self.dock.message = str(exc)
 
     def update_dock(self,active):
+        """Synchronize the companion and player and report their current relationship."""
         dock = self.dock
         try:
             if not active and (not dock.enabled or not dock.valid()) and self.root.winfo_viewable():
@@ -605,6 +651,7 @@ class Companion:
             else "Roblox moves independently. Select Dock player to link it again."))
 
     def tick(self):
+        """Run one scheduled GUI refresh and arrange the next one."""
         if self.closing:
             return
         try:
@@ -615,6 +662,7 @@ class Companion:
         self.root.after(120,self.tick)
 
     def begin_live(self):
+        """Replace editable controls with status and a stop button while a worker runs."""
         self.live.place(x=0,y=0,width=358,height=552)
         self.live.lift()
         self.action.config(text="Running…",state="disabled")
@@ -623,6 +671,9 @@ class Companion:
         self.was_live = True
 
     def refresh(self):
+        """Drain queued messages, update elapsed time and follow pending window moves."""
+        # Process messages in bounded batches. A busy log should not prevent Tk from
+        # handling the Stop button, a drag or the next redraw.
         for _ in range(60):
             if self.events.empty():
                 break
@@ -666,6 +717,7 @@ class Companion:
             self.last_sync = now
 
     def close(self):
+        """Finish pending edits and request cancellation before destroying the window."""
         if self.closing:
             return
         if self.priority.dirty and not self.priority.apply():
@@ -679,6 +731,7 @@ class Companion:
         self.finish()
 
     def finish(self):
+        """Wait for worker cleanup without freezing Tk, then release application resources."""
         if self.shell.live.active:
             self.say("Stopping the run and finishing any recording…")
             self.root.after(100,self.finish)
@@ -694,6 +747,7 @@ class Companion:
 
 
 def run_gui(shell,*,detached=False):
+    """Create the platform window adapter and run the Tk event loop."""
     api = Native() if os.name == "nt" else None
     root = tk.Tk()
     ui = Companion(root,shell,api,detached=detached)

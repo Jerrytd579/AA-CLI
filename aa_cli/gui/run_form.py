@@ -5,16 +5,19 @@ from tkinter import ttk
 from .appearance import BG, PANEL, FIELD, EDGE, TEXT, MUTED, LILAC, TINT, MINT, MONO
 from .appearance import button, label, entry, font
 from .model import ACTIONS, MODES, PARTIES, catalog, command
+from aa_cli.config.commands import SOLO_MODES
 
 
 class RunForm(tk.Frame):
+    """Collect route options and display the exact line the shell will receive."""
     def __init__(self, parent, levels, show_priority):
+        """Initialize the mode defaults and bind widget changes to the command preview."""
         super().__init__(parent,bg=PANEL)
         self.levels = levels
         self.catalog = catalog(levels)
         self.mode = "infinite"
         self.action = "Once"
-        self.solo = {"summer":"Default","infinite":"Solo","story":"Solo","legend":"Solo","stadium":"Solo",
+        self.solo = {"summer":"Default", **dict.fromkeys(SOLO_MODES, "Solo"),
                      **dict.fromkeys(("raid","portal","challenge","daily","mansion","misty"),"Default")}
         self.wave = tk.StringVar(self)
         self.keys = tk.StringVar(self, "1")
@@ -61,6 +64,7 @@ class RunForm(tk.Frame):
         self.change_mode()
 
     def combo(self,text,x,y,w,fn):
+        """Create a labeled dropdown with a single selection callback."""
         holder = tk.Frame(self,bg=PANEL)
         holder.place(x=x,y=y,width=w,height=64)
         lbl = label(holder,text,13,MUTED,True)
@@ -72,6 +76,7 @@ class RunForm(tk.Frame):
         return cb
 
     def select_action(self,action):
+        """Switch between one run, repeat or recording and rebuild the preview."""
         self.action = action
         if action == "Repeat":
             self.time_label.place(x=145,y=0)
@@ -85,6 +90,7 @@ class RunForm(tk.Frame):
         self.update_preview()
 
     def change_mode(self):
+        """Repopulate the available stages and remember the selection for each mode."""
         self.mode = list(MODES)[self.mode_box.current()]
         choices = self.catalog[self.mode]
         self.stage.configure(values=tuple(choices))
@@ -92,10 +98,12 @@ class RunForm(tk.Frame):
         self.change_stage()
 
     def change_party(self,name):
+        """Save a party choice for the current mode and update incompatible controls."""
         self.solo[self.mode] = name
         self.options()
 
     def change_stage(self):
+        """Offer only the acts in the selected stage, hiding the act field when unnecessary."""
         stage = self.stage.get()
         self.stages[self.mode] = stage
         acts = self.catalog[self.mode][stage]
@@ -111,18 +119,22 @@ class RunForm(tk.Frame):
         self.options()
 
     def options(self):
+        """Rebuild the controls that belong to the current mode and party."""
         mode = self.mode
         self.lobby.place_forget()
         self.extra.place_forget()
         for child in self.extra.winfo_children():
             child.destroy()
+        # Hidden fields can still hold old values when switching modes. Both this layout
+        # and model.command filter them so a stale wave cutoff cannot leak into a different
+        # run.
         wave = mode=="infinite" and self.solo[mode]!="Multiplayer"
         keys = self.route()=="dungeon"
         if mode in self.solo:
             width = 218 if wave or mode=="stadium" else 318
             self.lobby.place(x=0,y=149,width=width,height=64)
             self.party_title.config(text="Lobby")
-            choices = PARTIES if mode in ("infinite","story","legend","stadium") else ("Default","Multiplayer")
+            choices = PARTIES if mode in SOLO_MODES else ("Default","Multiplayer")
             for widget in self.party_buttons.values():
                 widget.place_forget()
             widths = (61,49,100) if width==218 else ((94,84,132) if len(choices)==3 else (145,169))
@@ -157,13 +169,16 @@ class RunForm(tk.Frame):
         self.select_action(self.action)
 
     def toggle_hordes(self):
+        """Change the Stadium option and refresh the command text."""
         self.hordes = not self.hordes
         self.options()
 
     def route(self):
+        """Look up the exact route string by mode, stage and act."""
         return self.catalog[self.mode][self.stage.get()][self.act.get()]
 
     def update_preview(self,*_):
+        """Recompute the command and accompanying guidance on every relevant change."""
         route = self.route()
         party = self.solo.get(self.mode,"Default")
         self.line.config(text=command(route,self.action,party,self.wave.get(),self.keys.get(),self.hordes))
@@ -195,6 +210,7 @@ class RunForm(tk.Frame):
         self.info.config(text=message)
 
     def set_plan(self,plan):
+        """Summarize the current upgrade order on the priority editor button."""
         detail = "Auto" if not plan.upgrades else "  ›  ".join(map(str,plan.upgrades))
         if plan.focus:
             detail = "Focus   " + detail

@@ -18,15 +18,18 @@ MONO = "Consolas"
 
 
 def font(px=14, bold=False):
+    """Return a pixel-sized font for the fixed-size controls."""
     return ("Segoe UI Semibold" if bold else "Segoe UI", -px)
 
 
 def label(parent, text, size=14, color=TEXT, bold=False, **opts):
+    """Match a text label to its parent background."""
     return tk.Label(parent, text=text, bg=parent["bg"], fg=color, font=font(size, bold),
                     anchor="w", padx=0, pady=0, bd=0, **opts)
 
 
 def button(parent, text, command, bg=FIELD, fg=TEXT, size=14):
+    """Create a styled action button and bind its callback."""
     b = tk.Button(parent, text=text, font=font(size, True), fg=fg, bg=bg, bd=0,
                   disabledforeground=MUTED, command=command, relief="flat", cursor="hand2",
                   activebackground=TINT if bg != LILAC else "#cebdff",
@@ -37,12 +40,14 @@ def button(parent, text, command, bg=FIELD, fg=TEXT, size=14):
 
 
 def entry(parent, var, **options):
+    """Bind an editable field to its Tk variable."""
     return tk.Entry(parent, textvariable=var, bg=FIELD, fg=TEXT, insertbackground=LILAC,
                     bd=0, highlightthickness=1, highlightbackground=EDGE, highlightcolor=LILAC,
                     selectbackground=TINT, selectforeground=TEXT, font=font(14), **options)
 
 
 def setup(root):
+    """Apply colors to dropdowns and list boxes for this window."""
     style = ttk.Style(root)
     style.theme_use("clam")
     style.configure("TCombobox", padding=(9, 5), fieldbackground=FIELD, background=FIELD,
@@ -60,6 +65,7 @@ def setup(root):
 
 
 def logo(canvas):
+    """Draw the window emblem from filled polygons."""
     for points, color in [((0,32,16,2,21,11,10,32), LILAC),
                           ((14,32,28,2,43,32,33,32,28,20,23,32), MINT)]:
         canvas.create_polygon(*points, fill=color)
@@ -71,6 +77,7 @@ def landscape(c, w, h):
     line, poly, oval = c.create_line, c.create_polygon, c.create_oval
     horizon = int(h*.695)
     def gradient(top, bottom, a, b):
+        """Interpolate colors one horizontal line at a time."""
         for y in range(top, bottom):
             k = (y-top)/(bottom-top)
             rgb = [round(x*(1-k)+z*k) for x,z in zip(a,b)]
@@ -107,6 +114,7 @@ def landscape(c, w, h):
         line(a,b,a+rng.randint(4,46),b,fill=rng.choice(("#7873ba","#575798","#494988")) if b<horizon+38 else "#363963")
     # A distant gate and two pine-covered banks.
     def pine(a,b,height,color):
+        """Draw a tree silhouette at the requested size and position."""
         line(a,b,a,b-height,fill=color,width=2)
         for j in range(6):
             t = b-height+j*height*.126
