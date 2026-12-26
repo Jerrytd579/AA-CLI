@@ -183,14 +183,16 @@ The project uses Python, Tkinter, Pillow, NumPy, prompt_toolkit, and RapidOCR on
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 .\.venv\Scripts\python.exe -m aa_cli --gui
-.\.venv\Scripts\python.exe -m unittest discover -s tests -q
+.\.venv\Scripts\python.exe -m unittest discover -s tests -t . -q
 ```
+
+Tests mirror the application packages. For example, run `python -m unittest tests.storage.test_recording` to check recording and replay. Reusable images and simulated input devices live in [tests/support](tests/support).
 
 The public suite includes generated simulator images. Tests that depend on local gameplay captures are skipped when the private capture pack is absent. To run the optional Windows docking test with a temporary stand-in window, close the macro first and run the following in PowerShell.
 
 ```powershell
 $env:AA_TEST_UI = "1"
-.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_gui_desktop.py -v
+.\.venv\Scripts\python.exe -m unittest tests.gui.test_gui_desktop -v
 Remove-Item Env:AA_TEST_UI
 ```
 
