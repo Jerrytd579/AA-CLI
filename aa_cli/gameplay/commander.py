@@ -7,11 +7,10 @@ press on a monotonic clock. After all four are enabled the game handles
 the later casts. There is no second worker competing for the mouse.
 """
 
-from math import dist
-
 import numpy as np
 
-from aa_cli.config.fixed import SIZE, normalized
+from aa_cli.config.fixed import MIN_TOWER_GAP, PIXEL_EPSILON, SIZE, normalized
+from aa_cli.config.fixed import reference_distance as distance
 from aa_cli.vision.text import key
 
 # +6.4% SPA: 60 s * 1.064 = 63.84 s. Buff lasts 30 s, cap 100%.
@@ -24,9 +23,9 @@ MAX_SPAN = 110  # conservative diameter in the normalized 800 x 600 view
 AUTO = normalized((305, 270))
 
 
-def distance(a, b):
-    """Measure the straight-line separation of two relative points in reference pixels."""
-    return dist((800 * a[0], 600 * a[1]), (800 * b[0], 600 * b[1]))
+def fits_cluster(a, b):
+    """Check that two proposed supports have room and can still reach each other."""
+    return MIN_TOWER_GAP - PIXEL_EPSILON <= distance(a, b) <= MAX_SPAN + PIXEL_EPSILON
 
 
 def cluster_options(candidates, remaining):
@@ -44,15 +43,13 @@ def cluster_options(candidates, remaining):
         for i, point in enumerate(pool):
             if len(pool) - i < count:
                 break
-            if count == 1 or fits(
-                [q for q in pool[i + 1 :] if 22 <= distance(point, q) <= MAX_SPAN], count - 1
-            ):
+            if count == 1 or fits([q for q in pool[i + 1 :] if fits_cluster(point, q)], count - 1):
                 return True
         return False
 
     viable = []
     for p in candidates:
-        around = [q for q in candidates if 22 <= distance(p, q) <= MAX_SPAN]
+        around = [q for q in candidates if fits_cluster(p, q)]
         if fits(around, remaining):
             viable.append(p)
     return viable or candidates
@@ -288,7 +285,7 @@ class SupportChain:
             return
         # Check every pair. Being close to the first tower does not guarantee that towers
         # on opposite sides are close to each other.
-        if any(distance(a.point, b.point) > MAX_SPAN for a in group for b in group):
+        if any(distance(a.point, b.point) > MAX_SPAN + PIXEL_EPSILON for a in group for b in group):
             self.status = f"{self.name} group too spread out. Auto withheld"
             return
         self.group = tuple(group)

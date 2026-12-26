@@ -6,7 +6,8 @@ from unittest.mock import MagicMock, patch
 
 from PIL import Image, ImageDraw
 
-from aa_cli.gameplay.commander import ACTIVATION_OFFSETS, AUTO, MAX_SPAN, auto_state, distance
+from aa_cli.config.fixed import reference_distance as distance
+from aa_cli.gameplay.commander import ACTIVATION_OFFSETS, AUTO, MAX_SPAN, auto_state
 from aa_cli.gameplay.direct import ability_on_panel
 from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.roster import printed_unit

@@ -7,11 +7,9 @@ When proof arrives late, reconcile_click() checks the previous attempt
 before another click can accidentally spend currency twice.
 """
 
-from math import cos, dist, radians, sin
-
 from PIL import Image
 
-from aa_cli.config.fixed import SIZE, hotbar_center, normalized
+from aa_cli.config.fixed import SIZE, hotbar_center, reference_distance
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite
 from aa_cli.gameplay.squad import currency_slots
@@ -31,7 +29,7 @@ from aa_cli.vision.signals import (
     tower_close_visible,
 )
 
-from .commander import MAX_SPAN, distance
+from . import sites
 from .squad import Tower, Unit, terrain_restriction
 
 # Changes in this strip of gold digits indicate that income may have arrived.
@@ -148,219 +146,48 @@ class PlacementMixin:
         return self.visual_mode and bool(self.units.get(slot, Unit()).rotation)
 
     def next_site(self, slot, blocked=frozenset()):
-        """Rank usable sites by terrain, road coverage, overlap and nearby allies."""
+        """Choose a site for the current preview, keeping retries separate from ranking."""
         unit = self.units.get(slot, Unit())
-        rejected = self.rejected[slot]
-        # Hill-only units need a platform from the placement highlight. A useful patch of
-        # ordinary ground beside the road cannot satisfy that requirement.
+        # A hill-only unit must have a verified platform. Stadium ground
+        # defenders can still use other sites if the central pads are full.
         if self.visual_mode and unit.terrain == "hill":
-            pads = [
-                p
-                for p in self.platforms.get(slot, ())
-                if p not in self.used
-                and p not in rejected
-                and p not in blocked
-                and all(distance(p, q) >= 22 for q in self.used)
-            ]
-            if not pads:
-                return None
-            if self.level == "Heaven's Stadium Climb":
-                from aa_cli.modes.stadium import defend_center
-
-                return defend_center(pads, self.manager.towers)
-            if self.coverage:
-                return self.coverage.best(pads)
-            return min(pads, key=lambda p: min((distance(p, q) for q in self.used), default=0))
+            return sites.platform_site(self, slot, blocked)
         if self.level == "Heaven's Stadium Climb" and not unit.support:
-            from aa_cli.modes.stadium import defend_center
+            pad = sites.platform_site(self, slot, blocked, central_only=True)
+            if pad is not None:
+                return pad
 
-            pads = [
-                p
-                for p in self.platforms.get(slot, ())
-                if p not in self.used
-                and p not in rejected
-                and p not in blocked
-                and 175 <= p[0] * 800 <= 580
-                and 145 <= p[1] * 600 <= 435
-                and all(distance(p, q) >= 22 for q in self.used)
-            ]
-            if pads:
-                return defend_center(pads, self.manager.towers)
+        rotation = self.rotation_slot(slot)
         if (
             self.visual_mode
-            and self.placement_stalls[slot] >= 5
-            and not self.rotation_slot(slot)
+            and self.placement_stalls[slot] >= sites.EXPLORE_AFTER
+            and not rotation
             and not unit.support
         ):
-            # A silent preview failure must not keep selecting the same
-            # highest-ranked cluster. Explore distinct terrain candidates.
-            # Spread probes across previously unexplored open patches.
-            fresh = [
-                p
-                for p in self.extra_sites.get(slot, ())
-                if p not in blocked
-                and p not in rejected
-                and p not in self.used
-                and p not in self.crowded_sites
-                and all(distance(p, q) >= 28 for q in self.used)
-            ]
-            if self.coverage:
-                fresh = self.coverage.near_lane(fresh)
-            if fresh:
-                tried = set(blocked) | rejected | self.crowded_sites
-                if tried:
-                    return max(fresh, key=lambda p: min(85, min(distance(p, q) for q in tried)))
-                return fresh[(self.placement_stalls[slot] - 5) % len(fresh)]
-            pool = list(dict.fromkeys(self.sites + (self.hills if unit.terrain == "unknown" else [])))
-            pool = [p for p in pool if p not in self.used and p not in rejected and p not in blocked]
-            if self.coverage:
-                pool = self.coverage.near_lane(pool)
-            if pool:
+            fresh = sites.explore_site(self, slot, unit, blocked)
+            if fresh is not None:
+                return fresh
 
-                def separation_from_towers(p):
-                    """Measure available space around a possible extra placement."""
-                    return min((distance(p, t.point) for t in self.manager.towers), default=110)
-
-                pool.sort(key=lambda p: (p in self.crowded_sites, separation_from_towers(p) < 30))
-                # Visit the whole pool before revisiting the first site.
-                return pool[(self.placement_stalls[slot] - 5) % len(pool)]
-        # Silent preview failures do not populate rejected. Alternate terrain
-        # probes for unknown units after repeated failures as well.
-        probe_hills = (
-            self.visual_mode
-            and unit.terrain == "unknown"
-            and self.placement_stalls[slot] >= 5
-            and (self.placement_stalls[slot] // 5) % 2 == 1
-        )
-        use_hills = (
-            unit.terrain == "hill" or probe_hills or (unit.terrain == "unknown" and len(rejected) % 2)
-        )
-        primary = self.hills if use_hills and (self.hills or unit.terrain == "hill") else self.sites
-        if self.rotation_slot(slot) and self.placed[slot]:
-            points = [t.point for t in self.manager.towers if t.slot == slot]
-            primary = [p for p in self.sites if all(22 <= distance(p, q) <= MAX_SPAN for q in points)]
-            if not primary:
-                raise NoPlacementSite(f"No sites within the {unit.name} cluster")
-        candidates = [p for p in primary if p not in self.used and p not in rejected and p not in blocked]
-        if not candidates and unit.terrain in ("unknown", "hybrid") and not self.rotation_slot(slot):
-            candidates = [
-                p
-                for p in self.hills + self.sites
-                if p not in self.used and p not in rejected and p not in blocked
-            ]
+        primary, use_hills = sites.terrain_sites(self, slot, unit)
+        group = []
+        if rotation and self.placed[slot]:
+            primary, group = sites.group_sites(self, slot, unit)
+        candidates = sites.available(self, slot, primary, blocked)
+        if not candidates and unit.terrain in ("unknown", "hybrid") and not rotation:
+            candidates = sites.available(self, slot, self.hills + self.sites, blocked)
         if not candidates and blocked:
             return None
-        if not candidates and self.visual_mode and rejected:
-            # Terrain overlays and crowding can change. Revisit the rejected
-            # sites only after a full pass, never a confirmed occupied point.
+        if not candidates and self.visual_mode and self.rejected[slot]:
+            # A temporary overlay can hide legal sites. Clear rejections
+            # after a full pass while keeping every confirmed tower occupied.
             self.note(f"Slot {slot} | retrying placement sites")
             self.wait(0.45)
-            rejected.clear()
-            candidates = [p for p in primary if p not in self.used]
+            self.rejected[slot].clear()
+            candidates = sites.available(self, slot, primary, blocked)
         if not candidates:
             raise NoPlacementSite(f"Slot {slot} has no unused sites left. Upgrades withheld.")
 
-        def separation(p, q):
-            """Measure between normalized sites using the reference image proportions."""
-            return dist((p[0] * 800, p[1] * 600), (q[0] * 800, q[1] * 600))
-
-        if self.visual_mode and self.used:
-            spaced = [p for p in candidates if all(separation(p, q) >= 22 for q in self.used)]
-            candidates = spaced or candidates
-            # Repeated silent misses at the same point on different cards
-            # waste a placement attempt. Prefer other valid neighbors.
-            candidates = [p for p in candidates if p not in self.crowded_sites] or candidates
-            if self.placement_stalls[slot] >= 2 and self.crowded_sites:
-                # A neighboring grid cell may still lie on the same blocked footprint.
-                clear = [p for p in candidates if all(separation(p, q) >= 20 for q in self.crowded_sites)]
-                candidates = clear or candidates
-        if self.visual_mode and self.rotation_slot(slot):
-            from .commander import cluster_options
-
-            candidates = cluster_options(candidates, 3 - self.placed[slot])
-            # The selected-unit chevron appears above the unit. Keep it
-            # clear of the fixed ability switch where the cluster permits.
-            clear = [p for p in candidates if not (276 <= 800 * p[0] <= 363 and 248 <= 600 * p[1] <= 312)]
-            candidates = clear or candidates
-        if self.coverage and not unit.support:
-            candidates = self.coverage.near_lane(candidates)
-            # Leave enough space to reselect income towers individually.
-            # Do not expand beyond the preferred lane band to do so.
-            if self.visual_mode and unit.name in ("C.E.O.", "Bulby") and self.used:
-                clear = [p for p in candidates if all(separation(p, q) >= 38 for q in self.used)]
-                candidates = clear or candidates
-        highlights = [p for p in self.platforms.get(slot, ()) if p in candidates]
-        if self.rotation_slot(slot) and self.placed[slot]:
-            return min(
-                candidates,
-                key=lambda p: (max(distance(p, q) for q in points), sum(distance(p, q) for q in points)),
-            )
-        if unit.rotation == "magic" and self.manager.towers:
-            income = currency_slots(self.units)
-            damage = [
-                t.point
-                for t in self.manager.towers
-                if t.slot not in income and not self.units[t.slot].support
-            ]
-            if damage:
-                # Anchor on the damage group before considering highlighted
-                # terrain, which can be on the opposite side of the map.
-                return min(
-                    candidates,
-                    key=lambda p: (
-                        sum(min(distance(p, q), MAX_SPAN) for q in damage),
-                        min(distance(p, q) for q in damage),
-                    ),
-                )
-        if unit.support and self.manager.towers:
-            allies = [t.point for t in self.manager.towers if not self.units[t.slot].support]
-            if allies:
-                nearby = [p for p in candidates if min(separation(p, q) for q in allies) <= 145]
-                if nearby:
-                    candidates = nearby
-                    highlights = [p for p in highlights if p in nearby]
-        if self.level == "Heaven's Stadium Climb" and not unit.support:
-            from aa_cli.modes.stadium import defend_center
-
-            return defend_center(candidates, self.manager.towers)
-        if highlights:
-            candidates = highlights
-        elif not use_hills and slot in self.extra_sites:
-            available = set(candidates)
-            choices = [p for p in self.extra_sites[slot] if p in available]
-            # Stay near the group while giving the clearest patches a turn.
-            candidates = choices[:6] or candidates
-        if unit.support:
-            group = [t.point for t in self.manager.towers if self.units[t.slot].support == unit.support]
-            allies = group or [t.point for t in self.manager.towers]
-            if allies:
-                return min(
-                    candidates,
-                    key=lambda p: (
-                        max(separation(p, q) for q in allies),
-                        sum(separation(p, q) for q in allies),
-                    ),
-                )
-        if self.visual_mode and self.manager.towers:
-            # Points are normalized to 800 x 600. Preserve terrain, preview
-            # exclusions and lane coverage while growing from proven sites.
-            def neighbors(p):
-                """Count nearby copies of this unit first, then all nearby allies."""
-                close = [t for t in self.manager.towers if separation(p, t.point) <= 76]
-                return sum(t.slot == slot for t in close), len(close)
-
-            scores = {p: neighbors(p) for p in candidates}
-            best = max(scores.values())
-            if best[1]:
-                candidates = [p for p in candidates if scores[p] == best]
-
-                def nearest(p):
-                    """Find the distance to the closest confirmed tower for a clustering tie."""
-                    return min(separation(p, t.point) for t in self.manager.towers)
-
-                radius = min(map(nearest, candidates)) + 14
-                candidates = sorted((p for p in candidates if nearest(p) <= radius), key=nearest)
-        return self.coverage.best(candidates) if self.coverage and not unit.support else candidates[0]
+        return sites.rank_site(self, slot, unit, candidates, use_hills=use_hills, group=group)
 
     def refusal(self, slot, site, feedback, *, counter_limit=None):
         """Distinguish a full slot, unsuitable ground and a temporary lack of currency."""
@@ -599,7 +426,7 @@ class PlacementMixin:
                             pads = fresh
                             self.wait(0.09)
                             fresh = highlighted_sites(before, self.desktop.capture())
-                        pads = [p for p in fresh if any(distance(p, q) <= 16 for q in pads)]
+                        pads = [p for p in fresh if any(reference_distance(p, q) <= 16 for q in pads)]
                     if self.level == "Heaven's Stadium Climb":
                         pads = [p for p in pads if 175 <= p[0] * 800 <= 580 and 145 <= p[1] * 600 <= 435]
                     self.platforms[slot] = pads
@@ -796,17 +623,8 @@ class PlacementMixin:
         ):
             # A sparse fallback grid can run out of neighbors quickly.
             # Extend only this grid. Mapped playfields use ranked lane edges.
-            for angle in range(0, 360, 45):
-                x = 800 * site[0] + 38 * cos(radians(angle))
-                y = 600 * site[1] + 38 * sin(radians(angle))
-                point = normalized((x, y))
-                if (
-                    165 < x < 635
-                    and 153 < y < 425
-                    and all(dist((x, y), (a * 800, b * 600)) > 18 for a, b in self.sites)
-                ):
-                    self.sites.append(point)
-                    self.hills.append(point)
+            added = sites.extend_around(self.sites, site, radii=(38,), angle_step=45, gap=18)
+            self.hills.extend(added)
         self.mark_setup("First placement")
         if self.coverage and not self.units.get(slot, Unit()).support:
             self.coverage.confirm(site)
@@ -818,13 +636,7 @@ class PlacementMixin:
         if self.rotation_slot(slot):
             if self.placed[slot] == 1:
                 # Seed nearby terrain probes even on sparse lane maps.
-                for radius in (32, 54, 78, 102):
-                    for angle in range(0, 360, 30):
-                        x = site[0] * 800 + radius * cos(radians(angle))
-                        y = site[1] * 600 + radius * sin(radians(angle))
-                        p = normalized((x, y))
-                        if 165 < x < 635 and 153 < y < 425 and all(distance(p, q) > 14 for q in self.sites):
-                            self.sites.append(p)
+                sites.extend_around(self.sites, site, radii=(32, 54, 78, 102), angle_step=30, gap=14)
             if self.placed[slot] == 4:
                 self.commander_targets.add(slot)
             if not self.placements_only:

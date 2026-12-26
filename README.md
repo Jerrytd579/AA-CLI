@@ -205,7 +205,7 @@ Remove-Item Env:AA_TEST_UI
 | Window alignment and input | [dock.py](aa_cli/desktop/dock.py), [driver.py](aa_cli/desktop/driver.py), [viewport.py](aa_cli/desktop/viewport.py) |
 | Reading the game | [reading.py](aa_cli/vision/reading.py), [field.py](aa_cli/vision/field.py), [board.py](aa_cli/vision/board.py) |
 | Match lifecycle | [session.py](aa_cli/gameplay/session.py), [live.py](aa_cli/gameplay/live.py), [journey.py](aa_cli/navigation/journey.py), [results.py](aa_cli/navigation/results.py) |
-| Live placement and upgrades | [placement.py](aa_cli/gameplay/placement.py), [preview.py](aa_cli/vision/preview.py), [direct.py](aa_cli/gameplay/direct.py) |
+| Live placement and upgrades | [placement.py](aa_cli/gameplay/placement.py), [sites.py](aa_cli/gameplay/sites.py), [preview.py](aa_cli/vision/preview.py), [direct.py](aa_cli/gameplay/direct.py) |
 | Offline simulator | [simulation.py](aa_cli/offline/simulation.py), [placement.py](aa_cli/offline/placement.py) |
 | Priorities and abilities | [plan.py](aa_cli/config/plan.py), [commander.py](aa_cli/gameplay/commander.py), [ritual.py](aa_cli/gameplay/ritual.py) |
 | Event logic | [summer.py](aa_cli/modes/summer.py), [Dungeon](aa_cli/modes/dungeon/run.py), [misty.py](aa_cli/modes/misty.py) |

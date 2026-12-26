@@ -5,7 +5,12 @@ start at its top left, with x increasing to the right and y down. For example
 (400, 300) is the center. The desktop layer handles actual monitor pixels.
 """
 
+from math import dist
+
 SIZE = (800, 600)
+# Keep adjacent towers far enough apart to select them individually.
+# Both site ranking and the four-support layout use this reference distance.
+MIN_TOWER_GAP = 22
 PLAY = (86, 297)
 REGULAR = (530, 325)
 SELECT = (400, 438)
@@ -72,12 +77,29 @@ def normalized(point):
 
 
 def reference_pixel(point):
-    """Return the nearest point in the 800 x 600 image for a crop or a distance.
+    """Return the nearest whole pixel in the 800 x 600 image for a crop or a marker.
 
     Use this inside a screen reader. Only the desktop driver can decide which
     physical pixel is clickable after applying monitor scaling and edge limits.
     """
     return round(point[0] * SIZE[0]), round(point[1] * SIZE[1])
+
+
+def reference_distance(a, b):
+    """Measure the gap between relative points while preserving fractions of a pixel.
+
+    One tenth of the screen is 80 pixels across but only 60 pixels down.
+    Scale the axes separately before measuring the straight-line distance.
+    Rounding the endpoints first could move an ally across a range limit.
+    """
+    width, height = SIZE
+    return dist((width * a[0], height * a[1]), (width * b[0], height * b[1]))
+
+
+# A round trip through fractions can turn 44 into 44.00000000000006.
+# Allow only this scale of error at inclusive placement boundaries.
+# Leave raw distances unchanged for ranking and stable tie-breaking.
+PIXEL_EPSILON = 1e-9
 
 
 def hotbar_center(slot):

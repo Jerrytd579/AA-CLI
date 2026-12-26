@@ -4,7 +4,7 @@ import unittest
 
 from PIL import Image
 
-from aa_cli.config.fixed import hotbar_center, normalized, reference_pixel
+from aa_cli.config.fixed import hotbar_center, normalized, reference_distance, reference_pixel
 from aa_cli.desktop.viewport import screen_point
 from aa_cli.vision.field import Card
 from aa_cli.vision.reading import same_reference_size
@@ -20,6 +20,15 @@ class CoordinateTests(unittest.TestCase):
                     self.assertEqual(card.slot, slot)
                     self.assertEqual(card.cost, cost)
                     self.assertEqual(reference_pixel((card.x, card.y)), (x, 543))
+
+    def test_distance_respects_aspect_ratio_and_keeps_fractional_pixels(self):
+        center = normalized((400, 300))
+        self.assertAlmostEqual(reference_distance(center, (0.6, 0.5)), 80)
+        self.assertAlmostEqual(reference_distance(center, (0.5, 0.6)), 60)
+        self.assertAlmostEqual(reference_distance(center, (0.6, 0.6)), 100)
+        self.assertAlmostEqual(reference_distance(center, normalized((421.8, 300))), 21.8)
+        self.assertAlmostEqual(reference_distance(center, normalized((444, 300))), 44)
+        self.assertGreater(reference_distance(center, normalized((444.001, 300))), 44)
 
     def test_reading_and_input_use_different_coordinate_spaces(self):
         # The screenshot origin is always (0, 0). This player's physical

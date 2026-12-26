@@ -4,8 +4,8 @@ import unittest
 from threading import Event
 from unittest.mock import MagicMock, patch
 
+from aa_cli.config.fixed import reference_distance as distance
 from aa_cli.gameplay import direct
-from aa_cli.gameplay.commander import distance
 from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.squad import Unit
 from aa_cli.vision.field import Card, Hud, MatchOver
