@@ -4,15 +4,15 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from aa_cli.live import Run
-from aa_cli.journey import claim_items, replay_match, replay_colors
-from aa_cli.field import Word
-from aa_cli.wave_goal import check_goal
+from aa_cli.gameplay.live import Run
+from aa_cli.navigation.journey import claim_items, replay_match, replay_colors
+from aa_cli.vision.field import Word
+from aa_cli.modes.wave_goal import check_goal
 
 
 class RepeatGuards(unittest.TestCase):
     def test_blue_map_does_not_count_as_lobby(self):
-        from aa_cli.journey import confirmed_lobby
+        from aa_cli.navigation.journey import confirmed_lobby
         frame = Image.new("RGB", (800,600), "cyan")
         reader = Mock()
         reader.line.return_value = ""
@@ -59,9 +59,9 @@ class RepeatGuards(unittest.TestCase):
                               clock=lambda:10, goal_next=0, goal_attempts=0, loss_sent=False,
                               wait=Mock(), desktop=Mock())
         obs = SimpleNamespace(panel=False, feedback=False, placement_hint=False)
-        with patch("aa_cli.wave_goal.vote",return_value=True) as vote, patch(
-                "aa_cli.wave_goal.gear_visible",return_value=True), patch(
-                "aa_cli.wave_goal.wave",side_effect=[50,51,50,51,51]):
+        with patch("aa_cli.modes.wave_goal.vote",return_value=True) as vote, patch(
+                "aa_cli.modes.wave_goal.gear_visible",return_value=True), patch(
+                "aa_cli.modes.wave_goal.wave",side_effect=[50,51,50,51,51]):
             self.assertFalse(check_goal(run,obs))
             run.wave_goal=50
             self.assertFalse(check_goal(run,obs))
@@ -77,8 +77,8 @@ class RepeatGuards(unittest.TestCase):
                               read=lambda: [], prestart=False)
         run.mode = "repeat"
         run.reader = type("Reader", (), {"line": Mock(return_value="")})()
-        with patch("aa_cli.journey.pair", return_value=(350, 105)), patch(
-                "aa_cli.journey.ballot", return_value=("start", None)):
+        with patch("aa_cli.navigation.journey.pair", return_value=(350, 105)), patch(
+                "aa_cli.navigation.journey.ballot", return_value=("start", None)):
             replay_match(run)
         self.assertTrue(run.prestart)
 

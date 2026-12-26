@@ -10,11 +10,11 @@ from unittest.mock import MagicMock, patch
 from PIL import ImageDraw
 from test_spawn import GEAR, game, panel
 
-from aa_cli.ballot import ballot, purpose, unchanged_ballot
-from aa_cli.field import Card, Hud, Word
-from aa_cli.journey import enter_match, vote_button
-from aa_cli.live import Run
-from aa_cli.spawn import (
+from aa_cli.vision.ballot import ballot, purpose, unchanged_ballot
+from aa_cli.vision.field import Card, Hud, Word
+from aa_cli.navigation.journey import enter_match, vote_button
+from aa_cli.gameplay.live import Run
+from aa_cli.navigation.spawn import (
     close_point,
     close_settings,
     fast_panel,
@@ -23,7 +23,7 @@ from aa_cli.spawn import (
     position_at_spawn,
     spawn_button,
 )
-from aa_cli.squad import Unit
+from aa_cli.gameplay.squad import Unit
 
 
 def prompt():
@@ -156,7 +156,7 @@ class Start(unittest.TestCase):
         r.setup_times = {"Camera": 1}
         r.desktop.confirmed_click.return_value = True
         with patch(
-            "aa_cli.live.time",
+            "aa_cli.gameplay.live.time",
             SimpleNamespace(monotonic=MagicMock(side_effect=[0.0, 0.2, 0.7, 1.0, 2.0, 3.0])),
         ):
             for _ in range(5):
@@ -242,11 +242,11 @@ class Start(unittest.TestCase):
         order = []
         r.desktop.top_down.side_effect = lambda: order.append("camera")
         r.board = MagicMock(side_effect=InterruptedError("end test"))
-        with patch("aa_cli.live.position_at_spawn", return_value=True):
+        with patch("aa_cli.gameplay.live.position_at_spawn", return_value=True):
             self.assertRaises(InterruptedError, r.play_field)
         self.assertEqual(order, ["camera"])
         self.assertIn("Camera", r.setup_times)
-        with patch("aa_cli.live.position_at_spawn", return_value=False):
+        with patch("aa_cli.gameplay.live.position_at_spawn", return_value=False):
             self.assertRaises(InterruptedError, r.play_field)
         r.desktop.top_down.assert_called_once()
 
@@ -288,7 +288,7 @@ class Start(unittest.TestCase):
         self.assertFalse(r.deferred)
 
     def test_focus_pause_resumes_visible_settings_without_reopening(self):
-        from aa_cli.desktop import WindowChanged
+        from aa_cli.desktop.driver import WindowChanged
 
         r = self.r
         r.recover_window = MagicMock()
@@ -305,7 +305,7 @@ class Start(unittest.TestCase):
         r.desktop.top_down.assert_called_once()
 
     def test_lost_focus_during_teleport_never_sends_it_twice(self):
-        from aa_cli.desktop import WindowChanged
+        from aa_cli.desktop.driver import WindowChanged
 
         r = self.r
         r.recover_window = MagicMock()
@@ -322,7 +322,7 @@ class Start(unittest.TestCase):
     def test_timing_markers_once_and_cleared_on_replay(self):
         r = self.r
         r.setup_start = 1.0
-        with patch("aa_cli.live.time", SimpleNamespace(monotonic=MagicMock(side_effect=[2.2, 3.3]))):
+        with patch("aa_cli.gameplay.live.time", SimpleNamespace(monotonic=MagicMock(side_effect=[2.2, 3.3]))):
             r.mark_setup("First card")
             r.mark_setup("First card")
             r.mark_setup("First placement")
@@ -440,7 +440,7 @@ class DismissSettings(unittest.TestCase):
         r.desktop.capture.side_effect = [game(), self.panel, game(), game(), fresh, fresh, fresh]
         r.read_hud = MagicMock()
         lane = {(x, 40) for x in range(20, 70)}
-        with patch("aa_cli.live.detect_board", return_value=([(0.4, 0.3)], [], lane, (100, 80))) as detect:
+        with patch("aa_cli.gameplay.live.detect_board", return_value=([(0.4, 0.3)], [], lane, (100, 80))) as detect:
             r.board()
         self.assertEqual(self.pressed, [self.X])
         self.assertTrue(all(f is fresh for f in detect.call_args.args[0]))

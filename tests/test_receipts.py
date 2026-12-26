@@ -9,12 +9,12 @@ from PIL import ImageDraw
 from test_match_start import Lines, game, prompt
 from test_order import Drawer
 
-from aa_cli.board import LaneCoverage
-from aa_cli.field import Card, Hud, Word, hud, placement_feedback, reported_limit
-from aa_cli.live import Run
-from aa_cli.overview import Row, currency_slots
-from aa_cli.signals import feedback_lines, horizon_visible, selection_count
-from aa_cli.squad import Unit
+from aa_cli.vision.board import LaneCoverage
+from aa_cli.vision.field import Card, Hud, Word, hud, placement_feedback, reported_limit
+from aa_cli.gameplay.live import Run
+from aa_cli.gameplay.overview import Row, currency_slots
+from aa_cli.vision.signals import feedback_lines, horizon_visible, selection_count
+from aa_cli.gameplay.squad import Unit
 
 LIMIT = "Cannot place more than 2 of this unit!"
 SITE = (0.42, 0.47)
@@ -64,7 +64,7 @@ class FieldChecks(unittest.TestCase):
         return frame
 
     def blizzard_run(self):
-        from aa_cli.squad import Tower
+        from aa_cli.gameplay.squad import Tower
         r=run()
         r.level="Summer Hunt"
         r.map_frame=self.blizzard("start")
@@ -94,7 +94,7 @@ class FieldChecks(unittest.TestCase):
         return r
 
     def test_otherworldly_plane_color_survives_blizzard_and_summons(self):
-        from aa_cli.pose import field_offset, _patch_offset
+        from aa_cli.vision.pose import field_offset, _patch_offset
         from PIL import ImageChops
         r = self.plane_run()
         self.assertIsNone(_patch_offset(r.map_frame, r.frame, "L"))
@@ -162,7 +162,7 @@ class FieldChecks(unittest.TestCase):
     def test_summer_obscured_until_four_button_results(self):
         from pathlib import Path
         from PIL import Image
-        from aa_cli.field import MatchOver, Reader
+        from aa_cli.vision.field import MatchOver, Reader
         r = self.plane_run()
         r.reader = Reader()
         with gameplay_image(Path(__file__).parent/"fixtures"/"summer-results.png") as image:
@@ -177,7 +177,7 @@ class FieldChecks(unittest.TestCase):
         r.desktop.top_down.assert_not_called()
 
     def test_blizzard_banner_and_zombie_range_are_not_motion(self):
-        from aa_cli.pose import field_offset
+        from aa_cli.vision.pose import field_offset
         r=self.blizzard_run()
         r.read=MagicMock()
         self.assertEqual(field_offset(r.map_frame,r.frame),(0,0))
@@ -189,7 +189,7 @@ class FieldChecks(unittest.TestCase):
 
     def test_translate_two_live_views_preserving_pending_counter(self):
         from PIL import ImageChops
-        from aa_cli.field import HudPending
+        from aa_cli.vision.field import HudPending
         r=self.blizzard_run()
         tower=r.manager.towers[0]
         hotbar=[(card.x,card.y) for card in r.initial]
@@ -242,8 +242,8 @@ class FieldChecks(unittest.TestCase):
 
     def test_recovery_rejects_moving_scene_and_off_field_tower(self):
         from PIL import ImageChops
-        from aa_cli.live import CameraMismatch
-        from aa_cli.pose import field_offset
+        from aa_cli.gameplay.live import CameraMismatch
+        from aa_cli.vision.pose import field_offset
         r=self.blizzard_run()
         self.assertIsNone(field_offset(r.map_frame,r.frame.rotate(3)))
         frames=iter(ImageChops.offset(r.frame,x,0) for x in (12,13,16,19))
@@ -257,7 +257,7 @@ class FieldChecks(unittest.TestCase):
         self.assertEqual(r.unresolved_click,(2,NEAR,(1,4)))
 
     def test_weather_and_summons_preserve_pending_receipt(self):
-        from aa_cli.pose import stable_patches
+        from aa_cli.vision.pose import stable_patches
         r = run()
         r.map_frame = self.snowy(1)
         r.unresolved_click = pending = (1,SITE,(0,1))
@@ -276,7 +276,7 @@ class FieldChecks(unittest.TestCase):
 
     def test_snowy_shift_still_blocks_saved_sites(self):
         from PIL import ImageChops
-        from aa_cli.live import CameraMismatch
+        from aa_cli.gameplay.live import CameraMismatch
         r = run()
         r.level = "Summer Hunt"
         r.map_frame = self.snowy(1)
@@ -294,7 +294,7 @@ class FieldChecks(unittest.TestCase):
         r.map_frame = self.snowy(1)
         r.frame = self.snowy(5)
         r.desktop.last_lobby_click = {"before":game()}
-        with patch("aa_cli.live.diagnostic",side_effect=["field.png","ref.png"]) as save:
+        with patch("aa_cli.gameplay.live.diagnostic",side_effect=["field.png","ref.png"]) as save:
             msg=r.click_report("Camera changed")
         self.assertIn("ref.png",msg)
         self.assertEqual([c.args[2] for c in save.call_args_list],
@@ -307,7 +307,7 @@ class FieldChecks(unittest.TestCase):
         r.unresolved_click = (1,SITE,(0,2))
         r.placement_stalls[1] = 5
         r.desktop.capture.return_value = r.frame
-        with patch("aa_cli.live.selection_count",return_value=(0,2)):
+        with patch("aa_cli.gameplay.live.selection_count",return_value=(0,2)):
             self.assertTrue(r.check_counter(1,NEAR,r.frame,r.frame))
         self.assertEqual(r.remaining_slots()[0],2)
         self.assertNotIn(1,r.capped)
@@ -335,7 +335,7 @@ class FieldChecks(unittest.TestCase):
         ImageDraw.Draw(selected).rectangle((286, 508, 320, 520), fill="red")
         r.desktop.capture.return_value = selected
         r.observe = MagicMock(side_effect=AssertionError("no map view required"))
-        with patch("aa_cli.live.selection_count", return_value=(4, 4)):
+        with patch("aa_cli.gameplay.live.selection_count", return_value=(4, 4)):
             self.assertIsNone(r.aim_preview(2, r.initial[1], SITE))
         self.assertEqual(r.reported_limits, {2: 4})
         self.assertFalse(r.manager.towers)
@@ -347,7 +347,7 @@ class FieldChecks(unittest.TestCase):
         selected = r.frame.copy()
         ImageDraw.Draw(selected).rectangle((286, 508, 320, 520), fill="red")
         r.desktop.capture.return_value = selected
-        with patch("aa_cli.live.selection_count", side_effect=[(4, 4), (3, 4), (4, 4)]):
+        with patch("aa_cli.gameplay.live.selection_count", side_effect=[(4, 4), (3, 4), (4, 4)]):
             self.assertFalse(r.check_counter(2, SITE, r.frame, selected))
             self.assertFalse(r.check_counter(2, SITE, selected, selected))
         self.assertFalse(r.capped)
@@ -371,7 +371,7 @@ class FieldChecks(unittest.TestCase):
         r = run()
         r.unresolved_click = (2, SITE, (1, 4))
         r.refusal(2, SITE, "funds")
-        with patch("aa_cli.live.selection_count", side_effect=[(1, 4), (2, 4)]):
+        with patch("aa_cli.gameplay.live.selection_count", side_effect=[(1, 4), (2, 4)]):
             self.assertFalse(r.check_counter(2, NEAR, r.frame, r.frame))
             self.assertFalse(r.used)
             self.assertFalse(r.check_counter(2, NEAR, r.frame, r.frame))
@@ -432,8 +432,8 @@ class FieldChecks(unittest.TestCase):
     def test_ballot_interrupt_does_not_consume_a_placement_site(self):
         from pathlib import Path
         from PIL import Image
-        from aa_cli.field import Reader
-        from aa_cli.live import BallotInterrupted
+        from aa_cli.vision.field import Reader
+        from aa_cli.gameplay.live import BallotInterrupted
         r=run()
         r.level="Summer Hunt"
         r.reader=Reader()
@@ -581,7 +581,7 @@ class VerifyPlacements(unittest.TestCase):
         selected = r.frame.copy()
         ImageDraw.Draw(selected).rectangle((413, 508, 449, 520), fill="red")
         self.d.capture = MagicMock(return_value=selected)
-        with patch("aa_cli.live.selection_count", return_value=(1, 1)):
+        with patch("aa_cli.gameplay.live.selection_count", return_value=(1, 1)):
             self.assertTrue(r.check_counter(4, NEAR, r.frame, selected))
         self.assertEqual(r.used, {SITE})
         self.assertEqual(r.capped, {4})
@@ -591,7 +591,7 @@ class VerifyPlacements(unittest.TestCase):
         r = self.r
         clean = Hud(None, r.initial, "", False)
         r.observe = MagicMock(return_value=clean)
-        with patch("aa_cli.live.persistent_unit", return_value=True):
+        with patch("aa_cli.gameplay.live.persistent_unit", return_value=True):
             r.confirm_attempt(4, r.initial[2], SITE, r.frame, clean)
         self.assertFalse(r.used)
         self.assertFalse(r.manager.towers)

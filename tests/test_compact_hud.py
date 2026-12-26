@@ -7,9 +7,9 @@ from unittest.mock import MagicMock
 import numpy as np
 from PIL import Image, ImageDraw
 
-from aa_cli.board import detect_board, enemy_lane
-from aa_cli.field import HudPending, MatchOver, Word
-from aa_cli.live import Run
+from aa_cli.vision.board import detect_board, enemy_lane
+from aa_cli.vision.field import HudPending, MatchOver, Word
+from aa_cli.gameplay.live import Run
 
 # Small synthetic numbers with independent raster variations. No player image.
 DIGITS = {
@@ -124,7 +124,7 @@ class CompactMatch(unittest.TestCase):
         self.run.desktop = MagicMock()
         self.run.desktop.capture.return_value = im
         self.run.reader.side_effect = [[], self.run.words]
-        from aa_cli.live import scene
+        from aa_cli.gameplay.live import scene
 
         self.run.reference = scene(im)
         self.assertEqual(self.run.observe().cash, 7650)

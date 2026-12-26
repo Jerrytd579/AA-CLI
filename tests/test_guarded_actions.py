@@ -11,9 +11,9 @@ from PIL import Image, ImageDraw
 from test_order import Drawer
 from test_window_recovery import hall_scene
 
-from aa_cli import ryn
-from aa_cli.field import Hud, MatchOver, Word
-from aa_cli.journey import (
+from aa_cli.vision import ryn
+from aa_cli.vision.field import Hud, MatchOver, Word
+from aa_cli.navigation.journey import (
     LobbyScan,
     click_play,
     lobby_read,
@@ -21,9 +21,9 @@ from aa_cli.journey import (
     require_clear,
     room_count,
 )
-from aa_cli.live import Run
-from aa_cli.overview import Row, upgrade_cost
-from aa_cli.squad import Manager, Tower, Unit, auto_button, panel_evidence, same_action
+from aa_cli.gameplay.live import Run
+from aa_cli.gameplay.overview import Row, upgrade_cost
+from aa_cli.gameplay.squad import Manager, Tower, Unit, auto_button, panel_evidence, same_action
 
 
 def setup_game(active=False):
@@ -119,7 +119,7 @@ class Purchases(unittest.TestCase):
         r.visual_mode = d.opened = True
         d.aim = d.nudge = MagicMock()
         r.overview.cash = MagicMock(side_effect=AssertionError("price-independent"))
-        with patch("aa_cli.overview.outlined_price", side_effect=AssertionError("no price")):
+        with patch("aa_cli.gameplay.overview.outlined_price", side_effect=AssertionError("no price")):
             self.assertTrue(r.overview.burst(Row(624, 217, 5, None), d.capture()))
             self.assertEqual(d.actions, [2, 2])
             self.assertFalse(r.overview.burst(Row(624, 217, 5, None), d.capture()))

@@ -13,9 +13,9 @@ from test_match_start import Lines
 from test_minimap import field
 
 from aa_cli.cli import words
-from aa_cli.field import Card, Hud, HudPending, hud, placement_feedback
-from aa_cli.live import Run
-from aa_cli.recording import (
+from aa_cli.vision.field import Card, Hud, HudPending, hud, placement_feedback
+from aa_cli.gameplay.live import Run
+from aa_cli.storage.recording import (
     FIRST,
     LAST,
     Playback,
@@ -24,8 +24,8 @@ from aa_cli.recording import (
     ReplayEnd,
     replay,
 )
-from aa_cli.settings import Settings
-from aa_cli.signals import FIELD, feedback_lines, field_visible
+from aa_cli.config.settings import Settings
+from aa_cli.vision.signals import FIELD, feedback_lines, field_visible
 
 LEVEL = "Planet Greenie Infinite"
 
@@ -48,9 +48,9 @@ class Screen:
 
 class ReplayTests(unittest.TestCase):
     def test_same_match_restore_remembers_max_per_position(self):
-        from aa_cli.direct import restore
-        from aa_cli.live import scene
-        from aa_cli.squad import Tower
+        from aa_cli.gameplay.direct import restore
+        from aa_cli.gameplay.live import scene
+        from aa_cli.gameplay.squad import Tower
 
         self.run.phase = "placing"
         reference = self.source.capture()
@@ -101,7 +101,7 @@ class ReplayTests(unittest.TestCase):
         self.source.capture()
         self.tape.event("click", ((0.82, 0.11),))
         path = self.tape.save("stopped")
-        with patch("aa_cli.live.Desktop", side_effect=AssertionError("real inputs forbidden")):
+        with patch("aa_cli.gameplay.live.Desktop", side_effect=AssertionError("real inputs forbidden")):
             text = replay(path, self.settings, Lines())
         self.assertIn("1 frames", text)
         self.assertIn("Difference at event 2", text)
@@ -114,7 +114,7 @@ class ReplayTests(unittest.TestCase):
         self.run.launched_match = True
         self.tape.field_start()
         path = self.tape.save("Stopped")
-        with patch("aa_cli.live.Desktop", side_effect=AssertionError("real inputs forbidden")):
+        with patch("aa_cli.gameplay.live.Desktop", side_effect=AssertionError("real inputs forbidden")):
             text = replay(path, self.settings, Lines())
         self.assertIn("End of contiguous recording", text)
         self.assertIn("Match checkpoint", text)
@@ -141,7 +141,7 @@ class ReplayTests(unittest.TestCase):
     def test_invalid_archive_never_falls_through_to_live_play(self):
         path = self.folder / "invalid.zip"
         path.write_bytes(b"no recording")
-        with patch("aa_cli.live.Desktop", side_effect=AssertionError("real inputs forbidden")):
+        with patch("aa_cli.gameplay.live.Desktop", side_effect=AssertionError("real inputs forbidden")):
             with self.assertRaisesRegex(ValueError, "Invalid"):
                 replay(path, self.settings, Lines())
 
@@ -192,8 +192,8 @@ class LiveFrameTests(unittest.TestCase):
         self.assertEqual(placement_feedback("Max Upgrade"), "")
 
     def test_split_red_badge_at_laptop_scale_needs_the_matching_ad(self):
-        from aa_cli.signals import invitation, invitation_hover
-        from aa_cli.viewport import analysis_frame
+        from aa_cli.vision.signals import invitation, invitation_hover
+        from aa_cli.desktop.viewport import analysis_frame
 
         img = Image.new("RGB", (800, 600), "#4a5cb1")
         dr = ImageDraw.Draw(img)
@@ -224,7 +224,7 @@ class LiveFrameTests(unittest.TestCase):
         self.assertEqual(drawer.actions, ["open", "off", 2, 2, 3, "on", "close"])
 
     def test_only_explicit_cap_text_can_supply_an_overview_count(self):
-        from aa_cli.field import Word, reported_limit
+        from aa_cli.vision.field import Word, reported_limit
 
         self.assertEqual(reported_limit([Word("You can only place 4 of this unit!", 0.5, 0.3)]), 4)
         self.assertIsNone(reported_limit([Word("Wave 4", 0.5, 0.2), Word("Max 3", 0.5, 0.4)]))

@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from aa_cli.challenge import action, challenges, lobby_button, room_action, walk_from_pad
-from aa_cli.field import MatchOver, Word
+from aa_cli.modes.challenge import action, challenges, lobby_button, room_action, walk_from_pad
+from aa_cli.vision.field import MatchOver, Word
 
 
 class Challenges(unittest.TestCase):
@@ -18,7 +18,7 @@ class Challenges(unittest.TestCase):
         self.mock("lobby_icons").return_value = True
 
     def mock(self, name):
-        p = patch("aa_cli.challenge." + name)
+        p = patch("aa_cli.modes.challenge." + name)
         self.addCleanup(p.stop)
         return p.start()
 
@@ -32,7 +32,7 @@ class Challenges(unittest.TestCase):
         self.run.wait.assert_not_called()
 
     def test_lost_camera_still_returns_and_reenters(self):
-        from aa_cli.live import CameraMismatch
+        from aa_cli.gameplay.live import CameraMismatch
         self.run.play_field.side_effect = CameraMismatch()
         self.mock("await_result").side_effect = MatchOver("Victory")
         with self.assertRaises(InterruptedError):

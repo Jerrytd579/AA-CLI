@@ -3,8 +3,8 @@ import threading
 import unittest
 from unittest.mock import Mock
 
-from aa_cli.live import Run, printed_unit
-from aa_cli.stadium import LEVEL, base_sites, defend_center, continue_climb, result_action
+from aa_cli.gameplay.live import Run, printed_unit
+from aa_cli.modes.stadium import LEVEL, base_sites, defend_center, continue_climb, result_action
 from PIL import Image
 
 
@@ -12,8 +12,8 @@ class StadiumTests(unittest.TestCase):
     def test_windsong_over_move(self):
         from pathlib import Path
         from PIL import Image
-        from aa_cli.field import Reader
-        from aa_cli.commander import switch_state, switch_offset
+        from aa_cli.vision.field import Reader
+        from aa_cli.gameplay.commander import switch_state, switch_offset
         run = Run(None, LEVEL, threading.Event())
         run.reader = Reader()
         run.visual_mode = True
@@ -48,14 +48,14 @@ class StadiumTests(unittest.TestCase):
 
     def test_windsong_arrow(self):
         from pathlib import Path
-        from aa_cli.commander import windsong_portrait
+        from aa_cli.gameplay.commander import windsong_portrait
         for name, expected in (("wind-arrow", True), ("wind-on", True), ("stadium-upgrade-hover", False)):
             with gameplay_image(Path(__file__).parents[1]/"reports"/(name + ".png")) as f:
                 self.assertEqual(windsong_portrait(f), expected)
 
     def test_stadium_upgrade_hover(self):
         from pathlib import Path
-        from aa_cli.direct import panel, upgrade_ready
+        from aa_cli.gameplay.direct import panel, upgrade_ready
         with gameplay_image(Path(__file__).parents[1]/"reports"/"stadium-gold.png") as f:
             self.assertTrue(panel(f) and upgrade_ready(f))
         with gameplay_image(Path(__file__).parents[1]/"reports"/"stadium-upgrade-hover.png") as f:
@@ -67,8 +67,8 @@ class StadiumTests(unittest.TestCase):
     def test_live_floor_six_hover(self):
         from pathlib import Path
         from PIL import Image
-        from aa_cli.field import Reader
-        from aa_cli.stadium import floor_number, screen
+        from aa_cli.vision.field import Reader
+        from aa_cli.modes.stadium import floor_number, screen
         reader = Reader()
         for state in ("plain", "old", "edge", "inside"):
             with gameplay_image(Path(__file__).parents[1]/"reports"/f"floor6-{state}.png") as f:
@@ -76,22 +76,22 @@ class StadiumTests(unittest.TestCase):
                 self.assertEqual(floor_number(reader, f), 6)
 
     def test_climb_button_missing_digit_needs_matching_heading_and_row(self):
-        from aa_cli.stadium import floor_number
-        from aa_cli.field import Word
+        from aa_cli.modes.stadium import floor_number
+        from aa_cli.vision.field import Word
         from unittest.mock import patch
         reader = Mock()
         reader.line.return_value = "Climb Floor"
         labels = [Word("Floor4(Climb)",303/800,228/600),
                   Word("climb:Floor4",203/800,255/600),
                   Word("ClimbFloor4",406/800,394/600)]
-        with patch("aa_cli.stadium.region_words", return_value=labels):
+        with patch("aa_cli.modes.stadium.region_words", return_value=labels):
             self.assertEqual(floor_number(reader,None),4)
             labels[1] = Word("climb:Floor5",203/800,255/600)
             self.assertIsNone(floor_number(reader,None))
 
     def test_every_team_finishes_placement_before_upgrading(self):
-        from aa_cli.direct import upgrade
-        from aa_cli.squad import Tower
+        from aa_cli.gameplay.direct import upgrade
+        from aa_cli.gameplay.squad import Tower
         from unittest.mock import patch
         for level in (LEVEL, "Shibuya District Infinite", "Walled City Act 1"):
             for slots in ((1,2,3,4,5,6), (2,4,5)):
@@ -101,7 +101,7 @@ class StadiumTests(unittest.TestCase):
                 run.capped.update(slots[:-1])
                 run.placement_stalls[slots[-1]] = 20
                 tower = Tower(slots[0],(.45,.55))
-                with patch("aa_cli.direct.select_panel", return_value=None) as select:
+                with patch("aa_cli.gameplay.direct.select_panel", return_value=None) as select:
                     run.phase = "placing"
                     upgrade(run,tower)
                     run.phase = "abilities"

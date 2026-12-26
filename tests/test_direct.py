@@ -4,14 +4,14 @@ from unittest.mock import MagicMock, patch
 
 from PIL import Image, ImageDraw
 
-from aa_cli.direct import CLOSE, UPGRADE, manage, upgrade, watch_match
-from aa_cli.squad import Tower, Unit
-from aa_cli.commander import CommanderChain
+from aa_cli.gameplay.direct import CLOSE, UPGRADE, manage, upgrade, watch_match
+from aa_cli.gameplay.squad import Tower, Unit
+from aa_cli.gameplay.commander import CommanderChain
 
 
 class Direct(unittest.TestCase):
     def test_fast_panel_checks_keep_slow_animation_budget(self):
-        from aa_cli.direct import select_panel, close_selected
+        from aa_cli.gameplay.direct import select_panel, close_selected
         from pathlib import Path
         hidden = Image.new("RGB", (800,600))
         with gameplay_image(Path(__file__).parents[1]/"reports"/"wind-on.png") as opened:
@@ -39,8 +39,8 @@ class Direct(unittest.TestCase):
         def visit(session, tower):
             visits.append(tower.point)
             tower.maxed = tower is not copies[1] or visits.count(tower.point) == 19
-        with patch("aa_cli.direct.upgrade", side_effect=visit), patch(
-                "aa_cli.direct.close_selected"), patch("aa_cli.direct.watch_match"):
+        with patch("aa_cli.gameplay.direct.upgrade", side_effect=visit), patch(
+                "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.watch_match"):
             manage(run)
         self.assertEqual(visits.count(copies[1].point), 19)
         self.assertEqual(visits[-1], (.5,.5))
@@ -54,10 +54,10 @@ class Direct(unittest.TestCase):
         tower = Tower(2, (.4,.4))
         run.manager.towers = [tower, Tower(2, (.45,.4))]
         run.reader.line.return_value = "Dark Mage"
-        with patch("aa_cli.direct.panel", return_value=True), patch(
-                "aa_cli.direct.close_selected"), patch("aa_cli.direct.ability_on_panel"), patch(
-                "aa_cli.direct.upgrade_ready", return_value=False), patch(
-                "aa_cli.direct.maximum", side_effect=[True,False,True,True]):
+        with patch("aa_cli.gameplay.direct.panel", return_value=True), patch(
+                "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.ability_on_panel"), patch(
+                "aa_cli.gameplay.direct.upgrade_ready", return_value=False), patch(
+                "aa_cli.gameplay.direct.maximum", side_effect=[True,False,True,True]):
             for expected in (False,False,False,True):
                 upgrade(run, tower)
                 self.assertEqual(tower.maxed, expected)
@@ -70,14 +70,14 @@ class Direct(unittest.TestCase):
             run = MagicMock()
             run.units = {6: Unit()}
             run.reader.line.return_value = title
-            with patch("aa_cli.direct.select_panel"), patch("aa_cli.direct.close_selected") as close:
+            with patch("aa_cli.gameplay.direct.select_panel"), patch("aa_cli.gameplay.direct.close_selected") as close:
                 upgrade(run, Tower(6, (.4,.5)))
                 close.assert_called_once()
                 run.desktop.confirmed_click.assert_not_called()
 
     def test_both_buff_units_wait_for_all_other_copies(self):
-        from aa_cli.plan import Plan
-        from aa_cli.commander import SupportSchedule
+        from aa_cli.config.plan import Plan
+        from aa_cli.gameplay.commander import SupportSchedule
         run = MagicMock()
         run.plan = Plan(upgrades=(1,5,4,3))
         run.units = {1: Unit("Wind Song"), 2: Unit("C.E.O."), 3: Unit("Carrot"),
@@ -91,13 +91,13 @@ class Direct(unittest.TestCase):
         def visit(session, tower):
             visits.append(tower.slot)
             tower.maxed = tower.slot != 3 or visits.count(3) == 2
-        with patch("aa_cli.direct.upgrade", side_effect=visit), patch(
-                "aa_cli.direct.close_selected"), patch("aa_cli.direct.watch_match"):
+        with patch("aa_cli.gameplay.direct.upgrade", side_effect=visit), patch(
+                "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.watch_match"):
             manage(run)
         self.assertEqual(visits, [2,6,4,3,3,1,1,5,5])
 
     def test_dungeon_uses_farm_retry_gap(self):
-        from aa_cli.plan import Plan
+        from aa_cli.config.plan import Plan
         run = MagicMock(level="Dungeon")
         run.plan = Plan()
         run.units = {s: Unit() for s in (1,4)}
@@ -112,13 +112,13 @@ class Direct(unittest.TestCase):
             if tower.slot==1:
                 raise InterruptedError
         run.wait.side_effect = [None]*5 + [AssertionError("team starved")]
-        with patch("aa_cli.direct.currency_slots",return_value={4}), patch(
-                "aa_cli.direct.upgrade",side_effect=visit), self.assertRaises(InterruptedError):
+        with patch("aa_cli.gameplay.direct.currency_slots",return_value={4}), patch(
+                "aa_cli.gameplay.direct.upgrade",side_effect=visit), self.assertRaises(InterruptedError):
             manage(run)
         self.assertEqual(visits,[4,4,4,1])
 
     def test_plan_keeps_income_first(self):
-        from aa_cli.plan import Plan
+        from aa_cli.config.plan import Plan
         run = MagicMock()
         run.plan = Plan(upgrades=(2,1))
         run.units = {s: Unit() for s in (1,2,4)}
@@ -131,9 +131,9 @@ class Direct(unittest.TestCase):
         def visit(session, tower):
             visits.append(tower.slot)
             tower.maxed = True
-        with patch("aa_cli.direct.currency_slots", return_value={4}), patch(
-            "aa_cli.direct.upgrade", side_effect=visit
-        ), patch("aa_cli.direct.close_selected"), patch("aa_cli.direct.watch_match"):
+        with patch("aa_cli.gameplay.direct.currency_slots", return_value={4}), patch(
+            "aa_cli.gameplay.direct.upgrade", side_effect=visit
+        ), patch("aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.watch_match"):
             manage(run)
         self.assertEqual(visits, [4,2,1])
 
@@ -173,7 +173,7 @@ class Direct(unittest.TestCase):
                 raise InterruptedError
 
         run.wait.side_effect = wait
-        with patch("aa_cli.direct.upgrade", side_effect=visit):
+        with patch("aa_cli.gameplay.direct.upgrade", side_effect=visit):
             with self.assertRaises(InterruptedError):
                 manage(run)
         self.assertEqual(visits, [b, c, c])
@@ -230,10 +230,10 @@ class UnitRecovery(unittest.TestCase):
         run.manager.towers = [tower]
         run.manager.schedule = CommanderChain()
         run.ritual_sent = False
-        with patch("aa_cli.direct.panel", return_value=True), patch(
-                "aa_cli.direct.close_selected"), patch("aa_cli.direct.ability_on_panel"), patch(
-                "aa_cli.direct.upgrade_ready", return_value=False), patch(
-                "aa_cli.direct.maximum", return_value=True) as maximum:
+        with patch("aa_cli.gameplay.direct.panel", return_value=True), patch(
+                "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.ability_on_panel"), patch(
+                "aa_cli.gameplay.direct.upgrade_ready", return_value=False), patch(
+                "aa_cli.gameplay.direct.maximum", return_value=True) as maximum:
             run.reader.line.return_value = "Unknown neighbor"
             upgrade(run,tower)
             maximum.assert_not_called()
@@ -245,7 +245,7 @@ class UnitRecovery(unittest.TestCase):
             self.assertNotEqual(*run.desktop.click.call_args_list)
 
     def test_post_max_focus_rescans_without_clicking(self):
-        from aa_cli.desktop import WindowChanged
+        from aa_cli.desktop.driver import WindowChanged
         run = MagicMock()
         run.visual_mode = True
         run.clock.return_value = 5
@@ -258,8 +258,8 @@ class UnitRecovery(unittest.TestCase):
 
     def test_wave30_shadow_panel(self):
         from pathlib import Path
-        from aa_cli.field import Reader
-        from aa_cli.direct import read_identity, key, maximum, upgrade_ready, panel
+        from aa_cli.vision.field import Reader
+        from aa_cli.gameplay.direct import read_identity, key, maximum, upgrade_ready, panel
         path = Path(__file__).resolve().parents[1]/"reports"/"daily-shadow-wave30.jpg"
         if not path.exists():
             self.skipTest("Local Daily capture unavailable")
@@ -289,9 +289,9 @@ class UnitRecovery(unittest.TestCase):
             self.assertTrue(all(t.maxed for t in session.manager.towers))
             visits.append("overview")
             return False
-        with patch("aa_cli.direct.upgrade", side_effect=visit), patch(
-                "aa_cli.direct.close_selected"), patch("aa_cli.direct.watch_match"), patch(
-                "aa_cli.audit.verify", side_effect=check):
+        with patch("aa_cli.gameplay.direct.upgrade", side_effect=visit), patch(
+                "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.watch_match"), patch(
+                "aa_cli.gameplay.audit.verify", side_effect=check):
             manage(run)
         self.assertEqual(visits, ["direct", "overview", "direct"])
         run.mark_setup.assert_not_called()

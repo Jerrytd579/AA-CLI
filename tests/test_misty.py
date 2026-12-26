@@ -4,8 +4,8 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from PIL import Image
-from aa_cli import misty
-from aa_cli.field import Reader, MatchOver
+from aa_cli.modes import misty
+from aa_cli.vision.field import Reader, MatchOver
 
 
 class MistyTests(TestCase):
@@ -58,7 +58,7 @@ class MistyTests(TestCase):
         for mode,expected in (("play",1),("repeat",2)):
             run=Mock(mode=mode,completed=0,recording=None)
             run.play_field.side_effect=[MatchOver("Victory"),"stop"]
-            with patch("aa_cli.misty.enter") as enter, patch("aa_cli.challenge.return_lobby") as lobby:
+            with patch("aa_cli.modes.misty.enter") as enter, patch("aa_cli.modes.challenge.return_lobby") as lobby:
                 misty.farm(run)
                 self.assertEqual(enter.call_count,expected)
                 lobby.assert_called_once()

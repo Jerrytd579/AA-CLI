@@ -3,9 +3,9 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from aa_cli.field import Word
-from aa_cli.levels import PORTALS
-from aa_cli.portal import portal_card, search_word, verified_use
+from aa_cli.vision.field import Word
+from aa_cli.config.levels import PORTALS
+from aa_cli.modes.portal import portal_card, search_word, verified_use
 
 
 class PortalSearch(unittest.TestCase):
@@ -18,14 +18,14 @@ class PortalSearch(unittest.TestCase):
             search_word("Shibuya District")
 
     def test_scrolled_labels(self):
-        with patch("aa_cli.portal.region_words", return_value=[
+        with patch("aa_cli.modes.portal.region_words", return_value=[
             Word("Shibuya District", .27, .5), Word("ShibuyaPortal", .45, .59)
         ]):
             x, y = portal_card(None, None, "Shibuya Portal")
             self.assertAlmostEqual(x, .45)
             self.assertAlmostEqual(y, .55)
 
-    @patch("aa_cli.portal.player_profile", return_value=None)
+    @patch("aa_cli.modes.portal.player_profile", return_value=None)
     def test_use_requires_matching_title_and_green_button(self, _):
         frame = Image.new("RGB", (800,600), "lime")
         reader = Mock()

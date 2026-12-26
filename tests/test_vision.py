@@ -3,9 +3,9 @@ import unittest
 from pathlib import Path
 from PIL import Image
 from aa_cli.cli import read_png
-from aa_cli.hotbar import layout, add_portrait, portrait_templates
-from aa_cli.simulation import templates, region, SLOTS
-from aa_cli.vision import candidate, teach, load_templates, recognize
+from aa_cli.vision.hotbar import layout, add_portrait, portrait_templates
+from aa_cli.offline.simulation import templates, region, SLOTS
+from aa_cli.vision.templates import candidate, teach, load_templates, recognize
 
 FIX = Path(__file__).parent / "fixtures"
 

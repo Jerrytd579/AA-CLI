@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 from PIL import Image
 from aa_cli.cli import Shell, words
-from aa_cli.settings import Settings
-from aa_cli.windows import WindowsCapture
+from aa_cli.config.settings import Settings
+from aa_cli.desktop.windows import WindowsCapture
 
 
 class CliTests(unittest.TestCase):

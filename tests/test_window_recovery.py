@@ -10,14 +10,14 @@ from unittest.mock import MagicMock, patch
 from PIL import Image, ImageDraw
 
 from aa_cli.cli import Shell
-from aa_cli.desktop import Desktop, WindowChanged
-from aa_cli.field import Word
-from aa_cli.fixed import PLAY, PLAY_HERE, REGULAR, SELECT, START, normalized
-from aa_cli.journey import enter_match, mansion_close, signed_direction, walk_to_room
-from aa_cli.live import Run
-from aa_cli.ryn import STORY_WALKS
-from aa_cli.settings import Settings
-from aa_cli.windows import Window
+from aa_cli.desktop.driver import Desktop, WindowChanged
+from aa_cli.vision.field import Word
+from aa_cli.config.fixed import PLAY, PLAY_HERE, REGULAR, SELECT, START, normalized
+from aa_cli.navigation.journey import enter_match, mansion_close, signed_direction, walk_to_room
+from aa_cli.gameplay.live import Run
+from aa_cli.vision.ryn import STORY_WALKS
+from aa_cli.config.settings import Settings
+from aa_cli.desktop.windows import Window
 
 
 def word(text, x=0.5, y=0.5):
@@ -153,9 +153,9 @@ class WindowRecovery(unittest.TestCase):
     def setUp(self):
         self.m = m = Machine()
         clock = SimpleNamespace(monotonic=lambda: m.time)
-        for module in ("live", "journey", "desktop"):
+        for module in ('gameplay.live', 'navigation.journey', 'desktop.driver'):
             self.enterContext(patch(f"aa_cli.{module}.time", clock))
-        self.enterContext(patch("aa_cli.desktop.ImageGrab.grab", side_effect=m.capture))
+        self.enterContext(patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture))
 
     def test_bound_client_survives_a_title_change(self):
         m = self.m
@@ -302,7 +302,7 @@ class WindowRecovery(unittest.TestCase):
         m.d.lobby_click = MagicMock()
         m.d.click = MagicMock()
         m.d.walk = MagicMock(return_value=False)
-        from aa_cli.journey import fixed_hall
+        from aa_cli.navigation.journey import fixed_hall
 
         fixed_hall(m.run, HALL + PROMPT)
         m.d.lobby_click.assert_not_called()

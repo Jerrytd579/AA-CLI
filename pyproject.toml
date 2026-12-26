@@ -4,16 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aa-observer-cli"
-version = "0.46.0rc8"
-description = "Local Anime Adventures observation and placement-learning workbench with interactive level selection"
+dynamic = ["version"]
+description = "Windows GUI and command-line macro for Anime Adventures"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.24,<3", "Pillow>=11.2.1,<14", "prompt_toolkit>=3.0.47,<4", "rapidocr_onnxruntime>=1.4.4,<2; sys_platform == 'win32'"]
 
 [project.scripts]
 aa-cli = "aa_cli.cli:main"
 
-[tool.setuptools]
-packages = ["aa_cli"]
+[tool.setuptools.dynamic]
+version = {attr = "aa_cli.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["aa_cli", "aa_cli.*"]
+namespaces = false
 
 [tool.setuptools.package-data]
-aa_cli = ["ryn_assets/*.png", "ryn_assets/LICENSE.txt"]
+"aa_cli.vision" = ["ryn_assets/*.png", "ryn_assets/LICENSE.txt"]

@@ -6,13 +6,14 @@ from unittest.mock import Mock, patch
 from queue import Queue
 
 from PIL import Image
-from aa_cli.field import Reader, Word
-from aa_cli import dungeon, dungeon_keys, misty, stadium, direct
+from aa_cli.vision.field import Reader, Word
+from aa_cli.modes import dungeon, dungeon_keys, misty, stadium
+from aa_cli.gameplay import direct
 
 
 class RepeatRecovery(TestCase):
     def test_reconnect_preserves_keys(self):
-        from aa_cli.live import LobbyReturn
+        from aa_cli.gameplay.live import LobbyReturn
         run = Mock(mode="repeat", completed=0, frame=None, recording=None,
                    lobby_retries=0, dungeon_keys_used=1, dungeon_resume_only=False)
         run.play_field.side_effect = LobbyReturn("reconnected")
@@ -40,10 +41,10 @@ class RepeatRecovery(TestCase):
         self.assertEqual(dungeon_keys.claim(labels+[Word("Buy",.55,.45)]),(.7,.65))
 
     def test_timed_repeat_stops_once(self):
-        from aa_cli.gui import Companion
+        from aa_cli.gui.app import Companion
         app = Mock(events=Queue(),was_live=True,started=10,stop_at=70,dock=None)
         app.shell.live.active=True
-        with patch("aa_cli.gui.time.monotonic",side_effect=[69,70,71]):
+        with patch("aa_cli.gui.app.time.monotonic",side_effect=[69,70,71]):
             Companion.refresh(app)
             app.stop.assert_not_called()
             Companion.refresh(app)
@@ -64,7 +65,7 @@ class RepeatRecovery(TestCase):
                 run.desktop.confirmed_click.assert_not_called()
 
     def test_summon_yields_to_support_or_retries_once(self):
-        from aa_cli.squad import Tower,Unit
+        from aa_cli.gameplay.squad import Tower,Unit
         for busy in [True,False]:
             run = Mock(units={3:Unit("Shadow Sorcerer (Ritual)")})
             run.manager.schedule.upcoming.return_value=busy

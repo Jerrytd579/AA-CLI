@@ -1,0 +1,450 @@
+"""One-shot Auto switches, serialized with placement and direct upgrades."""
+from math import dist
+
+import numpy as np
+
+from aa_cli.config.fixed import normalized
+
+# +6.4% SPA: 60 s * 1.064 = 63.84 s. Buff lasts 30 s, cap 100%.
+# All offsets are seconds from the first press. No subsequent manual casts.
+ACTIVATION_OFFSETS = (0.00, 5.00, 31.92, 36.92)
+# Windsong +6.7% SPA: 60 * 1.067 = 64.02 seconds.
+WINDSONG_OFFSETS = (0.00, 5.00, 32.01, 37.01)
+MAX_LATENESS = 1.0  # Recover a missed Commander deadline, never shift the offsets.
+MAX_SPAN = 110  # conservative diameter in the normalized 800 x 600 view
+AUTO = normalized((305, 270))
+
+
+def distance(a, b):
+    return dist((800*a[0], 600*a[1]), (800*b[0], 600*b[1]))
+
+
+def cluster_options(candidates, remaining):
+    """Prefer anchors that leave space for all remaining buff copies."""
+    if remaining <= 0 or len(candidates) <= remaining:
+        return candidates
+    # Stop at the first valid combination for each possible anchor.
+    def fits(pool, count):
+        if count == 0:
+            return True
+        for i, point in enumerate(pool):
+            if len(pool)-i < count:
+                break
+            if count == 1 or fits([q for q in pool[i+1:] if 22 <= distance(point,q) <= MAX_SPAN], count-1):
+                return True
+        return False
+
+    viable = []
+    for p in candidates:
+        around = [q for q in candidates if 22 <= distance(p,q) <= MAX_SPAN]
+        if fits(around, remaining):
+            viable.append(p)
+    return viable or candidates
+
+
+def auto_state(frame, offset=0):
+    """Read the separate ability slider, never the Auto: Max upgrade button."""
+    if frame.size != (800, 600):
+        return None
+    rgb = np.asarray(frame.crop((290, 256+offset, 349, 283+offset)).convert("RGB"), dtype=int)
+    r, g, b = rgb.transpose(2, 0, 1)
+    if offset == -30:
+        # The Stadium slider dims further during hover. Its label stays
+        # light gray on an almost black green track.
+        ink = (rgb.min(axis=2) > 122) & (rgb.max(axis=2)-rgb.min(axis=2) < 15)
+        dark_green = (r < 10) & (g >= 11) & (g > b + 4)
+        if dark_green[:,29:].sum() > 315 and ink[7:21,30:53].sum() >= 14:
+            return "off"
+    track = (g > r + 23) & (g > b + 9)
+    white = rgb.min(axis=2) > 182
+    # The Off position has a solid dark grey knob on the left and white
+    # lettering on the right. A hovered cursor can cover part of the knob.
+    grey = (rgb.max(axis=2) - rgb.min(axis=2) < 8) & (r > 32) & (r < 110)
+    # A blue selection chevron can obscure the middle of the switch.
+    # Require the exposed end of the text and the opposite dark knob.
+    blue = (b > r + 55) & (b > g + 20)
+    if blue[4:23, 10:49].sum() > 35:
+        left = white[7:19, 5:16].sum()
+        right = white[7:19, 43:53].sum()
+        if (left >= 12 and right == 0 and (g[6:21,5:15] > 150).sum() >= 90
+                and g[6:21,43:53].mean() < 120 and r[6:21,43:53].mean() < 105):
+            return "on"
+        if (right >= 15 and left == 0 and g[6:21,5:15].mean() < 130
+                and (g[6:21,40:54] > r[6:21,40:54]+25).sum() > 75):
+            return "off"
+    if (grey[6:21, 6:21].sum() >= 105 and track[:, 28:].sum() > 270
+            and white[7:19, 29:53].sum() >= 14):
+        return "off"
+    if (white[6:21, 4:29].sum() >= 14 and track[:, :30].sum() > 240
+            and not white[7:19, 32:52].any() and grey[6:21, 6:21].sum() < 50):
+        return "on"
+    return None
+
+
+def windsong_portrait(frame):
+    """Stadium horde arrows can hide the title above the portrait."""
+    # RGB means from a 3 by 3 grid on the verified Floor 15 portrait.
+    reference = np.array([[[44,75,85],[57,109,155],[48,50,38]],
+                          [[69,108,126],[132,132,107],[88,123,92]],
+                          [[78,121,123],[69,119,63],[85,159,121]]])
+    tiles = frame.crop((45,279,114,346)).convert("RGB").resize((3,3))
+    return np.abs(np.asarray(tiles) - reference).mean() < 10
+
+
+def switch_offset(run, frame):
+    # Stadium's Move action shifts the whole ability column up a row.
+    if getattr(run, "level", "") == "Heaven's Stadium Climb":
+        # A selected tower or cursor can cover Move. The switch itself
+        # remains readable on the opposite side of its knob.
+        if (auto_state(frame, -30) is not None
+                or run.reader.line(frame, (319,232,345,248), .76).lower() == "off"
+                or run.reader.line(frame, (294,230,322,249), .78).lower() == "on"
+                or run.reader.line(frame, (296,321,344,347), .65).lower() == "move"):
+            return -30
+    return 0
+
+
+def switch_state(run, frame):
+    dy = switch_offset(run, frame)
+    state = auto_state(frame, dy)
+    if dy == -30 and state is None:
+        if run.reader.line(frame, (319,232,345,248), .76).lower() == "off":
+            return "off"
+        if run.reader.line(frame, (293,231,320,249), .76).lower() == "on":
+            return "on"
+    if state is None and run.reader.line(frame, (319, 262+dy, 344, 277+dy), .8).lower() == "off":
+        return "off"
+    if state is None and run.reader.line(frame, (294, 260+dy, 322, 279+dy), .8).lower() == "on":
+        return "on"
+    if state is None and getattr(frame,"size",None)==(800,600):
+        # Dim SDR labels can disappear at native resolution. Read the two
+        # ends independently, staying clear of the selection chevron.
+        labels = []
+        for x,word in ((293,"on"),(318,"off")):
+            crop = frame.crop((x,261+dy,x+26,278+dy)).convert("L").resize((104,68))
+            from PIL import ImageOps
+            if run.reader.line(ImageOps.autocontrast(crop).convert("RGB"),(0,0,104,68),.70).lower().strip()==word:
+                labels.append(word)
+        if len(labels)==1:
+            return labels[0]
+    return state
+
+
+def support_matches(run, frame, family):
+    from .squad import Unit
+    for box, confidence in (((10,228,139,249), .72), ((10,226,130,250), .60), ((12,230,115,248), .60)):
+        title = run.reader.line(frame, box, confidence)
+        if Unit(title).rotation == family:
+            return True
+    return family == "magic" and windsong_portrait(frame)
+
+
+def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
+    """Return the monotonic press time and whether On was confirmed."""
+    from .direct import panel
+    if not panel(frame):
+        return None, False
+    # Scheduled supports have a fixed ability control. Off may be too
+    # dark to read. Ordinary units still require positive switch detection.
+    if family:
+        offset = -30 if run.level == "Heaven's Stadium Climb" else 0
+        state = auto_state(frame, offset)
+    else:
+        offset = switch_offset(run, frame)
+        state = switch_state(run, frame)
+    if state == "on":
+        tower.automatic = True
+        return None, True
+    if not family and state != "off":
+        return None, False
+    pressed = None
+
+    def identity_ok(fresh):
+        if not expected:
+            return True
+        from .direct import read_identity, same_unit
+        from .overview import key
+        return same_unit(expected,key(read_identity(run.reader,fresh,expected)))
+
+    def wait_until_due():
+        if deadline is not None and deadline > run.clock():
+            run.wait(max(0, deadline - run.clock()))
+
+    def verify(fresh):
+        nonlocal pressed
+        if not panel(fresh):
+            return False
+        if family:
+            if not support_matches(run, fresh, family) or auto_state(fresh, offset) == "on":
+                return False
+        elif switch_offset(run, fresh) != offset or switch_state(run, fresh) != "off" or not identity_ok(fresh):
+            return False
+        pressed = run.clock()
+        return True
+
+    if not run.desktop.confirmed_click(normalized((299,245)) if offset else AUTO, verify, settle=.02, before_capture=wait_until_due):
+        return None, False
+    tower.automatic = False
+    run.desktop.aim((.54, .30))
+    run.desktop.nudge()
+    for delay in (.14, .18, .22):
+        run.wait(delay)
+        fresh = run.desktop.capture()
+        if not panel(fresh):
+            break
+        if switch_state(run, fresh) == "on":
+            if (family and not support_matches(run, fresh, family)) or not identity_ok(fresh):
+                # Another panel could have opened during a delayed server response.
+                continue
+            tower.automatic = True
+            break
+    return pressed, tower.automatic
+
+
+class SupportChain:
+    """One independent group of four verified support units."""
+    def __init__(self):
+        self.status = f"Waiting for four {self.name} units"
+        self.group = ()
+        self.started = None
+        self.index = 0
+        self.stopped = False
+        self.reset_index = None
+        self.activations = []
+        self.reset_used = False
+        self.reset_pauses = 0
+        self.ready_at = 0
+        self.failures = 0
+
+    def register(self, towers, units):
+        if self.group or self.stopped:
+            return
+        group = [t for t in towers if units[t.slot].rotation == self.family]
+        self.status = f"{self.name} confirmed {len(group)}/4"
+        if len(group) != 4 or len({t.point for t in group}) != 4:
+            return
+        if any(distance(a.point, b.point) > MAX_SPAN for a in group for b in group):
+            self.status = f"{self.name} group too spread out. Auto withheld"
+            return
+        self.group = tuple(group)
+        if all(t.automatic for t in group):
+            self.stopped = True
+            self.status = f"Recorded {self.name} Auto already enabled. Leaving switches unchanged"
+        elif any(t.automatic for t in group):
+            self.begin_reset("Partial rotation restored")
+
+    def begin_reset(self, reason):
+        self.status = reason + f" | checking all four {self.name} switches"
+        self.reset_index = 0
+        self.reset_used = True
+        self.index = self.failures = 0
+        self.started = None
+
+    def reset_switch(self, run, frame, tower):
+        from .direct import panel
+        offset = switch_offset(run, frame)
+        def on(f):
+            return (panel(f) and switch_offset(run, f) == offset and switch_state(run, f) == "on"
+                    and support_matches(run, f, self.family))
+        if switch_state(run,frame) is None:
+            run.desktop.aim((.54,.30))
+            run.desktop.nudge()
+            run.wait(.18)
+            frame = run.desktop.capture()
+        if on(frame):
+            if not run.desktop.confirmed_click(normalized((340, 275+offset)), on):
+                return self.retry(run, "Auto changed before reset")
+            run.desktop.aim((.54, .30))
+            run.desktop.nudge()
+            run.wait(.35)
+            frame = run.desktop.capture()
+        for delay in (0,.16,.26):
+            if delay:
+                run.wait(delay)
+                frame = run.desktop.capture()
+            if not panel(frame) or not support_matches(run,frame,self.family):
+                state = "panel changed"
+                break
+            state = switch_state(run,frame)
+            if state == "off":
+                break
+        if state != "off":
+            tower.ability_probe = getattr(tower,"ability_probe",0)+1
+            return self.retry(run, f"Off unconfirmed during reset ({state or 'unreadable'})")
+        tower.automatic = False
+        self.reset_pauses = 0
+        self.failures = 0
+        self.reset_index += 1
+        self.status = f"{self.name} {self.reset_index} Auto OFF verified | monotonic={run.clock():.3f}"
+        run.note(self.status)
+        print(self.status, flush=True)
+        if self.reset_index == 4:
+            self.reset_index = None
+            self.ready_at = run.clock() + self.cooldown
+            self.status = f"All four Off. Waiting {self.cooldown:.2f}s before {self.name} restart"
+            run.note(self.status)
+
+    def upcoming(self, run, lead=None):
+        if lead is None:
+            # A Stadium placement transaction can take over three seconds.
+            # Reserve the mouse early. enable still waits for the deadline.
+            lead = 4.0 if getattr(run, "level", "") in ("Dungeon", "Heaven's Stadium Climb") else 1.65
+        if not self.group or self.stopped or self.index == 4:
+            return False
+        if self.ready_at and run.clock() < self.ready_at:
+            return False
+        return self.started is None or run.clock() + lead >= self.started + self.offsets[self.index]
+
+    def service(self, run):
+        """Called only between input transactions on the live worker."""
+        from .direct import select_panel, close_selected
+        if not self.upcoming(run):
+            return False
+        i = self.index if self.reset_index is None else self.reset_index
+        tower = self.group[i]
+        deadline = None if self.started is None else self.started + self.offsets[i]
+        if (deadline is not None
+                and run.clock() > deadline + MAX_LATENESS):
+            self.recover(run, f"Missed deadline by {run.clock()-deadline:.2f}s")
+            return True
+        frame = select_panel(run, tower)
+        if frame is None:
+            self.retry(run, "tower panel unavailable")
+            return True
+        try:
+            if tower.point[0] < .46 and (.4 < tower.point[1] < .51 or (
+                    run.level == "Dungeon" and .35 < tower.point[1] < .68) or (
+                    run.level == "Heaven's Stadium Climb" and .35 < tower.point[1] < .64)):
+                run.desktop.aim((.54, .30))
+                run.desktop.nudge()
+                run.wait(.14)
+                frame = run.desktop.capture()
+            if not support_matches(run, frame, self.family):
+                # The same pixel can select a neighboring damage unit.
+                # Keep a successful probe, advance only after a mismatch.
+                tower.ability_probe = getattr(tower, "ability_probe", 0) + 1
+                if (self.started is None and i == 0 and self.reset_index is None
+                        and getattr(run, "level", "") == "Heaven's Stadium Climb"):
+                    # No press has been made. Resetting all four here would
+                    # stall placement while the same title remains covered.
+                    self.ready_at = run.clock() + 5
+                    run.note(f"{self.name} | first title unclear. Continuing deployment")
+                    return True
+                self.retry(run, f"{self.name} title unconfirmed")
+                return True
+            if self.reset_index is not None:
+                self.reset_switch(run, frame, tower)
+                return True
+            pressed, confirmed = enable(run, tower, frame, deadline, family=self.family)
+            if pressed is None:
+                if confirmed:
+                    if i and self.failures < 2:
+                        tower.ability_probe = getattr(tower,"ability_probe",0)+1
+                        self.retry(run,"Unexpected Auto On, checking another point")
+                        return True
+                    if self.reset_used:
+                        self.stop(run, "Unexpected Auto On after reset")
+                        return True
+                    self.begin_reset("Unexpected Auto On")
+                    run.note(self.status)
+                else:
+                    self.retry(run, "Support panel changed before press")
+                return True
+            # A delivered toggle is one-shot. Repeating an unreadable
+            # activation can undo it. Keep confirmation separate in the log.
+            if i == 0:
+                self.started = pressed
+            elapsed = pressed - self.started
+            self.activations.append(dict(copy=i+1, target=self.offsets[i],
+                                         elapsed=round(elapsed,3), confirmed=bool(confirmed),
+                                         restart=self.reset_used))
+            self.index += 1
+            self.failures = 0
+            self.status = (f"{self.name} {i+1} Auto {'ON' if confirmed else 'press unconfirmed'} "
+                           f"| t={elapsed:.3f}s | target={self.offsets[i]:.2f}s "
+                           f"| monotonic={pressed:.3f}")
+            run.note(self.status)
+            print(self.status, flush=True)
+            if deadline is not None and pressed > deadline + MAX_LATENESS:
+                self.recover(run, f"Late press by {pressed-deadline:.2f}s")
+            elif not confirmed and (getattr(run, "level", "") == "Dungeon"
+                                    or getattr(run,"multiplayer",False) is True):
+                self.recover(run, "Unconfirmed support switch")
+        finally:
+            close_selected(run, run.desktop.capture())
+        return True
+
+    def recover(self, run, reason):
+        if self.reset_used:
+            self.stop(run, reason + " after recovery")
+            return
+        self.begin_reset(reason)
+        run.note(self.status)
+
+    def retry(self, run, reason):
+        self.failures = getattr(self, "failures", 0) + 1
+        if self.failures >= 3:
+            if self.reset_index is not None and self.reset_pauses < 2:
+                self.reset_pauses += 1
+                self.failures = 0
+                self.ready_at = run.clock() + 5
+                self.status = (f"{self.name} {self.reset_index+1} | {reason}. "
+                               f"Rechecking reset in 5s ({self.reset_pauses}/2)")
+                run.note(self.status)
+                return
+            if not self.reset_used:
+                self.begin_reset(reason)
+                run.note(self.status)
+                return
+            self.stop(run, reason + " after three checks")
+            return
+        current = self.index if self.reset_index is None else self.reset_index
+        self.status = f"{self.name} {current+1} | {reason}. Rechecking ({self.failures}/3)"
+        run.note(self.status)
+        run.wait(.3)
+
+    def stop(self, run, reason):
+        self.stopped = True
+        current = self.index if self.reset_index is None else self.reset_index
+        self.status = f"{self.name} {current+1} | {reason}. Sequence stopped"
+        run.note(self.status)
+        print(self.status, flush=True)
+
+
+class CommanderChain(SupportChain):
+    name = "Commander"
+    family = "physical"
+    cooldown = 63.84
+    offsets = ACTIVATION_OFFSETS
+
+
+class WindsongChain(SupportChain):
+    name = "Windsong"
+    family = "magic"
+    cooldown = 64.02
+    offsets = WINDSONG_OFFSETS
+
+
+class SupportSchedule:
+    """The live worker handles one panel at a time, earliest deadline first."""
+    def __init__(self):
+        self.commander = CommanderChain()
+        self.windsong = WindsongChain()
+        self.chains = (self.commander, self.windsong)
+
+    def register(self, towers, units):
+        for chain in self.chains:
+            chain.register(towers, units)
+
+    def upcoming(self, run, lead=None):
+        return any(chain.upcoming(run, lead) for chain in self.chains)
+
+    def service(self, run):
+        due = [chain for chain in self.chains if chain.upcoming(run)]
+        if not due:
+            return False
+        def deadline(chain):
+            if chain.started is None:
+                return float("inf")
+            return chain.started + chain.offsets[chain.index]
+        return min(due, key=deadline).service(run)

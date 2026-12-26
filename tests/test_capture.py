@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch, Mock
 from PIL import Image
-from aa_cli.windows import WindowsCapture, Window
+from aa_cli.desktop.windows import WindowsCapture, Window
 
 
 class WindowCaptureContracts(unittest.TestCase):
@@ -12,14 +12,14 @@ class WindowCaptureContracts(unittest.TestCase):
         self.capture.user = Mock()
         self.capture.identify = Mock(return_value=self.window)
 
-    @patch("aa_cli.windows.ImageGrab.grab")
+    @patch("aa_cli.desktop.windows.ImageGrab.grab")
     def test_refuses_unrecognized_window_before_capture(self, grab):
         self.capture.identify.return_value = None
         with self.assertRaisesRegex(OSError, "Focus"):
             self.capture.capture()
         grab.assert_not_called()
 
-    @patch("aa_cli.windows.ImageGrab.grab")
+    @patch("aa_cli.desktop.windows.ImageGrab.grab")
     def test_discards_frames_after_focus_change(self, grab):
         grab.return_value = Image.new("RGB", (128,128))
         self.capture.identify.side_effect = [self.window, None]
@@ -27,13 +27,13 @@ class WindowCaptureContracts(unittest.TestCase):
             self.capture.capture()
         grab.assert_called_once_with(window=901)
 
-    @patch("aa_cli.windows.ImageGrab.grab")
+    @patch("aa_cli.desktop.windows.ImageGrab.grab")
     def test_rejects_black_capture(self, grab):
         grab.return_value = Image.new("RGB", (128,128))
         with self.assertRaisesRegex(OSError, "Blank"):
             self.capture.capture()
 
-    @patch("aa_cli.windows.ImageGrab.grab")
+    @patch("aa_cli.desktop.windows.ImageGrab.grab")
     def test_returns_only_selected_window_image(self, grab):
         grab.return_value = Image.effect_noise((160,90),64)
         self.assertEqual(self.capture.capture().size,(160,90))

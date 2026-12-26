@@ -7,10 +7,10 @@ from unittest.mock import MagicMock, call
 
 from PIL import Image, ImageDraw
 
-from aa_cli.field import Card, Hud
-from aa_cli.live import Run, moved, scene
-from aa_cli.preview import blocked_sites, overlay_only
-from aa_cli.squad import Unit
+from aa_cli.vision.field import Card, Hud
+from aa_cli.gameplay.live import Run, moved, scene
+from aa_cli.vision.preview import blocked_sites, overlay_only
+from aa_cli.gameplay.squad import Unit
 
 A, B, C = (0.31, 0.51), (0.54, 0.42), (0.67, 0.35)
 

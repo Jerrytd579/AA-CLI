@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.46.0rc8** is a release candidate. This build improves monitor switching and recognizes Summer Hunt votes while the cards are still appearing. See the [changelog](CHANGELOG.md).
+**0.47.0rc1** is a release candidate. This build reorganizes the code by responsibility, improves multiplayer entry on scaled displays, and keeps the Summer party setting visible for every run type. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
@@ -106,7 +106,7 @@ By default, AA-CLI tries to fill all detected slots before upgrading. Confirmed 
 | Commander | 0.00 s | 5.00 s | 31.92 s | 36.92 s |
 | Windsong | 0.00 s | 5.00 s | 32.01 s | 37.01 s |
 
-These are target offsets for enabling Auto, measured from the start of each sequence. Actual clicks depend on game response. The offsets are editable in [commander.py](aa_cli/commander.py). Different unit modifiers can change buff coverage.
+These are target offsets for enabling Auto, measured from the start of each sequence. Actual clicks depend on game response. The offsets are editable in [commander.py](aa_cli/gameplay/commander.py). Different unit modifiers can change buff coverage.
 
 ## Summer Hunt
 
@@ -196,14 +196,15 @@ Remove-Item Env:AA_TEST_UI
 
 | Area | Starting points |
 | --- | --- |
-| Interface and commands | [gui.py](aa_cli/gui.py), [cli.py](aa_cli/cli.py), [levels.py](aa_cli/levels.py) |
-| Window alignment and input | [dock.py](aa_cli/dock.py), [desktop.py](aa_cli/desktop.py), [viewport.py](aa_cli/viewport.py) |
-| Match lifecycle | [live.py](aa_cli/live.py), [journey.py](aa_cli/journey.py) |
-| Placement and upgrades | [placement.py](aa_cli/placement.py), [preview.py](aa_cli/preview.py), [direct.py](aa_cli/direct.py) |
-| Priorities and abilities | [plan.py](aa_cli/plan.py), [commander.py](aa_cli/commander.py), [ritual.py](aa_cli/ritual.py) |
-| Event logic | [summer.py](aa_cli/summer.py), [dungeon.py](aa_cli/dungeon.py), [misty.py](aa_cli/misty.py) |
-| Diagnostics | [recording.py](aa_cli/recording.py), [history.py](aa_cli/history.py) |
+| Interface and commands | [app.py](aa_cli/gui/app.py), [cli.py](aa_cli/cli.py), [levels.py](aa_cli/config/levels.py) |
+| Window alignment and input | [dock.py](aa_cli/desktop/dock.py), [driver.py](aa_cli/desktop/driver.py), [viewport.py](aa_cli/desktop/viewport.py) |
+| Match lifecycle | [live.py](aa_cli/gameplay/live.py), [journey.py](aa_cli/navigation/journey.py) |
+| Live placement and upgrades | [live.py](aa_cli/gameplay/live.py), [preview.py](aa_cli/vision/preview.py), [direct.py](aa_cli/gameplay/direct.py) |
+| Offline simulator | [simulation.py](aa_cli/offline/simulation.py), [placement.py](aa_cli/offline/placement.py) |
+| Priorities and abilities | [plan.py](aa_cli/config/plan.py), [commander.py](aa_cli/gameplay/commander.py), [ritual.py](aa_cli/gameplay/ritual.py) |
+| Event logic | [summer.py](aa_cli/modes/summer.py), [dungeon.py](aa_cli/modes/dungeon.py), [misty.py](aa_cli/modes/misty.py) |
+| Diagnostics | [recording.py](aa_cli/storage/recording.py), [history.py](aa_cli/storage/history.py) |
 
 ## Credits
 
-AA-CLI is an independent community project. The bundled UI recognition markers are adapted from [itsRynsRoblox/anime-adventures-multi-use](https://github.com/itsRynsRoblox/anime-adventures-multi-use). Their [MIT notice](aa_cli/ryn_assets/LICENSE.txt) is included with the assets.
+AA-CLI is an independent community project. The bundled UI recognition markers are adapted from [itsRynsRoblox/anime-adventures-multi-use](https://github.com/itsRynsRoblox/anime-adventures-multi-use). Their [MIT notice](aa_cli/vision/ryn_assets/LICENSE.txt) is included with the assets.

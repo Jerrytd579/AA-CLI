@@ -4,10 +4,10 @@ import unittest
 
 from PIL import Image
 
-from aa_cli.board import LaneCoverage, detect_board
-from aa_cli.live import Reader, ritual_card
-from aa_cli.signals import selection_count, visible_cards
-from aa_cli.spawn import fast_panel, settings_step, spawn_button
+from aa_cli.vision.board import LaneCoverage, detect_board
+from aa_cli.gameplay.live import Reader, ritual_card
+from aa_cli.vision.signals import selection_count, visible_cards
+from aa_cli.navigation.spawn import fast_panel, settings_step, spawn_button
 
 
 class Placement(unittest.TestCase):
@@ -59,13 +59,13 @@ class Captures(unittest.TestCase):
                 self.assertEqual(selection_count(f, self.reader, slot), (count, 1))
 
     def test_sdr_panel_landmarks(self):
-        from aa_cli.signals import tower_close_visible
+        from aa_cli.vision.signals import tower_close_visible
         for name in ("w2-panel6", "w3-panel6", "w3-panel4"):
             self.assertTrue(tower_close_visible(self.frame(name)))
         self.assertFalse(tower_close_visible(self.frame("w3-team")))
 
     def test_real_ant_spawn_hover(self):
-        from aa_cli.spawn import same_spawn_action
+        from aa_cli.navigation.spawn import same_spawn_action
         before = self.frame("spawn-before")
         hover = self.frame("spawn-hover")
         point = spawn_button(fast_panel(before, self.reader), before)

@@ -4,10 +4,10 @@ from unittest.mock import MagicMock
 
 from PIL import Image
 
-from aa_cli import ryn
-from aa_cli.board import LaneCoverage
-from aa_cli.field import Word
-from aa_cli.journey import Target, doorway, enter_match, replay_match
+from aa_cli.vision import ryn
+from aa_cli.vision.board import LaneCoverage
+from aa_cli.vision.field import Word
+from aa_cli.navigation.journey import Target, doorway, enter_match, replay_match
 
 
 def word(text, x=.5, y=.5):
@@ -81,7 +81,7 @@ class RynNavigation(unittest.TestCase):
         run.desktop.walk.assert_not_called()
 
     def test_stable_chooser_title_suffices_for_fixed_clicks(self):
-        from aa_cli.journey import fixed_hall
+        from aa_cli.navigation.journey import fixed_hall
         run = MagicMock()
         run.read_region.return_value = []
         run.read.side_effect = [[word("Where do you want to play?")]] * 3 + [[word("Players: 0/4")],
@@ -95,8 +95,8 @@ class RynNavigation(unittest.TestCase):
     def test_fit_measures_client_and_accounts_for_scaled_borders(self):
         import threading
 
-        from aa_cli.desktop import Desktop
-        from aa_cli.windows import Window
+        from aa_cli.desktop.driver import Desktop
+        from aa_cli.desktop.windows import Window
         d = object.__new__(Desktop)
         d.cancel = threading.Event()
         d.window = Window(3, 1, "RobloxPlayerBeta.exe")

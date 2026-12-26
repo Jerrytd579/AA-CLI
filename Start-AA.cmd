@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 set "AA_REPORT_DIR=%CD%\reports"
 if not exist ".venv\Scripts\python.exe" goto create_env
-".venv\Scripts\python.exe" -c "import importlib.metadata as m, sys; sys.exit(m.version('aa-observer-cli') != '0.46.0rc8')" 2>nul
+".venv\Scripts\python.exe" -c "import importlib.metadata as m, sys; from aa_cli import __version__; sys.exit(m.version('aa-observer-cli') != __version__)" 2>nul
 if not errorlevel 1 goto run
 goto install
 :create_env
@@ -22,7 +22,7 @@ if /i "%~1"=="--gui" goto gui
 if errorlevel 1 goto failure
 exit /b 0
 :gui
-".venv\Scripts\python.exe" -c "import tkinter, aa_cli.gui"
+".venv\Scripts\python.exe" -c "import tkinter, aa_cli.gui.app"
 if errorlevel 1 goto no_gui
 start "" ".venv\Scripts\pythonw.exe" -m aa_cli %*
 if errorlevel 1 goto failure

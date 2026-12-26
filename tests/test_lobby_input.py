@@ -8,11 +8,11 @@ from unittest.mock import MagicMock, patch
 
 from PIL import Image, ImageDraw
 
-from aa_cli.desktop import ABSOLUTE, LEFT_DOWN, LEFT_UP, MOVE, Desktop, Input
-from aa_cli.field import Word
-from aa_cli.fixed import PLAY, REGULAR, normalized
-from aa_cli.live import Run
-from aa_cli.windows import Window
+from aa_cli.desktop.driver import ABSOLUTE, LEFT_DOWN, LEFT_UP, MOVE, Desktop, Input
+from aa_cli.vision.field import Word
+from aa_cli.config.fixed import PLAY, REGULAR, normalized
+from aa_cli.gameplay.live import Run
+from aa_cli.desktop.windows import Window
 
 
 class LobbyInput(unittest.TestCase):
@@ -208,8 +208,8 @@ class LobbyInput(unittest.TestCase):
             run = Run(SimpleNamespace(root=Path(folder)), "Magic Town", self.d.cancel)
             reader = MagicMock(return_value=[Word("Play", 0.1, 0.49)])
             with (
-                patch("aa_cli.live.Desktop", return_value=self.d),
-                patch("aa_cli.live.Reader", return_value=reader),
+                patch("aa_cli.gameplay.live.Desktop", return_value=self.d),
+                patch("aa_cli.gameplay.live.Reader", return_value=reader),
                 self.assertLogs(level="ERROR"),
             ):
                 run.worker()
@@ -228,8 +228,8 @@ class LobbyInput(unittest.TestCase):
                 side_effect=[[Word("Play", 0.1, 0.49)], [Word("Regular Stages", 0.67, 0.54)]]
             )
             with (
-                patch("aa_cli.live.Desktop", return_value=self.d),
-                patch("aa_cli.live.Reader", return_value=reader),
+                patch("aa_cli.gameplay.live.Desktop", return_value=self.d),
+                patch("aa_cli.gameplay.live.Reader", return_value=reader),
             ):
                 run.worker()
             self.assertIn("Stage chooser detected", run.message)

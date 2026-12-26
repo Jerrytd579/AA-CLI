@@ -7,9 +7,9 @@ from unittest.mock import Mock
 
 from PIL import Image
 
-from aa_cli.field import Reader
-from aa_cli.journey import Target, fast_seek, quick_world, world_thumb
-from aa_cli.levels import STORY
+from aa_cli.vision.field import Reader
+from aa_cli.navigation.journey import Target, fast_seek, quick_world, world_thumb
+from aa_cli.config.levels import STORY
 
 
 class WorldScroll(unittest.TestCase):

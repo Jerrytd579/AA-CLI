@@ -9,10 +9,10 @@ from test_match_start import Lines, prompt
 from test_minimap import field
 from test_teleport import Screens, marker, word
 
-from aa_cli.fixed import normalized
-from aa_cli.journey import Target, enter_match, scroll_selector, wait_for_public_match
-from aa_cli.live import Run
-from aa_cli.signals import (
+from aa_cli.config.fixed import normalized
+from aa_cli.navigation.journey import Target, enter_match, scroll_selector, wait_for_public_match
+from aa_cli.gameplay.live import Run
+from aa_cli.vision.signals import (
     FIELD,
     field_visible,
     lobby_surface,
@@ -75,7 +75,7 @@ class EntryCamera(unittest.TestCase):
         r.frame = bright_lobby()
         r.words = [FIELD, word("Wave 1", 0.25, 0.1), word("Play", 0.1), word("Areas", 0.95)]
         r.read = MagicMock(return_value=r.words)
-        with patch("aa_cli.journey.fixed_hall", side_effect=InterruptedError("hall")) as route:
+        with patch("aa_cli.navigation.journey.fixed_hall", side_effect=InterruptedError("hall")) as route:
             self.assertRaises(InterruptedError, enter_match, r)
         route.assert_called_once()
         self.assertFalse(r.launched_match)

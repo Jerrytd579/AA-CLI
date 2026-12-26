@@ -5,12 +5,12 @@ from threading import Event
 from pathlib import Path
 from PIL import Image
 
-from aa_cli.field import Word
-from aa_cli.ritual import choice, adapt
-from aa_cli.portal import result_button, repeat_portal
-from aa_cli.board import open_ground
-from aa_cli.live import Run
-from aa_cli.squad import Unit
+from aa_cli.vision.field import Word
+from aa_cli.gameplay.ritual import choice, adapt
+from aa_cli.modes.portal import result_button, repeat_portal
+from aa_cli.vision.board import open_ground
+from aa_cli.gameplay.live import Run
+from aa_cli.gameplay.squad import Unit
 
 
 class Recovery(unittest.TestCase):
@@ -35,7 +35,7 @@ class Recovery(unittest.TestCase):
             self.assertEqual(run.placement_stalls[slot], 5)
 
     def test_wheels(self):
-        from aa_cli.field import Reader
+        from aa_cli.vision.field import Reader
         reader = Reader()
         root = Path(__file__).parents[1]/"reports"
         with gameplay_image(root/"adaptation.png") as frame, gameplay_image(root/"after-adapt.png") as cleared:
@@ -53,8 +53,8 @@ class Recovery(unittest.TestCase):
             self.assertFalse(adapt(run, frame))
 
     def test_auto_transfer(self):
-        from aa_cli.field import Reader
-        from aa_cli.journey import travelling
+        from aa_cli.vision.field import Reader
+        from aa_cli.navigation.journey import travelling
         with gameplay_image(Path(__file__).parents[1]/"reports"/"transfer.png") as f:
             self.assertTrue(travelling(f, Reader()))
 
@@ -65,8 +65,8 @@ class Recovery(unittest.TestCase):
         run = Mock(mode="play",level="Puppet Portal")
         repeat_portal(run, result_button(words))
         run.desktop.confirmed_click.assert_not_called()
-        from aa_cli.field import Reader
-        from aa_cli.portal import portal_strip, verified_select
+        from aa_cli.vision.field import Reader
+        from aa_cli.modes.portal import portal_strip, verified_select
         root = Path(__file__).parents[1]/"reports"
         reader = Reader()
         run.mode = "repeat"
@@ -83,8 +83,8 @@ class Recovery(unittest.TestCase):
             frames = iter([end,hover])
             run.desktop.confirmed_click.side_effect = lambda p, check: check(next(frames))
             run.desktop.capture.side_effect = [inventory, end, end]
-            with patch("aa_cli.portal.select_portal", return_value=target) as select, \
-                    patch("aa_cli.ballot.ballot", side_effect=[None,("start",None)]):
+            with patch("aa_cli.modes.portal.select_portal", return_value=target) as select, \
+                    patch("aa_cli.vision.ballot.ballot", side_effect=[None,("start",None)]):
                 repeat_portal(run, portal_strip(end, reader))
                 select.assert_called_once_with(run, "Puppet Portal", next_portal=True)
                 self.assertEqual(run.desktop.confirmed_click.call_count,2)
@@ -98,7 +98,7 @@ class Recovery(unittest.TestCase):
             with gameplay_image(Path(__file__).parents[1]/"reports"/f"challenge{n}.png") as f:
                 run.map_frame = f.convert("RGB")
             run.reference = None
-            with patch("aa_cli.live.stable_preview", return_value=False):
+            with patch("aa_cli.gameplay.live.stable_preview", return_value=False):
                 self.assertTrue(run.preview_stable(run.map_frame, run.map_frame.copy()))
                 shifted = ImageChops.offset(run.map_frame, 22, 12)
                 self.assertFalse(run.preview_stable(run.map_frame, shifted))

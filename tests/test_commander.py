@@ -6,12 +6,12 @@ from unittest.mock import MagicMock, patch
 
 from PIL import Image, ImageDraw
 
-from aa_cli.commander import ACTIVATION_OFFSETS, AUTO, MAX_SPAN, auto_state, distance
-from aa_cli.board import LaneCoverage
-from aa_cli.direct import ability_on_panel
-from aa_cli.field import Card
-from aa_cli.live import Run, printed_unit
-from aa_cli.squad import Tower, Unit
+from aa_cli.gameplay.commander import ACTIVATION_OFFSETS, AUTO, MAX_SPAN, auto_state, distance
+from aa_cli.vision.board import LaneCoverage
+from aa_cli.gameplay.direct import ability_on_panel
+from aa_cli.vision.field import Card
+from aa_cli.gameplay.live import Run, printed_unit
+from aa_cli.gameplay.squad import Tower, Unit
 
 
 def panel(state):
@@ -30,8 +30,8 @@ def panel(state):
 
 
 class Commander(unittest.TestCase):
-    @patch("aa_cli.direct.close_selected")
-    @patch("aa_cli.direct.select_panel", return_value=panel("off"))
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
     def test_windsong_late_and_unconfirmed_dungeon(self,select,close):
         r=self.run_game
         r.level="Dungeon"
@@ -110,8 +110,8 @@ class Commander(unittest.TestCase):
         self.assertFalse(r.manager.commander.group)
         self.assertFalse(r.commander_targets)
 
-    @patch("aa_cli.direct.close_selected")
-    @patch("aa_cli.direct.select_panel", return_value=panel("off"))
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
     def test_windsong_absolute_times_and_no_extra_casts(self, select, close):
         r = self.run_game
         r.units[6] = printed_unit("Wind Song")
@@ -137,8 +137,8 @@ class Commander(unittest.TestCase):
         r.reset_match()
         self.assertFalse(r.manager.windsong.group)
 
-    @patch("aa_cli.direct.close_selected")
-    @patch("aa_cli.direct.select_panel", return_value=panel("off"))
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
     def test_mixed_team_reserves_each_group_and_checks_title(self, select, close):
         r = self.run_game
         self.place_four()
@@ -167,8 +167,8 @@ class Commander(unittest.TestCase):
         self.assertEqual(r.manager.commander.index,2)
         self.assertEqual(r.manager.windsong.index,1)
 
-    @patch("aa_cli.direct.close_selected")
-    @patch("aa_cli.direct.select_panel", return_value=panel("off"))
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
     def test_windsong_reset_waits_own_cooldown(self, select, close):
         r = self.run_game
         self.chain = r.manager.windsong
@@ -187,7 +187,7 @@ class Commander(unittest.TestCase):
         f = Image.new("RGB", (800, 600), "gray")
         r.desktop.capture.side_effect = None
         r.desktop.capture.return_value = f
-        with patch("aa_cli.live.selection_count", return_value=(4, 6)):
+        with patch("aa_cli.gameplay.live.selection_count", return_value=(4, 6)):
             self.assertTrue(r.check_counter(6, (.5,.4), f, f))
         self.assertTrue(r.deployed())
         self.assertFalse(self.chain.service(r))
@@ -205,8 +205,8 @@ class Commander(unittest.TestCase):
         r.record_tower(5, site)
         self.assertTrue(self.chain.upcoming(r))
 
-    @patch("aa_cli.direct.close_selected")
-    @patch("aa_cli.direct.select_panel", return_value=panel("off"))
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
     def test_dungeon_missed_deadline(self, select, close):
         self.place_four()
         r = self.run_game
@@ -218,8 +218,8 @@ class Commander(unittest.TestCase):
         self.assertEqual(self.chain.reset_index,0)
         self.assertIsNone(self.chain.started)
 
-    @patch("aa_cli.direct.close_selected")
-    @patch("aa_cli.direct.select_panel", return_value=panel("off"))
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
     def test_late_second_press_does_not_move_later_deadlines(self, select, close):
         self.place_four()
         r = self.run_game
@@ -237,8 +237,8 @@ class Commander(unittest.TestCase):
         self.now += 600
         self.assertFalse(self.chain.service(r))
 
-    @patch("aa_cli.direct.close_selected")
-    @patch("aa_cli.direct.select_panel", return_value=panel(None))
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel", return_value=panel(None))
     def test_commander_no_off_label_or_confirmation(self, select, close):
         self.place_four()
         r = self.run_game
@@ -252,8 +252,8 @@ class Commander(unittest.TestCase):
         self.assertFalse(self.chain.service(r))
         self.assertEqual(len(self.clicks), 4)
 
-    @patch("aa_cli.direct.close_selected")
-    @patch("aa_cli.direct.select_panel", return_value=panel(None))
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel", return_value=panel(None))
     def test_wrong_support_at_press(self, select, close):
         self.place_four()
         r = self.run_game
@@ -264,8 +264,8 @@ class Commander(unittest.TestCase):
 
     def test_live_challenge_windsong_dim_switch(self):
         from pathlib import Path
-        from aa_cli.commander import enable, support_matches
-        from aa_cli.field import Reader
+        from aa_cli.gameplay.commander import enable, support_matches
+        from aa_cli.vision.field import Reader
         r = self.run_game
         r.level = "Challenge"
         r.reader = Reader()
@@ -280,8 +280,8 @@ class Commander(unittest.TestCase):
             self.assertEqual(enable(r, MagicMock(), before, family="magic"), (100, True))
             r.desktop.confirmed_click.assert_called_once()
 
-    @patch("aa_cli.direct.close_selected")
-    @patch("aa_cli.direct.select_panel")
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel")
     def test_partial_reset_disables_only_on_and_waits(self, select, close):
         self.place_four()
         r = self.run_game

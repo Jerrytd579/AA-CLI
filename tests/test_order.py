@@ -6,11 +6,11 @@ from unittest.mock import MagicMock
 
 from PIL import ImageDraw
 from test_match_start import Lines, action_rows, game, prompt
-from aa_cli.field import Card, Hud, Word, placement_feedback
-from aa_cli.journey import enter_match
-from aa_cli.live import Run
-from aa_cli.overview import AUTO, TITLE, auto_state, currency_slots, rows, Row
-from aa_cli.squad import Unit
+from aa_cli.vision.field import Card, Hud, Word, placement_feedback
+from aa_cli.navigation.journey import enter_match
+from aa_cli.gameplay.live import Run
+from aa_cli.gameplay.overview import AUTO, TITLE, auto_state, currency_slots, rows, Row
+from aa_cli.gameplay.squad import Unit
 
 
 class Order(unittest.TestCase):

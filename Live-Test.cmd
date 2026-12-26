@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-echo AA CLI 0.46.0rc8 - Planet Greenie Infinite, one live match.
+echo AA CLI - Planet Greenie Infinite, one live match.
 echo This controls the mouse and keyboard. Press F8 at any time to stop.
 echo A local replay ZIP will contain images of the game area, including visible chat.
 echo It stays in the reports folder. Nothing is uploaded.

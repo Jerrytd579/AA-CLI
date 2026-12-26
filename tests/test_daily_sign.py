@@ -2,8 +2,8 @@ from fixture_support import gameplay_image
 from pathlib import Path
 import unittest
 from PIL import Image
-from aa_cli.field import Reader
-from aa_cli.challenge import daily_sign
+from aa_cli.vision.field import Reader
+from aa_cli.modes.challenge import daily_sign
 
 
 class Screens(unittest.TestCase):

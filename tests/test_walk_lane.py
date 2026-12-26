@@ -1,6 +1,6 @@
 from fixture_support import gameplay_image
 from unittest import TestCase
-from aa_cli.board import walk_target
+from aa_cli.vision.board import walk_target
 
 
 class LaneWalkTests(TestCase):
@@ -24,7 +24,7 @@ class LaneWalkTests(TestCase):
         self.assertEqual(walk_target(lane|{(52,39)},(104,78)), walk_target(lane,(104,78)))
 
     def test_movement_mode_clipped_by_settings(self):
-        from aa_cli.roblox_mode import read_mode
+        from aa_cli.navigation.roblox_mode import read_mode
         for name in ("ClickToMov","Click to Move","licktomove"):
             self.assertEqual(read_mode(name),"clicktomove")
         self.assertNotEqual(read_mode("click"),"clicktomove")
@@ -39,7 +39,7 @@ class LaneWalkTests(TestCase):
     def test_minimap_base_needs_a_walk_even_when_on_the_road(self):
         from pathlib import Path
         from PIL import Image
-        from aa_cli.minimap import approach
+        from aa_cli.vision.minimap import approach
         for name in ("ant", "snow"):
             frame=Image.new("RGB",(800,600))
             with gameplay_image(Path(__file__).parent/"fixtures"/f"lane-{name}.png") as crop:
@@ -55,7 +55,7 @@ class LaneWalkTests(TestCase):
     def test_walk_past_heart_without_reusing_position(self):
         from pathlib import Path
         from PIL import Image
-        from aa_cli.minimap import approach
+        from aa_cli.vision.minimap import approach
         def view(name):
             frame=Image.new("RGB",(800,600))
             with gameplay_image(Path(__file__).parent/"fixtures"/f"lane-{name}.png") as crop:
@@ -75,7 +75,7 @@ class LaneWalkTests(TestCase):
         from pathlib import Path
         from types import SimpleNamespace
         from PIL import Image, ImageChops
-        from aa_cli.live import Run
+        from aa_cli.gameplay.live import Run
         root=Path(__file__).parent/"fixtures"
         with gameplay_image(root/"ant-opening.png") as opening, gameplay_image(root/"ant-battle.png") as battle:
             run=SimpleNamespace(visual_mode=True,level="Ant Kingdom Infinite",map_frame=opening)
@@ -86,8 +86,8 @@ class LaneWalkTests(TestCase):
         from pathlib import Path
         from unittest.mock import Mock, patch
         from PIL import Image
-        from aa_cli.live import Run
-        from aa_cli.minimap import Approach
+        from aa_cli.gameplay.live import Run
+        from aa_cli.vision.minimap import Approach
         def center(name):
             frame=Image.new("RGB",(800,600),"gray")
             with gameplay_image(Path(__file__).parent/"fixtures"/f"ant-{name}.png") as crop:
@@ -98,7 +98,7 @@ class LaneWalkTests(TestCase):
         run.clock.return_value=0
         run.desktop.capture.side_effect=[tree,tree,clear]
         step=Approach(.28,(.30,.50),(100,85))
-        with patch("aa_cli.live.pair",return_value=True):
+        with patch("aa_cli.gameplay.live.pair",return_value=True):
             self.assertIs(Run.follow_minimap(run,clear,step),clear)
         self.assertEqual([c.args for c in run.desktop.walk.call_args_list],[("A",.4),("D",.4)])
 
@@ -106,8 +106,8 @@ class LaneWalkTests(TestCase):
         from pathlib import Path
         from unittest.mock import Mock, patch
         from PIL import Image
-        from aa_cli.live import Run
-        from aa_cli.minimap import approach
+        from aa_cli.gameplay.live import Run
+        from aa_cli.vision.minimap import approach
         def view(name,detail):
             frame=Image.new("RGB",(800,600),"gray")
             root=Path(__file__).parent/"fixtures"
@@ -121,14 +121,14 @@ class LaneWalkTests(TestCase):
         run.clock.return_value=0
         second=view("canopy2","tree")
         run.desktop.capture.side_effect=[tree,tree,second,second,end]
-        with patch("aa_cli.live.pair",return_value=True):
+        with patch("aa_cli.gameplay.live.pair",return_value=True):
             self.assertIs(Run.follow_minimap(run,start,approach(start)),end)
         self.assertEqual([c.args[0] for c in run.desktop.walk.call_args_list],["AS","AS","AS"])
 
     def test_fixed_edges_survive_summons_but_reject_camera_motion(self):
         from pathlib import Path
         from PIL import Image, ImageChops
-        from aa_cli.pose import fixed_edges
+        from aa_cli.vision.pose import fixed_edges
         root=Path(__file__).parent/"fixtures"
         with gameplay_image(root/"ant-flank0.png") as before, gameplay_image(root/"ant-flank1.png") as after:
             self.assertTrue(fixed_edges(before,after))
@@ -140,7 +140,7 @@ class LaneWalkTests(TestCase):
     def test_saved_terrain_drift_and_shared_hud(self):
         from pathlib import Path
         from PIL import Image, ImageChops
-        from aa_cli.pose import aligned, terrain_pose, close_view
+        from aa_cli.vision.pose import aligned, terrain_pose, close_view
         root=Path(__file__).resolve().parents[1]/"reports"
         paths=[root/name for name in ("trial-Snowy-Town1.jpg","trial-Shibuya-District1.jpg")]
         if not all(p.exists() for p in paths):

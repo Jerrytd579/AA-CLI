@@ -2,13 +2,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from PIL import Image
-from aa_cli.plan import Plan, ROOM_ORDER
-from aa_cli.gui_model import profiles, save_profile, load_priorities, save_priorities, Order
-from aa_cli.dungeon import room_rank, chest_inventory, buff_priority
-from aa_cli.direct import read_identity, same_unit
-from aa_cli.field import Reader
-from aa_cli.overview import key
-from aa_cli.live import balance_changed
+from aa_cli.config.plan import Plan, ROOM_ORDER
+from aa_cli.gui.model import profiles, save_profile, load_priorities, save_priorities, Order
+from aa_cli.modes.dungeon import room_rank, chest_inventory, buff_priority
+from aa_cli.gameplay.direct import read_identity, same_unit
+from aa_cli.vision.field import Reader
+from aa_cli.gameplay.overview import key
+from aa_cli.gameplay.live import balance_changed
 
 ROOT=Path(__file__).resolve().parents[1]/"reports"
 
@@ -50,8 +50,8 @@ class ProfilesTest(TestCase):
 
     def test_hoard_receipt(self):
         from unittest.mock import Mock
-        from aa_cli.dungeon import verify_purchase
-        from aa_cli.field import Word
+        from aa_cli.modes.dungeon import verify_purchase
+        from aa_cli.vision.field import Word
         run=Mock()
         run.reader.return_value=[Word("Dungeon Shop",.4,.4),Word("Hoard 25",.5,.5)]
         verify_purchase(run,75,50,hoard=True)
@@ -64,7 +64,7 @@ class ProfilesTest(TestCase):
         self.assertEqual(buff_priority("","curse20chostluck",3),0)
 
     def test_animated_reward(self):
-        from aa_cli.journey import reward_prompt
+        from aa_cli.navigation.journey import reward_prompt
         frames=list(ROOT.glob("d35-179791622*.png"))
         if not frames:
             self.skipTest("Local reward frames unavailable")
@@ -74,7 +74,7 @@ class ProfilesTest(TestCase):
                 self.assertTrue(reward_prompt(frame,reader),path.name)
 
     def test_future_city_is_a_field(self):
-        from aa_cli.signals import field_visible, lobby_surface
+        from aa_cli.vision.signals import field_visible, lobby_surface
         if not (ROOT/"future35.png").exists():
             self.skipTest("Local Future City capture missing")
         with Image.open(ROOT/"future35.png") as frame:
@@ -82,7 +82,7 @@ class ProfilesTest(TestCase):
             self.assertTrue(field_visible(frame))
 
     def test_checkpoint_multi_reward(self):
-        from aa_cli.dungeon import route
+        from aa_cli.modes.dungeon import route
         path=ROOT/"green35.png"
         if not path.exists():
             self.skipTest("Live checkpoint missing")
@@ -99,13 +99,13 @@ class ProfilesTest(TestCase):
             self.assertEqual(chest_inventory(f,Reader()),(0,2))
 
     def test_narrow_full_counter(self):
-        from aa_cli.signals import selection_count
+        from aa_cli.vision.signals import selection_count
         if not (ROOT/"bulby35.png").exists():
             self.skipTest("Local Bulby capture missing")
         from threading import Event
         from unittest.mock import Mock
-        from aa_cli.live import Run
-        from aa_cli.squad import Unit
+        from aa_cli.gameplay.live import Run
+        from aa_cli.gameplay.squad import Unit
         run=Run(None,"Dungeon",Event())
         run.visual_mode=True
         run.reader=Reader()

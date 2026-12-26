@@ -13,11 +13,11 @@ from prompt_toolkit.document import Document
 from test_window_recovery import HALL, Machine, word
 
 from aa_cli.cli import Shell
-from aa_cli.desktop import Input, KeyboardInput
-from aa_cli.journey import check_walk, fixed_hall, walk_to_room
-from aa_cli.movement import WalkBlocked, WalkMonitor, scene_changes
-from aa_cli.ryn import STORY_WALKS
-from aa_cli.settings import Settings
+from aa_cli.desktop.driver import Input, KeyboardInput
+from aa_cli.navigation.journey import check_walk, fixed_hall, walk_to_room
+from aa_cli.navigation.movement import WalkBlocked, WalkMonitor, scene_changes
+from aa_cli.vision.ryn import STORY_WALKS
+from aa_cli.config.settings import Settings
 from aa_cli.terminal import Menu
 
 
@@ -35,9 +35,9 @@ class Walking(unittest.TestCase):
         self.tmp = self.enterContext(tempfile.TemporaryDirectory())
         m.run.settings = Settings.load(self.tmp)
         clock = SimpleNamespace(monotonic=lambda: m.time)
-        for module in ("live", "journey", "desktop"):
+        for module in ('gameplay.live', 'navigation.journey', 'desktop.driver'):
             self.enterContext(patch(f"aa_cli.{module}.time", clock))
-        self.enterContext(patch("aa_cli.desktop.ImageGrab.grab", side_effect=m.capture))
+        self.enterContext(patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture))
         self.enterContext(patch("ctypes.get_last_error", return_value=5, create=True))
         m.frame = scenery()
 
@@ -223,8 +223,8 @@ class Walking(unittest.TestCase):
         m.ui.SendInput.side_effect = None
         m.ui.SendInput.return_value = 0
         with (
-            patch("aa_cli.live.Desktop", return_value=m.d),
-            patch("aa_cli.live.Reader", return_value=m.run.reader),
+            patch("aa_cli.gameplay.live.Desktop", return_value=m.d),
+            patch("aa_cli.gameplay.live.Reader", return_value=m.run.reader),
             self.assertLogs(level="ERROR"),
         ):
             m.run.worker()

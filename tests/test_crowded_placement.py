@@ -7,12 +7,12 @@ from unittest.mock import MagicMock, patch
 
 from PIL import Image
 
-from aa_cli import direct
-from aa_cli.commander import distance
-from aa_cli.field import Card, Hud, MatchOver
-from aa_cli.live import Run
-from aa_cli.preview import placement_rings, neighboring_sites, blocked_sites
-from aa_cli.squad import Tower, Unit
+from aa_cli.gameplay import direct
+from aa_cli.gameplay.commander import distance
+from aa_cli.vision.field import Card, Hud, MatchOver
+from aa_cli.gameplay.live import Run
+from aa_cli.vision.preview import placement_rings, neighboring_sites, blocked_sites
+from aa_cli.gameplay.squad import Tower, Unit
 
 
 def capture(label):
@@ -114,8 +114,8 @@ class CrowdedPlacement(unittest.TestCase):
         r.place = place
         r.wait.side_effect = advance
         r.manager.tick = MagicMock()
-        with patch("aa_cli.direct.upgrade",side_effect=upgrade), patch(
-                "aa_cli.direct.close_selected"),patch("aa_cli.audit.verify",return_value=True) as audit:
+        with patch("aa_cli.gameplay.direct.upgrade",side_effect=upgrade), patch(
+                "aa_cli.gameplay.direct.close_selected"),patch("aa_cli.gameplay.audit.verify",return_value=True) as audit:
             def end_on_audit(run):
                 self.assertTrue(run.deployed())
                 self.assertTrue(all(t.maxed for t in run.manager.towers))
@@ -138,7 +138,7 @@ class CrowdedPlacement(unittest.TestCase):
         r.desktop.click.assert_not_called()
 
     def test_result_screens_interrupt_hotbar_retry_and_final_hover(self):
-        from aa_cli.field import Reader
+        from aa_cli.vision.field import Reader
         reader = Reader()
         for name,level in [("victory","Dungeon"),("defeat","Summer Hunt"),
                            ("next","Heaven's Stadium Climb")]:
@@ -163,7 +163,7 @@ class CrowdedPlacement(unittest.TestCase):
                                 return True
                             return False
                     r.desktop = Desktop()
-                    with patch("aa_cli.live.selection_count",return_value=(1,3)):
+                    with patch("aa_cli.gameplay.live.selection_count",return_value=(1,3)):
                         with self.assertRaises(MatchOver):
                             r.retry_placement()
                     self.assertIs(r.frame,hit)
@@ -171,8 +171,8 @@ class CrowdedPlacement(unittest.TestCase):
                     self.assertEqual(r.placed[5],1)
 
     def test_summer_result_routes_once_and_repeat(self):
-        from aa_cli import summer
-        from aa_cli.field import Reader
+        from aa_cli.modes import summer
+        from aa_cli.vision.field import Reader
         reader = Reader()
         for mode in ("play","repeat"):
             r = self.run_state
@@ -191,7 +191,7 @@ class CrowdedPlacement(unittest.TestCase):
                     self.assertFalse(run.placement_retries)
                     run.play_field.side_effect = None
                     run.play_field.return_value = "next match"
-            with patch("aa_cli.summer.enter"),patch("aa_cli.journey.replay_match",side_effect=replay) as end:
+            with patch("aa_cli.modes.summer.enter"),patch("aa_cli.navigation.journey.replay_match",side_effect=replay) as end:
                 summer.farm(r)
             self.assertEqual(r.play_field.call_count,2 if mode=="repeat" else 1)
             end.assert_called_once()

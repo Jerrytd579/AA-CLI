@@ -1,7 +1,7 @@
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.key_binding import KeyBindings
-from .levels import AREAS, RUN_MODES
+from aa_cli.config.levels import AREAS, RUN_MODES
 
 COMMANDS = (
     "modes",

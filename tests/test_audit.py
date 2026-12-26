@@ -3,9 +3,9 @@ from unittest.mock import Mock, patch
 from pathlib import Path
 from PIL import Image
 
-from aa_cli import audit
-from aa_cli.direct import same_unit
-from aa_cli.field import HudPending
+from aa_cli.gameplay import audit
+from aa_cli.gameplay.direct import same_unit
+from aa_cli.vision.field import HudPending
 
 
 class UpgradeAudit(TestCase):
@@ -63,7 +63,7 @@ class UpgradeAudit(TestCase):
         self.assertEqual(seen,set(range(15)))
 
     def test_ritual_cyan_hover(self):
-        from aa_cli.direct import upgrade_ready
+        from aa_cli.gameplay.direct import upgrade_ready
         path = Path(__file__).resolve().parents[1]/"reports"/"magic-fusion.jpg"
         if not path.exists():
             self.skipTest("Local Ritual capture unavailable")
@@ -71,7 +71,7 @@ class UpgradeAudit(TestCase):
             self.assertTrue(upgrade_ready(frame.crop((1,31,801,631))))
 
     def test_magic_town_final_max_labels(self):
-        from aa_cli.field import Reader
+        from aa_cli.vision.field import Reader
         root = Path(__file__).resolve().parents[1]/"reports"
         paths = {0: root/"verified28-32.png", 4: root/"verified28-29.png"}
         if not all(p.exists() for p in paths.values()):

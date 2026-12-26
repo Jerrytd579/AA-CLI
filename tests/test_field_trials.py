@@ -4,8 +4,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 from PIL import Image
 
-from aa_cli.board import detect_board
-from aa_cli.history import recent, save_match
+from aa_cli.vision.board import detect_board
+from aa_cli.storage.history import recent, save_match
 
 ROOT = Path(__file__).resolve().parents[1]/"reports"
 
@@ -43,8 +43,8 @@ class LiveEvidence(TestCase):
                             for x,y in self.route("Sand-Village")))
 
     def test_reconnect_requires_both_controls_and_heading(self):
-        from aa_cli.recovery import reconnect_target
-        from aa_cli.field import Word
+        from aa_cli.gameplay.recovery import reconnect_target
+        from aa_cli.vision.field import Word
         words = [Word("Disconnected", .5, .35), Word("Leave", .38, .64), Word("Reconnect", .62, .64)]
         self.assertEqual(reconnect_target(words), (.62,.64))
         for i in range(3):
@@ -52,7 +52,7 @@ class LiveEvidence(TestCase):
         self.assertIsNone(reconnect_target(words+[words[-1]]))
 
     def test_portal_strip_matches_replay_labels(self):
-        from aa_cli.portal import portal_strip
+        from aa_cli.modes.portal import portal_strip
         frame = Image.new("RGB", (800, 600), "yellow")
         for label in ("Pick Next Portal", "Pick Another Portal", "Select Another Portal"):
             reader = SimpleNamespace(line=lambda *args: label)
@@ -60,14 +60,14 @@ class LiveEvidence(TestCase):
         self.assertIsNone(portal_strip(frame, SimpleNamespace(line=lambda *args: "Replay")))
 
     def test_special_area_labels(self):
-        from aa_cli.journey import SPECIAL_AREAS, Target
+        from aa_cli.navigation.journey import SPECIAL_AREAS, Target
         self.assertEqual(SPECIAL_AREAS[Target.parse("Infinity Castle").mode], "Infinity Mansion")
         self.assertEqual(SPECIAL_AREAS[Target.parse("Sand Village (Raid) Act 2").mode], "Raids")
         self.assertNotIn(Target.parse("Sand Village Infinite").mode, SPECIAL_AREAS)
 
     @skipUnless((ROOT/"green-preview.png").exists(), "Local Planet Greenie trial")
     def test_preview_road_rejects_stairs(self):
-        from aa_cli.board import preview_road
+        from aa_cli.vision.board import preview_road
         base, preview = [Image.open(ROOT/("green-"+name+".png")).convert("RGB")
                          for name in ("before", "preview")]
         sites, _, lane, _ = preview_road(base, preview)
@@ -76,23 +76,23 @@ class LiveEvidence(TestCase):
         self.assertIsNone(preview_road(base, base))
 
     def test_solo_count_refuses_other_party_sizes(self):
-        from aa_cli.journey import solo_replay
+        from aa_cli.navigation.journey import solo_replay
         for count in ("0/2", "1/1", "0/4", ""):
             self.assertFalse(solo_replay(None, SimpleNamespace(
                 line=lambda *args: "Waiting for Players: " + count)))
 
     @skipUnless((ROOT/"replay-settings.png").exists(), "Local replay overlay")
     def test_replay_over_settings(self):
-        from aa_cli.field import Reader
-        from aa_cli.journey import solo_replay
+        from aa_cli.vision.field import Reader
+        from aa_cli.navigation.journey import solo_replay
         self.assertTrue(solo_replay(Image.open(ROOT/"replay-settings.png"), Reader()))
 
     @skipUnless(all((ROOT/("mansion-"+part+".png")).exists() for part in
                     ("menu","stage","play","open","result")), "Local Mansion trial")
     def test_mansion_transitions(self):
-        from aa_cli.field import Reader
-        from aa_cli import mansion
-        from aa_cli.journey import play_here_visible
+        from aa_cli.vision.field import Reader
+        from aa_cli.modes import mansion
+        from aa_cli.navigation.journey import play_here_visible
         reader = Reader()
         checks = (mansion.dialogue, mansion.room, play_here_visible, mansion.friends, mansion.result)
         for i, part in enumerate(("menu","stage","play","open","result")):
@@ -105,7 +105,7 @@ class LiveEvidence(TestCase):
 
     @skipUnless((ROOT/"raid-act.png").exists() and (ROOT/"raid-detail.png").exists(), "Local Raid trial")
     def test_raid_row_highlight(self):
-        from aa_cli.raids import act_rows, selected
+        from aa_cli.modes.raids import act_rows, selected
         for name, expected in (("raid-act", 1), ("raid-detail", 5)):
             f = Image.open(ROOT/(name+".png")).convert("RGB")
             rows = act_rows(f)
@@ -114,29 +114,29 @@ class LiveEvidence(TestCase):
 
     @skipUnless((ROOT/"Raids0.png").exists(), "Local Raid landing")
     def test_raid_landing(self):
-        from aa_cli.raids import alignment
+        from aa_cli.modes.raids import alignment
         self.assertEqual(alignment(Image.open(ROOT/"Raids0.png")), 0)
         self.assertIsNone(alignment(Image.new("RGB",(800,600),"red")))
 
     def test_mansion_canonical_command(self):
-        from aa_cli.levels import run_catalog
+        from aa_cli.config.levels import run_catalog
         self.assertEqual([cmd for cmd,name in run_catalog([]).items() if name=="Infinity Castle"], ["mansion"])
 
     def test_cluster_avoids_isolated_first_buff(self):
-        from aa_cli.commander import cluster_options
+        from aa_cli.gameplay.commander import cluster_options
         group = [(.5,.5),(.54,.5),(.5,.56),(.54,.56)]
         self.assertEqual(cluster_options([(.2,.3)] + group, 3), group)
         self.assertEqual(cluster_options(group[:2], 3), group[:2])
 
     @skipUnless((ROOT/"open4.png").exists(), "Room 4 confirmation")
     def test_mansion_room_four_confirmation(self):
-        from aa_cli.field import Reader
-        from aa_cli.mansion import friends
+        from aa_cli.vision.field import Reader
+        from aa_cli.modes.mansion import friends
         self.assertTrue(friends(Image.open(ROOT/"open4.png"),Reader()))
 
     def test_distributed_hill_candidates(self):
         from PIL import ImageDraw
-        from aa_cli.preview import highlighted_sites
+        from aa_cli.vision.preview import highlighted_sites
         base = Image.new("RGB",(800,600),"black")
         selected = base.copy()
         draw = ImageDraw.Draw(selected)
@@ -148,10 +148,10 @@ class LiveEvidence(TestCase):
 
     def test_keyboard_only_mansion(self):
         from unittest.mock import Mock, patch
-        from aa_cli.mansion import walk_to_nakimo
+        from aa_cli.modes.mansion import walk_to_nakimo
         run = Mock()
-        with patch("aa_cli.journey.travel_area"), patch("aa_cli.journey.confirmed_lobby",return_value=True), \
-                patch("aa_cli.mansion.dialogue",side_effect=[False,True]), patch("aa_cli.mansion.room",return_value=None):
+        with patch("aa_cli.navigation.journey.travel_area"), patch("aa_cli.navigation.journey.confirmed_lobby",return_value=True), \
+                patch("aa_cli.modes.mansion.dialogue",side_effect=[False,True]), patch("aa_cli.modes.mansion.room",return_value=None):
             walk_to_nakimo(run)
         run.desktop.walk.assert_called_once_with("A",3.15)
         run.desktop.orbit.assert_not_called()
@@ -159,6 +159,6 @@ class LiveEvidence(TestCase):
 
     @skipUnless((ROOT/"gold27.png").exists() and (ROOT/"dstep4.png").exists(), "Live Challenge entrances")
     def test_daily_gold_frame_behind_room_prompt(self):
-        from aa_cli.challenge import gold_door
+        from aa_cli.modes.challenge import gold_door
         self.assertTrue(gold_door(Image.open(ROOT/"gold27.png")))
         self.assertFalse(gold_door(Image.open(ROOT/"dstep4.png")))

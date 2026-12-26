@@ -13,14 +13,14 @@ class DesktopTest(unittest.TestCase):
     def test_follow_and_session(self):
         from ctypes import wintypes
         import tkinter as tk
-        from aa_cli.gui import Companion
-        from aa_cli.dock import Native, GA_ROOT
-        from aa_cli.windows import Window
+        from aa_cli.gui.app import Companion
+        from aa_cli.desktop.dock import Native, GA_ROOT
+        from aa_cli.desktop.windows import Window
         from aa_cli.cli import Shell
-        from aa_cli.live import Run
-        from aa_cli.gui_model import load_priorities
-        from aa_cli.settings import Settings
-        from aa_cli.squad import Unit
+        from aa_cli.gameplay.live import Run
+        from aa_cli.gui.model import load_priorities
+        from aa_cli.config.settings import Settings
+        from aa_cli.gameplay.squad import Unit
 
         class StandIn(Native):
             candidate = None
@@ -75,7 +75,7 @@ class DesktopTest(unittest.TestCase):
         self.assertNotIn(6,dict(plan.placement))
         self.assertEqual(labels[0],"Elyssia")
         app.show(3)
-        from aa_cli.gui_model import MODES
+        from aa_cli.gui.model import MODES
         app.form.mode_box.current(list(MODES).index("summer"))
         app.form.change_mode()
         app.form.select_action("Repeat")
@@ -90,7 +90,7 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(app.form.line["text"],"summer")
         app.form.change_party("Multiplayer")
         app.profiles.move(1,-1)
-        from aa_cli.plan import CARD_ORDER
+        from aa_cli.config.plan import CARD_ORDER
         app.profiles.switch("cards")
         app.profiles.cards.selection_clear(0,"end")
         app.profiles.cards.selection_set(2)
@@ -190,7 +190,7 @@ class DesktopTest(unittest.TestCase):
             for x,y in ((400,330),(4,40),(793,598)):
                 point = wintypes.POINT(left+x,top+y)
                 self.assertEqual(u.GetAncestor(u.WindowFromPoint(point),GA_ROOT),h)
-            from aa_cli.windows import ClientPixels
+            from aa_cli.desktop.windows import ClientPixels
             client = ClientPixels(u)
             sample = client.grab(api.client_box(h))
             self.assertEqual(sample.size,(800,600))

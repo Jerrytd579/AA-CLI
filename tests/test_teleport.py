@@ -8,11 +8,11 @@ from unittest.mock import MagicMock, call, patch
 
 from PIL import Image, ImageDraw
 
-from aa_cli import ryn
-from aa_cli.desktop import Desktop
-from aa_cli.field import Word, blackout
-from aa_cli.fixed import PLAY, PLAY_HERE, REGULAR, SELECT, START, normalized
-from aa_cli.journey import (
+from aa_cli.vision import ryn
+from aa_cli.desktop.driver import Desktop
+from aa_cli.vision.field import Word, blackout
+from aa_cli.config.fixed import PLAY, PLAY_HERE, REGULAR, SELECT, START, normalized
+from aa_cli.navigation.journey import (
     Target,
     check_selection,
     doorway,
@@ -21,7 +21,7 @@ from aa_cli.journey import (
     replay_match,
     selected_act,
 )
-from aa_cli.live import Run
+from aa_cli.gameplay.live import Run
 
 
 def word(name, x=0.5, y=0.5):
@@ -86,7 +86,7 @@ class Screens:
 
     def enter(self):
         clock = SimpleNamespace(monotonic=lambda: self.time)
-        with patch("aa_cli.live.time", clock), patch("aa_cli.journey.time", clock):
+        with patch("aa_cli.gameplay.live.time", clock), patch("aa_cli.navigation.journey.time", clock):
             enter_match(self.run)
 
 
@@ -253,7 +253,7 @@ class Teleport(unittest.TestCase):
         ui.add(wave, count=2).add(*complete).fade(18).add(*complete, count=4)
         lane = {(x, 40) for x in range(20, 70)}
         with patch(
-            "aa_cli.live.detect_board", return_value=([(0.4, 0.3)], [], lane, (100, 80))
+            "aa_cli.gameplay.live.detect_board", return_value=([(0.4, 0.3)], [], lane, (100, 80))
         ) as detect:
             ui.run.board()
         (frames,) = detect.call_args.args
@@ -295,7 +295,7 @@ class Teleport(unittest.TestCase):
         ui.add(word("Regular Stages")).fade(18)
         ui.add(frame=Image.new("RGB", (800, 600), "#777777"), count=55)
         with (
-            patch("aa_cli.journey.locate", return_value=None),
+            patch("aa_cli.navigation.journey.locate", return_value=None),
             self.assertRaisesRegex(ValueError, "hall never became visible"),
         ):
             ui.enter()
@@ -347,7 +347,7 @@ class Teleport(unittest.TestCase):
                 return stop
 
             d.cancel.wait.side_effect = wait
-            with patch("aa_cli.desktop.time", SimpleNamespace(monotonic=lambda: ui.time)):
+            with patch("aa_cli.desktop.driver.time", SimpleNamespace(monotonic=lambda: ui.time)):
                 if screen is None:
                     self.assertRaises(InterruptedError, d.walk, "WD", 4.5, doorway)
                 else:

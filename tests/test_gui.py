@@ -5,14 +5,14 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from aa_cli.cli import Shell, words
-from aa_cli.dock import fit_rect
-from aa_cli.gui_model import (ACTIONS, Order, catalog, command, load_priorities,
+from aa_cli.desktop.dock import fit_rect
+from aa_cli.gui.model import (ACTIONS, Order, catalog, command, load_priorities,
                               save_priorities)
-from aa_cli.levels import Levels
-from aa_cli.plan import Plan
-from aa_cli.squad import Unit, Tower
-from aa_cli.commander import CommanderChain
-from aa_cli.direct import manage
+from aa_cli.config.levels import Levels
+from aa_cli.config.plan import Plan
+from aa_cli.gameplay.squad import Unit, Tower
+from aa_cli.gameplay.commander import CommanderChain
+from aa_cli.gameplay.direct import manage
 
 
 class GuiModelTest(unittest.TestCase):
@@ -128,8 +128,8 @@ class GuiModelTest(unittest.TestCase):
             def visit(session,tower):
                 visits.append(tower.slot)
                 tower.maxed = tower.slot != 1 or visits.count(1) >= stall
-            with patch("aa_cli.direct.upgrade", side_effect=visit), patch(
-                    "aa_cli.direct.close_selected"), patch("aa_cli.direct.watch_match"):
+            with patch("aa_cli.gameplay.direct.upgrade", side_effect=visit), patch(
+                    "aa_cli.gameplay.direct.close_selected"), patch("aa_cli.gameplay.direct.watch_match"):
                 manage(run)
             return visits
         self.assertEqual(exercise(False,2),[4,1,2,1,3])

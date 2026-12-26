@@ -7,11 +7,11 @@ from unittest.mock import MagicMock, patch
 
 from PIL import Image, ImageDraw
 
-from aa_cli.board import detect_board
-from aa_cli.field import Word
-from aa_cli.journey import Target, enter_match
-from aa_cli.live import Run
-from aa_cli.squad import (
+from aa_cli.vision.board import detect_board
+from aa_cli.vision.field import Word
+from aa_cli.navigation.journey import Target, enter_match
+from aa_cli.gameplay.live import Run
+from aa_cli.gameplay.squad import (
     Manager,
     Tower,
     Unit,
@@ -92,9 +92,9 @@ class Perception(unittest.TestCase):
             word("Cooldown: 54s", 0.3, 0.4),
             word("Magic damage buff +100% (27s)", 0.3, 0.5),
         ]
-        with patch("aa_cli.squad.time.monotonic", return_value=100):
+        with patch("aa_cli.gameplay.squad.time.monotonic", return_value=100):
             m.ability(m.towers[0], 100)
-        with patch("aa_cli.squad.time.monotonic", return_value=106):
+        with patch("aa_cli.gameplay.squad.time.monotonic", return_value=106):
             m.ability(m.towers[1], 106)
         self.assertEqual(m.next_group["magic"], 127)
         self.assertEqual(m.observed_peak, {"magic": 100})
@@ -295,7 +295,7 @@ def team_upgrade(overview):
 
 
 class FullRun(unittest.TestCase):
-    @patch("aa_cli.live.Overview.upgrade", team_upgrade)
+    @patch("aa_cli.gameplay.live.Overview.upgrade", team_upgrade)
     def test_lobby_to_victory(self):
         game = ScreenGame()
         with tempfile.TemporaryDirectory() as d:
@@ -304,8 +304,8 @@ class FullRun(unittest.TestCase):
             )
             run.wait = lambda s: None
             with (
-                patch("aa_cli.live.Desktop", return_value=game),
-                patch("aa_cli.live.Reader", return_value=game.ocr),
+                patch("aa_cli.gameplay.live.Desktop", return_value=game),
+                patch("aa_cli.gameplay.live.Reader", return_value=game.ocr),
             ):
                 run.worker()
             self.assertEqual(run.message, "Victory")
@@ -320,7 +320,7 @@ class FullRun(unittest.TestCase):
 
 
 class ReplayRun(unittest.TestCase):
-    @patch("aa_cli.live.Overview.upgrade", team_upgrade)
+    @patch("aa_cli.gameplay.live.Overview.upgrade", team_upgrade)
     def test_repeat_rebuilds_team_and_stops_during_second_match(self):
         game = ScreenGame()
         real_ocr, real_click = game.ocr, game.click
@@ -349,7 +349,7 @@ class ReplayRun(unittest.TestCase):
         with tempfile.TemporaryDirectory() as path:
             run = Run(SimpleNamespace(root=Path(path)), "Magic Town Act 2", threading.Event(), "repeat")
             run.wait = lambda delay: None
-            with patch("aa_cli.live.Desktop", return_value=game), patch("aa_cli.live.Reader", return_value=read):
+            with patch("aa_cli.gameplay.live.Desktop", return_value=game), patch("aa_cli.gameplay.live.Reader", return_value=read):
                 run.worker()
         self.assertEqual(run.message, "Stopped")
         self.assertEqual(run.completed, 1)

@@ -2,10 +2,10 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 
-from aa_cli.direct import replace_ritual, ritual_ready
-from aa_cli.field import Card
-from aa_cli.live import Run
-from aa_cli.squad import Unit
+from aa_cli.gameplay.direct import replace_ritual, ritual_ready
+from aa_cli.vision.field import Card
+from aa_cli.gameplay.live import Run
+from aa_cli.gameplay.squad import Unit
 
 
 class Ritual(unittest.TestCase):
@@ -22,15 +22,15 @@ class Ritual(unittest.TestCase):
         r.ritual_sent = True
         self.tower = r.manager.towers[0]
 
-    @patch("aa_cli.direct.panel", return_value=False)
-    @patch("aa_cli.signals.selection_count", side_effect=[(0,1),(1,1)])
+    @patch("aa_cli.gameplay.direct.panel", return_value=False)
+    @patch("aa_cli.vision.signals.selection_count", side_effect=[(0,1),(1,1)])
     def test_unstable_counter_does_not_erase_position(self, count, panel):
         replace_ritual(self.run, self.tower)
         self.assertEqual(self.run.manager.towers, [self.tower])
         self.assertTrue(self.run.deployed())
 
-    @patch("aa_cli.direct.panel", return_value=False)
-    @patch("aa_cli.signals.selection_count", return_value=(0,1))
+    @patch("aa_cli.gameplay.direct.panel", return_value=False)
+    @patch("aa_cli.vision.signals.selection_count", return_value=(0,1))
     def test_reopens_only_one_placement(self, count, panel):
         r = self.run
         def place():
@@ -46,8 +46,8 @@ class Ritual(unittest.TestCase):
         r.reset_match()
         self.assertFalse(r.ritual_sent)
 
-    @patch("aa_cli.direct.panel", return_value=True)
-    @patch("aa_cli.direct.maximum", return_value=True)
+    @patch("aa_cli.gameplay.direct.panel", return_value=True)
+    @patch("aa_cli.gameplay.direct.maximum", return_value=True)
     def test_title_and_button_required(self, maximum, panel):
         self.run.reader.line.side_effect = ["Shadow Sorcerer (Incident)",
             "Shadow Sorcerer (Ritual)", "Other", "Shadow Sorcerer (Ritual)", "Ritual"]
@@ -55,8 +55,8 @@ class Ritual(unittest.TestCase):
         self.assertFalse(ritual_ready(None,self.run.reader))
         self.assertTrue(ritual_ready(None,self.run.reader))
 
-    @patch("aa_cli.direct.panel", return_value=False)
-    @patch("aa_cli.signals.selection_count", side_effect=[None, None, (0,1), (0,1)])
+    @patch("aa_cli.gameplay.direct.panel", return_value=False)
+    @patch("aa_cli.vision.signals.selection_count", side_effect=[None, None, (0,1), (0,1)])
     def test_animation_hides_first_fraction(self, count, panel):
         r = self.run
         def place():

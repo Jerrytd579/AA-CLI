@@ -3,10 +3,10 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 from PIL import Image
-from aa_cli.controller import TARGETS
-from aa_cli.placement import Feedback, Outcome, PlacementSession, Uncertain
-from aa_cli.simulation import CONTEXT, SimulatedMatch
-from aa_cli.store import Store
+from aa_cli.offline.controller import TARGETS
+from aa_cli.offline.placement import Feedback, Outcome, PlacementSession, Uncertain
+from aa_cli.offline.simulation import CONTEXT, SimulatedMatch
+from aa_cli.offline.store import Store
 
 
 class PlacementTests(unittest.TestCase):

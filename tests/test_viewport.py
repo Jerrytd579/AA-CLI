@@ -11,15 +11,15 @@ from test_match_start import Lines, action_rows, prompt
 from test_order import Drawer
 from test_window_recovery import Machine
 
-from aa_cli.ballot import ballot
-from aa_cli.desktop import DockLink, LEFT_DOWN, LEFT_UP, WHEEL, WindowChanged
-from aa_cli.field import Word
-from aa_cli.fixed import PLAY, REGULAR, SIZE, normalized
-from aa_cli.live import Run
-from aa_cli.match_hud import CompactHUD
-from aa_cli.overview import auto_state, rows
-from aa_cli.spawn import fast_panel, spawn_button
-from aa_cli.viewport import analysis_frame, choose_size, describe, pixels, screen_point
+from aa_cli.vision.ballot import ballot
+from aa_cli.desktop.driver import DockLink, LEFT_DOWN, LEFT_UP, WHEEL, WindowChanged
+from aa_cli.vision.field import Word
+from aa_cli.config.fixed import PLAY, REGULAR, SIZE, normalized
+from aa_cli.gameplay.live import Run
+from aa_cli.vision.match_hud import CompactHUD
+from aa_cli.gameplay.overview import auto_state, rows
+from aa_cli.navigation.spawn import fast_panel, spawn_button
+from aa_cli.desktop.viewport import analysis_frame, choose_size, describe, pixels, screen_point
 
 
 def sized(frame, size):
@@ -31,8 +31,8 @@ class Laptop(unittest.TestCase):
         self.m = m = Machine()
         self.d = m.d
         m.on_frame = lambda: sized(m.frame, m.box[2:])
-        self.enterContext(patch("aa_cli.desktop.ImageGrab.grab", side_effect=m.capture))
-        for module in ("live", "desktop"):
+        self.enterContext(patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture))
+        for module in ('gameplay.live', 'desktop.driver'):
             self.enterContext(patch(f"aa_cli.{module}.time", SimpleNamespace(monotonic=lambda: m.time)))
 
     def start(self, size, origin=(40, 70)):
@@ -303,7 +303,7 @@ class ScaledClicks(unittest.TestCase):
         r = Run(None, "test", self.d.cancel)
         r.desktop = self.d
         r.frame = self.d.capture()
-        with patch("aa_cli.live.diagnostic", return_value="ok") as save:
+        with patch("aa_cli.gameplay.live.diagnostic", return_value="ok") as save:
             r.click_report("check")
         canvas = save.call_args.args[1]
         self.assertEqual(canvas.size, (2400, 632))

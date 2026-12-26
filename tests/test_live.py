@@ -7,9 +7,9 @@ from PIL import Image, ImageDraw
 from prompt_toolkit.document import Document
 
 from aa_cli.cli import words
-from aa_cli.field import Card, Hud, MatchOver, Word, hud, menu_target, ranked_sites
-from aa_cli.levels import Levels, STORY
-from aa_cli.live import Run
+from aa_cli.vision.field import Card, Hud, MatchOver, Word, hud, menu_target, ranked_sites
+from aa_cli.config.levels import Levels, STORY
+from aa_cli.gameplay.live import Run
 from aa_cli.terminal import Menu
 
 
@@ -147,8 +147,8 @@ class PlacementTests(unittest.TestCase):
 
 class LiveInputTests(unittest.TestCase):
     def test_stop_and_focus_loss_inhibit_input(self):
-        from aa_cli.desktop import Desktop
-        from aa_cli.windows import Window
+        from aa_cli.desktop.driver import Desktop
+        from aa_cli.desktop.windows import Window
 
         d = object.__new__(Desktop)
         d.user = MagicMock()

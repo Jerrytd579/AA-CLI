@@ -1,9 +1,10 @@
 import unittest
 from unittest import mock
 
-from aa_cli import journey, stadium
+from aa_cli.navigation import journey
+from aa_cli.modes import stadium
 from aa_cli.cli import words
-from aa_cli.gui_model import command
+from aa_cli.gui.model import command
 
 
 class Reader:

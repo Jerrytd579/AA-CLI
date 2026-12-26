@@ -12,18 +12,20 @@ from pathlib import Path
 
 from PIL import Image
 
-from .controller import Controller, diagnostic
-from .hotbar import add_portrait, layout, portrait_templates
-from .hotkey import StopKey
-from .levels import Levels, RUN_MODES, area_name
-from .live import Live
-from .selection import select_box
-from .settings import Settings
-from .simulation import CONTEXT
-from .store import Store
+from . import __version__
+
+from aa_cli.offline.controller import Controller, diagnostic
+from aa_cli.vision.hotbar import add_portrait, layout, portrait_templates
+from aa_cli.desktop.hotkey import StopKey
+from aa_cli.config.levels import Levels, RUN_MODES, area_name
+from aa_cli.gameplay.live import Live
+from aa_cli.gui.selection import select_box
+from aa_cli.config.settings import Settings
+from aa_cli.offline.simulation import CONTEXT
+from aa_cli.offline.store import Store
 from .terminal import interactive_prompt
-from .vision import load_templates, recognize, teach
-from .windows import WindowsCapture
+from aa_cli.vision.templates import load_templates, recognize, teach
+from aa_cli.desktop.windows import WindowsCapture
 
 logger = logging.getLogger(__name__)
 
@@ -162,7 +164,7 @@ class Shell:
         cmd, *rest = args
         cmd = cmd.lower()
         if cmd == "stats" and not rest:
-            from .history import recent
+            from aa_cli.storage.history import recent
             return recent(self.settings.root)
         if cmd == "plan":
             if rest and self.live.active:
@@ -215,7 +217,7 @@ class Shell:
         if cmd == "replay" and len(rest) == 1:
             if self.live.active:
                 raise ValueError("Stop live play before replaying a recording.")
-            from .recording import replay
+            from aa_cli.storage.recording import replay
 
             return replay(Path(rest[0]), self.settings)
         if cmd in ("area", "play", "repeat", "record", "preview", "pick", "checkplay", "checkwalk"):
@@ -383,7 +385,7 @@ def main(argv=None):
             ],
         )
         if args.replay:
-            from .recording import replay
+            from aa_cli.storage.recording import replay
 
             print(replay(args.replay, settings))
             return 0
@@ -396,7 +398,7 @@ def main(argv=None):
         return 2
     try:
         if args.gui:
-            from .gui import run_gui
+            from aa_cli.gui.app import run_gui
             try:
                 return run_gui(shell, detached=args.detached)
             except Exception as exc:
@@ -448,7 +450,7 @@ def main(argv=None):
             print(shell.execute(["team"]))
             return 0 if shell.controller.state == "completed" else 1
         key = "Windows F8 registered" if shell.stopkey.active else "terminal stop / Ctrl+C available"
-        print(f"AA CLI 0.46.0rc8 | {key}\nStory · Infinite · Legend · Raid · Portal · Stadium · Challenge · Other\n"
+        print(f"AA CLI {__version__} | {key}\nStory · Infinite · Legend · Raid · Portal · Stadium · Challenge · Other\n"
               "Type levels for exact commands. Add repeat or record before a destination.\n"
               "Infinite accepts --wave 50. Only repeat replays. Use area for lobby teleports.")
 

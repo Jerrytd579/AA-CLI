@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.47.0rc1
+
+- Keep the Summer party setting visible when changing between Once, Repeat and Record. Show whether the first match uses Find Match.
+- Detect the larger settings icon seen at 150% scaling. Check independent field controls before handling lobby prompts on multiplayer entry.
+- Group the source by responsibility. Windows launchers, terminal commands, and local profile paths stay the same. Scripts that imported internal modules must use the new paths in the [README](README.md#development).
+- Read the package version from `aa_cli/__init__.py` for installation, the terminal, and the GUI.
+
 ## 0.46.0rc8
 
 - Start the GUI on the player's display and keep the dock aligned during play. Recheck the physical client before input after a move or scaling change.

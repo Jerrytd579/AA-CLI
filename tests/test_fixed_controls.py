@@ -7,12 +7,12 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from aa_cli.ballot import ballot, pair, unchanged_ballot
-from aa_cli.challenge import result_lobby
-from aa_cli.field import Reader
-from aa_cli.fixed import PORTAL_SELECT, START, VOTE_YES, normalized
-from aa_cli.journey import fixed_area, fixed_start, launch_control, launch_scan
-from aa_cli.portal import portal_card, verified_select
+from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
+from aa_cli.modes.challenge import result_lobby
+from aa_cli.vision.field import Reader
+from aa_cli.config.fixed import PORTAL_SELECT, START, VOTE_YES, normalized
+from aa_cli.navigation.journey import fixed_area, fixed_start, launch_control, launch_scan
+from aa_cli.modes.portal import portal_card, verified_select
 
 
 class FixedControls(unittest.TestCase):
@@ -50,7 +50,7 @@ class FixedControls(unittest.TestCase):
     def test_host_start_without_template_search(self):
         for name in ("host30","stadhost"):
             run = SimpleNamespace(frame=self.frame(name),reader=self.reader)
-            with patch("aa_cli.journey.locate", side_effect=AssertionError):
+            with patch("aa_cli.navigation.journey.locate", side_effect=AssertionError):
                 words = launch_scan(run,run.frame,2,1)
                 self.assertEqual(launch_control(run,words)[:2], (3, START))
         self.assertFalse(fixed_start(self.frame("areas-menu"),self.reader))
@@ -58,7 +58,7 @@ class FixedControls(unittest.TestCase):
     def test_portal_picker_requires_matching_name(self):
         for name in ("portal-picked","portal-hover"):
             f = self.frame(name)
-            with patch("aa_cli.portal.region_words", side_effect=AssertionError):
+            with patch("aa_cli.modes.portal.region_words", side_effect=AssertionError):
                 self.assertEqual(portal_card(f,self.reader,"Puppet Portal"),normalized((218,277)))
             self.assertTrue(verified_select(f,self.reader,"Puppet Portal",normalized(PORTAL_SELECT)))
             self.assertFalse(verified_select(f,self.reader,"Eclipse Portal",normalized(PORTAL_SELECT)))

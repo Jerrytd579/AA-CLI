@@ -4,9 +4,9 @@ from pathlib import Path
 
 from PIL import Image
 
-from aa_cli.field import Reader
-from aa_cli.plan import Plan
-from aa_cli.summer import offers, pick, prompt, settled
+from aa_cli.vision.field import Reader
+from aa_cli.config.plan import Plan
+from aa_cli.modes.summer import offers, pick, prompt, settled
 
 
 class SummerCards(unittest.TestCase):
@@ -26,7 +26,7 @@ class SummerCards(unittest.TestCase):
 
     def test_rescaled_navy_vote_waits_for_cards_then_returns_to_field(self):
         from unittest.mock import Mock
-        from aa_cli.summer import timer_visible, vote
+        from aa_cli.modes.summer import timer_visible, vote
         with gameplay_image(Path(__file__).parent / "fixtures" / "summer-navy-opening.png") as f:
             opening = f.convert("RGB")
         self.assertTrue(timer_visible(opening))
@@ -84,8 +84,8 @@ class SummerCards(unittest.TestCase):
         self.assertEqual(pick(rows)[:3], ("health", 30, 222))
 
     def test_four_button_results(self):
-        from aa_cli.summer import replay_point, find_point
-        from aa_cli.journey import solo_replay
+        from aa_cli.modes.summer import replay_point, find_point
+        from aa_cli.navigation.journey import solo_replay
         with gameplay_image(Path(__file__).parent / "fixtures" / "summer-results.png") as frame:
             self.assertEqual(replay_point(frame, self.reader), (312, 120))
             self.assertTrue(solo_replay(frame, self.reader))
@@ -96,7 +96,7 @@ class SummerCards(unittest.TestCase):
             self.assertIsNone(replay_point(frame, self.reader))
 
     def test_bulby_numbered_max_header(self):
-        from aa_cli.direct import maximum
+        from aa_cli.gameplay.direct import maximum
         with gameplay_image(Path(__file__).parent / "fixtures" / "summer-bulby.png") as frame:
             self.assertTrue(maximum(frame, self.reader))
             frame.paste("black", (144, 232, 233, 255))
@@ -108,21 +108,22 @@ class SummerCards(unittest.TestCase):
         self.assertEqual(pick(rows)[:3], ("regen", 30, 578))
 
     def test_result_action_commands(self):
-        from aa_cli.gui_model import command
+        from aa_cli.gui.model import command
         self.assertEqual(command("summer", "Repeat", "Multiplayer"), "repeat summer --multiplayer")
         self.assertEqual(command("summer", "Once", "Multiplayer"), "summer --multiplayer")
         self.assertEqual(command("summer", "Repeat"), "repeat summer")
 
     def test_select_mode_prompt_from_pc(self):
-        from aa_cli.journey import find_match
-        from aa_cli.misty import mode_dialog
+        from aa_cli.navigation.journey import find_match
+        from aa_cli.modes.misty import mode_dialog
         with gameplay_image(Path(__file__).parent / "fixtures" / "summer-select-mode.png") as frame:
             self.assertTrue(mode_dialog(frame, self.reader))
             self.assertEqual(find_match(frame, self.reader), (400, 326))
 
     def test_public_entry_uses_find_match(self):
         from unittest import mock
-        from aa_cli import journey, misty, summer
+        from aa_cli.navigation import journey
+        from aa_cli.modes import misty, summer
         run = mock.Mock(multiplayer=True)
         run.clock.return_value = 0
         no = mock.patch.multiple(summer, host=mock.Mock(return_value=False),
@@ -135,7 +136,7 @@ class SummerCards(unittest.TestCase):
 
     def test_mountain_multiplayer_preview(self):
         from unittest.mock import Mock
-        from aa_cli.summer import vote
+        from aa_cli.modes.summer import vote
         frame=self.ballot("mountain")
         self.assertEqual(pick(offers(frame,self.reader))[:3],("health",30,578))
         run=Mock(reader=self.reader,plan=Plan(),preview_base=frame)
@@ -149,8 +150,8 @@ class SummerCards(unittest.TestCase):
 
     def test_close_zombie_before_reading_left_card(self):
         from unittest.mock import Mock
-        from aa_cli.direct import CLOSE, panel
-        from aa_cli.summer import vote
+        from aa_cli.gameplay.direct import CLOSE, panel
+        from aa_cli.modes.summer import vote
         frame=self.ballot("zombie")
         self.assertTrue(panel(frame))
         clear=self.ballot("starfall")
@@ -174,7 +175,7 @@ class SummerCards(unittest.TestCase):
         self.assertEqual(Plan().edit(custom.commands()[0]),custom)
 
     def test_portal_buttons_are_not_cards(self):
-        from aa_cli.summer import timer_visible
+        from aa_cli.modes.summer import timer_visible
         with gameplay_image(Path(__file__).parent / "fixtures" / "summer-portal-negative.png") as f:
             self.assertTrue(settled(f))
             self.assertFalse(timer_visible(f))
@@ -182,7 +183,7 @@ class SummerCards(unittest.TestCase):
 
     def test_ghost_reward_is_reread_before_choosing(self):
         from unittest.mock import Mock
-        from aa_cli.summer import vote
+        from aa_cli.modes.summer import vote
         ghost=self.ballot("ghost")
         clear=self.ballot("tie")
         blank=Image.new("RGB",clear.size)
@@ -198,9 +199,9 @@ class SummerCards(unittest.TestCase):
     def test_upgrade_burst_yields_to_fading_ballot(self):
         from collections import Counter
         from unittest.mock import MagicMock
-        from aa_cli.direct import CLOSE, UPGRADE, panel, upgrade_ready, upgrade
-        from aa_cli.squad import Tower, Unit
-        from aa_cli.summer import timer_visible
+        from aa_cli.gameplay.direct import CLOSE, UPGRADE, panel, upgrade_ready, upgrade
+        from aa_cli.gameplay.squad import Tower, Unit
+        from aa_cli.modes.summer import timer_visible
 
         def saved(name):
             with gameplay_image(Path(__file__).parent / "fixtures" / f"summer-{name}.png") as f:
@@ -236,8 +237,8 @@ class SummerCards(unittest.TestCase):
         self.assertFalse(tower.maxed)
 
     def test_ryn_priority(self):
-        from aa_cli.summer import category
-        from aa_cli.plan import CARD_ORDER
+        from aa_cli.modes.summer import category
+        from aa_cli.config.plan import CARD_ORDER
         titles=("Shield","Regen","Health","Speed","Range","Cooldown","Attack","Yen",
                 "Explosive","Resistant","Spellproof","Plated","Random Curses",
                 "Random Blessings","Active Cooldown","Boss Damage")
