@@ -9,15 +9,40 @@ from PIL import Image, ImageDraw
 from aa_cli.config.fixed import PLAY, PLAY_HERE, REGULAR, SELECT, START, normalized
 from aa_cli.desktop.driver import Desktop
 from aa_cli.gameplay.live import Run
+from aa_cli.navigation.journey import CHOOSE_PARTY, StageEntry, launch_scan
 from aa_cli.navigation.lobby import doorway, fixed_hall
 from aa_cli.navigation.results import replay_match
 from aa_cli.navigation.selector import Target, check_selection, selected_act
 from aa_cli.vision.field import blackout
-from tests.support.screens import marker, word
+from tests.support.screens import Lines, marker, word
 from tests.support.transitions import Screens
 
 
 class Teleport(unittest.TestCase):
+    def test_launch_ignores_an_old_dialog_and_immediate_duplicate(self):
+        ui = Screens()
+        ui.run.clock = lambda: ui.time
+        ui.run.frame = ui.scene
+        ui.desktop.click = MagicMock()
+        target = Target.parse(ui.run.level)
+        trip = StageEntry(ui.run, target, multiplayer=False)
+        for label in ("Play Here", "Play Here", "Select", "Start"):
+            trip.advance_launch([word(label)])
+        self.assertEqual(
+            ui.desktop.click.call_args_list, [call(normalized(PLAY_HERE)), call(normalized(START))]
+        )
+        # Another trip gets its own launch history, even on the same Run.
+        next_trip = StageEntry(ui.run, target, multiplayer=False)
+        next_trip.advance_launch([word("Play Here")])
+        self.assertEqual(ui.desktop.click.call_args_list[-1], call(normalized(PLAY_HERE)))
+
+    def test_loading_frame_scans_start_marker_only_once(self):
+        frame = Image.new("RGB", (800, 600), "black")
+        run = SimpleNamespace(reader=Lines())
+        with patch("aa_cli.navigation.journey.locate", return_value=None) as locate:
+            launch_scan(run, frame, CHOOSE_PARTY, 1)
+        self.assertEqual(locate.call_args_list.count(call(frame, "StartStoryButton")), 1)
+
     def test_custom_stage_approaches_the_nearest_empty_door_instead_of_a_quest(self):
         # A custom world has no saved menu row. Its route has to read the
         # same doorway signs as the standard hall before choosing the act.

@@ -26,8 +26,7 @@ from aa_cli.navigation.party import (
     play_here_visible,
     public,
     restrict_room,
-    solo_host,
-    travelling,
+    start_solo,
 )
 from aa_cli.navigation.selector import (
     Target,
@@ -54,6 +53,13 @@ from aa_cli.vision.signals import FIELD, confirmed_lobby, invitation, lobby_surf
 
 from .spawn import countdown, field_wave, gear_visible
 
+# These numbers describe how far the launch dialog has advanced. The game
+# can skip a step, so compare the observed stage with the last one sent.
+CONFIRM_STAGE = 1
+CHOOSE_PARTY = 2
+START_ROOM = 3
+LAUNCH_DELAYS = {CONFIRM_STAGE: 0.39, CHOOSE_PARTY: 0.27, START_ROOM: 0.12}
+
 
 def launch_control(run, words):
     """Follow Select → Play Here → Start, including clients that skip a step."""
@@ -61,12 +67,16 @@ def launch_control(run, words):
     if public(run):
         point = find_match(run.frame, run.reader)
         if point:
-            return 2, point, "Find Match"
+            return CHOOSE_PARTY, point, "Find Match"
         if label(menu, "play here", "find match", "find a match", "start"):
             return None
     play_here = label(menu, "play here")
     if play_here:
-        return 2, STORY_PLAY_HERE if getattr(run, "ryn_selector", False) is True else PLAY_HERE, "Play Here"
+        return (
+            CHOOSE_PARTY,
+            STORY_PLAY_HERE if getattr(run, "ryn_selector", False) is True else PLAY_HERE,
+            "Play Here",
+        )
     # launch_scan emits the exact host position after checking Start and Cancel.
     button = label(menu, "start", "start game", "start match")
     if (
@@ -75,16 +85,16 @@ def launch_control(run, words):
         and abs(button.x * 800 - 400) < 45
         and abs(button.y * 600 - 465) < 18
     ):
-        return 3, START, "Start the selected match"
+        return START_ROOM, START, "Start the selected match"
     start = locate(run.frame, "StartStoryButton")
     if start:
         # Our masks already report client coordinates, without window chrome.
-        return 3, reference_pixel((start.x, start.y)), "Start the selected match"
+        return START_ROOM, reference_pixel((start.x, start.y)), "Start the selected match"
     if button:
-        return 3, START, "Start the selected match"
+        return START_ROOM, START, "Start the selected match"
     if room_menu(words, run.frame) or label(menu, "confirm", "select", "select stage"):
         return (
-            1,
+            CONFIRM_STAGE,
             STORY_CONFIRM if getattr(run, "ryn_selector", False) is True else SELECT,
             "Confirm selected stage",
         )
@@ -113,9 +123,12 @@ def launch_scan(run, frame, step, poll):
                 and max(r, b) < 135
             ):
                 return [Word(title, 0.45, 0.31), Word(mode, 0.56, 0.38), Word("Select", 0.5, 0.73)]
-    if step == 1 and reader.line(frame, (278, 339, 396, 373), 0.75).lower().replace(" ", "") == "playhere":
+    if (
+        step == CONFIRM_STAGE
+        and reader.line(frame, (278, 339, 396, 373), 0.75).lower().replace(" ", "") == "playhere"
+    ):
         return [Word("Play Here", 0.42, 0.54)]
-    if step == 2 and (fixed_start(frame, reader) or locate(frame, "StartStoryButton")):
+    if step == CHOOSE_PARTY and (fixed_start(frame, reader) or locate(frame, "StartStoryButton")):
         return [Word("Start", 0.50, 0.775)]
     if lobby_surface(frame) or locate(frame, "ModeCancel"):
         return None
@@ -124,19 +137,16 @@ def launch_scan(run, frame, step, poll):
         return field
     if pair(frame) and (locate(frame, "VoteStart") or locate(frame, "VoteStartLaptop")):
         return [Word("Vote start", 0.5, 0.09)]
-    if step >= 3:
-        if locate(frame, "StartStoryButton"):
-            return [Word("Start", 0.50, 0.775)]
-        # A missing HUD is common during server transfer. Don't run a full
-        # detector on every animated frame. Periodically check for errors.
-        if poll % 7:
-            return [Word("Awaiting match", 0.5, 0.5)]
-        return None
-    if step:
-        if locate(frame, "StartStoryButton"):
-            return [Word("Start", 0.5, 0.775)]
-        if step == 1 and play_here_visible(frame, reader):
-            return [Word("Play Here", 0.42, 0.54)]
+    # CHOOSE_PARTY already checked the Start marker near the top of this
+    # function. Searching the identical pixels again cannot change the result.
+    if step and step != CHOOSE_PARTY and locate(frame, "StartStoryButton"):
+        return [Word("Start", 0.50, 0.775)]
+    if step >= START_ROOM and poll % 7:
+        # The HUD disappears during transfer. Use the full reader every
+        # seventh frame to catch errors while keeping routine checks cheap.
+        return [Word("Awaiting match", 0.5, 0.5)]
+    if step == CONFIRM_STAGE and play_here_visible(frame, reader):
+        return [Word("Play Here", 0.42, 0.54)]
     # The first confirmation still checks the chosen world, act and lock.
     return None
 
@@ -170,294 +180,328 @@ def enter_match(run):
 
         approach(run)
         return choose(run, target)
-    deadline = time.monotonic() + 210
-    # Track the requests we have sent separately from what we have verified. A click may
-    # only start an animation, and the old screen can survive several captures.
-    mapped = acted = launched = False
-    world_verified = False
-    mode_chosen = False
-    visited = False
-    repeats = {}
-    scrolls = {"world": 0, "act": 0}
-    last = None
-    still = 0
-    sweeps = 0
-    fixed = target.name in MAP_ROWS.get(target.mode, {})
-    approach_count = 0
-    launch_step = 0
-    launch_poll = 0
-    last_launch = 0.0
-    clock = getattr(run, "clock", time.monotonic)
+    return StageEntry(run, target, multiplayer).enter()
 
-    def click(control, step, delay=0.65):
-        """Limit attempts per named control so a stale frame cannot trigger endless retries."""
-        repeats[step] = repeats.get(step, 0) + 1
-        if repeats[step] > 4:
-            raise ValueError(f"Lobby did not advance after {step}")
-        run.note(step)
-        navigation_press(run, (control.x, control.y))
-        run.wait(delay)
 
-    while time.monotonic() < deadline:
-        if fixed and acted:
-            # Once the act is selected, look for the next launch control first. Before
-            # that, the lobby reader must also handle an open selector or an early arrival.
-            launch_poll += 1
-            words = run.read(
-                scan=lambda f, step=launch_step, poll=launch_poll: launch_scan(run, f, step, poll)
-            )
-        else:
-            words = lobby_read(run) if fixed else run.read()
-        require_clear(words)
-        lobby = lobby_surface(run.frame, words)
-        if lobby and run.level in PORTALS and not acted:
-            if getattr(run, "positions_from", None):
-                raise ValueError("Cannot resume a portal from the lobby")
-            from aa_cli.modes.portal import open_portal
+class StageEntry:
+    """Keep the requests and observations for just one lobby-to-match trip.
 
-            open_portal(run, run.level)
-            if multiplayer:
+    A repeated run creates a fresh entry on its next visit to the lobby. A
+    request to open a world can precede the change of heading by several
+    frames, so remember those two events separately.
+    """
+
+    def __init__(self, run, target, multiplayer):
+        """Start with no menu assumptions, even if a previous trip used this stage."""
+        self.run = run
+        self.target = target
+        self.multiplayer = multiplayer
+        self.fixed = target.name in MAP_ROWS.get(target.mode, {})
+        self.clock = getattr(run, "clock", time.monotonic)
+
+        # A selector read from text needs evidence for the world and the act.
+        # A known list position goes through select_fixed, which checks both.
+        self.world_requested = self.world_verified = self.act_requested = False
+        self.mode_chosen = self.visited = self.launched = False
+        self.repeats = {}
+        self.scrolls = {"world": 0, "act": 0}
+
+        # Travel attempts are independent of launch retries. A long walk
+        # should never consume the time allowed for checking a Start button.
+        self.last_menu = None
+        self.still = self.sweeps = self.approach_count = 0
+        self.launch_step = self.launch_poll = 0
+        self.last_launch = 0.0
+
+    def enter(self):
+        """Read one screen per decision and hand a detected field back to Run.play_field."""
+        run = self.run
+        deadline = time.monotonic() + 210
+        while time.monotonic() < deadline:
+            words = self.read_screen()
+            require_clear(words)
+            lobby = lobby_surface(run.frame, words)
+            if lobby and run.level in PORTALS and not self.act_requested:
+                if getattr(run, "positions_from", None):
+                    raise ValueError("Cannot resume a portal from the lobby")
+                from aa_cli.modes.portal import open_portal
+
+                open_portal(run, run.level)
+                if self.multiplayer:
+                    return
+                self.act_requested = self.visited = self.launched = True
+                run.wait(0.8)
+                continue
+            if self.arrived(words, lobby):
                 return
-            acted = visited = launched = True
-            run.wait(0.8)
-            continue
-        may_enter = not lobby and (launched or not visited or (fixed and acted))
+            if self.fixed and not (self.act_requested or self.launched):
+                fixed_hall(run, words)
+                mark_route(run, "Room")
+                run.desktop.last_lobby_click = None
+                select_fixed(run, self.target)
+                self.visited = self.act_requested = True
+                deadline = time.monotonic() + 210
+            elif self.fixed and self.act_requested:
+                if self.advance_launch(words):
+                    return
+            elif self.launched:
+                self.press_start(words, "Start the selected match", delay=0.8, allow_confirm=False)
+            elif self.selector_visible(words):
+                self.choose_stage(words)
+            elif self.act_requested:
+                self.press_start(words, "Start selected stage", delay=0.4)
+            else:
+                self.seek_room(words, lobby)
+        raise ValueError("Timed out waiting for the lobby or match to advance.")
+
+    def read_screen(self):
+        """Use a narrower scan once we know which launch controls can appear next."""
+        if self.fixed and self.act_requested:
+            self.launch_poll += 1
+            return self.run.read(
+                scan=lambda f, step=self.launch_step, poll=self.launch_poll: launch_scan(
+                    self.run, f, step, poll
+                )
+            )
+        return lobby_read(self.run) if self.fixed else self.run.read()
+
+    def click(self, control, step, delay=0.65):
+        """Limit attempts per named control so a stale frame cannot trigger endless retries."""
+        self.repeats[step] = self.repeats.get(step, 0) + 1
+        if self.repeats[step] > 4:
+            raise ValueError(f"Lobby did not advance after {step}")
+        self.run.note(step)
+        navigation_press(self.run, (control.x, control.y))
+        self.run.wait(delay)
+
+    def arrived(self, words, lobby):
+        """Recognize an opening vote or a running match without answering the ballot."""
+        if lobby:
+            return False
+        run = self.run
+        # A user can attach to a match already in progress. Once we have
+        # visited the lobby, require our stage selection before accepting it.
+        may_enter = self.launched or not self.visited or (self.fixed and self.act_requested)
         if FIELD in words and may_enter:
-            run.launched_match = bool(visited or launched or pair(run.frame))
-            run.prestart = bool(pair(run.frame))
+            has_vote = bool(pair(run.frame))
+            run.launched_match = bool(self.visited or self.launched or has_vote)
+            run.prestart = has_vote
             mark_route(run, "Match HUD")
             run.note("Match detected from the visible game controls")
-            return
-        # Arrival at the initial ballot is the handoff to field setup.
-        # Never answer it here, including on the legacy OCR and mask paths.
+            return True
         if may_enter and ((countdown(words) and gear_visible(run.frame)) or vote_button(words, run.frame)):
             run.launched_match = True
             run.prestart = True
-            return
-        if not lobby and any(
+            return True
+        if any(
             w.y < 0.34 and 0.15 < w.x < 0.85 and re.search(r"\bwave\s*[:#-]?\s*\d+", w.text, re.IGNORECASE)
             for w in words
         ):
-            if visited and not (launched or (fixed and acted)):
+            if not may_enter:
                 raise ValueError("Entered a match before the requested selection could be confirmed.")
-            run.launched_match = visited or launched
-            return
-        if fixed and not (acted or launched):
-            fixed_hall(run, words)
-            mark_route(run, "Room")
-            run.desktop.last_lobby_click = None
-            select_fixed(run, target)
-            visited = acted = True
-            deadline = time.monotonic() + 210
-            continue
-        if fixed and acted:
-            check_selection(words, target)
-            control = None if label(words, "Awaiting match") else launch_control(run, words)
-            if control and (
-                control[0] > launch_step or (control[0] == launch_step and clock() - last_launch > 0.85)
-            ):
-                launch_step, point, name = control
-                if (
-                    target.mode == "Story"
-                    and target.act == "Infinite"
-                    and launch_step == 1
-                    and is_reference_frame(run.frame)
-                    and supports_lines(run.reader)
-                ):
-                    title = run.reader.line(run.frame, (388, 215, 519, 246), 0.70)
-                    if (selected_act(words) or selected_act([Word(title, 0.56, 0.38)])) != "Infinite":
-                        raise ValueError("Cannot verify Infinite Mode in the detail pane. Launch withheld.")
-                if multiplayer:
-                    if launch_step == 1:
-                        restrict_room(run, private=False)
-                    elif launch_step == 2 and join_public(run):
-                        return
-                    else:
-                        raise ValueError(NO_FIND_MATCH)
-                if getattr(run, "solo", False) is True and launch_step == 1:
-                    restrict_room(run)
-                if getattr(run, "solo", False) is True and launch_step == 3:
-                    for retry in range(3):
-                        if solo_host(desktop.capture(), run.reader):
-                            break
-                        run.wait(0.22)
-                    if not desktop.confirmed_click(normalized(point), lambda f: solo_host(f, run.reader)):
-                        fresh = desktop.capture()
-                        if travelling(fresh, run.reader):
-                            run.note("Automatic transfer detected. Waiting for solo opening vote")
-                            launched = True
-                            last_launch = clock()
-                            continue
-                        if (
-                            locate(fresh, "StartStoryButton")
-                            and run.reader.line(fresh, (345, 506, 456, 545), 0.75).lower() == "cancel"
-                        ):
-                            desktop.confirmed_click(
-                                normalized((400, 526)),
-                                lambda f: (
-                                    bool(locate(f, "StartStoryButton"))
-                                    and run.reader.line(f, (345, 506, 456, 545), 0.75).lower() == "cancel"
-                                ),
-                            )
-                        raise ValueError("Solo requires You (Host) and 1/4. Start withheld.")
-                    run.note("Solo host verified. Starting match")
-                    run.wait(0.14)
-                else:
-                    click(Word(name, *normalized(point)), name, {1: 0.39, 2: 0.27, 3: 0.12}[launch_step])
-                last_launch = clock()
-                mark_route(run, name)
-                launched = True
-                if launch_step == 3:
-                    run.note("Waiting for match controls or a start vote")
-            else:
-                run.wait(0.09 if launch_step >= 3 else 0.13)
-            continue
-        if launched:
-            start = (
-                label(words, "play here")
-                or label(controls_in_menu(words), "start", "start game", "start match")
-                or locate(run.frame, "StartStoryButton")
-            )
-            if start:
-                click(start, "Start the selected match")
-            else:
-                run.wait(0.8)
-            continue
-        menu = controls_in_menu(words)
-        cancel = cancel_control(words)
-        heading = world_heading(words, target.name)
-        if mapped and heading:
-            world_verified = True
-        select = selector_title(words)
-        if not select and not cancel and last in ("travel", "selector"):
-            cancel = locate(run.frame, "ModeCancel")
+            run.launched_match = self.visited or self.launched
+            return True
+        return False
+
+    def verify_infinite(self, words):
+        """A row in the list can say Infinite while the detail pane still says Act 1."""
+        run = self.run
         if (
+            self.target.mode == "Story"
+            and self.target.act == "Infinite"
+            and is_reference_frame(run.frame)
+            and supports_lines(run.reader)
+        ):
+            title = run.reader.line(run.frame, (388, 215, 519, 246), 0.70)
+            if (selected_act(words) or selected_act([Word(title, 0.56, 0.38)])) != "Infinite":
+                raise ValueError("Cannot verify Infinite Mode in the detail pane. Launch withheld.")
+
+    def advance_launch(self, words):
+        """Advance a known dialog. Only a completed public queue can finish entry here."""
+        run = self.run
+        check_selection(words, self.target)
+        control = None if label(words, "Awaiting match") else launch_control(run, words)
+        # An animation can leave an earlier button visible. Never go back a
+        # step or press the current button twice in quick succession.
+        if not control or not (
+            control[0] > self.launch_step
+            or (control[0] == self.launch_step and self.clock() - self.last_launch > 0.85)
+        ):
+            run.wait(0.09 if self.launch_step >= START_ROOM else 0.13)
+            return False
+
+        self.launch_step, point, name = control
+        if self.launch_step == CONFIRM_STAGE:
+            self.verify_infinite(words)
+        if self.multiplayer:
+            if self.launch_step == CONFIRM_STAGE:
+                restrict_room(run, private=False)
+            elif self.launch_step == CHOOSE_PARTY and join_public(run):
+                return True
+            else:
+                raise ValueError(NO_FIND_MATCH)
+        solo = getattr(run, "solo", False) is True
+        if solo and self.launch_step == CONFIRM_STAGE:
+            restrict_room(run)
+        if solo and self.launch_step == START_ROOM:
+            if not start_solo(run, point):
+                # The game transferred automatically. No Start click to log.
+                self.launched = True
+                self.last_launch = self.clock()
+                return False
+        else:
+            self.click(Word(name, *normalized(point)), name, LAUNCH_DELAYS[self.launch_step])
+        self.last_launch = self.clock()
+        mark_route(run, name)
+        self.launched = True
+        if self.launch_step == START_ROOM:
+            run.note("Waiting for match controls or a start vote")
+        return False
+
+    def press_start(self, words, description, delay, *, allow_confirm=True):
+        """Handle text-based starts. After launch only explicit Start controls are safe."""
+        names = ("start", "start game", "start match")
+        if allow_confirm:
+            names = ("start", "start game", "play", "confirm")
+        start = (
+            label(words, "play here")
+            or label(controls_in_menu(words), *names)
+            or locate(self.run.frame, "StartStoryButton")
+        )
+        if start:
+            self.click(start, description)
+            self.launched = True
+        else:
+            self.run.wait(delay)
+
+    def selector_visible(self, words):
+        """Check the list title and controls and remember a verified world heading."""
+        cancel = cancel_control(words)
+        heading = self.world_requested and world_heading(words, self.target.name)
+        if heading:
+            self.world_verified = True
+        select = selector_title(words)
+        if not select and not cancel and self.last_menu in ("travel", "selector"):
+            cancel = locate(self.run.frame, "ModeCancel")
+        return bool(
             select
             or cancel
             or (
-                mapped
-                and (heading or act_row(words, target.act) or label(words, "play here", "confirm", "start"))
-            )
-        ):
-            visited = True
-            last = "selector"
-            if not mode_chosen and target.mode in ("Legend", "Story", "Raid"):
-                tab = label(menu, target.mode, target.mode + " stages", target.mode + " mode")
-                if target.mode == "Legend" and not tab and not mapped:
-                    tab = Word("Legend", *normalized((701, 140)))
-                if tab and not mapped:
-                    click(tab, "Open " + target.mode + " stage list")
-                    mode_chosen = True
-                    continue
-            if not mapped:
-                if heading and act_row(words, target.act):
-                    mapped = world_verified = True
-                    continue
-                row = label([w for w in words if w.x >= 0.58], target.name) or label(words, target.name)
-                if row:
-                    click(row, "Select " + target.name)
-                    mapped = True
-                    continue
-                kind = "world"
-                point = (0.76, 0.54)
-            elif not acted:
-                row = act_row(words, target.act)
-                if target.act == "Infinite":
-                    row = row or label(words, "Infinity", "Infinite Mode")
-                if row and world_verified:
-                    click(row, "Select " + target.act)
-                    acted = True
-                    continue
-                if row and not world_verified:
-                    # A stale act list can belong to the previously selected world.
-                    raise ValueError(f"Cannot verify {target.name} as the selected world.")
-                kind = "act"
-                point = (0.35, 0.55)
-            else:
-                start = label(words, "play here") or label(
-                    controls_in_menu(words), "start", "play", "confirm", "start game"
+                self.world_requested
+                and (
+                    heading
+                    or act_row(words, self.target.act)
+                    or label(words, "play here", "confirm", "start")
                 )
-                start = start or locate(run.frame, "StartStoryButton")
-                if start:
-                    click(start, "Confirm selected stage")
-                    launched = True
-                else:
-                    run.wait(0.5)
-                continue
-            n = scrolls[kind]
-            if n >= 21:
-                raise ValueError(f"Could not find {target.name} {target.act} in the open menu.")
-            # Nonstandard selectors also get a settled hover and single ticks.
-            ticks = -1 if n < max(2, menu_scroll_hint(target, kind)) or n >= 6 else 1
-            scroll_selector(run, point, ticks)
-            scrolls[kind] += 1
-            run.wait(0.35)
-            continue
-        if acted:
-            start = label(words, "play here") or label(
-                controls_in_menu(words), "start", "start game", "play", "confirm"
             )
-            start = start or locate(run.frame, "StartStoryButton")
-            if start:
-                click(start, "Start selected stage")
-                launched = True
+        )
+
+    def choose_stage(self, words):
+        """For a list without fixed rows, request one change and then read a fresh frame."""
+        target = self.target
+        self.visited = True
+        self.last_menu = "selector"
+        if not self.mode_chosen and not self.world_requested and target.mode in ("Legend", "Story", "Raid"):
+            tab = label(
+                controls_in_menu(words), target.mode, target.mode + " stages", target.mode + " mode"
+            )
+            if target.mode == "Legend" and not tab:
+                tab = Word("Legend", *normalized((701, 140)))
+            if tab:
+                self.click(tab, "Open " + target.mode + " stage list")
+                self.mode_chosen = True
+                return
+        if not self.world_requested:
+            if world_heading(words, target.name) and act_row(words, target.act):
+                self.world_requested = self.world_verified = True
+                return
+            row = label([w for w in words if w.x >= 0.58], target.name) or label(words, target.name)
+            if row:
+                self.click(row, "Select " + target.name)
+                self.world_requested = True
+                return
+            self.scroll_list("world", (0.76, 0.54))
+        elif not self.act_requested:
+            row = act_row(words, target.act)
+            if target.act == "Infinite":
+                row = row or label(words, "Infinity", "Infinite Mode")
+            if not row:
+                self.scroll_list("act", (0.35, 0.55))
+            elif self.world_verified:
+                self.click(row, "Select " + target.act)
+                self.act_requested = True
             else:
-                run.wait(0.4)
-            continue
+                # A stale act list can belong to the previously selected world.
+                raise ValueError(f"Cannot verify {target.name} as the selected world.")
+        else:
+            self.press_start(words, "Confirm selected stage", delay=0.5)
+
+    def scroll_list(self, kind, point):
+        """Keep separate scroll budgets for the world list and its chapter list."""
+        n = self.scrolls[kind]
+        if n >= 21:
+            raise ValueError(f"Could not find {self.target.name} {self.target.act} in the open menu.")
+        # Step down to the expected row, check just above it, then continue down.
+        ticks = -1 if n < max(2, menu_scroll_hint(self.target, kind)) or n >= 6 else 1
+        scroll_selector(self.run, point, ticks)
+        self.scrolls[kind] += 1
+        self.run.wait(0.35)
+
+    def seek_room(self, words, lobby):
+        """Find an empty doorway or an Areas control before the selector is visible."""
+        run, target = self.run, self.target
         destination = SPECIAL_AREAS.get(target.mode)
         if (
             destination
-            and last is None
+            and self.last_menu is None
             and lobby
             and is_reference_frame(run.frame)
             and confirmed_lobby(run.frame, run.reader)
         ):
             travel_area(run, destination)
-            visited = True
-            last = "travel"
+            self.visited = True
+            self.last_menu = "travel"
             run.wait(0.48)
-
-            continue
-        visited |= bool(label(words, "areas", "area", "play"))
+            return
+        self.visited |= bool(label(words, "areas", "area", "play"))
         controls = [w for w in words if 0.09 < w.x < 0.91 and 0.12 < w.y < 0.88]
         room = empty_room(controls)
-        if room and last in (None, "play", "travel"):
-            visited = True
-            last = "travel"
-            approach_count += 1
-            if approach_count > 45:
+        if room and self.last_menu in (None, "play", "travel"):
+            self.visited = True
+            self.last_menu = "travel"
+            self.approach_count += 1
+            if self.approach_count > 45:
                 raise ValueError("The visible room never opened after approaching it.")
             # If an obstruction keeps the same doorway in view, sidestep and reacquire.
-            if approach_count % 8 == 0:
-                desktop.walk("D" if approach_count % 16 else "A", 0.35)
-                continue
+            if self.approach_count % 8 == 0:
+                run.desktop.walk("D" if self.approach_count % 16 else "A", 0.35)
+                return
             run.note("Approaching an empty door")
-            desktop.approach(room.x)
+            run.desktop.approach(room.x)
             run.wait(0.35)
-            continue
+            return
         mode = label(controls, target.mode, target.mode + " Mode", target.mode + "s")
         if (
             mode
-            and not (destination and last == "travel")
-            and (visited or label(words, "teleport", "areas"))
+            and not (destination and self.last_menu == "travel")
+            and (self.visited or label(words, "teleport", "areas"))
         ):
-            visited = True
-            click(mode, "Travel to " + target.mode)
-            last = "travel"
-            continue
-        if last in (None, "areas") and (not last or still % 4 == 0):
+            self.visited = True
+            self.click(mode, "Travel to " + target.mode)
+            self.last_menu = "travel"
+            return
+        if self.last_menu in (None, "areas") and (not self.last_menu or self.still % 4 == 0):
             button = label(words, "areas", "area") or locate(run.frame, "AreaText")
             if button:
-                visited = True
-                click(button, "Open " + button.text)
-                last = "areas"
-                still += 1
-                continue
-        still += 1
-        if last == "travel" and still % 2 == 0 and sweeps < 12:
-            desktop.walk("A" if sweeps % 4 in (0, 3) else "D", 0.28)
-            sweeps += 1
-        if still >= 44:
+                self.visited = True
+                self.click(button, "Open " + button.text)
+                self.last_menu = "areas"
+                self.still += 1
+                return
+        self.still += 1
+        if self.last_menu == "travel" and self.still % 2 == 0 and self.sweeps < 12:
+            run.desktop.walk("A" if self.sweeps % 4 in (0, 3) else "D", 0.28)
+            self.sweeps += 1
+        if self.still >= 44:
             raise ValueError("Could not locate a queue entrance or a recognized travel control.")
         run.wait(0.5)
-    raise ValueError("Timed out waiting for the lobby or match to advance.")

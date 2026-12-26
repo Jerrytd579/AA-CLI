@@ -15,6 +15,7 @@ from aa_cli.desktop.driver import WindowChanged
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import blackout
 from aa_cli.vision.reading import is_reference_frame, read_letters, supports_lines
+from aa_cli.vision.ryn import locate
 from aa_cli.vision.text import letters
 
 from .popup import locate_popup, solve_popup
@@ -87,6 +88,38 @@ def solo_host(frame, reader):
     count = reader.line(frame, (167, 303, 196, 324), 0.8).replace(" ", "")
     host = reader.line(frame, (59, 339, 149, 362), 0.75).lower().replace(" ", "")
     return count == "1/4" and host == "you(host)"
+
+
+def start_solo(run, point):
+    """Return True for a verified Start click or False if a transfer has already begun."""
+    desktop, reader = run.desktop, run.reader
+    # The host name and occupancy are drawn separately. Give both time
+    # to appear, then check again after positioning the mouse. Another
+    # player may have joined in the meantime.
+    for _ in range(3):
+        if solo_host(desktop.capture(), reader):
+            break
+        run.wait(0.22)
+    if desktop.confirmed_click(normalized(point), lambda frame: solo_host(frame, reader)):
+        run.note("Solo host verified. Starting match")
+        run.wait(0.14)
+        return True
+
+    fresh = desktop.capture()
+    if travelling(fresh, reader):
+        run.note("Automatic transfer detected. Waiting for solo opening vote")
+        return False
+
+    def can_cancel(frame):
+        """The matching Start and Cancel pair distinguishes this room from other dialogs."""
+        return (
+            bool(locate(frame, "StartStoryButton"))
+            and reader.line(frame, (345, 506, 456, 545), 0.75).lower() == "cancel"
+        )
+
+    if can_cancel(fresh):
+        desktop.confirmed_click(normalized((400, 526)), can_cancel)
+    raise ValueError("Solo requires You (Host) and 1/4. Start withheld.")
 
 
 def solo_vote(frame, reader):
