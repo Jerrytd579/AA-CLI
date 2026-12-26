@@ -111,7 +111,7 @@ class DungeonTests(TestCase):
         self.assertIsNone(choose(words[1:], "Misty Village"))
 
     def test_key_option(self):
-        from aa_cli.cli import words
+        from aa_cli.config.commands import words
 
         self.assertEqual(words("repeat dungeon --keys 12"), ["repeat", "dungeon", "--keys", "12"])
         self.assertEqual(words("dungeon --keys 0"), ["dungeon", "--keys", "0"])

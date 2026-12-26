@@ -6,8 +6,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from aa_cli.cli import read_png
 from aa_cli.offline.simulation import SLOTS, region, templates
+from aa_cli.storage.files import read_png
 from aa_cli.vision.hotbar import add_portrait, layout, portrait_templates
 from aa_cli.vision.templates import candidate, load_templates, recognize, teach
 from tests.support.files import FIXTURES

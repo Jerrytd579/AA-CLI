@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 from PIL import Image, ImageDraw
 from prompt_toolkit.document import Document
 
-from aa_cli.cli import words
+from aa_cli.config.commands import words
 from aa_cli.config.levels import STORY, Levels
 from aa_cli.gameplay.live import Run
 from aa_cli.terminal import Menu

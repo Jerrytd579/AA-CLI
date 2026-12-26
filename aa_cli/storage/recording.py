@@ -17,10 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
-from PIL import Image
-
 from aa_cli.config.fixed import SIZE
-from aa_cli.storage.files import atomic_writer
+from aa_cli.storage.files import atomic_writer, read_png
 
 # Pixel-exact PNGs allow the detector to see the actual colors and small text.
 # Keep memory bounded even during a long match. Do not compress on the input path.
@@ -407,7 +405,4 @@ def read_frame(archive, item):
     if item.get("image") != name:
         raise ValueError(f"Missing game image at event {item['n']}")
     data = read_member(archive, name, 2_000_000)
-    with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
-        if image.size != SIZE:
-            raise ValueError("Unexpected replay frame dimensions")
-        return image.convert("RGB")
+    return read_png(io.BytesIO(data), expected_size=SIZE)

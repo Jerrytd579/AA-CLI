@@ -3,7 +3,7 @@
 import unittest
 from unittest import mock
 
-from aa_cli.cli import words
+from aa_cli.config.commands import words
 from aa_cli.gui.model import command
 from aa_cli.modes import stadium
 from aa_cli.navigation import party

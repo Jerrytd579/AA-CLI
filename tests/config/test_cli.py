@@ -9,7 +9,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from aa_cli.cli import Shell, words
+from aa_cli.cli import Shell
+from aa_cli.config.commands import words
 from aa_cli.config.settings import Settings
 from aa_cli.desktop.windows import WindowsCapture
 

@@ -16,8 +16,6 @@ import threading
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from PIL import Image
-
 from aa_cli.config.commands import STANDALONE, parse_run, words
 from aa_cli.config.levels import RUN_MODES, Levels, area_name
 from aa_cli.config.settings import Settings
@@ -29,7 +27,7 @@ from aa_cli.offline.controller import Controller
 from aa_cli.offline.simulation import CONTEXT
 from aa_cli.offline.store import Store
 from aa_cli.storage.diagnostics import diagnostic
-from aa_cli.storage.files import write_png
+from aa_cli.storage.files import read_png, write_png
 from aa_cli.vision.hotbar import add_portrait, layout, portrait_templates
 from aa_cli.vision.templates import load_templates, recognize, teach
 
@@ -100,12 +98,6 @@ Screenshot recognition, any platform
   paths | help | quit                 Show data directory, commands, or exit
 F8 stops a session globally when registered on Windows. Ctrl+C stops in the terminal.
 Quote paths or names containing spaces. Use status for the last live result or diagnostic path."""
-
-
-def read_png(path):
-    """Restrict file input to PNG and detach the color pixels from the open file."""
-    with Image.open(path, formats=["PNG"]) as im:
-        return im.convert("RGB")
 
 
 class Shell:

@@ -42,6 +42,18 @@ def write_bytes(path: Path, payload: bytes) -> None:
         stream.write(payload)
 
 
+def read_png(source, *, expected_size=None):
+    """Return independent RGB pixels from a local PNG or an in-memory recording member."""
+    from PIL import Image
+
+    with Image.open(source, formats=["PNG"]) as image:
+        # Replay coordinates were recorded at one size. Check the header
+        # before decoding the pixels. Training images can have other sizes.
+        if expected_size is not None and image.size != expected_size:
+            raise ValueError("Unexpected replay frame dimensions")
+        return image.convert("RGB")
+
+
 def write_png(path: Path, frame, **options) -> None:
     """Keep screenshots lossless. The temporary filename has no image extension."""
     with atomic_writer(path) as stream:

@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 from PIL import Image, ImageDraw
 
-from aa_cli.cli import words
+from aa_cli.config.commands import words
 from aa_cli.config.settings import Settings
 from aa_cli.gameplay.live import Run
 from aa_cli.offline.replay import Playback, ReplayEnd, replay

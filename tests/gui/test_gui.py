@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from aa_cli.cli import Shell, words
+from aa_cli.cli import Shell
+from aa_cli.config.commands import words
 from aa_cli.config.levels import Levels
 from aa_cli.config.plan import Plan
 from aa_cli.desktop.dock import fit_rect

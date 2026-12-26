@@ -11,7 +11,7 @@ from PIL import Image
 
 from aa_cli.config.levels import Levels
 from aa_cli.storage.diagnostics import diagnostic
-from aa_cli.storage.files import atomic_writer, read_json, write_bytes, write_json, write_png
+from aa_cli.storage.files import atomic_writer, read_json, read_png, write_bytes, write_json, write_png
 
 
 class SnapshotTests(unittest.TestCase):
@@ -61,6 +61,23 @@ class SnapshotTests(unittest.TestCase):
                 raise OSError("out of space")
         self.assertEqual(self.path.read_bytes(), b"previous")
         self.assertEqual(list(self.root.iterdir()), [self.path])
+
+    def test_replay_size_checked_before_decoding_but_training_size_is_free(self):
+        path = self.root / "training.png"
+        write_png(path, Image.new("RGBA", (24, 14), "red"))
+        with patch.object(Image.Image, "convert", side_effect=AssertionError("decoded too early")):
+            with self.assertRaisesRegex(ValueError, "dimensions"):
+                read_png(path, expected_size=(800, 600))
+        image = read_png(path)
+        path.unlink()
+        self.assertEqual(image.mode, "RGB")
+        self.assertEqual(image.getpixel((0, 0)), (255, 0, 0))
+
+    def test_non_png_files_are_rejected_even_with_a_png_extension(self):
+        path = self.root / "fake.png"
+        Image.new("RGB", (8, 8)).save(path, "BMP")
+        with self.assertRaises(OSError):
+            read_png(path)
 
     def test_preview_is_replaced_only_with_a_complete_png(self):
         path = self.root / "latest.png"
