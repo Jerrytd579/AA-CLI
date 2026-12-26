@@ -10,7 +10,7 @@ import re
 from aa_cli.config.fixed import hotbar_center
 from aa_cli.vision.text import letters
 
-from .squad import Unit, identify
+from .squad import Unit, identify, is_income_unit
 
 # Names provide initial hints only. Actual price and placement feedback
 # always come from the current match.
@@ -56,3 +56,49 @@ def printed_unit(name):
     if known:
         return Unit(known, "hybrid" if known == "Windsong" else "ground")
     return identify([], name)
+
+
+def name_left(slot):
+    """The name strip starts 25 reference pixels left of the hotbar click point."""
+    return hotbar_center(slot)[0] - 25
+
+
+def opening_unit(frame, reader, slot, portrait):
+    """Use a known portrait first, then try the name strip and narrower text crops."""
+    if portrait and portrait != "unknown":
+        return printed_unit(portrait)
+    left = name_left(slot)
+    name = reader.line(frame, (left, 559, left + 55, 571), 0.83)
+    if not name:
+        name = reader.line(frame, (left + 2, 560, left + 54, 571), 0.83)
+    guess = printed_unit(name)
+    if guess.support or guess.name in PRINTED_UNITS.values():
+        return guess
+    if ritual_card(frame, reader, slot):
+        name = "Shadow Sorcerer (Ritual)"
+    # Icons can cover the left edge of a short name. A narrower crop can
+    # recover a known title, but a partial unknown name cannot replace it.
+    for inset, top in ((6, 559), (20, 558), (14, 559), (11, 558), (17, 558)):
+        tight = reader.line(frame, (left + inset, top, left + 55, 572), 0.80)
+        if re.sub(r"[.\s]", "", tight.lower()) in PRINTED_UNITS:
+            return printed_unit(tight)
+    return printed_unit(name)
+
+
+def priority_unit(frame, reader, slot, *, allow_ritual):
+    """Return a high-priority identity after the opening animation, or None if uncertain."""
+    if allow_ritual and ritual_card(frame, reader, slot):
+        return printed_unit("Shadow Sorcerer (Ritual)")
+    left = name_left(slot)
+    for inset, y, bottom in (
+        (0, 559, 571),
+        (20, 558, 572),
+        (14, 559, 572),
+        (1, 558, 572),
+        (0, 557, 572),
+        (0, 560, 572),
+    ):
+        unit = printed_unit(reader.line(frame, (left + inset, y, left + 55, bottom), 0.78))
+        if unit.rotation or is_income_unit(unit.name):
+            return unit
+    return None

@@ -9,7 +9,6 @@ The thread and its stop control live in session.py.
 """
 
 import logging
-import re
 import time
 from collections import Counter, defaultdict
 from math import cos, radians, sin
@@ -25,7 +24,7 @@ from aa_cli.gameplay.errors import LobbyReturn
 from aa_cli.gameplay.observation import ObservationMixin
 from aa_cli.gameplay.placement import PlacementMixin
 from aa_cli.gameplay.positioning import PositioningMixin
-from aa_cli.gameplay.roster import PRINTED_UNITS, printed_unit, ritual_card
+from aa_cli.gameplay.roster import opening_unit, priority_unit
 from aa_cli.navigation.journey import enter_match
 from aa_cli.navigation.lobby import LobbyScan, check_walk, click_play
 from aa_cli.navigation.movement import WalkBlocked, WalkMonitor
@@ -52,7 +51,7 @@ from aa_cli.vision.signals import FIELD
 from aa_cli.vision.templates import recognize
 
 from .overview import Overview
-from .squad import Manager, Unit, identify
+from .squad import Manager, Unit, identify, is_income_unit
 
 logger = logging.getLogger(__name__)
 
@@ -399,27 +398,15 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         if not is_reference_frame(frame) or not supports_lines(self.reader):
             return
         current = self.units.get(slot, Unit())
-        if current.rotation or current.name in ("Bulby", "C.E.O.", "Shadow Sorcerer (Ritual)"):
+        if current.rotation or is_income_unit(current.name) or current.name == "Shadow Sorcerer (Ritual)":
             return
-        if not self.placed[slot] and ritual_card(frame, self.reader, slot):
-            self.units[slot] = printed_unit("Shadow Sorcerer (Ritual)")
+        # Never reclassify a placed copy as an unused Ritual card.
+        unit = priority_unit(frame, self.reader, slot, allow_ritual=not self.placed[slot])
+        if unit is not None:
+            self.units[slot] = unit
             self.deferred.discard(slot)
-            return
-        x = 214 + 64 * (slot - 1)
-        for inset, y, bottom in (
-            (0, 559, 571),
-            (20, 558, 572),
-            (14, 559, 572),
-            (1, 558, 572),
-            (0, 557, 572),
-            (0, 560, 572),
-        ):
-            unit = printed_unit(self.reader.line(frame, (x + inset, y, x + 55, bottom), 0.78))
-            if unit.rotation or unit.name in ("Bulby", "C.E.O."):
-                self.units[slot] = unit
-                self.deferred.discard(slot)
+            if unit.name != "Shadow Sorcerer (Ritual)":
                 self.note(f"Slot {slot} | hotbar confirmed {unit.name}")
-                return
 
     def quick_team(self, gallery):
         """Read the name strip once. Resolve unfamiliar terrain on first use."""
@@ -431,23 +418,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             self.desktop.guard()
             slot = card.slot
             portrait = gallery.get(f"slot{slot}", {}).get("label", "")
-            name = "" if portrait == "unknown" else portrait
-            if not name:
-                left = 214 + 64 * (slot - 1)
-                name = self.reader.line(self.frame, (left, 559, left + 55, 571), 0.83)
-                if not name:
-                    name = self.reader.line(self.frame, (left + 2, 560, left + 54, 571), 0.83)
-                # Short right-aligned names can merge with animated icons.
-                guess = printed_unit(name)
-                if not guess.support and guess.name not in PRINTED_UNITS.values():
-                    if ritual_card(self.frame, self.reader, slot):
-                        name = "Shadow Sorcerer (Ritual)"
-                    for inset, top in ((6, 559), (20, 558), (14, 559), (11, 558), (17, 558)):
-                        tight = self.reader.line(self.frame, (left + inset, top, left + 55, 572), 0.80)
-                        if re.sub(r"[.\s]", "", tight.lower()) in PRINTED_UNITS:
-                            name = tight
-                            break
-            unit = printed_unit(name)
+            unit = opening_unit(self.frame, self.reader, slot, portrait)
             self.units[slot] = unit
             if not unit.name or unit.terrain == "unknown":
                 self.deferred.add(slot)

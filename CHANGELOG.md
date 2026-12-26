@@ -13,6 +13,7 @@
 - Preserve party settings, wave goals, Stadium hordes and Dungeon key limits in new recordings. Recognize Dungeon Throne as a normal world when validating a party choice.
 - Use one empty-room reader for standard and custom routes. Ignore mission totals such as `0/100` when approaching a doorway.
 - Keep placement scoring separate from clicks and confirmation. Share distance and spacing rules with the support scheduler and use the same income-unit labels for placement and upgrades.
+- Read card names and prices relative to the same slot positions used for clicks. Empty slots keep their spaces. Recognize CEO and Bulby consistently when checking names and choosing upgrades.
 - Publish complete previews, recordings and settings through one file writer. A failed save leaves the previous file intact.
 - Organize tests alongside the same source areas. Add offline examples and explain how observations lead to actions, including how a delayed counter can confirm a placement.
 

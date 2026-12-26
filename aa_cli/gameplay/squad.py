@@ -31,9 +31,14 @@ NAMED_CASTS = {
 KNOWN_TERRAIN = {"honey": "hill", "carrot": "hill", "player": "ground"}
 
 
+def is_income_unit(name):
+    """Recognize CEO and Bulby across punctuation and case differences in the printed name."""
+    return key(name) in {"ceo", "bulby"}
+
+
 def currency_slots(units):
-    """Only confirmed CEO and Bulby names grant income priority."""
-    return {slot for slot, unit in units.items() if key(unit.name) in {"ceo", "bulby"}}
+    """Use confirmed names so an empty or unfamiliar slot never gets income priority."""
+    return {slot for slot, unit in units.items() if is_income_unit(unit.name)}
 
 
 def known_terrain(title):

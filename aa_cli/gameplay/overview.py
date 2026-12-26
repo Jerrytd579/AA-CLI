@@ -270,6 +270,7 @@ class Overview:
         )
         if scores[0][0] >= 0.68 and (len(scores) == 1 or scores[0][0] - scores[1][0] >= 0.10):
             return scores[0][1]
+        income = currency_slots(self.run.units)
         # After all farms reach Max the name is only used for team attribution.
         # Small labels are often garbled. Require a distinct portrait winner.
         if (
@@ -277,10 +278,10 @@ class Overview:
             and len(scores) > 1
             and scores[0][0] >= 0.50
             and scores[0][0] - scores[1][0] >= 0.20
-            and scores[0][1] not in currency_slots(self.run.units)
+            and scores[0][1] not in income
         ):
             return scores[0][1]
-        if scores[0][0] >= 0.60 and scores[0][1] in currency_slots(self.run.units):
+        if scores[0][0] >= 0.60 and scores[0][1] in income:
             for inset in (8, 12):
                 text = reader.line(frame, (px - inset, py + 12, px + 24, py + 24), 0.76)
                 if exact(text) == scores[0][1]:

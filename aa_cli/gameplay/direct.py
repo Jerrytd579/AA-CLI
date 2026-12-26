@@ -16,14 +16,13 @@ import numpy as np
 
 from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.config.plan import Plan
-from aa_cli.gameplay.squad import currency_slots
 from aa_cli.storage.recording import read_frame, read_manifest
 from aa_cli.vision.reading import read_key
 from aa_cli.vision.signals import tower_close_visible
 from aa_cli.vision.text import key
 
 from .commander import auto_state, enable, switch_offset, switch_state
-from .squad import DANGEROUS, Tower, Unit
+from .squad import DANGEROUS, Tower, Unit, currency_slots, is_income_unit
 
 UPGRADE = normalized((210, 382))
 CLOSE = normalized((283, 226))
@@ -194,7 +193,7 @@ def select_panel(run, tower, *, spending=False):
 
 def ability_on_panel(run, tower, frame, name):
     """Handle ordinary Auto controls while leaving coordinated supports to their scheduler."""
-    if name in {"bulby", "ceo"} or "shadowsorcerer" in name or "ritual" in name:
+    if is_income_unit(name) or "shadowsorcerer" in name or "ritual" in name:
         return
     if tower.automatic or not panel(frame):
         return
@@ -370,14 +369,17 @@ def upgrade(run, tower, *, retry_summon=True):
         return
     other = {key(u.name) for s, u in run.units.items() if s != slot and u.name}
     mismatch = bool(name and name != expected and name in other)
+    # Identify the income slots once for this panel. Looking up a tower
+    # in the set then costs the same regardless of how many copies exist.
+    income = currency_slots(run.units)
     sent = 0
     if (
         not mismatch
         and name == expected
-        and name in {"ceo", "bulby"}
+        and slot in income
         and not upgrade_ready(f)
         and not maximum(f, run.reader)
-        and sum(not t.maxed and t.slot in currency_slots(run.units) for t in run.manager.towers) == 1
+        and sum(not t.maxed and t.slot in income for t in run.manager.towers) == 1
     ):
         # When only one farm remains, watch for affordability without
         # clicking its portrait repeatedly. Yield promptly to buff timers.
@@ -386,7 +388,7 @@ def upgrade(run, tower, *, retry_summon=True):
             2
             if run.level == "Dungeon"
             and any(
-                not t.maxed and t.slot not in currency_slots(run.units) and not run.units[t.slot].rotation
+                not t.maxed and t.slot not in income and not run.units[t.slot].rotation
                 for t in run.manager.towers
             )
             else 8
@@ -411,9 +413,7 @@ def upgrade(run, tower, *, retry_summon=True):
             """Check fresh button state and the absence of an interrupting vote at click time."""
             return panel(fresh) and upgrade_ready(fresh) and not summer_timer(run, fresh)
 
-        counts = (
-            run.overview.farm_upgrades if slot in currency_slots(run.units) else run.overview.team_upgrades
-        )
+        counts = run.overview.farm_upgrades if slot in income else run.overview.team_upgrades
         misses = 0
         while sent < 10:
             if run.manager.schedule.upcoming(run, 1.6):

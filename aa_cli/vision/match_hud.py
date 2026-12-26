@@ -6,6 +6,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image
 
+from aa_cli.config.fixed import hotbar_center
 from aa_cli.vision.reading import is_reference_frame
 
 from .field import Card, HudPending, amount
@@ -192,6 +193,12 @@ def _ocr_price(frame, rect, reader):
     return values[0] if len(values) >= 2 and len(set(values)) == 1 else None
 
 
+# A yen sign can move a couple of pixels with the number of digits.
+# Start each search 21 pixels to the right of the same hotbar center
+# used by portrait reading and input. Keep the real slot even across gaps.
+_PRICE_COLUMNS = tuple(hotbar_center(slot)[0] + 21 for slot in range(1, 7))
+
+
 class CompactHUD:
     """Read the balance and numbered cards from the compact bottom bar."""
 
@@ -214,8 +221,7 @@ class CompactHUD:
             return None
         # Unaffordable prices are individually dimmed. Measure ink near
         # each price instead of brightening the entire bar by one factor.
-        for slot in range(6):
-            right = 260 + 64 * slot
+        for right in _PRICE_COLUMNS:
             local_white = np.percentile(light[39:46, right - 11 : right + 5], 95)
             gain = 250 / white
             if 140 <= local_white < 216:
@@ -223,8 +229,7 @@ class CompactHUD:
             light[:, right - 33 : right + 9] *= gain
         ink = np.clip((light - 85) / 40, 0, 4)
         slots = []
-        for slot in range(6):
-            right = 260 + 64 * slot
+        for slot, right in enumerate(_PRICE_COLUMNS, 1):
             # Find the currency mark first. Ignore names, levels, XP and the
             # speed control, even if the whole-screen reader calls them numbers.
             best = min(
@@ -247,58 +252,63 @@ class CompactHUD:
         for slot, pos, occupied in slots:
             if not occupied:
                 continue
-            problem = f"Waiting for a clear price on hotbar slot {slot + 1}."
-            if not pos:
-                raise HudPending(problem)
-            x, y = pos
-            row = light[y : y + 5, x - 30 : x - 1]
-            border = light[[y - 1, y + 5], x - 30 : x - 1].mean(axis=0)
-            # Cut at the dark outer stroke. Holes between digits can be
-            # one pixel wide but the next stroke stays inside the outline.
-            contrast = row.mean(axis=0) - border
-            active = (contrast >= 34) & (row.max(axis=0) >= 121)
-            idx = np.flatnonzero(active)
-            if not idx.size or idx[-1] < 26:
-                raise HudPending(problem)
-            # Ignore a halo on the outside of the final digit.
-            end = idx[-1] + 1
-            if row[:, end - 1].max() < 180:
-                end -= 1
-            start = end - 1
+            cost = self.card_cost(frame, reader, light, ink, slot, pos)
+            cards.append(Card.from_slot(slot, cost))
+        return cash, cards
+
+    def card_cost(self, frame, reader, light, ink, slot, pos):
+        """Read the digits left of one currency mark, or ask for a clearer frame.
+
+        The light array keeps brightness differences for finding the outer
+        border. The ink array reduces each pixel to a small stroke intensity
+        for comparing the digits with saved character shapes.
+        """
+        problem = f"Waiting for a clear price on hotbar slot {slot}."
+        if not pos:
+            raise HudPending(problem)
+        x, y = pos
+        row = light[y : y + 5, x - 30 : x - 1]
+        border = light[[y - 1, y + 5], x - 30 : x - 1].mean(axis=0)
+        # Cut at the dark outer stroke. Holes between digits can be
+        # one pixel wide but the next stroke stays inside the outline.
+        contrast = row.mean(axis=0) - border
+        active = (contrast >= 34) & (row.max(axis=0) >= 121)
+        idx = np.flatnonzero(active)
+        if not idx.size or idx[-1] < 26:
+            raise HudPending(problem)
+        # Ignore a halo on the outside of the final digit.
+        end = idx[-1] + 1
+        if row[:, end - 1].max() < 180:
+            end -= 1
+        start = end - 1
+        while start > 0 and active[start - 1]:
+            start -= 1
+        if start >= 2 and active[start - 2] and border[start - 1] < 105 and row[:, start - 1].max() >= 175:
+            start -= 2
             while start > 0 and active[start - 1]:
                 start -= 1
-            if (
-                start >= 2
-                and active[start - 2]
-                and border[start - 1] < 105
-                and row[:, start - 1].max() >= 175
-            ):
-                start -= 2
-                while start > 0 and active[start - 1]:
-                    start -= 1
-            if row[:, start].max() < 174:
-                start += 1
-            if end - start < 6:
+        if row[:, start].max() < 174:
+            start += 1
+        if end - start < 6:
+            raise HudPending(problem)
+        left, stop = x - 30 + start, x - 30 + end
+        # A glyph is the image of a printed character. Reuse an earlier amount only
+        # when both the dimensions and pixel values of its digits still match.
+        glyphs = ink[y : y + 5, left:stop]
+        prev = self.previous.get(slot)
+        if prev and glyphs.shape == prev[0].shape and np.abs(glyphs - prev[0]).mean() < 0.12:
+            cost = prev[1]
+        else:
+            cost = _decode(glyphs)
+            if cost is None and start and row[1, start - 1] > 177:
+                # The top-left serif of a narrow 1 can be the only
+                # illuminated pixel in its leading column.
+                wider = _decode(ink[y : y + 5, left - 1 : stop])
+                if wider is not None and str(wider).startswith("1"):
+                    cost = wider
+            if cost is None:
+                cost = _ocr_price(frame, (left - 1, y + 511, stop + 1, y + 518), reader)
+            if cost is None:
                 raise HudPending(problem)
-            left, stop = x - 30 + start, x - 30 + end
-            # A glyph is the image of a printed character. Reuse an earlier amount only
-            # when both the dimensions and pixel values of its digits still match.
-            glyphs = ink[y : y + 5, left:stop]
-            prev = self.previous.get(slot)
-            if prev and glyphs.shape == prev[0].shape and np.abs(glyphs - prev[0]).mean() < 0.12:
-                cost = prev[1]
-            else:
-                cost = _decode(glyphs)
-                if cost is None and start and row[1, start - 1] > 177:
-                    # The top-left serif of a narrow 1 can be the only
-                    # illuminated pixel in its leading column.
-                    wider = _decode(ink[y : y + 5, left - 1 : stop])
-                    if wider is not None and str(wider).startswith("1"):
-                        cost = wider
-                if cost is None:
-                    cost = _ocr_price(frame, (left - 1, y + 511, stop + 1, y + 518), reader)
-                if cost is None:
-                    raise HudPending(problem)
-                self.previous[slot] = glyphs.copy(), cost
-            cards.append(Card.from_slot(slot + 1, cost))
-        return cash, cards
+            self.previous[slot] = glyphs.copy(), cost
+        return cost
