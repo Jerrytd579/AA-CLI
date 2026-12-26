@@ -207,7 +207,7 @@ class DungeonTests(TestCase):
     def test_shop_saved_offers(self):
         from unittest.mock import patch
 
-        from aa_cli.modes.dungeon.rewards import shop
+        from aa_cli.modes.dungeon.shop import shop
         from aa_cli.vision.reading import Reader
         path = REPORTS / "d29shop.png"
         if not path.exists():
@@ -215,30 +215,30 @@ class DungeonTests(TestCase):
         reader = Reader()
         with gameplay_image(path) as frame:
             self.assertEqual(shop(frame,reader,{227})[0],"shop80")
-            with patch("aa_cli.modes.dungeon.rewards.coin_amount",side_effect=[310,500,300]):
+            with patch("aa_cli.modes.dungeon.shop.coin_amount",side_effect=[310,500,300]):
                 self.assertEqual(shop(frame,reader,{227})[0],"shop60")
-            with patch("aa_cli.modes.dungeon.rewards.coin_amount",return_value=None):
+            with patch("aa_cli.modes.dungeon.shop.coin_amount",return_value=None):
                 self.assertEqual(shop(frame,reader)[0],"leaveshop")
 
     def test_navy_bay_buffs_without_names(self):
-        from aa_cli.modes.dungeon.rewards import buff_priority
+        from aa_cli.modes.dungeon.shop import buff_priority
         for text,rank in [("777truedamage",110),("20attackcooldoun",98),("7attackcooldoun",88)]:
             self.assertEqual(buff_priority("",text,17),rank)
 
     def test_purchase_requires_exact_deduction(self):
         from unittest.mock import Mock, patch
 
-        from aa_cli.modes.dungeon.rewards import verify_purchase
+        from aa_cli.modes.dungeon.shop import verify_purchase
         run = Mock()
         run.reader.line.return_value = "Shop"
-        with patch("aa_cli.modes.dungeon.rewards.coin_amount",side_effect=[2781,None,1781]):
+        with patch("aa_cli.modes.dungeon.shop.coin_amount",side_effect=[2781,None,1781]):
             verify_purchase(run,2781,1000)
-        with patch("aa_cli.modes.dungeon.rewards.coin_amount",return_value=2781):
+        with patch("aa_cli.modes.dungeon.shop.coin_amount",return_value=2781):
             with self.assertRaises(ValueError):
                 verify_purchase(run,2781,1000)
 
     def test_shop_buffs(self):
-        from aa_cli.modes.dungeon.rewards import buff_priority as rank
+        from aa_cli.modes.dungeon.shop import buff_priority as rank
         self.assertGreater(rank("speedyboots","",16),rank("dagger","",16))
         self.assertGreater(rank("dagger","",16),rank("longbow","",16))
         self.assertGreater(rank("longbow","",16),0)
@@ -301,7 +301,7 @@ class DungeonTests(TestCase):
             self.assertIn((25,37),lane)
 
     def test_shop_magic_hat(self):
-        from aa_cli.modes.dungeon.rewards import buff_priority
+        from aa_cli.modes.dungeon.shop import buff_priority
         self.assertEqual(buff_priority("magecoat", "50hagicdamage", 13), 84)
         for effect in ("250magicdamage", "250hagicdamage"):
             self.assertEqual(buff_priority("", effect, 10), 109)
@@ -310,7 +310,7 @@ class DungeonTests(TestCase):
     def test_short_balance_next_to_chest(self):
         from PIL import Image
 
-        from aa_cli.modes.dungeon.rewards import BALANCE_BOX, coin_amount
+        from aa_cli.modes.dungeon.shop import BALANCE_BOX, coin_amount
         from aa_cli.vision.reading import Reader
         frame = Image.new("RGB", (800,600))
         with gameplay_image(FIXTURES / "balance35.png") as crop:
@@ -327,7 +327,7 @@ class DungeonTests(TestCase):
             self.assertIsNone(room_choice(frame, reader))
 
     def test_final_shop_offers(self):
-        from aa_cli.modes.dungeon.rewards import buff_priority
+        from aa_cli.modes.dungeon.shop import buff_priority
         for effect in ("13splacementuparade","15placementupgradecost","20enemyspood","50physcritchance"):
             self.assertGreater(buff_priority("",effect,19),0)
 
@@ -368,7 +368,7 @@ class DungeonTests(TestCase):
         self.assertEqual(run.play_field.call_count,2)
 
     def test_remnant_reward_ahead_of_mushroom_and_coat(self):
-        from aa_cli.modes.dungeon.rewards import shop
+        from aa_cli.modes.dungeon.shop import shop
         from aa_cli.vision.reading import Reader
         with gameplay_image(FIXTURES / "dungeon-remnant.png") as frame:
             reader=Reader()

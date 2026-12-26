@@ -1,20 +1,17 @@
-"""Read offers and verify dungeon purchases, shrine choices and chest counts.
+"""Read special dialogs, shrine choices and stored chest counts.
 
-The shop can display an unreadable item name next to a readable effect.
-Rank the recognized benefit and check its price against the current room
-balance. A proposed choice is separate from a verified purchase. The
-caller in run.py owns the input and checks what happened afterward.
+A chest can be saved until the final boss. After an opening, the room
+loop waits for a changed count. A missing number and a verified zero
+therefore lead to different decisions.
 """
 
 import re
 
-import numpy as np
-
+from aa_cli.config.fixed import normalized
+from aa_cli.vision.reading import read_key
 from aa_cli.vision.text import key
 
 from .rooms import green, room_depth
-from aa_cli.vision.reading import read_key
-from aa_cli.config.fixed import normalized
 
 
 def special(words):
@@ -56,157 +53,6 @@ def special(words):
         if len(counts)==1 and counts[0]>0:
             return button("usedungeonkey","usekey","startdungeon")
     return None
-
-
-def buff_priority(name, effect, depth):
-    """Score a recognized benefit by item name or effect, considering the current depth."""
-    effect = key(effect).replace("cooldoun","cooldown").replace("cooldovn","cooldown")
-    effect = effect.replace("chostluck","chestluck").replace("enemyspood","enemyspeed")
-    # Only rank known benefits. Boss damage moves up before the last room.
-    if any(t in effect for t in ("curse", "sacrifice", "lose", "regen", "revive")):
-        return 0
-    if "upgradeallchests" in effect or "convertalltreasurechests" in effect:
-        return 120
-    # +1 Star Remnant per opened chest, including the observed low-resolution reading.
-    if re.fullmatch(r"1starre[ma]nanttoeachche(?:st|af)(?:you|wou)open",effect):
-        return 115
-    if re.fullmatch(r"30s?placementup(?:grade|arade)(?:cost)?",effect):
-        return 99
-    magic = re.fullmatch(r"(50|250)[mh]agicdamage", effect)
-    if magic:
-        return 109 if magic[1] == "250" else 84
-    if re.fullmatch(r"[0-9]{1,4}truedamage",effect):
-        return 110
-    if re.fullmatch(r"[0-9]{1,2}attackcooldown",effect):
-        return 98 if effect.startswith("20") else 88
-    if re.fullmatch(r"[0-9]{1,3}bossdamage",effect):
-        return 90 if depth == 19 else 60
-    if re.fullmatch(r"1[35]s?placementup(?:grade|arade)(?:cost)?", effect) or name in ("goldenbranch","goldendranch"):
-        return 96
-    if effect == "50physcritchance":
-        return 70
-    if effect == "20enemyspeed":
-        return 78
-    if effect == "30enemyspeed":
-        return 80
-    if re.fullmatch(r"[0-9]{1,2}(attack|unitdamage|alldamage)",effect):
-        return 95
-    if re.fullmatch(r"[0-9]{1,2}range",effect):
-        return 85
-    if name.startswith("speedyboot") or "20attackcooldown" in effect:
-        return 98
-    if name == "dagger" or effect.startswith("15attack"):
-        return 95
-    if name == "longbow" or effect.startswith("30range"):
-        return 85
-    if name == "fishhook" or "chestluck" in effect:
-        return 100
-    if name.startswith("glacialax") or "reduceenemyspeed" in effect:
-        return 80
-    if name.endswith("scythe") and name.startswith(("reaper", "roaper", "roapor")):
-        return 90 if depth == 19 else 60
-    if "increaseunitdamage" in effect or "increasealldamage" in effect:
-        return 70
-    return 0
-
-
-def coin_amount(frame, reader, box):
-    """Read one amount in dungeon currency from the requested rectangle."""
-    crop = frame.crop(box)
-    if box == BALANCE_BOX:
-        # The chest slides left as the balance shrinks. Its rim can read as 0.
-        rgb = np.asarray(crop)
-        gold = (rgb[:,:,0]>210) & (rgb[:,:,1]>150) & (rgb[:,:,2]<130)
-        cols = np.flatnonzero(gold.any(axis=0))
-        if not cols.size:
-            return None
-        crop = crop.crop((0,0,min(crop.width,int(cols[-1])+5),crop.height))
-    large = crop.resize((crop.width*4,crop.height*4))
-    digits = reader.line(large,(0,0,*large.size),.60).strip().replace(",", "")
-    return int(digits) if re.fullmatch(r"[0-9]{1,6}", digits) else None
-
-
-BALANCE_BOX = (175,415,217,434)
-
-
-def hoard_balance(words):
-    """Accept a single balance from a clearly identified hoard prompt."""
-    names = {key(w.text) for w in words if .13<w.x<.88 and .12<w.y<.90}
-    if not names & {"dungeonshop","blessingshop"}:
-        return None
-    amounts = [int(n[5:]) for n in names if re.fullmatch(r"hoard[0-9]{1,6}",n)]
-    return amounts[0] if len(amounts)==1 else None
-
-
-def verify_purchase(run,before,price,*,hoard=False):
-    """Wait for the expected balance change before permitting another purchase."""
-    for delay in (.35,.45,.65,1,1):
-        run.wait(delay)
-        frame = run.desktop.capture()
-        if hoard:
-            after = hoard_balance(run.reader(frame))
-        elif read_key(run.reader, frame,(190,175,316,216),.75) == "shop":
-            after = coin_amount(frame,run.reader,BALANCE_BOX)
-        else:
-            continue
-        if after == before-price:
-            run.note(f"Dungeon Shop | purchase confirmed | {before} -> {after} (-{price})")
-            return
-    raise ValueError("Shop purchase unconfirmed. Leaving the panel open for review.")
-
-
-def offer_visible(frame,y):
-    """Check whether the orange price area of a shop row is still visible."""
-    red,g,b = np.asarray(frame.crop((535,y-10,590,y+10))).transpose(2,0,1)
-    return ((red>210)&(g>130)&(b<90)).mean() >= .48
-
-
-def shop(frame,reader, skipped=(), note=None):
-    """Rank readable affordable offers and propose the best remaining row or the exit."""
-    if (read_key(reader, frame,(190,175,316,216),.75)!="shop" or
-            read_key(reader, frame,(84,122,378,184),.65)!="dungeonrun"):
-        return None
-    depth = room_depth(frame,reader)
-    balance = coin_amount(frame,reader,BALANCE_BOX)
-    if note:
-        note(f"Dungeon Shop | coins {balance}")
-    options = []
-    for y in (227,281,335):
-        if not offer_visible(frame,y):
-            continue
-        if y in skipped or balance is None:
-            continue
-        price = coin_amount(frame,reader,(538,y-10,570,y+10))
-        if not price or price > balance:
-            continue
-        name=read_key(reader, frame,(425,y-21,532,y-5),.53)
-        effect=read_key(reader, frame,(425,y-8,534,y+9),.50)
-        effect += read_key(reader, frame,(425,y+4,534,y+19),.50)
-        rank = buff_priority(name, effect, depth)
-        if not rank and not any(t in effect for t in ("curse","sacrifice","lose","regen","revive")):
-            # Retry the entire description enlarged when split rows overlap.
-            desc = frame.crop((422,y-7,535,y+20)).resize((452,108))
-            retry = read_key(reader, desc,(0,0,452,108),.55)
-            rank = buff_priority("", retry, depth)
-            if rank:
-                effect = retry
-            elif not any(t in retry for t in ("curse","sacrifice","lose","regen","revive")):
-                # Multi-line offers sometimes merge into a single illegible string.
-                lines = []
-                for top in (y-8,y+4):
-                    part = frame.crop((425,top,534,top+15)).resize((436,60))
-                    lines.append(read_key(reader, part,(0,0,436,60),.55))
-                effect = "".join(lines)
-                rank = buff_priority("",effect,depth)
-        if note:
-            note(f"Dungeon Shop | row {y} | {name} {effect} | price {price} | rank {rank}")
-        if rank:
-            options.append((rank,y))
-    if options:
-        rank,y=max(options)
-        return f"shop{rank}",normalized((583, y))
-    if green(frame,495,407):
-        return "leaveshop",normalized((557, 408))
 
 
 def shrine(frame, reader):
@@ -278,3 +124,20 @@ def chest_progress(previous, current):
     if kind != new_kind:
         return kind == "rare" and new_kind == "treasure"
     return int(remaining.lstrip("x")) < int(count.lstrip("x"))
+
+
+def chest_action_ready(run, frame, action):
+    """Read both counters before opening a chest or finishing collection."""
+    counts = chest_inventory(frame, run.reader)
+    if counts is not None:
+        rare, normal = counts
+        run.room_selection = f"Chests | {rare} rare, {normal} regular"
+        if counts != getattr(run, "chest_counts", None):
+            run.note(run.room_selection)
+        run.chest_counts = counts
+    if action.startswith("open-"):
+        return counts is not None
+    if action == "finishchests":
+        return counts == (0, 0)
+    # Save is still appropriate when an animation covers the counts.
+    return True

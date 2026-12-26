@@ -6,25 +6,31 @@ rechecks it after moving the pointer. An active room returns control to
 the same Run.play_field() used by other game modes.
 """
 
-import numpy as np
-from aa_cli.vision.field import MatchOver, blackout
-from aa_cli.vision.signals import confirmed_lobby
-from aa_cli.vision.results import reward_prompt
-from aa_cli.navigation.party import solo_vote
-from aa_cli.vision.text import key
-from aa_cli.navigation.spawn import field_wave
+from aa_cli.config.fixed import normalized, reference_pixel
 from aa_cli.config.plan import ROOM_ORDER
-
-from .rewards import (
-    BALANCE_BOX, chest_inventory, chest_progress, chests, coin_amount,
-    hoard_balance, offer_visible, shop, shrine, special, verify_purchase,
-)
-from .rooms import (
-    ROOM_VALUES, active_card, board, board_depth, green, retry_allowed,
-    room_choice, room_depth,
-)
+from aa_cli.navigation.party import solo_vote
+from aa_cli.navigation.spawn import field_wave
+from aa_cli.vision.field import MatchOver, blackout
 from aa_cli.vision.reading import read_key
-from aa_cli.config.fixed import normalized
+from aa_cli.vision.results import reward_prompt
+from aa_cli.vision.signals import confirmed_lobby
+from aa_cli.vision.text import key
+
+from .rewards import chest_action_ready, chest_progress, chests, shrine, special
+from .rooms import (
+    board,
+    board_depth,
+    green,
+    is_room_card,
+    retry_allowed,
+    room_choice,
+    room_depth,
+    same_choice,
+)
+from .shop import Purchase, check_exit, is_purchase, shop
+
+# These labels describe the same key request in different entry dialogs.
+KEY_ACTIONS = frozenset({"startdungeon", "usekey", "usedungeonkey"})
 
 
 def decision(words, after_battle=False):
@@ -111,15 +117,39 @@ def leave_prompt(frame, reader):
             room_depth(frame,reader)==20)
 
 
+def preview_room(run, choice, order):
+    """Move over a room. Return True if a new Enter Room control needs its own turn."""
+    action, point = choice
+    if action != "openchest":
+        x, _ = reference_pixel(point)
+        side = "left" if x < 400 else "right" if x > 400 else "center"
+        labels = action.replace("rarechest", "rare chest").replace("+", ", ")
+        run.room_selection = f"{side.title()} room | {labels}"
+        run.note(run.room_selection)
+    run.desktop.aim(point)
+    run.wait(.32)
+    preview = run.desktop.capture()
+    hit = room_choice(preview, run.reader, order)
+    if hit and hit[0] == "enterroom" and action != "emptyroom":
+        run.note(f"Dungeon preview | {action}")
+        return True
+    return False
+
+
 def enter_room(run, after_battle):
     """Advance through non-combat screens until the next playable room or a confirmed finish."""
     order = getattr(getattr(run,"plan",None),"rooms",ROOM_ORDER)
     hard_stop = run.clock()+300
     deadline = run.clock() + 100
+    # The loop spans several screens between two fights. Remember the last
+    # accepted action while its animation is still visible. A key or chest
+    # also needs separate proof before a second request can be sent.
     previous = None
     key_pending = False
     retry_checked = False
     pending_chest = None
+    # A confirmed sale retires the lowest row because the offers slide up.
+    # A different screen resets both pieces of shop state.
     skipped = set()
     shop_checks = 0
     launched = False
@@ -185,12 +215,12 @@ def enter_room(run, after_battle):
             continue
         else:
             choice = route(frame, run.reader, after_battle, skipped, run.note, order)
-        if choice and key_pending and choice[0] in {"startdungeon","usekey","usedungeonkey"}:
+        if choice and key_pending and choice[0] in KEY_ACTIONS:
             if run.clock()-entered_at>12:
                 raise ValueError("Dungeon key request unconfirmed. No second key requested.")
             run.wait(.5)
             continue
-        if (choice and choice[0] in {"dungeon","usedungeonkey","usekey","startdungeon"}
+        if (choice and choice[0] in (KEY_ACTIONS | {"dungeon"})
                 and (finished or (after_battle and choice[0]=="startdungeon")) and run.dungeon_keys_used>=run.key_limit):
             return "complete"
         if choice and pending_chest and choice[0] != "opendungeon":
@@ -201,19 +231,11 @@ def enter_room(run, after_battle):
                 continue
             run.note(f"Dungeon chest verified | {pending_chest} -> {choice[0]}")
             pending_chest = None
-        if choice and choice[0]=="leaveshop":
-            balance = coin_amount(frame,run.reader,BALANCE_BOX)
-            prices = [coin_amount(frame,run.reader,(538,y-10,570,y+10))
-                      for y in (227,281,335) if y not in skipped and offer_visible(frame,y)]
-            if prices and (balance is None or not all(prices) or min(prices) <= balance):
-                shop_checks += 1
-                if shop_checks < 3:
-                    run.note("Shop | checking remaining offers after the animation")
-                    run.wait(.5)
-                    continue
-                if not skipped or balance is None:
-                    raise ValueError("No reliable remaining offer. Shop left open for review.")
-                run.note("Shop | verified purchase, no other recognized upgrade")
+        if choice and choice[0] == "leaveshop":
+            ready, shop_checks = check_exit(frame, run.reader, skipped, shop_checks, run.note)
+            if not ready:
+                run.wait(.5)
+                continue
         if choice and choice == previous and choice[0] in {
                 "opendungeon","next","dungeon","savechests","finishchests","leaveshop"}:
             if run.clock()-entered_at >= 3:
@@ -232,7 +254,7 @@ def enter_room(run, after_battle):
                 raise ValueError(f"Two losses at depth {prior_depth}. Run preserved.")
             run.dungeon_retry = True
         if getattr(run,"dungeon_retry",False):
-            if action in {"startdungeon","usedungeonkey","usekey"}:
+            if action in KEY_ACTIONS:
                 if not entry_menu(frame,run.reader):
                     run.wait(.35)
                     continue
@@ -258,73 +280,31 @@ def enter_room(run, after_battle):
                 run.dungeon_depth = depth
                 key_pending = False
         if action in ("savechests","finishchests") or action.startswith("open-"):
-            counts = chest_inventory(frame,run.reader)
-            if counts is not None:
-                rare,normal=counts
-                run.room_selection=f"Chests | {rare} rare, {normal} regular"
-                if counts != getattr(run,"chest_counts",None):
-                    run.note(run.room_selection)
-                run.chest_counts=counts
-            if action.startswith("open-") and counts is None:
+            if not chest_action_ready(run, frame, action):
                 run.wait(.4)
                 continue
-            if action=="finishchests" and counts != (0,0):
-                run.wait(.4)
-                continue
-        use_key = action in {"usedungeonkey","usekey","startdungeon"}
+        use_key = action in KEY_ACTIONS
         if use_key and getattr(run,"dungeon_resume_only",False):
             raise ValueError("Existing Dungeon unavailable after reconnect. New key withheld.")
         if use_key and run.dungeon_keys_used >= run.key_limit:
             raise ValueError("Dungeon key limit reached. No new run started.")
-        buying = action.startswith("shop") and action[4:].isdigit()
-        hoard = action.startswith("buy ") and action.endswith(" hoard")
-        if hoard:
-            balance = hoard_balance(run.reader(frame))
-            price = int(action.split()[1])
-            if balance is None or price>balance:
+        purchase = None
+        if is_purchase(action):
+            purchase = Purchase.read(frame, run.reader, choice)
+            if purchase is None:
                 continue
-        if buying:
-            y = round(point[1]*600)
-            box = (538,y-10,570,y+10)
-            balance = coin_amount(frame,run.reader,BALANCE_BOX)
-            price = coin_amount(frame,run.reader,box)
-            if not price or balance is None or price > balance:
-                continue
+
         def unchanged(f):
             """Recheck the chosen action and any relevant balance after the pointer moves."""
-            if hoard and hoard_balance(run.reader(f)) != balance:
-                return False
-            if buying and (coin_amount(f,run.reader,BALANCE_BOX) != balance or
-                           coin_amount(f,run.reader,box) != price):
+            if purchase and not purchase.unchanged(f, run.reader):
                 return False
             fresh = route(f, run.reader, after_battle, skipped, order=order)
-            if (fresh and fresh[0]=="enterroom" and (action in ("openchest","emptyroom") or set(action.split("+")) <= ROOM_VALUES.keys())
-                    and board(f,run.reader)):
-                # Hover shows the preview before press. The card grows by
-                # several pixels and its labels shift out of the OCR crop.
-                x = round(point[0]*800)
-                r,g,b = np.asarray(f.crop((x-48,307,x+48,315))).transpose(2,0,1)
-                return bool(((g>65)&(g>r.astype(int)+25)&(g>b.astype(int)+15)).sum()>35)
-            if fresh and set(action.split("+")) <= ROOM_VALUES.keys():
-                # Hover changes the label position. Recheck the winning
-                # card and active rim instead of requiring identical OCR.
-                return (set(fresh[0].split("+")) <= ROOM_VALUES.keys()
-                        and fresh[1] == point and active_card(f,round(point[0]*800)))
-            return (fresh is not None and fresh[0] == action and
-                    max(abs(a-b) for a,b in zip(fresh[1],point)) < .008)
-        if not use_key and (action in ("openchest","emptyroom") or set(action.split("+")) <= ROOM_VALUES.keys()):
-            if action != "openchest":
-                x = round(point[0]*800)
-                side = "left" if x < 400 else "right" if x > 400 else "center"
-                run.room_selection = f"{side.title()} room | " + action.replace("rarechest","rare chest").replace("+",", ")
-                run.note(run.room_selection)
-            run.desktop.aim(point)
-            run.wait(.32)
-            preview = run.desktop.capture()
-            hit = room_choice(preview,run.reader,order)
-            if hit and hit[0]=="enterroom" and action!="emptyroom":
-                run.note(f"Dungeon preview | {action}")
-                continue
+            return same_choice(f, run.reader, choice, fresh)
+
+        if is_room_card(action) and preview_room(run, choice, order):
+            continue
+        # From here down, the device has both rechecked the target under
+        # the cursor and sent the click. A purchase still needs its debit.
         if run.desktop.confirmed_click(point, unchanged):
             if use_key:
                 key_pending = True
@@ -336,19 +316,11 @@ def enter_room(run, after_battle):
                 run.note(f"Dungeon key request {run.dungeon_keys_used}/{run.key_limit}")
             run.note(f"Dungeon | {action}")
             run.desktop.aim((.54,.77))
-            if buying or hoard:
-                verify_purchase(run,balance,price,hoard=hoard)
-                shop_checks = 0
-                run.dungeon_spent = getattr(run,"dungeon_spent",0)+price
-                run.dungeon_purchases = getattr(run,"dungeon_purchases",0)+1
-                run.room_selection = f"Shop | spent {price} coins | {balance-price} remaining"
-                if buying:
-                    # Offers compact upward after each confirmed debit.
-                    # Retire the bottom row, never the clicked position.
-                    skipped.add(max(set((227,281,335)) - skipped))
+            if purchase:
+                purchase.confirm(run, skipped)
             else:
-                shop_checks = 0
                 skipped.clear()
+            shop_checks = 0
             if action == "savechests":
                 run.note(f"Dungeon | preserving chests at depth {room_depth(frame,run.reader)}")
             if action=="finishchests" and not finished:

@@ -1,9 +1,9 @@
 """Free reward claims. Never use coins, event currency, gems or Robux."""
-from aa_cli.vision.text import key
-from aa_cli.vision.field import blackout
-from aa_cli.vision.signals import confirmed_lobby
-from aa_cli.vision.reading import read_key
 from aa_cli.config.fixed import normalized
+from aa_cli.vision.field import blackout
+from aa_cli.vision.reading import read_key
+from aa_cli.vision.signals import confirmed_lobby
+from aa_cli.vision.text import key
 
 
 def claim(words):

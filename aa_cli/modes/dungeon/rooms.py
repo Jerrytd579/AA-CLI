@@ -10,9 +10,9 @@ import re
 
 import numpy as np
 
+from aa_cli.config.fixed import normalized, reference_pixel
 from aa_cli.config.plan import ROOM_ORDER
 from aa_cli.vision.reading import read_key
-from aa_cli.config.fixed import normalized
 
 
 def board(frame, reader):
@@ -157,3 +157,32 @@ def retry_allowed(frame, reader, depth):
             if ((red>120)&(g<55)&(b<55)).sum() >= 28:
                 return True
     return False
+
+
+def is_room_card(action):
+    """Recognize an open chest, an empty card or a combination like hoard+shop."""
+    return action in ("openchest", "emptyroom") or set(action.split("+")) <= ROOM_VALUES.keys()
+
+
+def same_choice(frame, reader, original, fresh):
+    """Check the action again after hovering, allowing a highlighted room to expand.
+
+    Hover can reveal Enter Room or shift the letters, even though the
+    same room is still under the pointer. Other controls must keep the
+    same action and stay within a small fraction of their previous location.
+    """
+    if not fresh:
+        return False
+    action, point = original
+    if fresh[0] == "enterroom" and is_room_card(action) and board(frame, reader):
+        # A green strip at the original card is independent evidence that
+        # this hover opened the room preview. Cast before adding to 8-bit
+        # color channels so bright pixels cannot wrap back around to zero.
+        x, _ = reference_pixel(point)
+        r, g, b = np.asarray(frame.crop((x - 48, 307, x + 48, 315))).transpose(2, 0, 1)
+        return bool(((g > 65) & (g > r.astype(int) + 25) & (g > b.astype(int) + 15)).sum() > 35)
+    if set(action.split("+")) <= ROOM_VALUES.keys():
+        x, _ = reference_pixel(point)
+        return (set(fresh[0].split("+")) <= ROOM_VALUES.keys()
+                and fresh[1] == point and active_card(frame, x))
+    return fresh[0] == action and max(abs(a - b) for a, b in zip(fresh[1], point)) < .008
