@@ -6,22 +6,19 @@ panel enables a fast sequence of clicks on a fixed button. The loop yields
 for card votes and timed abilities. A final independent audit may request
 another pass over the saved positions.
 """
-import io
-import json
 import os
 import re
 from collections import Counter
 from zipfile import ZipFile
 
 import numpy as np
-from PIL import Image
 
 from .commander import auto_state, enable, switch_offset, switch_state
-from aa_cli.config.fixed import normalized
+from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.gameplay.squad import currency_slots
 from aa_cli.vision.text import key
 from aa_cli.config.plan import Plan
-from aa_cli.storage.recording import FORMAT, read_member
+from aa_cli.storage.recording import read_frame, read_manifest
 from aa_cli.vision.signals import tower_close_visible
 from .squad import Tower, Unit, DANGEROUS
 
@@ -33,15 +30,14 @@ def restore(run, path):
     """Only reuse the user's own complete placement tape for this camera."""
     from aa_cli.vision.scene import moved
     with ZipFile(path) as z:
-        meta = json.loads(read_member(z, "run.json", 1_000_000))
-        if meta["format"] != FORMAT or meta["level"] != run.level or run.manager.towers:
+        meta = read_manifest(z)
+        if meta["level"] != run.level or run.manager.towers:
             raise ValueError("Recording does not match this resumed game.")
         ref = next((e for e in meta["events"] if e["phase"] == "placing" and e["op"] == "capture"), None)
         if not ref:
             raise ValueError("No placement reference in recording.")
-        with Image.open(io.BytesIO(read_member(z, ref["image"], 2_000_000))) as image:
-            if image.size != (800, 600) or moved(run.reference, image.convert("RGB")):
-                raise ValueError("Recorded camera differs from this field.")
+        if moved(run.reference, read_frame(z, ref)):
+            raise ValueError("Recorded camera differs from this field.")
         points = [Tower(t["slot"], tuple(t["point"]), maxed=t.get("maxed") is True,
                         automatic=t.get("automatic") is True)
                   for t in meta["towers"]]
@@ -62,7 +58,7 @@ def restore(run, path):
 
 def panel(f):
     """Recognize a selected tower by the colors of multiple controls on its left panel."""
-    if f.size != (800, 600):
+    if f.size != SIZE:
         return False
     # Independent close badge, Sell and targeting landmarks.
     def colors(box):

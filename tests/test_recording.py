@@ -15,14 +15,12 @@ from test_minimap import field
 from aa_cli.cli import words
 from aa_cli.vision.field import Card, Hud, HudPending, hud, placement_feedback
 from aa_cli.gameplay.live import Run
+from aa_cli.offline.replay import Playback, ReplayEnd, replay
 from aa_cli.storage.recording import (
     FIRST,
     LAST,
-    Playback,
     RecordDesktop,
     Recording,
-    ReplayEnd,
-    replay,
 )
 from aa_cli.config.settings import Settings
 from aa_cli.vision.signals import FIELD, feedback_lines, field_visible
@@ -96,6 +94,64 @@ class ReplayTests(unittest.TestCase):
             backend.capture()
             with self.assertRaisesRegex(ReplayEnd, "Difference at event 2"):
                 backend.confirmed_click((0.6, 0.52), lambda f: True)
+
+    def test_restore_and_replay_reject_a_frame_from_another_event(self):
+        from aa_cli.gameplay.direct import restore
+        from aa_cli.vision.scene import scene
+
+        self.run.phase = "placing"
+        self.run.reference = scene(self.source.capture())
+        self.source.capture()
+        path = self.tape.save("Stopped")
+        redirected = self.folder / "redirected.zip"
+        with ZipFile(path) as original, ZipFile(redirected, "w") as altered:
+            meta = json.loads(original.read("run.json"))
+            # Even identical pixels cannot turn event 2 into the image for event 1.
+            meta["events"][0]["image"] = meta["events"][1]["image"]
+            altered.writestr("run.json", json.dumps(meta))
+            altered.writestr("frames/00002.png", original.read("frames/00002.png"))
+        with self.assertRaisesRegex(ValueError, "Missing game image at event 1"):
+            restore(self.run, redirected)
+        self.assertFalse(self.run.manager.towers)
+        with ZipFile(redirected) as archive:
+            with self.assertRaisesRegex(ValueError, "Missing game image at event 1"):
+                Playback(archive, meta).capture()
+
+    def test_navigation_actions_round_trip_without_real_input(self):
+        # The fake driver receives each action once. Playback consumes the log.
+        device = Mock(box=Screen.box)
+        device.walk_to.return_value = device.scroll.return_value = device.interact.return_value = None
+        source = RecordDesktop(device, self.tape)
+        point = (.42, .53)
+        source.walk_to(point)
+        source.scroll(point, -1)
+        source.interact()
+        path = self.tape.save("Stopped")
+        with ZipFile(path) as archive:
+            meta = json.loads(archive.read("run.json"))
+            backend = Playback(archive, meta)
+            backend.walk_to(point)
+            backend.scroll(point, -1)
+            backend.interact()
+            self.assertEqual(backend.inputs, 3)
+            with self.assertRaisesRegex(ReplayEnd, "Difference at event 1"):
+                Playback(archive, meta).scroll(point, 1)
+        device.walk_to.assert_called_once_with(point)
+        device.scroll.assert_called_once_with(point, -1)
+        device.interact.assert_called_once_with()
+
+    def test_older_archives_skip_only_previously_unrecorded_inputs(self):
+        self.source.capture()
+        path = self.tape.save("Stopped")
+        with ZipFile(path) as archive:
+            meta = json.loads(archive.read("run.json"))
+            del meta["navigation_inputs"]
+            backend = Playback(archive, meta)
+            backend.walk_to((.4, .6))
+            backend.scroll((.5, .5), 1)
+            backend.interact()
+            self.assertEqual(backend.n, 0)
+            self.assertEqual(backend.capture(), start_image())
 
     def test_replay_runs_production_reader_path_without_any_live_backend(self):
         self.source.capture()

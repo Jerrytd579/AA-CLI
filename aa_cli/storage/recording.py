@@ -1,36 +1,65 @@
-"""Bounded input/output recording for one opt-in match. No network or desktop imports."""
+"""Save selected game images and inputs without taking any extra screenshots.
+
+RecordDesktop sits between a live Run and its Windows driver. Each recorded
+operation adds an event to Recording. Some also have a picture, for example
+the image used to decide whether to click a button. At the end of a run,
+save() writes run.json and the retained PNGs into a local ZIP. Offline replay
+and same-match recovery share the readers at the end of this file.
+"""
 
 import io
 import json
-import math
 import re
-import threading
 import time
+from abc import ABC, abstractmethod
 from collections import deque
 from datetime import datetime
 from pathlib import Path
-from zipfile import ZIP_STORED, BadZipFile, ZipFile
+from zipfile import ZIP_STORED, ZipFile
 
 from PIL import Image
 
+from aa_cli.config.fixed import SIZE
+
 # Pixel-exact PNGs allow the detector to see the actual colors and small text.
 # Keep memory bounded even during a long match. Do not compress on the input path.
+EARLY_EVENTS = 320
+LATE_EVENTS = 32
 FIRST = 64
 LAST = 12
 FORMAT = "aa-client-v1"
 
 
-def _values(args):
+def frame_name(number):
+    """Tie each picture to one numbered event so a different frame cannot be substituted by
+    name.
+    """
+    return f"frames/{number:05d}.png"
+
+
+def event_args(args):
+    """Match the lists JSON produces when it saves a coordinate tuple."""
     return [list(a) if isinstance(a, tuple) else a for a in args]
 
 
+def walk_args(keys, seconds, kwargs):
+    """Store the movement details that both recording and replay can compare exactly."""
+    return (keys, round(seconds, 2), kwargs.get("lead", 0), kwargs.get("mode", "scan"))
+
+
 class Recording:
+    """Keep a small sequence of observations and the actions the controller chose between
+    them.
+    """
     def __init__(self, run, folder):
+        """Keep the opening, a rolling tail and a few examples of important outcomes
+        separately.
+        """
         self.run = run
         self.folder = Path(folder)
         self.start = time.monotonic()
         self.early = []
-        self.tail = deque(maxlen=32)
+        self.tail = deque(maxlen=LATE_EVENTS)
         self.history = deque(maxlen=220)
         self.number = 0
         self.pictures = 0
@@ -43,7 +72,7 @@ class Recording:
 
     def remember(self, key, frame, **details):
         """Keep a bounded sample per outcome even across gaps in replay."""
-        if frame is None or frame.size != (800, 600):
+        if frame is None or frame.size != SIZE:
             return
         # Preserve readings from the middle of a long match even when the
         # image for this outcome is replaced by a more recent sample.
@@ -75,25 +104,28 @@ class Recording:
         self.event("capture", frame=self.run.frame)
 
     def event(self, action, args=(), result=None, frame=None, **extra):
+        """Give an operation a sequence number, elapsed milliseconds and an optional image."""
         self.number += 1
         item = dict(
             n=self.number,
             ms=round(1000 * (time.monotonic() - self.start)),
             op=action,
-            args=_values(args),
+            args=event_args(args),
             result=result,
             step=self.run.message[:180],
             phase=self.run.phase,
             **extra,
         )
         if frame is not None:
-            if frame.size != (800, 600):
+            if frame.size != SIZE:
                 item["size"] = list(frame.size)
                 frame = None
             else:
                 self.pictures += 1
-                item["image"] = f"frames/{self.number:05d}.png"
-        if self.pictures <= self.limit and len(self.early) < 320:
+                item["image"] = frame_name(self.number)
+        # Keep early decisions in sequence. Later, remove the oldest tail entries until
+        # both the number of events and the more expensive picture count fit their limits.
+        if self.pictures <= self.limit and len(self.early) < EARLY_EVENTS:
             self.early.append((item, frame))
         else:
             self.tail.append((item, frame))
@@ -104,6 +136,9 @@ class Recording:
         return item
 
     def save(self, outcome):
+        """Write metadata and lossless screenshots to a temporary file, then publish the
+        complete ZIP.
+        """
         self.folder.mkdir(parents=True, exist_ok=True)
         name = datetime.now().strftime("AA-Run-%Y%m%d-%H%M%S-%f.zip")
         path = self.folder / name
@@ -111,6 +146,7 @@ class Recording:
         entries = self.early + list(self.tail)
         meta = dict(
             format=FORMAT,
+            navigation_inputs=True,
             level=self.run.level,
             plan=self.run.plan.commands() if hasattr(self.run, "plan") else [],
             placements_only=self.run.placements_only,
@@ -140,6 +176,8 @@ class Recording:
             popup_count=self.run.invites_closed,
         )
         try:
+            # PNG already compresses the pixels. Store ZIP members directly so the reader
+            # can limit the number of bytes it loads.
             with ZipFile(pending, "x", compression=ZIP_STORED) as archive:
                 archive.writestr("run.json", json.dumps(meta, indent=2))
                 for item, frame in entries + list(self.evidence.values()):
@@ -155,31 +193,100 @@ class Recording:
         return path
 
 
-class RecordDesktop:
+class RecordedActions(ABC):
+    """Name each simple action once so recording and playback use identical argument order."""
+    @abstractmethod
+    def _send(self, name, *args):
+        """Implement the action by either recording a real result or looking up a saved one."""
+        ...
+
+    def aim(self, point):
+        """Move the pointer without pressing, using a fraction of the window for each axis."""
+        return self._send("aim", point)
+
+    def click(self, point):
+        """Press at one point without a separate image check."""
+        return self._send("click", point)
+
+    def anchor(self):
+        """Get the pointer location relative to the game window."""
+        return self._send("anchor")
+
+    def deselect(self):
+        """Cancel the current unit preview."""
+        return self._send("deselect")
+
+    def portal_search(self, query):
+        """Replace the search text in the active portal inventory filter."""
+        return self._send("portal_search", query)
+
+    def orbit(self, x, y):
+        """Request a camera drag over the specified horizontal and vertical distances."""
+        return self._send("orbit", x, y)
+
+    def approach(self, x):
+        """Request one short step toward a door seen at this horizontal fraction."""
+        return self._send("approach", x)
+
+    def menu_tick(self, point, sign):
+        """Request one scroll step on a list."""
+        return self._send("menu_tick", point, sign)
+
+    def upgrade(self):
+        """Request one upgrade for the selected tower."""
+        return self._send("upgrade")
+
+
+    def scroll(self, point, ticks):
+        """Turn the wheel by a specified number of ticks at the given point."""
+        return self._send("scroll", point, ticks)
+
+    def walk_to(self, point):
+        """Send a destination while Click to Move is active."""
+        return self._send("walk_to", point)
+
+    def interact(self):
+        """Use the interaction key near a character in the game."""
+        return self._send("interact")
+
+
+class RecordDesktop(RecordedActions):
     """Record only observations already made by the live controller."""
 
     def __init__(self, backend, tape):
+        """Wrap the live driver and record the original size before images are scaled for
+        analysis.
+        """
         self.backend = backend
         self.tape = tape
         self.tape.client = list(backend.box[2:])
 
     def __getattr__(self, name):
+        """Forward the remaining driver features that have no individual event in the
+        recording.
+        """
         return getattr(self.backend, name)
 
     @property
     def last_lobby_click(self):
+        """Read the hover details captured by the actual driver."""
         return self.backend.last_lobby_click
 
     @last_lobby_click.setter
     def last_lobby_click(self, value):
+        """Clear or replace the same trace the next recorded click will read."""
         self.backend.last_lobby_click = value
 
     def capture(self):
+        """Save the same image the worker receives, avoiding a second, slightly later
+        screenshot.
+        """
         frame = self.backend.capture()
         self.tape.event("capture", frame=frame)
         return frame
 
     def _send(self, name, *args):
+        """Call the live driver once and save its result, including any camera check image."""
         value = getattr(self.backend, name)(*args)
         hover = (
             getattr(self.backend, "last_camera_frame", None) if name in ("top_down", "zoom_out") else None
@@ -187,54 +294,36 @@ class RecordDesktop:
         self.tape.event(name, args, value, frame=hover)
         return value
 
-    def aim(self, point):
-        return self._send("aim", point)
-
     def nudge(self):
+        """Let the live driver refresh hover state without recording a separate pointer
+        movement.
+        """
         # Physical motion at the aim target, like the nudge inside click().
         if hasattr(type(self.backend), "nudge"):
             self.backend.nudge()
 
-    def click(self, point):
-        return self._send("click", point)
-
-    def anchor(self):
-        return self._send("anchor")
-
-    def deselect(self):
-        return self._send("deselect")
-
-    def portal_search(self, query):
-        return self._send("portal_search", query)
-
     def top_down(self):
+        """Request a downward camera angle and save the hover check used to allow it."""
         return self._send("top_down")
 
     def zoom_out(self):
+        """Request a wider view and save the hover check used to allow it."""
         return self._send("zoom_out")
 
-    def orbit(self, x, y):
-        return self._send("orbit", x, y)
-
-    def approach(self, x):
-        return self._send("approach", x)
-
-    def menu_tick(self, point, sign):
-        return self._send("menu_tick", point, sign)
-
-    def upgrade(self):
-        return self._send("upgrade")
-
     def continue_list(self, point, sign, verify):
+        """Record a verified scroll when the cursor is already inside the world list."""
         return self._verified_tick(self.backend.continue_list, point, sign, verify)
 
     def confirmed_menu_tick(self, point, sign, verify):
+        """Record a scroll that checks the list after moving the pointer."""
         return self._verified_tick(self.backend.confirmed_menu_tick, point, sign, verify)
 
     def _verified_tick(self, send, point, sign, verify):
+        """Save both the frame seen by the scroll decision and whether the scroll went ahead."""
         hover = None
 
         def check(image):
+            """Remember the image before passing it to the original list check."""
             nonlocal hover
             hover = image
             return verify(image)
@@ -244,9 +333,15 @@ class RecordDesktop:
         return result
 
     def confirmed_click(self, point, still_visible, *, settle=0.035, before_capture=None):
+        """Preserve the image just before the button press so replay can test the same
+        decision.
+        """
         hover = None
 
         def check(f):
+            """Save the hover image even when the button disappeared and the click is
+            cancelled.
+            """
             nonlocal hover
             hover = f
             return still_visible(f)
@@ -257,6 +352,7 @@ class RecordDesktop:
         return result
 
     def lobby_click(self, point, name):
+        """Keep the name of the intended control and any visible change when hovering over it."""
         result = self.backend.lobby_click(point, name)
         trace = self.backend.last_lobby_click or {}
         self.tape.event(
@@ -269,206 +365,47 @@ class RecordDesktop:
         return result
 
     def walk(self, keys, seconds, **kwargs):
+        """Record the requested keys and the key state Windows actually reported."""
         result = self.backend.walk(keys, seconds, **kwargs)
         self.tape.event(
             "walk",
-            (keys, round(seconds, 2), kwargs.get("lead", 0), kwargs.get("mode", "scan")),
+            walk_args(keys, seconds, kwargs),
             result,
             keys_seen=self.backend.last_walk,
         )
         return result
 
 
-class ReplayEnd(Exception):
-    pass
-
-
-class Playback:
-    """No live backend. On divergence stop instead of inventing the next screen."""
-
-    def jump(self):
-        """Like nudge, this transient input leaves no action in the tape."""
-
-    def nudge(self):
-        """The recorded capture already includes the physical cursor motion."""
-
-    def __init__(self, archive, meta):
-        self.archive = archive
-        self.steps = iter(meta["events"])
-        self.n = meta.get("offset", 0)
-        self.joined = meta.get("resume_joined", False)
-        self.clock = 0.0
-        self.last_walk = None
-        self.last_lobby_click = None
-        self.box = (0, 0, *(meta.get("client") or [800, 600]))
-        self.inputs = 0
-        self.frames = 0
-
-    def guard(self):
-        pass
-
-    def wait(self, delay):
-        self.clock += delay
-
-    def _event(self, name, args=()):
-        item = next(self.steps, None)
-        if not item:
-            raise ReplayEnd("End of recorded sequence")
-        if item["n"] != self.n + 1:
-            raise ReplayEnd("End of contiguous recording. Later screenshots are included for inspection.")
-        expected = item["args"]
-        actual = _values(args)
-        ok = name == item["op"] and len(actual) == len(expected)
-        if ok:
-            for a, b in zip(actual, expected):
-                if isinstance(a, list) and isinstance(b, list):
-                    ok = ok and len(a) == len(b) == 2 and math.dist(a, b) < 0.008
-                else:
-                    ok = ok and a == b
-        if not ok:
-            raise ReplayEnd(
-                f"Difference at event {item['n']} | recorded {item['op']} {expected} | requested {name} {actual}"
-            )
-        self.n += 1
-        self.clock = max(self.clock, item["ms"] / 1000)
-        self.inputs += name not in ("capture", "anchor", "aim")
-        return item
-
-    def _frame(self, item):
-        name = f"frames/{self.n:05d}.png"
-        if item.get("image") != name:
-            raise ReplayEnd(f"Missing game image at event {self.n}")
-        data = read_member(self.archive, name, 2_000_000)
-        with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
-            if image.size != (800, 600):
-                raise ValueError("Unexpected replay frame dimensions")
-            self.frames += 1
-            return image.convert("RGB")
-
-    def capture(self):
-        return self._frame(self._event("capture"))
-
-    def confirmed_menu_tick(self, point, sign, verify):
-        item = self._event("menu_tick", (point, sign))
-        if "image" not in item:
-            return item["result"] is not False  # A 0.14 recording has no menu hover.
-        result = bool(verify(self._frame(item)))
-        if result != item["result"]:
-            raise ReplayEnd(f"Hover verification changed at event {self.n}")
-        return result
-
-    continue_list = confirmed_menu_tick
-
-    def confirmed_click(self, point, still_visible, *, settle=0.035, before_capture=None):
-        if before_capture:
-            before_capture()
-        item = self._event("confirmed_click", (point,))
-        result = bool(still_visible(self._frame(item)))
-        if result != item["result"]:
-            raise ReplayEnd(f"Hover verification changed at event {self.n}")
-        return result
-
-    def walk(self, keys, seconds, **kwargs):
-        item = self._event(
-            "walk", (keys, round(seconds, 2), kwargs.get("lead", 0), kwargs.get("mode", "scan"))
-        )
-        self.last_walk = item.get("keys_seen")
-        return item["result"]
-
-    def _camera(self, name):
-        item = self._event(name)
-        if "image" in item:
-            allowed = self.camera_check(self._frame(item))
-            if allowed != (item["result"] is not False):
-                raise ReplayEnd(f"Hover verification changed at event {self.n}")
-        return item["result"]
-
-    def top_down(self):
-        return self._camera("top_down")
-
-    def zoom_out(self):
-        return self._camera("zoom_out")
-
-    def __getattr__(self, name):
-        if name in {
-            "aim",
-            "anchor",
-            "click",
-            "deselect",
-            "portal_search",
-            "orbit",
-            "approach",
-            "menu_tick",
-            "lobby_click",
-            "upgrade",
-        }:
-            return lambda *args: self._event(name, args)["result"]
-        raise AttributeError(name)
-
-
 def read_member(archive, name, limit):
+    """Accept only a bounded, uncompressed ZIP entry and read it directly in memory."""
     info = archive.getinfo(name)
     if info.file_size > limit or info.compress_type != ZIP_STORED:
         raise ValueError("Unsupported recording member")
     return archive.read(info)
 
 
-def replay(path, settings, reader=None):
-    from aa_cli.vision.field import MatchOver, Reader
-    from aa_cli.gameplay.live import Run
+def read_manifest(archive):
+    """Check the file format and the maximum event count shared by restore and replay."""
+    meta = json.loads(read_member(archive, "run.json", 1_000_000))
+    if (
+        not isinstance(meta, dict)
+        or meta.get("format") != FORMAT
+        or not isinstance(meta.get("events"), list)
+        or len(meta["events"]) > EARLY_EVENTS + LATE_EVENTS
+    ):
+        raise ValueError("Expected an AA-CLI run with recorded events.")
+    return meta
 
-    try:
-        with ZipFile(path) as archive:
-            meta = json.loads(read_member(archive, "run.json", 1_000_000))
-            if (
-                meta["format"] != FORMAT
-                or not isinstance(meta["events"], list)
-                or len(meta["events"]) > 352
-            ):
-                raise ValueError("Expected an AA-CLI run with recorded events.")
-            result = "".join(c for c in str(meta.get("outcome", "unknown"))[:300] if c.isprintable())
-            if not meta["events"]:
-                return f"No game frames were captured. Original result | {result}"
-            parts = [("Offline replay", meta)]
-            at = meta.get("match_at")
-            if at is not None:
-                after = [event for event in meta["events"] if event["n"] >= at]
-                if not after or after[0]["n"] != at or after[0]["op"] != "capture":
-                    raise ValueError("Invalid match checkpoint.")
-                parts.append(
-                    (
-                        "Match checkpoint",
-                        dict(meta, events=after, offset=at - 1, resume_joined=bool(meta["joined"])),
-                    )
-                )
-            engine = reader if reader is not None else Reader()
-            reports = [f"Original result | {result}"]
-            for title, section in parts:
-                backend = Playback(archive, section)
-                run = Run(settings, meta["level"], threading.Event())
-                commands = meta.get("plan", [])
-                if not isinstance(commands, list) or len(commands) > 2:
-                    raise ValueError("Invalid recording plan")
-                for args in commands:
-                    if not isinstance(args, list) or not all(isinstance(s, str) for s in args):
-                        raise ValueError("Invalid recording plan arguments")
-                    run.plan = run.plan.edit(args)
-                run.placements_only = meta.get("placements_only") is True
-                run.wait = backend.wait
-                run.clock = lambda backend=backend: backend.clock
-                try:
-                    outcome = run.run(offline=backend, reader=engine)
-                except (ReplayEnd, MatchOver, ValueError) as exc:
-                    outcome = str(exc)
-                reports.append(
-                    (
-                        f"{title} | {run.level} | {backend.frames} frames | "
-                        f"{backend.n - section.get('offset', 0)} events matched\n"
-                        f"Last step | {run.message}\n{outcome}\n{run.path_status()}"
-                    ).rstrip()
-                )
-                if str(outcome).startswith(("Difference", "Hover verification changed")):
-                    break
-            return "\n".join(reports)
-    except (KeyError, TypeError, BadZipFile, AttributeError, IndexError) as exc:
-        raise ValueError(f"Invalid or incomplete AA-CLI recording ({exc})") from exc
+
+def read_frame(archive, item):
+    """Require the named event's own PNG at the reference size and return a standalone RGB
+    image.
+    """
+    name = frame_name(item["n"])
+    if item.get("image") != name:
+        raise ValueError(f"Missing game image at event {item['n']}")
+    data = read_member(archive, name, 2_000_000)
+    with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
+        if image.size != SIZE:
+            raise ValueError("Unexpected replay frame dimensions")
+        return image.convert("RGB")

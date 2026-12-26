@@ -176,7 +176,7 @@ class Shell:
         if cmd == "replay" and len(rest) == 1:
             if self.live.active:
                 raise ValueError("Stop live play before replaying a recording.")
-            from aa_cli.storage.recording import replay
+            from aa_cli.offline.replay import replay
 
             return replay(Path(rest[0]), self.settings)
         if cmd in ("area", "play", "repeat", "record", "preview", "pick", "checkplay", "checkwalk"):
@@ -349,7 +349,7 @@ def main(argv=None):
             ],
         )
         if args.replay:
-            from aa_cli.storage.recording import replay
+            from aa_cli.offline.replay import replay
 
             print(replay(args.replay, settings))
             return 0

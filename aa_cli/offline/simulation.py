@@ -16,11 +16,13 @@ SLOTS = tuple(RULES)
 
 
 def region(index):
+    """Locate a portrait in the small training image using a zero-based index."""
     left = 12 + index * 65
     return (left, 76, left + 42, 118)
 
 
 def paint(team, state="match"):
+    """Draw the training screen with a state label and one simple icon per unit."""
     frame = Image.new("RGB", (280, 132), "#232831")
     draw = ImageDraw.Draw(frame)
     draw.rectangle((6, 6, 74, 29), fill="#297445" if state == "match" else "#974c35")
@@ -36,6 +38,7 @@ def paint(team, state="match"):
 
 
 def templates():
+    """Build labeled crops for the state and for each possible portrait in each slot."""
     candidates = []
     for state in ("match", "lobby"):
         candidates.append(candidate("state", state, paint(SLOTS, state), (6, 6, 74, 29)))
@@ -47,7 +50,11 @@ def templates():
 
 
 class SimulatedMatch:
+    """Provide a repeatable source of pictures, counts and placement responses for offline
+    practice.
+    """
     def __init__(self, team=SLOTS, threshold=.93, margin=.04):
+        """Set up the starting cash, empty map and recognition thresholds for this team."""
         self.team = tuple(team)
         self.counts = [0] * len(self.team)
         self.match = uuid4().hex
@@ -60,6 +67,7 @@ class SimulatedMatch:
         self.margin = margin
 
     def observe(self):
+        """Read labels from the picture, then combine them with the simulated counts and cash."""
         readings = recognize(self.screen, self.templates, self.threshold, self.margin)
         slots = []
         for i, n in enumerate(self.counts):
@@ -69,10 +77,13 @@ class SimulatedMatch:
         return Observation(self.match, self.frame, readings["state"]["label"], self.cash, tuple(slots))
 
     def wait_income(self):
+        """Add one simulated payment and advance the observation number."""
         self.frame += 1
         self.cash += 400
 
     def place(self, slot, terrain, site):
+        """Apply one attempt and change cash and unit count only on success."""
+        # The player sees slot 1 first. Lists in Python start at index 0.
         i = slot - 1
         _, allowed, cost, cap = RULES[self.team[i]]
         self.frame += 1
@@ -80,6 +91,8 @@ class SimulatedMatch:
             outcome = Outcome.UNIT_CAP
         elif cost > self.cash:
             outcome = Outcome.POOR
+        # Sites 0 and 3 deliberately demonstrate different rejection reasons. Neither tells
+        # the controller how many copies of a unit are allowed.
         elif allowed != terrain or site == 0:
             outcome = Outcome.TERRAIN
         elif site in self.sites or site == 3:

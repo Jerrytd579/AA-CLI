@@ -203,7 +203,7 @@ Remove-Item Env:AA_TEST_UI
 | Offline simulator | [simulation.py](aa_cli/offline/simulation.py), [placement.py](aa_cli/offline/placement.py) |
 | Priorities and abilities | [plan.py](aa_cli/config/plan.py), [commander.py](aa_cli/gameplay/commander.py), [ritual.py](aa_cli/gameplay/ritual.py) |
 | Event logic | [summer.py](aa_cli/modes/summer.py), [Dungeon](aa_cli/modes/dungeon/run.py), [misty.py](aa_cli/modes/misty.py) |
-| Diagnostics | [recording.py](aa_cli/storage/recording.py), [history.py](aa_cli/storage/history.py) |
+| Diagnostics | [recording.py](aa_cli/storage/recording.py), [replay.py](aa_cli/offline/replay.py), [history.py](aa_cli/storage/history.py) |
 
 ## Credits
 
