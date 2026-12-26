@@ -7,7 +7,7 @@ never captures the desktop, so the image and metadata describe the same step.
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from .files import write_json
+from .files import write_json, write_png
 
 
 def diagnostic(settings, frame, label, info):
@@ -16,7 +16,7 @@ def diagnostic(settings, frame, label, info):
     folder.mkdir(exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
     path = folder / f"{stamp}_{label}_{uuid4().hex[:6]}.png"
-    frame.save(path)
+    write_png(path, frame)
     data = {"label": label, "utc": stamp, "size": frame.size, **info}
     write_json(path.with_suffix(".json"), data)
     return path

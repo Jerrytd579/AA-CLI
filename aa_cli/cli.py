@@ -29,6 +29,7 @@ from aa_cli.offline.controller import Controller
 from aa_cli.offline.simulation import CONTEXT
 from aa_cli.offline.store import Store
 from aa_cli.storage.diagnostics import diagnostic
+from aa_cli.storage.files import write_png
 from aa_cli.vision.hotbar import add_portrait, layout, portrait_templates
 from aa_cli.vision.templates import load_templates, recognize, teach
 
@@ -426,9 +427,8 @@ def main(argv=None):
                     if frame is not None and shell.live.session.clock() >= updated:
                         updated = shell.live.session.clock() + 0.75
                         try:
-                            temp = folder / "latest.part"
-                            frame.save(temp, "PNG", compress_level=1)
-                            temp.replace(folder / "latest.png")
+                            # A monitor can read the last complete frame while the next one is saved.
+                            write_png(folder / "latest.png", frame, compress_level=1)
                         except OSError:
                             logger.warning("Could not refresh local preview")
                 step = shell.live.session.message

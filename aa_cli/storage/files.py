@@ -1,13 +1,16 @@
-"""Small snapshots shared by settings, saved teams and image calibration.
+"""Publish settings, images and recordings only after their writers finish.
 
-Callers own the schema and decide what to do when a file is missing. This
-module just turns Python values into bytes and replaces complete files. Logs
-and recordings stream many events and have their own append-only writers.
+The caller chooses what to write. A JSON document fits in memory, while
+the ZIP writer can send one screenshot at a time to the same kind of stream.
+Logs and match history append entries instead of replacing the entire file.
 """
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import BinaryIO
 
 
 def read_json(path: Path):
@@ -15,19 +18,34 @@ def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def write_bytes(path: Path, payload: bytes) -> None:
-    """Publish a complete snapshot without truncating a working copy on failure."""
-    # A rename on the same filesystem lets a reader see either complete version.
-    # Close the temporary file before Windows tries to rename it.
+@contextmanager
+def atomic_writer(path: Path) -> Iterator[BinaryIO]:
+    """Yield a temporary stream and replace the destination only on successful exit."""
+    # Each writer gets its own file beside the destination. The final rename
+    # stays on one filesystem, so a reader sees either complete version.
     temporary = None
     try:
-        with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        with NamedTemporaryFile(dir=path.parent, suffix=".part", delete=False) as stream:
             temporary = Path(stream.name)
-            stream.write(payload)
+            yield stream
+        # Windows needs the file closed before it can be renamed. If the
+        # caller or the close failed, Python skips this line and cleans up.
         temporary.replace(path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def write_bytes(path: Path, payload: bytes) -> None:
+    """Keep the exact bytes supplied by the caller, including JSON formatting."""
+    with atomic_writer(path) as stream:
+        stream.write(payload)
+
+
+def write_png(path: Path, frame, **options) -> None:
+    """Keep screenshots lossless. The temporary filename has no image extension."""
+    with atomic_writer(path) as stream:
+        frame.save(stream, "PNG", **options)
 
 
 def write_json(path: Path, data) -> None:

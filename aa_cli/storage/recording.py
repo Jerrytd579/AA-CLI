@@ -20,6 +20,7 @@ from zipfile import ZIP_STORED, ZipFile
 from PIL import Image
 
 from aa_cli.config.fixed import SIZE
+from aa_cli.storage.files import atomic_writer
 
 # Pixel-exact PNGs allow the detector to see the actual colors and small text.
 # Keep memory bounded even during a long match. Do not compress on the input path.
@@ -143,7 +144,6 @@ class Recording:
         self.folder.mkdir(parents=True, exist_ok=True)
         name = datetime.now().strftime("AA-Run-%Y%m%d-%H%M%S-%f.zip")
         path = self.folder / name
-        pending = path.with_suffix(".part")
         entries = self.early + list(self.tail)
         meta = dict(
             format=FORMAT,
@@ -181,15 +181,14 @@ class Recording:
         try:
             # PNG already compresses the pixels. Store ZIP members directly so the reader
             # can limit the number of bytes it loads.
-            with ZipFile(pending, "x", compression=ZIP_STORED) as archive:
+            # Close the ZIP first so its list of files is written before publication.
+            with atomic_writer(path) as stream, ZipFile(stream, "w", compression=ZIP_STORED) as archive:
                 archive.writestr("run.json", json.dumps(meta, indent=2))
                 for item, frame in entries + list(self.evidence.values()):
                     if frame is not None:
                         with archive.open(item["image"], "w") as out:
                             frame.save(out, "PNG", compress_level=1)
-            pending.replace(path)
         finally:
-            pending.unlink(missing_ok=True)
             self.early.clear()
             self.tail.clear()
             self.evidence.clear()

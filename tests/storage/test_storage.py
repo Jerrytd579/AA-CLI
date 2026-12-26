@@ -11,7 +11,7 @@ from PIL import Image
 
 from aa_cli.config.levels import Levels
 from aa_cli.storage.diagnostics import diagnostic
-from aa_cli.storage.files import read_json, write_bytes, write_json
+from aa_cli.storage.files import atomic_writer, read_json, write_bytes, write_json, write_png
 
 
 class SnapshotTests(unittest.TestCase):
@@ -50,6 +50,27 @@ class SnapshotTests(unittest.TestCase):
             write_json(self.path, {"unsupported": object()})
         self.assertEqual(self.path.read_bytes(), b"{")
         self.assertEqual(list(self.root.iterdir()), [self.path])
+
+    def test_failed_writer_keeps_previous_snapshot_even_during_save(self):
+        write_bytes(self.path, b"previous")
+        with self.assertRaisesRegex(OSError, "out of space"):
+            with atomic_writer(self.path) as stream:
+                stream.write(b"partial")
+                stream.flush()
+                self.assertEqual(self.path.read_bytes(), b"previous")
+                raise OSError("out of space")
+        self.assertEqual(self.path.read_bytes(), b"previous")
+        self.assertEqual(list(self.root.iterdir()), [self.path])
+
+    def test_preview_is_replaced_only_with_a_complete_png(self):
+        path = self.root / "latest.png"
+        for color in ("blue", "yellow"):
+            frame = Image.new("RGB", (9, 12), color)
+            write_png(path, frame, compress_level=1)
+            with Image.open(path) as saved:
+                self.assertEqual(saved.format, "PNG")
+                self.assertEqual(saved.tobytes(), frame.tobytes())
+        self.assertEqual(list(self.root.iterdir()), [path])
 
     def test_diagnostic_matches_the_supplied_frame(self):
         image = Image.new("RGB", (32, 24), "green")

@@ -72,6 +72,17 @@ class ReplayTests(unittest.TestCase):
         self.tape = Recording(self.run, self.folder)
         self.source = RecordDesktop(Screen(), self.tape)
 
+    def test_failed_frame_write_leaves_no_broken_archive_or_retained_images(self):
+        self.source.capture()
+        before = set(self.folder.iterdir())
+        with patch.object(Image.Image, "save", side_effect=OSError("out of space")):
+            with self.assertRaisesRegex(OSError, "out of space"):
+                self.tape.save("Stopped")
+        self.assertEqual(set(self.folder.iterdir()), before)
+        self.assertFalse(self.tape.early)
+        self.assertFalse(self.tape.tail)
+        self.assertFalse(self.tape.evidence)
+
     def test_lossless_pixels_hover_revalidation_and_changed_target(self):
         shot = self.source.capture()
         point = (0.55, 0.32)
