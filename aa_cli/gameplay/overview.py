@@ -24,6 +24,7 @@ from .squad import currency_slots
 from aa_cli.vision.reading import supports_lines
 from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.reading import read_key
+from aa_cli.config.fixed import SIZE, hotbar_center
 
 TITLE = (550, 49, 774, 88)
 # Roblox draws its own cursor over hovered text. Keep its tip on the
@@ -233,8 +234,8 @@ class Overview:
 
     def remember(self, frame):
         """Save a small image of each hotbar face before opening the overview."""
-        if frame.size == (800, 600):
-            self.refs = {i: portrait(frame, 239 + 64 * (i - 1), 543, 28) for i in self.run.units}
+        if frame.size == SIZE:
+            self.refs = {i: portrait(frame, *hotbar_center(i), 28) for i in self.run.units}
 
     def identify(self, frame, x, y):
         """Match an overview tile to a known slot by name or portrait similarity."""

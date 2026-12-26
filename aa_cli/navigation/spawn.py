@@ -14,6 +14,7 @@ from aa_cli.vision.signals import FIELD, field_visible, lobby_surface
 from aa_cli.vision.text import letters
 from aa_cli.vision.reading import supports_lines
 from aa_cli.vision.reading import is_reference_frame
+from aa_cli.config.fixed import SIZE, reference_pixel
 
 GEAR = normalized((28, 574))
 SETTINGS = (0.245, 0.17, 0.77, 0.78)
@@ -76,7 +77,7 @@ def has_settings(words):
 
 def settings_step(frame, *, target=30):
     """Roblox retains the scroll offset across Settings visits."""
-    if frame.size == (800, 600):
+    if frame.size == SIZE:
         track = np.asarray(frame.crop((567, 180, 570, 429)).convert("L"))
         thumb = np.flatnonzero(track.mean(axis=1) > 95)
         if 20 <= len(thumb) <= 50 and thumb[-1] - thumb[0] < 52 and thumb[0] > target + 6:
@@ -86,7 +87,7 @@ def settings_step(frame, *, target=30):
 
 def gray_actions(frame):
     """Find the gray pill outlines with a mark inside. Never infer a label here."""
-    if frame.size != (800, 600):
+    if frame.size != SIZE:
         return []
     strip = np.asarray(frame.crop((490, 160, 558, 453)).convert("L"), dtype=float)
     rim = strip[:, 15:55].mean(axis=1)
@@ -365,7 +366,7 @@ def settings_hover(before, fresh, target):
     delta = ImageChops.difference(before.crop(header), fresh.crop(header)).convert("L")
     if ImageStat.Stat(delta).mean[0] >= 10:
         return False
-    x, y = round(target[0]*800), round(target[1]*600)
+    x, y = reference_pixel(target)
     a = np.asarray(fresh.crop((x-16, y-16, x+17, y+17)).convert("RGB"), dtype=int)
     r, g, b = np.moveaxis(a, 2, 0)
     if ((r > 145) & (r > g+55) & (r > b+15)).sum() < 400:

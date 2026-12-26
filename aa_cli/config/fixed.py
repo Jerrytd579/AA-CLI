@@ -67,3 +67,21 @@ LEGEND_ACTS = ((290, 239, 0), (290, 274, 0), (290, 309, 0), (290, 344, 0), (290,
 def normalized(point):
     """Convert a reference pixel into fractions of the client width and height."""
     return point[0] / SIZE[0], point[1] / SIZE[1]
+
+
+def reference_pixel(point):
+    """Return the nearest point in the 800 x 600 image for a crop or a distance.
+
+    Use this inside a screen reader. Only the desktop driver can decide which
+    physical pixel is clickable after applying monitor scaling and edge limits.
+    """
+    return round(point[0] * SIZE[0]), round(point[1] * SIZE[1])
+
+
+def hotbar_center(slot):
+    """Locate a numbered unit in the bottom row, using the game's slots 1 through 6.
+
+    The first portrait is centered at (239, 543). Each following slot starts
+    64 pixels to the right, even if a portrait in between is missing.
+    """
+    return 239 + 64 * (slot - 1), 543

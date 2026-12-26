@@ -12,6 +12,7 @@ from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.text import letters
 from aa_cli.vision.reading import supports_lines
 from aa_cli.vision.reading import read_letters
+from aa_cli.config.fixed import SIZE
 
 
 def result_sheet(frame, reader):
@@ -51,7 +52,7 @@ def next_label(frame, reader):
 
 def replay_colors(frame):
     """Check the green, yellow and cyan button backgrounds before trying to read text."""
-    if getattr(frame, "size", None) != (800, 600):
+    if getattr(frame, "size", None) != SIZE:
         return False
     left, middle, right = [frame.getpixel((x, 107))[:3] for x in (160, 340, 510)]
     return (left[1] > 170 and left[2] < 110 and middle[0] > 160
@@ -61,7 +62,7 @@ def replay_colors(frame):
 
 def replay_strip(frame, reader):
     """Confirm the yellow control is labeled Replay."""
-    if getattr(frame, "size", None) != (800, 600) or not supports_lines(reader):
+    if getattr(frame, "size", None) != SIZE or not supports_lines(reader):
         return False
     r, g, b = frame.getpixel((340, 119))[:3]
     if r < 180 or g < 170 or b > 100:
@@ -71,7 +72,7 @@ def replay_strip(frame, reader):
 
 def reward_prompt(frame, reader):
     """Look for the dismissal instruction at the known heights of item cards."""
-    if getattr(frame, "size", None) != (800,600) or not supports_lines(reader):
+    if getattr(frame, "size", None) != SIZE or not supports_lines(reader):
         return False
     for box in ((300,494,501,517),(295,492,506,522),(295,482,508,514),(285,474,515,526),(301,486,501,507)):
         text = reader.line(frame, box, .60)
@@ -100,7 +101,7 @@ PICK_LABELS = {"picknextportal", "pickanotherportal", "selectanotherportal", "ch
 
 def portal_strip(frame, reader):
     """Read the special pick-another-portal action along the top of the results."""
-    if getattr(frame, 'size', None) != (800,600):
+    if getattr(frame, 'size', None) != SIZE:
         return None
     r,g,b = frame.getpixel((567,109))[:3]
     if r > 155 and g > 155 and b < 120 and read_letters(reader,

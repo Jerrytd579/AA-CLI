@@ -27,6 +27,7 @@ from aa_cli.vision.scene import moved, scene, stable_preview
 from aa_cli.vision.signals import FIELD, confirmed_lobby, feedback_lines, field_visible, horizon_visible, invitation, invitation_hover, lobby_surface, player_profile, tower_close_visible, visible_cards
 from aa_cli.vision.reading import is_reference_frame, region_words
 from aa_cli.vision.reading import supports_lines
+from aa_cli.config.fixed import SIZE, normalized
 
 
 
@@ -164,7 +165,7 @@ class ObservationMixin:
             if not player_profile(frame, self.reader):
                 return frame
             self.note(f"Closing player profile | attempt {attempt+1}/2")
-            self.desktop.confirmed_click((718/800, 212/600),
+            self.desktop.confirmed_click(normalized((718, 212)),
                 lambda f: player_profile(f, self.reader, hovered=True), settle=.06)
             self.desktop.aim((.51, .32))
             self.desktop.nudge()
@@ -509,7 +510,7 @@ class ObservationMixin:
             return False
         # Ant Kingdom has the same low-light texture as Dungeon rooms.
         # Both matchers reject bright references and require distributed edges.
-        if frame.size == self.map_frame.size == (800,600):
+        if frame.size == self.map_frame.size == SIZE:
             from aa_cli.vision.preview import dark_landmarks, dim_edge_match
             if dark_landmarks(self.map_frame,frame) or dim_edge_match(self.map_frame,frame):
                 return False
@@ -857,7 +858,7 @@ class ObservationMixin:
             and hasattr(type(self.desktop), "confirmed_click")
         )
         if badge:
-            pressed = self.desktop.confirmed_click((277 / 800, 227 / 600), tower_close_visible)
+            pressed = self.desktop.confirmed_click(normalized((277, 227)), tower_close_visible)
         else:
             self.desktop.click(self.neutral)
         for delay in (0.12, 0.15, 0.26):

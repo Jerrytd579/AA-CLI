@@ -14,6 +14,7 @@ from aa_cli.vision.text import key
 
 from .rooms import green, room_depth
 from aa_cli.vision.reading import read_key
+from aa_cli.config.fixed import normalized
 
 
 def special(words):
@@ -203,9 +204,9 @@ def shop(frame,reader, skipped=(), note=None):
             options.append((rank,y))
     if options:
         rank,y=max(options)
-        return f"shop{rank}",(583/800,y/600)
+        return f"shop{rank}",normalized((583, y))
     if green(frame,495,407):
-        return "leaveshop",(557/800,408/600)
+        return "leaveshop",normalized((557, 408))
 
 
 def shrine(frame, reader):
@@ -218,8 +219,8 @@ def shrine(frame, reader):
     risky = any(t in line for line in effects for t in ("vampir","regen","revive"))
     chest = any("chest" in line or "treasure" in line for line in effects)
     if chest and not risky and sum(bool(x) for x in effects)>=4:
-        return "acceptshrine",(464/800,411/600)
-    return "denyshrine",(591/800,410/600)
+        return "acceptshrine",normalized((464, 411))
+    return "denyshrine",normalized((591, 410))
 
 
 def chest_count(frame,reader,y):
@@ -248,7 +249,7 @@ def chests(frame,reader):
     # cannot authorize opening them.
     if depth in (5, 10, 15):
         if green(frame,482,408):
-            return "savechests",(553/800,407/600)
+            return "savechests",normalized((553, 407))
         return None
     # At the final checkpoint even an unreadable counter must block Finish. A missing digit
     # could still represent a chest.
@@ -259,9 +260,9 @@ def chests(frame,reader):
         if count is None:
             return None
         if int(count.lstrip("x")):
-            return f"open-{kind}-{count}",(583/800,(y-17)/600)
+            return f"open-{kind}-{count}",normalized((583, y - 17))
     if green(frame,482,408):
-        return "finishchests",(553/800,407/600)
+        return "finishchests",normalized((553, 407))
 
 
 def chest_progress(previous, current):

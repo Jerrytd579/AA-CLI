@@ -15,6 +15,7 @@ from math import dist
 
 from PIL import Image, ImageFilter
 from .text import key as text_key
+from aa_cli.config.fixed import hotbar_center, normalized
 
 
 def blackout(frame):
@@ -50,6 +51,11 @@ class Card:
     y: float
     cost: int | None
     slot: int | None = None
+
+    @classmethod
+    def from_slot(cls, slot, cost=None):
+        """Use the same center for a visible portrait whether or not its price is readable."""
+        return cls(*normalized(hotbar_center(slot)), cost, slot)
 
 
 @dataclass

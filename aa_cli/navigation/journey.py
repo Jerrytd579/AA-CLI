@@ -51,6 +51,7 @@ from aa_cli.vision.ryn import STORY_CONFIRM, STORY_PLAY_HERE, locate, menu_scrol
 from aa_cli.vision.signals import FIELD, confirmed_lobby, invitation, lobby_surface
 from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.reading import supports_lines
+from aa_cli.config.fixed import reference_pixel
 
 
 def launch_control(run, words):
@@ -72,7 +73,7 @@ def launch_control(run, words):
     start = locate(run.frame, "StartStoryButton")
     if start:
         # Our masks already report client coordinates, without window chrome.
-        return 3, (round(start.x * 800), round(start.y * 600)), "Start the selected match"
+        return 3, reference_pixel((start.x, start.y)), "Start the selected match"
     if button:
         return 3, START, "Start the selected match"
     if room_menu(words, run.frame) or label(menu, "confirm", "select", "select stage"):

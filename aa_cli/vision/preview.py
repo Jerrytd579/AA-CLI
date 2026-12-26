@@ -10,6 +10,8 @@ the placement code receives evidence from the game.
 import numpy as np
 from PIL import Image
 from aa_cli.vision.reading import is_reference_frame
+from aa_cli.vision.reading import same_reference_size
+from aa_cli.config.fixed import normalized, reference_pixel
 
 
 def red_gain(base, selected):
@@ -40,7 +42,7 @@ def red_gain(base, selected):
 def placement_rings(before, selected):
     """Find circular placement boundaries. A ring is never a placement receipt."""
     import cv2
-    if before.size != (800,600) or selected.size != before.size:
+    if not same_reference_size(before, selected):
         return []
     old = np.asarray(before.convert("RGB"),dtype=np.float32)
     rgb = np.asarray(selected.convert("RGB"),dtype=np.float32)
@@ -79,15 +81,12 @@ def neighboring_sites(before, selected, towers, slot, avoid, cursor):
     """Rank clear patches just beyond occupied circles, including other players."""
     from math import cos, sin, dist, radians
     import cv2
-    if before.size != (800,600) or selected.size != before.size:
+    if not same_reference_size(before, selected):
         return []
-    def pixels(p):
-        """Convert a relative site to reference pixels before comparing tower spacing."""
-        return round(800*p[0]), round(600*p[1])
-    own = [pixels(t.point) for t in towers if t.slot == slot]
-    centers = {pixels(t.point): 22 for t in towers}
+    own = [reference_pixel(t.point) for t in towers if t.slot == slot]
+    centers = {reference_pixel(t.point): 22 for t in towers}
     for x,y,r in placement_rings(before,selected):
-        if dist((x,y),pixels(cursor)) < 15:
+        if dist((x,y),reference_pixel(cursor)) < 15:
             continue
         nearest = min(centers,key=lambda c: dist(c,(x,y)),default=None)
         if nearest is not None and dist(nearest,(x,y)) < 12:
@@ -96,7 +95,7 @@ def neighboring_sites(before, selected, towers, slot, avoid, cursor):
             centers[x,y] = r
     if not centers:
         return []
-    unavailable = [pixels(p) for p in avoid]
+    unavailable = [reference_pixel(p) for p in avoid]
     red = red_gain(before, selected).astype(np.uint8)
     # Keep a buffer against solid red paths and roofs. A few stray
     # particles are allowed. The final hover is still checked separately.
@@ -117,7 +116,7 @@ def neighboring_sites(before, selected, towers, slot, avoid, cursor):
             nearest = min((dist(p,t) for t in own),default=0)
             scores[p] = (nearest > 48, round(density[y,x]*20), nearest,
                          -sum(dist(p,t) <= 62 for t in centers), x,y)
-    return [(x/800,y/600) for x,y in sorted(scores,key=scores.get)]
+    return [normalized((x, y)) for x,y in sorted(scores,key=scores.get)]
 
 def overlay_only(reference, before, after):
     """Camera guard for a broad tint. Require unchanged, distributed landmarks."""
@@ -194,7 +193,7 @@ def dark_landmarks(before, current):
 
 def landmarks_match(before, selected, *, require_tint=True):
     """Find stationary map edges outside the avatar and the HUD during a broad tint."""
-    if before.size != (800, 600) or selected.size != before.size:
+    if not same_reference_size(before, selected):
         return False
 
     def tile(f):
@@ -241,7 +240,7 @@ def pink_range(frame, site):
 def highlighted_sites(before, selected):
     """Suggest centers of new solid green platforms. Never certify a placement."""
     if (not isinstance(before, Image.Image) or not isinstance(selected, Image.Image)
-            or before.size != (800, 600) or selected.size != before.size):
+            or not same_reference_size(before, selected)):
         return []
     old = np.asarray(before.getchannel("G"), dtype=np.int16)
     red, green, blue = np.moveaxis(np.asarray(selected.convert("RGB"), dtype=np.int16), 2, 0)
@@ -269,7 +268,7 @@ def highlighted_sites(before, selected):
             found.append((int(x), int(y)))
             if len(found) >= 18:
                 break
-    return [(x / 800, y / 600) for x, y in found]
+    return [normalized((x, y)) for x, y in found]
 
 
 def blocked_sites(before, selected, sites):

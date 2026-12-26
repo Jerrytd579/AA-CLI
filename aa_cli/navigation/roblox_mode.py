@@ -1,6 +1,7 @@
 """Temporary Roblox Click to Move, using only the visible controls."""
 from aa_cli.vision.text import key
 from aa_cli.vision.reading import read_key
+from aa_cli.config.fixed import normalized
 
 
 def read_mode(label):
@@ -14,7 +15,7 @@ def movement_mode(run, click):
     desktop = run.desktop
     def press(x,y,delay=.18):
         """Convert a reference pixel to a relative click and allow the menu to animate."""
-        desktop.click((x/800,y/600))
+        desktop.click(normalized((x, y)))
         run.wait(delay)
     def line(box):
         """Read a label from a new frame so scrolling cannot leave an old row in use."""

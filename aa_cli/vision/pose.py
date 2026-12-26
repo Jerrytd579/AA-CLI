@@ -7,6 +7,7 @@ comparison was inconclusive. It must never be treated as a measured zero.
 """
 import math
 import numpy as np
+from aa_cli.vision.reading import same_reference_size
 
 
 def terrain_pose(before, after):
@@ -14,7 +15,7 @@ def terrain_pose(before, after):
     None when the terrain evidence is weak.
     """
     import cv2
-    if before.size != (800, 600) or after.size != before.size:
+    if not same_reference_size(before, after):
         return None
     # White pixels allow matching. Exclude the moving avatar, combat effects and fixed
     # controls because none reliably follows the ground.
@@ -57,7 +58,7 @@ def terrain_pose(before, after):
 def stable_patches(before, after):
     """Verify small drift on distributed, textured terrain outside the central fight."""
     import cv2
-    if before.size != (800,600) or after.size != before.size:
+    if not same_reference_size(before, after):
         return False
     a,b = (np.asarray(f.convert("L")) for f in (before,after))
     hits=[]
@@ -88,7 +89,7 @@ def stable_patches(before, after):
 
 def field_offset(before, after):
     """Signed motion in the 800x600 field, excluding UI and the avatar."""
-    if before.size != (800,600) or after.size != before.size:
+    if not same_reference_size(before, after):
         return None
     # Fog can render differently colored surfaces at the same brightness.
     # Preserve the faster luminance pass, then try all channels under the
@@ -150,7 +151,7 @@ def _patch_offset(before, after, mode):
 
 def fixed_edges(before, after):
     """Check both flanks when combat hides the lane on a dark map."""
-    if before.size != (800,600) or after.size != before.size:
+    if not same_reference_size(before, after):
         return False
     old, new = [np.asarray(f.convert("RGB"),dtype=np.int16) for f in (before,after)]
     if np.median(old[130:440:8,::8]) > 55:

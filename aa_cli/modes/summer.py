@@ -13,6 +13,7 @@ from aa_cli.vision.text import key
 from aa_cli.navigation.party import solo_vote
 from aa_cli.vision.field import MatchOver
 from aa_cli.vision.reading import read_key
+from aa_cli.config.fixed import SIZE
 
 def host(f,r):
     """Check the event title and host information before using a local room."""
@@ -26,7 +27,7 @@ CENTERS = (222,400,578)
 
 def timer_visible(frame):
     """Fast interrupt signal only. Voting still requires the ballot and three cards."""
-    if frame.size != (800, 600):
+    if frame.size != SIZE:
         return False
     # The horizontal countdown has a black outline even at zero. Its fill
     # runs from blue to dark grey, independently of weather and card sizes.

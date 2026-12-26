@@ -12,6 +12,7 @@ import numpy as np
 
 from aa_cli.config.plan import ROOM_ORDER
 from aa_cli.vision.reading import read_key
+from aa_cli.config.fixed import normalized
 
 
 def board(frame, reader):
@@ -82,11 +83,11 @@ def room_choice(frame, reader, order=ROOM_ORDER):
         if (green(frame,x,448) and
                 (read_key(reader, frame,(x-72,244,x+74,275),.63)=="dungeonroom"
                  or (board(frame,reader) and read_key(reader, frame,(x-42,434,x+42,461),.65)=="enter"))):
-            return "enterroom",(x/800,448/600)
+            return "enterroom",normalized((x, 448))
         if (green(frame,x,409) and
                 (read_key(reader, frame,(x-72,284,x+74,315),.68)=="dungeonroom"
                  or (board(frame,reader) and read_key(reader, frame,(x-42,394,x+42,424),.6)=="enter"))):
-            return "enterroom", (x/800,409/600)
+            return "enterroom", normalized((x, 409))
     # Green checkpoint cards can put OPEN below other rewards.
     # Activating this card leads to the save/open dialog, not a chest spend.
     if board(frame,reader):
@@ -94,7 +95,7 @@ def room_choice(frame, reader, order=ROOM_ORDER):
         red,g,b = np.asarray(frame.crop((372,329,428,345)).convert("RGB")).transpose(2,0,1)
         if (((red>30)&(g<20)&(b<20)).mean()>.65 and
                 reader.line(frame,(423,180,485,200),.50).strip()=="20/20"):
-            return "openchest",(400/800,339/600)
+            return "openchest",normalized((400, 339))
         for x in ROOM_CENTERS:
             rim=np.asarray(frame.crop((x-32,305,x+32,325)).convert("RGB"))
             tile=np.asarray(frame.crop((x-29,331,x+29,387)).convert("RGB"))
@@ -104,9 +105,9 @@ def room_choice(frame, reader, order=ROOM_ORDER):
                 box=(cx-18,cy-6,cx+18,cy+6)
                 badge=frame.crop(box).resize((180,60))
                 if read_key(reader, badge,(0,0,180,60),.52)=="open":
-                    return "openchest",(x/800,339/600)
+                    return "openchest",normalized((x, 339))
     if any(read_key(reader, frame,(378,y,422,y+16),.65)=="open" for y in (365,366,367)):
-        return "openchest",(400/800,339/600)
+        return "openchest",normalized((400, 339))
     choices = []
     for x in ROOM_CENTERS:
         if not active_card(frame,x):
@@ -123,11 +124,11 @@ def room_choice(frame, reader, order=ROOM_ORDER):
             rim = np.asarray(frame.crop((x-30,317,x+30,322)))
             if ((abs(tile-[30,31,44])<5).all(axis=2).mean()>.95 and
                     (rim[:,:,2]>95).mean()>.08):
-                return "emptyroom",(x/800,341/600)
+                return "emptyroom",normalized((x, 341))
     if choices:
         _,x,labels = max(choices)
         # Avoid obscuring the small reward labels with the pointer.
-        return "+".join(sorted(labels)), (x/800,341/600)
+        return "+".join(sorted(labels)), normalized((x, 341))
 
 
 def room_depth(frame, reader):

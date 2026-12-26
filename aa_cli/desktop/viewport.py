@@ -14,7 +14,7 @@ from aa_cli.config.fixed import SIZE
 # Starting choices for a window with a different aspect ratio. An existing
 # 4:3 size is kept, even when it isn't on this list.
 STANDARD = (
-    (800, 600),
+    SIZE,
     (960, 720),
     (1000, 750),
     (1024, 768),

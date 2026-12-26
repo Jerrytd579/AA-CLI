@@ -39,6 +39,7 @@ from aa_cli.vision.scene import moved, scene
 from aa_cli.vision.signals import FIELD, field_visible, invitation, lobby_surface, visible_cards
 from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.reading import supports_lines
+from aa_cli.config.fixed import normalized
 
 
 
@@ -342,7 +343,7 @@ class PositioningMixin:
                     # Probe near the player with the same red and preview
                     # checks. Never claim that a guessed site is a lane.
                     self.sites = [
-                        (x / 800, y / 600)
+                        normalized((x, y))
                         for radius in (84, 125, 165, 205)
                         for dx, dy in (
                             (-1, 0),

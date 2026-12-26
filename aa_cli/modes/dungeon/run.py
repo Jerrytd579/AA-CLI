@@ -24,6 +24,7 @@ from .rooms import (
     room_choice, room_depth,
 )
 from aa_cli.vision.reading import read_key
+from aa_cli.config.fixed import normalized
 
 
 def decision(words, after_battle=False):
@@ -60,7 +61,7 @@ def entry_menu(frame, reader):
     """Shared lobby and post-boss Enter Dungeon control."""
     if (green(frame,400,386) and read_key(reader, frame,(313,370,489,406),.55)=="enterdungeon"
             and read_key(reader, frame,(84,122,378,184),.65)=="dungeonrun"):
-        return "startdungeon",(400/800,386/600)
+        return "startdungeon",normalized((400, 386))
 
 
 
@@ -88,10 +89,10 @@ def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER):
     if board(frame, reader):
         return room_choice(frame,reader,order)
     if read_key(reader, frame,(405,98,574,141),.68) == "opendungeon":
-        return "opendungeon",(552/800,134/600)
+        return "opendungeon",normalized((552, 134))
     if (green(frame,320,395) and read_key(reader, frame,(267,375,374,414),.65)=="next"
             and "depth" in read_key(reader, frame,(201,215,444,244),.55)):
-        return "next",(362/800,405/600)
+        return "next",normalized((362, 405))
     words = reader(frame)
     option = special(words) or decision(words,after_battle)
     if option:
@@ -99,7 +100,7 @@ def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER):
     if confirmed_lobby(frame,reader):
         text = reader.line(frame,(8,415,64,433),.6)
         if key(text) == "dungeon":
-            return "dungeon",(35/800,403/600)
+            return "dungeon",normalized((35, 403))
 
 
 def leave_prompt(frame, reader):
@@ -174,7 +175,7 @@ def enter_room(run, after_battle):
         elif after_battle and leave_prompt(frame,run.reader):
             # After a restart the dialog hides the counters. Cancel and reread.
             empty = finished and getattr(run,"chest_counts",None)==(0,0)
-            point = ((320 if empty else 480)/800,344/600)
+            point = normalized((320 if empty else 480, 344))
             if run.desktop.confirmed_click(point,lambda f: leave_prompt(f,run.reader)):
                 awaiting_entry = empty
                 deadline = min(hard_stop,run.clock()+100)

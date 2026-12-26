@@ -29,6 +29,7 @@ from aa_cli.vision.signals import (
     selection_count,
     tower_close_visible,
 )
+from aa_cli.config.fixed import SIZE, hotbar_center, normalized
 
 
 
@@ -325,7 +326,7 @@ class PlacementMixin:
             # Waiting for cash says nothing about the selected terrain.
             self.placement_stalls[slot] = max(0, self.placement_stalls[slot] - 1)
             self.funds_until = self.clock() + 2.4
-            if self.visual_mode and getattr(self.frame,"size",None)==(800,600):
+            if self.visual_mode and getattr(self.frame,"size",None)==SIZE:
                 self.funds_watch = (slot, self.clock()+7, self.frame.crop((365,489,436,508)))
             self.note(f"Slot {slot} needs income. Retrying the same card")
         else:
@@ -343,7 +344,7 @@ class PlacementMixin:
         if count[0] == count[1] and (not red or red_counter(before, slot)):
             # Red artwork can fill the unselected card. Require a new
             # fraction, then verify it again on the fresh capture below.
-            x = 239 + 64 * (slot - 1)
+            x, _ = hotbar_center(slot)
             box = (x - 18, 506, x + 19, 524)
             if (before.crop(box).tobytes() == frame.crop(box).tobytes()
                     or selection_count(before, self.reader, slot) == count):
@@ -667,7 +668,7 @@ class PlacementMixin:
             for angle in range(0, 360, 45):
                 x = 800 * site[0] + 38 * cos(radians(angle))
                 y = 600 * site[1] + 38 * sin(radians(angle))
-                point = (x / 800, y / 600)
+                point = normalized((x, y))
                 if (
                     165 < x < 635
                     and 153 < y < 425
@@ -690,7 +691,7 @@ class PlacementMixin:
                     for angle in range(0, 360, 30):
                         x = site[0]*800 + radius*cos(radians(angle))
                         y = site[1]*600 + radius*sin(radians(angle))
-                        p = (x/800, y/600)
+                        p = normalized((x, y))
                         if (165 < x < 635 and 153 < y < 425
                                 and all(distance(p, q) > 14 for q in self.sites)):
                             self.sites.append(p)

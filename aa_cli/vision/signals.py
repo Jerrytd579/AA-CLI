@@ -17,6 +17,7 @@ from aa_cli.vision.reading import Word
 from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.reading import supports_lines
 from aa_cli.vision.reading import read_key, read_letters
+from aa_cli.config.fixed import hotbar_center, normalized, reference_pixel
 
 FIELD = Word("Match HUD", 0.905, 0.865)
 
@@ -43,7 +44,7 @@ def visible_cards(frame):
                    and np.ptp(tile[16:47,9:56],axis=2).mean() > 13
                    and np.median(white[5:18,7:37]) < 65)
         if dim or (level >= 8 and name >= 12) or (detail and name >= 24 and level >= 3):
-            cards.append(Card((239 + 64 * i) / 800, 543 / 600, None, i + 1))
+            cards.append(Card.from_slot(i + 1))
     return cards
 
 
@@ -224,7 +225,7 @@ def invitation(frame):
         accept = ((gg[71:] > 147) & (rr[71:] < 116) & (bb[71:] < 128)).sum()
         dark = (body.max(axis=2) < 94).mean()
         if dark > 0.33 and yellow > 75 and accept > 700:
-            return x / 800, y / 600
+            return normalized((x, y))
     return None
 
 
@@ -232,7 +233,7 @@ def invitation_hover(before, fresh, point):
     """Only accept a cursor-obscured X on the same previously identified ad."""
     if not is_reference_frame(fresh) or invitation(before) != point:
         return False
-    x, y = round(point[0] * 800), round(point[1] * 600)
+    x, y = reference_pixel(point)
     body = (x-160, y+32, x-25, y+113)
     delta = np.asarray(before.crop(body).convert("RGB"), dtype=int) - np.asarray(
         fresh.crop(body).convert("RGB"))
@@ -276,7 +277,7 @@ def cursor_controls(frame, reader, slot, site):
     """A faint ghost can still show the three placement commands at the cursor."""
     if not is_reference_frame(frame) or not supports_lines(reader) or red_counter(frame, slot):
         return False
-    x, y = round(800 * site[0]), round(600 * site[1])
+    x, y = reference_pixel(site)
     if x + 113 >= 800 or y + 91 >= 513:
         return False
     matches = 0
@@ -293,7 +294,7 @@ def selection_count(frame, reader, slot):
     """Read the selected card's fraction above its level, never the price."""
     if not is_reference_frame(frame) or not supports_lines(reader):
         return None
-    x = 239 + 64 * (slot - 1)
+    x, _ = hotbar_center(slot)
     readings = []
     red = red_counter(frame, slot)
     for dx, top, bottom in ((18, 506, 524), (16, 505, 524), (22, 505, 524),
@@ -329,7 +330,7 @@ def red_counter(frame, slot):
     """Cheap candidate test only. Always verify the printed fraction too."""
     if not is_reference_frame(frame):
         return False
-    x = 239 + 64 * (slot - 1)
+    x, _ = hotbar_center(slot)
     a = np.asarray(frame.crop((x - 17, 508, x + 18, 521)).convert("RGB"))
     red = (a[:, :, 0] > 185) & (a[:, :, 1] < 130) & (a[:, :, 2] < 155)
     return bool(red.sum() >= 100 and red[:, :12].sum() >= 25 and red[:, -12:].sum() >= 25)
@@ -417,7 +418,7 @@ def feedback_lines(frame, reader, before=None):
 
 def persistent_unit(before, first, second, site):
     """A new, localized visible object must outlast cancellation of the preview."""
-    x, y = round(site[0] * 800), round(site[1] * 600)
+    x, y = reference_pixel(site)
     box = (x - 32, y - 50, x + 32, y + 24)
     a, b, c = [np.asarray(f.crop(box).convert("RGB"), dtype=np.int16) for f in (before, first, second)]
     changed = (np.max(abs(a - b), axis=2) > 50) & (np.max(abs(a - c), axis=2) > 50)

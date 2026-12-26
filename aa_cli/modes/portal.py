@@ -12,6 +12,7 @@ from aa_cli.vision.text import letters
 from aa_cli.vision.results import portal_strip, result_button
 from aa_cli.vision.reading import supports_lines
 from aa_cli.vision.reading import read_letters
+from aa_cli.config.fixed import SIZE, reference_pixel
 
 
 def search_word(name):
@@ -25,7 +26,7 @@ def portal_card(frame, reader, name):
     """Find a matching title and aim above the text at the corresponding item."""
     wanted = letters(name)
     # After filtering, the first inventory cell is usually the desired item.
-    if getattr(frame, "size", None) == (800,600) and supports_lines(reader):
+    if getattr(frame, "size", None) == SIZE and supports_lines(reader):
         for box in ((184,294,252,312), (184,287,252,306)):
             if read_letters(reader, frame, box, .70) == wanted:
                 return normalized((218,277))
@@ -41,7 +42,7 @@ def portal_card(frame, reader, name):
 
 def verified_use(frame, reader, name, point):
     """Require a green Use button and the expected title on the same item panel."""
-    cx, cy = round(point[0]*800), round(point[1]*600)
+    cx, cy = reference_pixel(point)
     if not (80 < cx < 720 and 255 < cy < 510) or player_profile(frame, reader):
         return False
     red, green, blue = frame.getpixel((cx-42, cy))[:3]
@@ -57,7 +58,7 @@ def verified_select(frame, reader, name, point):
     """The results inventory selects a portal directly, without lobby Use."""
     if name not in PORTALS or not portal_strip(frame, reader):
         return False
-    x, y = round(point[0]*800), round(point[1]*600)
+    x, y = reference_pixel(point)
     if not (80 < x < 720 and 260 < y < 510):
         return False
     r,g,b = frame.getpixel((x-46,y))[:3]

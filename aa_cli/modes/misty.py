@@ -9,6 +9,7 @@ from aa_cli.navigation.spawn import field_wave
 from aa_cli.vision.signals import mode_dialog
 from aa_cli.vision.reading import supports_lines
 from aa_cli.vision.reading import read_key
+from aa_cli.config.fixed import SIZE, normalized
 
 
 def choose(words, level, selected=False):
@@ -36,7 +37,7 @@ def in_stage(run, frame, words):
     """Check the stage identity and match controls after teleportation."""
     title = "".join(key(w.text) for w in sorted(words, key=lambda w: w.x)
                     if .16 < w.x < .84 and w.y < .17)
-    if supports_lines(run.reader) and getattr(frame,"size",None)==(800,600):
+    if supports_lines(run.reader) and getattr(frame,"size",None)==SIZE:
         fixed=read_key(run.reader, frame,(268,20,535,46),.55)
         if fixed in ("mistyvillagedaystage","mistyvillagenightstage"):
             title=fixed
@@ -173,7 +174,7 @@ def launch(run,mode):
                 run.note(f"Misty Village | solo {mode} started")
                 return
         elif not sent and mode_dialog(f,r):
-            sent=d.confirmed_click((286/800,326/600),lambda fresh:mode_dialog(fresh,r))
+            sent=d.confirmed_click(normalized((286, 326)),lambda fresh:mode_dialog(fresh,r))
         elif solo_vote(f,r):
             return
     raise ValueError("Misty Village solo host unconfirmed")
@@ -187,7 +188,7 @@ def enter(run):
         run.note("Misty Village | attached to requested stage")
         return
     if mode_dialog(frame,run.reader) and read_key(run.reader, frame,(225,171,490,196),.55).startswith("misty"):
-        run.desktop.confirmed_click((591/800,206/600),lambda f: mode_dialog(f,run.reader))
+        run.desktop.confirmed_click(normalized((591, 206)),lambda f: mode_dialog(f,run.reader))
         run.wait(.5)
         frame=run.desktop.capture()
     ready = (host_mode(frame,run.reader) or portal_mode(frame,run.reader)
@@ -197,7 +198,7 @@ def enter(run):
         run.wait(.45)
         frame = run.desktop.capture()
     if not ready and village_tile(frame,run.reader):
-        if not run.desktop.confirmed_click((287/800,384/600),lambda f: village_tile(f,run.reader)):
+        if not run.desktop.confirmed_click(normalized((287, 384)),lambda f: village_tile(f,run.reader)):
             raise ValueError("Misty Village teleport changed")
         run.note("Misty Village | Play teleport selected")
         run.wait(2)

@@ -12,6 +12,7 @@ import numpy as np
 
 from aa_cli.config.fixed import normalized
 from aa_cli.vision.text import key
+from aa_cli.config.fixed import SIZE
 
 # +6.4% SPA: 60 s * 1.064 = 63.84 s. Buff lasts 30 s, cap 100%.
 # All offsets are seconds from the first press. No subsequent manual casts.
@@ -56,7 +57,7 @@ def cluster_options(candidates, remaining):
 
 def auto_state(frame, offset=0):
     """Read the separate ability slider, never the Auto: Max upgrade button."""
-    if frame.size != (800, 600):
+    if frame.size != SIZE:
         return None
     rgb = np.asarray(frame.crop((290, 256+offset, 349, 283+offset)).convert("RGB"), dtype=int)
     r, g, b = rgb.transpose(2, 0, 1)
@@ -130,7 +131,7 @@ def switch_state(run, frame):
         return "off"
     if state is None and run.reader.line(frame, (294, 260+dy, 322, 279+dy), .8).lower() == "on":
         return "on"
-    if state is None and getattr(frame,"size",None)==(800,600):
+    if state is None and getattr(frame,"size",None)==SIZE:
         # Dim SDR labels can disappear at native resolution. Read the two
         # ends independently, staying clear of the selection chevron.
         labels = []

@@ -18,6 +18,7 @@ from aa_cli.config.levels import STORY
 from aa_cli.vision.text import letters
 from aa_cli.navigation.results import capture, return_lobby
 from aa_cli.vision.reading import read_letters
+from aa_cli.config.fixed import PLAY_HERE, SIZE, normalized
 
 WORLDS = {letters(name) for name in STORY}
 
@@ -51,10 +52,10 @@ def action(words):
 def room_action(frame, reader):
     """Identify a local staging prompt from the paired controls it displays."""
     if read_letters(reader, frame, (278,339,396,373), .65) == "playhere":
-        return "playhere", (335/800, 326/600)
+        return "playhere", normalized(PLAY_HERE)
     if read_letters(reader, frame, (341,444,458,487), .65) == "start" and read_letters(reader, frame, (344,506,456,545), .65) == "cancel":
         # Keep the Roblox hand cursor outside the label during verification.
-        return "start", (333/800, 465/600)
+        return "start", normalized((333, 465))
 
 
 def walk_from_pad(run, x):
@@ -110,7 +111,7 @@ def daily_sign(frame, reader):
 def gold_door(frame):
     """The gold doorway fills the view before the room prompt opens."""
     import numpy as np
-    if getattr(frame, "size", None) != (800,600):
+    if getattr(frame, "size", None) != SIZE:
         return False
     r,g,b = np.asarray(frame.crop((113,85,686,383)).convert("RGB"),int).transpose(2,0,1)
     gold = (r>225) & (g>180) & (b<190) & (g-b>42)

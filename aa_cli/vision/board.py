@@ -17,11 +17,13 @@ from PIL import Image, ImageChops, ImageFilter
 
 from .minimap import read_route, route_lane
 from aa_cli.vision.reading import is_reference_frame
+from aa_cli.vision.reading import same_reference_size
+from aa_cli.config.fixed import SIZE, normalized
 
 
 def enemy_lane(frame, size, bounds):
     """Use aligned enemy health bars if terrain colours leave multiple answers."""
-    if frame.size != (800, 600):
+    if frame.size != SIZE:
         return set()
 
     r, g, b = np.moveaxis(np.asarray(frame.convert("RGB")), 2, 0)
@@ -116,7 +118,7 @@ def enemy_lane(frame, size, bounds):
 
 def arrow_lane(samples, frame, size, bounds):
     """Trace the enemy arrows while the Start ballot is visible."""
-    if len(samples) < 4 or frame.size != (800, 600):
+    if len(samples) < 4 or frame.size != SIZE:
         return set()
     import cv2
     from .pose import aligned, terrain_pose
@@ -433,7 +435,7 @@ def open_ground(frame, tried, anchors):
             result.append((x, y))
             if len(result) == 36:
                 break
-    return [(x / 800, y / 600) for x, y in result]
+    return [normalized((x, y)) for x, y in result]
 
 
 class LaneCoverage:
@@ -485,7 +487,7 @@ class LaneCoverage:
 
 def preview_road(before, preview, *, edges=False):
     """Use newly red, narrow connected strips, excluding broad cliffs and HUD."""
-    if before.size != (800, 600) or preview.size != before.size:
+    if not same_reference_size(before, preview):
         return None
     size = (104, 78)
     def small(frame):
@@ -552,7 +554,7 @@ def interior_target(pixels):
     x,y=min(forward,key=lambda p:dist(p,(137*ux,137*uy)))
     if dist((x,y),(0,0))<95:
         return None
-    return ((400+x)/800,(300+y)/600)
+    return normalized((400 + x, 300 + y))
 
 
 def walk_target(lane, size):

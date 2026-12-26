@@ -51,6 +51,7 @@ from aa_cli.vision.signals import FIELD
 from aa_cli.vision.reading import is_reference_frame
 from aa_cli.vision.templates import recognize
 from aa_cli.vision.reading import supports_lines
+from aa_cli.config.fixed import SIZE
 
 
 logger = logging.getLogger(__name__)
@@ -402,7 +403,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
 
     def quick_team(self, gallery):
         """Read the name strip once. Resolve unfamiliar terrain on first use."""
-        if not supports_lines(self.reader) or self.frame.size != (800, 600):
+        if not supports_lines(self.reader) or self.frame.size != SIZE:
             return False
         if not self.initial or any(c.slot is None for c in self.initial):
             return False

@@ -8,6 +8,7 @@ from PIL import ImageChops, ImageStat
 from aa_cli.vision.reading import Word
 from aa_cli.config.fixed import VOTE_YES
 from aa_cli.vision.reading import is_reference_frame
+from aa_cli.config.fixed import normalized
 
 START = {"votestart", "votetostart", "startwave", "votetostartwave"}
 SKIP = {
@@ -78,7 +79,7 @@ def ballot(frame, reader):
         action = purpose(reader.line(frame, (302, y - 65, 498, y - 39), 0.84))
     if not action or reader.line(frame, (x - 35, y - 9, x + 36, y + 10), 0.78).casefold() != "yes":
         return None
-    return action, Word("Yes", x / 800, y / 600)
+    return action, Word("Yes", *normalized((x, y)))
 
 
 def unchanged_ballot(before, after):

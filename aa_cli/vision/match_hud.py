@@ -283,5 +283,5 @@ class CompactHUD:
                 if cost is None:
                     raise HudPending(problem)
                 self.previous[slot] = glyphs.copy(), cost
-            cards.append(Card((239 + 64 * slot) / 800, 543 / 600, cost, slot + 1))
+            cards.append(Card.from_slot(slot + 1, cost))
         return cash, cards

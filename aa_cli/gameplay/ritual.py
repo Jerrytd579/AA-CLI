@@ -2,6 +2,7 @@
 
 import numpy as np
 from aa_cli.vision.text import letters
+from aa_cli.config.fixed import SIZE, normalized
 
 # Left to right on Shibuya. Prefer the attack / anti-air adaptation.
 WHEELS = (("Divine Wings", 183), ("Heavenly Force", 260), ("Adapted Slash", 337))
@@ -9,7 +10,7 @@ WHEELS = (("Divine Wings", 183), ("Heavenly Force", 260), ("Adapted Slash", 337)
 
 def choice(frame, reader):
     """Return the first available adaptation and its relative click point or None."""
-    if frame.size != (800, 600):
+    if frame.size != SIZE:
         return None
     # Ignore the permanent DEF/ATK wheel and wait for a clear dialog.
     # A tower panel overlaps the title and the first two buttons.
@@ -25,7 +26,7 @@ def choice(frame, reader):
         # wheel rim above and below its center to exclude isolated text.
         bright = wheel.min(axis=2) > 200
         if bright[:16].sum() > 28 and bright[-16:].sum() > 28:
-            return name, (x / 800, 359 / 600)
+            return name, normalized((x, 359))
 
 
 def adapt(run, frame):

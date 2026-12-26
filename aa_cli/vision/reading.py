@@ -14,6 +14,11 @@ from aa_cli.config.fixed import SIZE
 from .text import key, letters
 
 
+def same_reference_size(before, after):
+    """Require equal reference dimensions before comparing pixels in two images."""
+    return before.size == SIZE and after.size == before.size
+
+
 def is_reference_frame(frame):
     """Check that fixed coordinates are valid for this normalized screenshot."""
     return isinstance(frame, Image.Image) and frame.size == SIZE
