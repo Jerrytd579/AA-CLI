@@ -25,6 +25,11 @@ CARD_ORDER = STANDARD_CARDS + tuple(k for k in CARD_NAMES if k not in STANDARD_C
 
 @dataclass(frozen=True)
 class Plan:
+    """One immutable set of preferences for a run. A slot is a numbered card in the bottom
+    row. A tower is one copy of that unit placed on the map.
+    """
+    # Pairs are (slot number, optional copy limit). An empty tuple delegates the choice to
+    # the detected team. None lets the game decide the copy limit.
     placement: tuple = ()
     upgrades: tuple = ()
     focus: bool = False
@@ -34,11 +39,16 @@ class Plan:
     cards: tuple = CARD_ORDER
 
     def edit(self, args):
+        """Validate one command and return a replacement so active matches keep their
+        settings.
+        """
         if not args:
             return self
         if args == ["reset"]:
             return Plan()
         kind, *tokens = args
+        # An edit can name only the first few choices. Append the remaining defaults so
+        # every possible card or room still has a rank.
         if kind == "cards":
             if tokens == ["reset"]:
                 return replace(self,cards=CARD_ORDER)
@@ -58,6 +68,8 @@ class Plan:
             tokens = tokens[1:]
         if kind not in ("place", "upgrade") or not tokens:
             raise ValueError("Use plan place 2:1 1 4 5, plan upgrade 2 1, or plan reset.")
+        # Use insertion order for priority and keys for duplicate detection. For example,
+        # 2:1 requests one copy of slot 2.
         slots = {}
         for token in tokens:
             if not re.fullmatch(r"[1-6](:[1-9][0-9]?)?" if kind == "place" else r"[1-6]", token):
@@ -71,6 +83,7 @@ class Plan:
         return replace(self, upgrades=tuple(slots), focus=focus)
 
     def commands(self):
+        """Encode only deviations from defaults as lists that edit() can read back."""
         commands = []
         if self.placement:
             commands.append(["place", *(f"{s}:{n}" if n else str(s) for s,n in self.placement)])
@@ -87,6 +100,7 @@ class Plan:
         return commands
 
     def describe(self):
+        """Explain the effective priorities in the terminal."""
         place = " ".join(self.commands()[0][1:]) if self.placement else ""
         order = " ".join(map(str,self.upgrades))
         return ("Dungeon priority | " + " > ".join(self.rooms) + "\nSummer priority | " + " > ".join(self.cards) + "\n"
@@ -98,9 +112,11 @@ class Plan:
                 + (" Focus one damage tower at a time until Max or stalled." if self.focus else ""))
 
     def pending(self, slots, done, placed):
+        """Filter the configured order by visible slots, completed slots and copy limits."""
         choices = self.placement or tuple((s,None) for s in sorted(slots))
         return [s for s,n in choices if s in slots and s not in done
                 and (n is None or placed.get(s,0) < n)]
 
     def rank(self, slot):
+        """Give unlisted slots a common rank after the explicitly ordered ones."""
         return self.upgrades.index(slot) if slot in self.upgrades else len(self.upgrades)

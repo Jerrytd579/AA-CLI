@@ -14,7 +14,7 @@ from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
 from aa_cli.config.plan import Plan
 from aa_cli.vision.board import LaneCoverage, detect_board, open_ground
 from .commander import MAX_SPAN, distance
-from aa_cli.offline.controller import diagnostic
+from aa_cli.storage.diagnostics import diagnostic
 from aa_cli.vision.pose import aligned, terrain_pose, close_view, field_offset
 from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.vision.field import (

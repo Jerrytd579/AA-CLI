@@ -5,7 +5,7 @@ import logging
 import numpy as np
 from PIL import Image, ImageDraw
 
-from aa_cli.offline.controller import diagnostic
+from aa_cli.storage.diagnostics import diagnostic
 
 logger = logging.getLogger(__name__)
 

@@ -1,28 +1,24 @@
-import json
+"""Run the offline placement demonstration in a background thread.
+
+A PlacementSession asks the simulated game for observations, acts once and
+records evidence in its store. Only the diagnostic writer is shared with
+live matches. This worker has no desktop input device.
+"""
+
 import logging
 import threading
-from datetime import datetime, timezone
-from uuid import uuid4
+
+from aa_cli.storage.diagnostics import diagnostic
 from .placement import PlacementSession
 from .simulation import CONTEXT, SimulatedMatch
 
 TARGETS = {"Aster": 3, "Birch": 1, "Cinder": 1, "Dune": 2}
 
 
-def diagnostic(settings, frame, label, info):
-    folder = settings.root / "captures"
-    folder.mkdir(exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
-    path = folder / f"{stamp}_{label}_{uuid4().hex[:6]}.png"
-    frame.save(path)
-    data = {"label": label, "utc": stamp, "size": frame.size, **info}
-    path.with_suffix(".json").write_text(json.dumps(data, indent=2), encoding="utf-8")
-    return path
-
-
 class Controller:
     """Lock serializes each offline engine transaction with user control commands."""
     def __init__(self, settings, store):
+        """Start an idle worker. Its event lets close() interrupt the wait between steps."""
         self.settings = settings
         self.store = store
         self.lock = threading.RLock()
@@ -34,6 +30,7 @@ class Controller:
         self.thread.start()
 
     def start(self, discover, manual=False):
+        """Attach a fresh artificial match and optionally wait for a manual first step."""
         with self.lock:
             if self.state in ("running", "paused"):
                 raise ValueError("Stop the current session before starting a new one")
@@ -45,6 +42,7 @@ class Controller:
             return self.message
 
     def control(self, action):
+        """Apply a user request between steps while holding the same lock as the worker."""
         with self.lock:
             if action == "stop":
                 self.state, self.message = "stopped", "Stopped by operator"
@@ -58,6 +56,7 @@ class Controller:
             return self.state
 
     def _step(self):
+        """Advance one decision and keep the matching simulator picture if it fails."""
         try:
             self.message = self.session.step()
             if self.session.complete:
@@ -73,6 +72,7 @@ class Controller:
                 logging.exception("Unable to save diagnostic")
 
     def step_once(self):
+        """Allow one controlled transition while automatic stepping is paused."""
         with self.lock:
             if self.state != "paused":
                 raise ValueError("Use demo manual or pause before step")
@@ -80,16 +80,19 @@ class Controller:
             return self.message
 
     def _loop(self):
+        """Wait between decisions and check the current state under the lock."""
         while not self.closed.wait(self.settings.tick_seconds):
             with self.lock:
                 if self.state == "running":
                     self._step()
 
     def status(self):
+        """Read a consistent status and message for the shell."""
         with self.lock:
             return f"Simulation: {self.state} | {self.message}"
 
     def team(self):
+        """Show the simulated cards, observed copy limits and requested targets together."""
         with self.lock:
             if self.session is None:
                 return "Start a demo to inspect its equipped units"
@@ -101,5 +104,6 @@ class Controller:
             return "\n".join(rows)
 
     def close(self):
+        """Wake the worker and wait until it no longer owns the session."""
         self.closed.set()
         self.thread.join()

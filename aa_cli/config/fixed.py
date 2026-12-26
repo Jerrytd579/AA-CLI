@@ -1,4 +1,9 @@
-"""800 x 600 client-space controls measured in QuantumMacro v0.79 data/game.json."""
+"""Reference positions for controls measured in QuantumMacro v0.79 data/game.json.
+
+The client is the part of the window that shows the game. All points here
+start at its top left, with x increasing to the right and y down. For example
+(400, 300) is the center. The desktop layer handles actual monitor pixels.
+"""
 SIZE = (800, 600)
 PLAY = (86, 297)
 REGULAR = (530, 325)
@@ -10,6 +15,8 @@ VOTE_YES = (352, 104)
 CHALLENGE_LOBBY = (224, 134)
 PORTAL_SELECT = (331, 386)
 # Only valid with the Areas scrollbar at the top. Aim in the card padding.
+# Each entry pairs a box in which to read the label (left, top, right, bottom) with a
+# separate point to click.
 AREA_TILES = {
     "Infinity Mansion": ((212,300,397,335), (304,349)),
     "Challenges": ((211,397,397,435), (225,393)),
@@ -58,4 +65,5 @@ STORY_ACTS = ((288, 274, 0), (288, 308, 0), (288, 341, 0), (288, 375, 0), (288, 
 LEGEND_ACTS = ((290, 239, 0), (290, 274, 0), (290, 309, 0), (290, 344, 0), (290, 379, 0), (290, 383, 1))
 
 def normalized(point):
+    """Convert a reference pixel into fractions of the client width and height."""
     return point[0] / SIZE[0], point[1] / SIZE[1]

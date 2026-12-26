@@ -5,6 +5,7 @@ from collections import deque
 
 
 def save_match(run, result):
+    """Summarize confirmed unit copies and the final outcome in one line of local history."""
     towers = run.manager.towers
     slots = {}
     for tower in towers:
@@ -33,11 +34,14 @@ def save_match(run, result):
                                purchases=getattr(run,"dungeon_purchases",0),
                                coins=getattr(run,"dungeon_spent",0),
                                chests=getattr(run,"chest_counts",None))
+    # Each match is an independent JSON document on one line. An interrupted final write
+    # should leave the earlier summaries readable.
     with (run.settings.root/"matches.jsonl").open("a", encoding="utf8") as stream:
         stream.write(json.dumps(entry)+"\n")
 
 
 def recent(root):
+    """Format the last ten records, tolerating missing fields in older entries."""
     path = root/"matches.jsonl"
     if not path.exists():
         return "No saved matches yet."
@@ -59,6 +63,8 @@ def recent(root):
                 supports = row.get("supports")
                 for name,events in (supports.items() if isinstance(supports,dict) else ()):
                     if events and isinstance(events,list) and isinstance(events[-1],dict):
+                        # An ability restart begins a new group. Count only confirmations
+                        # for that group so a reset cannot make four units look like eight.
                         latest = [e for e in events if isinstance(e,dict) and e.get("restart")==events[-1].get("restart")]
                         detail += f" | {name} Auto {sum(bool(e.get('confirmed')) for e in latest)}/4"
                         if events[-1].get("restart"):

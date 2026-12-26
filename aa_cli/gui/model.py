@@ -1,11 +1,14 @@
-"""Forms translate back to the same route strings and Plan used in the CLI."""
-import json
+"""Translate the GUI into the same inputs as the terminal.
+
+A form produces a command string. The priority editor works on a mutable
+Order and commits a fresh Plan when applied. Profiles persist the commands
+needed to rebuild that Plan, so GUI, terminal and saved teams share validation.
+"""
 from dataclasses import dataclass
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from aa_cli.config.levels import AREAS
 from aa_cli.config.plan import Plan
+from aa_cli.storage.files import read_json, write_json
 
 
 MODES = {
@@ -72,14 +75,17 @@ class Order:
 
     @classmethod
     def from_plan(cls, plan):
+        """Expand a saved plan into six editable rows, retaining which slots were selected."""
         caps = dict(plan.placement)
         def full(order):
+            """Append missing slots so the editor can re-enable them later."""
             return list(order) + [s for s in SLOTS if s not in order]
         return cls(full(caps), full(plan.upgrades), {s: str(caps.get(s) or "") for s in SLOTS},
                    set(caps or SLOTS), plan.focus, bool(caps), bool(plan.upgrades),
                    plan.economy_first, plan.supports_last)
 
     def move(self, placing, slot, index):
+        """Reorder a row in one list and mark just that list as explicitly edited."""
         order = self.placement if placing else self.upgrades
         if 0 <= index < len(order) and order.index(slot) != index:
             order.remove(slot)
@@ -90,6 +96,9 @@ class Order:
                 self.custom_upgrade = True
 
     def plan(self, previous):
+        """Turn edited rows back into validated Plan commands while retaining room and card
+        rules.
+        """
         if not self.enabled:
             raise ValueError("Enable at least one placement slot.")
         plan = Plan(rooms=previous.rooms, cards=previous.cards, economy_first=self.economy_first, supports_last=self.supports_last)
@@ -110,12 +119,14 @@ class Order:
 
 
 def load_priorities(path):
+    """Use the default plan and six blank labels until priorities have been saved."""
     if not path.exists():
         return Plan(), [""] * 6
-    return parse_priorities(json.loads(path.read_text(encoding="utf8")))
+    return parse_priorities(read_json(path))
 
 
 def parse_priorities(data):
+    """Check the document shape, then let Plan.edit validate each stored command."""
     if not isinstance(data, dict):
         raise ValueError("Invalid priority settings.")
     commands, labels = data.get("plan"), data.get("labels")
@@ -132,32 +143,24 @@ def parse_priorities(data):
 
 
 def save_priorities(path, plan, labels):
+    """Save the active priorities independently of the named team library."""
     write_json(path, {"plan": plan.commands(), "labels": labels})
 
 
-def write_json(path, data):
-    temporary = None
-    try:
-        with NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf8") as f:
-            temporary = Path(f.name)
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        temporary.replace(path)
-    finally:
-        if temporary:
-            temporary.unlink(missing_ok=True)
-
-
-
 def profiles(path):
+    """Load and validate the whole named team library before allowing edits."""
     if not path.exists():
         return {}
-    data = json.loads(path.read_text(encoding="utf8"))
+    data = read_json(path)
     if not isinstance(data, dict):
         raise ValueError("Unreadable team profiles.")
     return {name: parse_priorities(value) for name, value in data.items()}
 
 
 def save_profile(path, name, plan, labels, *, overwrite=False):
+    """Merge one profile by case-insensitive name, protecting existing teams from accidental
+    replacement.
+    """
     name = name.strip()
     if not 1 <= len(name) <= 32 or not name.isprintable():
         raise ValueError("Enter a profile name of 1 to 32 characters.")

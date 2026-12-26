@@ -1,0 +1,60 @@
+"""Exercise the real file boundary without using the operator's data folder."""
+
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from PIL import Image
+
+from aa_cli.config.levels import Levels
+from aa_cli.storage.diagnostics import diagnostic
+from aa_cli.storage.files import read_json, write_bytes, write_json
+
+
+class SnapshotTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.path = self.root / "settings.json"
+
+    def test_replace_in_same_directory_with_unicode(self):
+        write_json(self.path, {"team": "old"})
+        team = {"team": "Caf\u00e9", "order": [2, 1]}
+        write_json(self.path, team)
+        self.assertEqual(read_json(self.path), team)
+        self.assertIn(team["team"], self.path.read_text(encoding="utf8"))
+        self.assertEqual(list(self.root.iterdir()), [self.path])
+
+    def test_failed_rename_preserves_saved_and_in_memory_levels(self):
+        levels = Levels(self.root)
+        levels.add("First Training Ground")
+        previous = levels.path.read_bytes()
+        with patch.object(Path, "replace", autospec=True, side_effect=PermissionError) as rename:
+            with self.assertRaises(PermissionError):
+                levels.add("New Training Ground")
+        temporary, destination = rename.call_args.args
+        self.assertEqual(temporary.parent, destination.parent)
+        self.assertFalse(temporary.exists())
+        self.assertEqual(previous, levels.path.read_bytes())
+        self.assertEqual(levels.extra, ["First Training Ground"])
+
+    def test_invalid_json_is_reported_and_bad_input_never_overwrites(self):
+        write_bytes(self.path, b"{")
+        with self.assertRaises(json.JSONDecodeError):
+            read_json(self.path)
+        with self.assertRaises(TypeError):
+            write_json(self.path, {"unsupported": object()})
+        self.assertEqual(self.path.read_bytes(), b"{")
+        self.assertEqual(list(self.root.iterdir()), [self.path])
+
+    def test_diagnostic_matches_the_supplied_frame(self):
+        image = Image.new("RGB", (32, 24), "green")
+        saved = diagnostic(SimpleNamespace(root=self.root), image, "field", {"attempt": 2})
+        info = read_json(saved.with_suffix(".json"))
+        self.assertEqual((info["label"], info["size"], info["attempt"]), ("field", [32, 24], 2))
+        with Image.open(saved) as copy:
+            self.assertEqual(copy.tobytes(), image.tobytes())

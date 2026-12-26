@@ -14,7 +14,8 @@ from PIL import Image
 
 from . import __version__
 
-from aa_cli.offline.controller import Controller, diagnostic
+from aa_cli.offline.controller import Controller
+from aa_cli.storage.diagnostics import diagnostic
 from aa_cli.vision.hotbar import add_portrait, layout, portrait_templates
 from aa_cli.desktop.hotkey import StopKey
 from aa_cli.config.levels import Levels, RUN_MODES, area_name

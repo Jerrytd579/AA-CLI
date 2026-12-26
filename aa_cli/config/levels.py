@@ -1,9 +1,13 @@
-"""Catalog shared by the command parser and the terminal menu."""
+"""Names connect three parts of the application.
 
-import json
-import os
+The GUI builds its choices from routes(), the shell passes a chosen command
+to destination(), and the live worker receives the resulting game label.
+A saved recording may already contain that label, so resolve() accepts it.
+"""
+
 import re
-import tempfile
+
+from aa_cli.storage.files import read_json, write_json
 
 STORY = (
     "Planet Greenie",
@@ -83,6 +87,7 @@ BUILTIN = (
 
 
 def act_choices(name):
+    """List the chapters available under a world. An Infinite run has no act number."""
     if name in STORY:
         return [f"Act {i}" for i in range(1, 7)] + ["Infinite"]
     if name.endswith(" (Raid)"):
@@ -101,6 +106,7 @@ AREAS = {
 
 
 def area_name(query):
+    """Translate a short teleport command into its label in the lobby."""
     names = AREAS
     if query.casefold() not in names:
         raise ValueError("Use area mansion, area challenges, area raids or area stadium.")
@@ -154,22 +160,22 @@ def run_catalog(extra=()):
 
 
 class Levels:
+    """Combine the built-in catalog with names in the active user data folder."""
     def __init__(self, root):
+        """Validate the saved list before the terminal or GUI builds its menu."""
         self.path = root / "levels.json"
-        self.extra = (
-            json.loads(self.path.read_text(encoding="utf-8"))
-            if self.path.exists()
-            else []
-        )
+        self.extra = read_json(self.path) if self.path.exists() else []
         if not isinstance(self.extra, list) or not all(
             isinstance(s, str) and s.strip() for s in self.extra
         ):
             raise ValueError("Invalid levels.json. Expected a list of level names.")
 
     def routes(self):
+        """Return the command-to-display-name map used by both interfaces."""
         return run_catalog(self.extra)
 
     def destination(self, command):
+        """Resolve an exact command and suggest the canonical spelling for common near misses."""
         query = " ".join(command.split()).casefold()
         routes = self.routes()
         for route, label in routes.items():
@@ -181,9 +187,11 @@ class Levels:
         raise ValueError("Unknown destination. Type levels for exact commands. Acts require a number.")
 
     def names(self):
+        """List each display name once, preserving the order of the game menu."""
         return list(dict.fromkeys(BUILTIN + self.extra))
 
     def resolve(self, value):
+        """Match a stored game label, including labels saved by earlier recordings."""
         value = " ".join(value.split()).casefold()
         for name in self.names():
             if name.casefold() == value:
@@ -198,6 +206,7 @@ class Levels:
         )
 
     def add(self, value):
+        """Save a new custom label unless the same destination is already known."""
         name = " ".join(value.split())
         if not re.fullmatch(r"[\w][\w .,()'’&-]{0,79}", name):
             raise ValueError("Use a level name of 1 to 80 characters.")
@@ -208,15 +217,13 @@ class Levels:
         if f"other {name}" not in run_catalog([name]):
             raise ValueError("That name is reserved for a built-in command.")
         updated = self.extra + [name]
-        with tempfile.NamedTemporaryFile(
-            dir=self.path.parent, mode="w", encoding="utf-8", delete=False
-        ) as f:
-            json.dump(updated, f, ensure_ascii=False, indent=2)
-        os.replace(f.name, self.path)
+        # Update the in-memory menu only after the new catalog reached disk.
+        write_json(self.path, updated)
         self.extra = updated
         return name
 
     def suggestions(self, value):
+        """Offer partial name matches while typing, putting numbered acts first."""
         query = value.casefold()
         variants = [
             f"{name} {act}"
