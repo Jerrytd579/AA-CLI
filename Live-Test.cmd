@@ -1,4 +1,5 @@
 @echo off
+rem This is the live test entry point. The Python worker owns the stop key and recording.
 setlocal
 cd /d "%~dp0"
 echo AA CLI - Planet Greenie Infinite, one live match.

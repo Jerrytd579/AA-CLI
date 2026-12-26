@@ -366,6 +366,8 @@ def main(argv=None):
                 )
             ],
         )
+        # Finish offline work before constructing a shell. A saved input event must only be
+        # compared with the recording, never sent to a player window.
         if args.replay:
             from aa_cli.offline.replay import replay
 

@@ -66,11 +66,15 @@ def outlined_price(frame, x, y):
         mask = tile.point(lambda v: 255 if v > threshold else 0)
         if mask.getpixel((24, 0)) != 255:
             return None
+        # Erase the bright button background by following connected pixels from the top
+        # edge. The black outline keeps the bright ink inside each letter separate.
         ImageDraw.floodfill(mask, (24, 0), 0)
         a = np.asarray(mask) > 0
         ys = np.flatnonzero(a[:, 23:].any(axis=1))
         if not len(ys) or not 4 <= ys[0] <= 8 or ys[-1] - ys[0] != 6:
             return None
+        # Encode each seven-pixel vertical slice as one number. Each lit pixel contributes
+        # a different power of two, preserving the shape of the whole column.
         cols = tuple(map(int, (2 ** np.arange(7)) @ a[ys[0] : ys[0] + 7]))
         # The U and colon must be present to the left of the digits.
         if 108 not in cols[19:24] or not any(cols[i : i + 4] == (31, 63, 96, 96) for i in range(1, 7)):
@@ -90,6 +94,8 @@ def outlined_price(frame, x, y):
                 continue
             matches = [
                 (
+                    # XOR leaves a bit set wherever two pixels differ. Count those bits
+                    # across the shape to score this candidate digit.
                     sum((left ^ right).bit_count() for left, right in zip(cols[start:], glyph)),
                     digit,
                     len(glyph),
@@ -101,6 +107,8 @@ def outlined_price(frame, x, y):
             if not matches:
                 return None
             errors, digit, width = min(matches)
+            # A tie between digits could make an unaffordable upgrade look cheap. Report an
+            # unknown price when another digit also fits.
             if errors > 1 or any(e <= 1 and d != digit for e, d, _ in matches):
                 return None
             digits += digit

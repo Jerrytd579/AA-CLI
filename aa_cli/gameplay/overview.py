@@ -524,6 +524,8 @@ class Overview:
             return False
         switch = (545, 450, 622, 465)
         title = (558, 55, 764, 84)
+        # Save the panel controls as well as the portrait. If the panel closes or the list
+        # scrolls, the same screen point can belong to a different unit.
         baseline = [source.crop(box).convert("RGB") for box in (switch, title)]
         face = portrait(source, x - 56, y + 11, 22)
 
@@ -559,6 +561,8 @@ class Overview:
             if not valid(fresh):
                 break
             level = progress_width(fresh, row)
+            # The colored part of the bar grows with each upgrade. Ignore small changes at
+            # the edge and stop after two presses with no clear progress.
             misses = 0 if level >= width + 6 else misses + 1
             width = max(width, level)
             if misses >= 2:

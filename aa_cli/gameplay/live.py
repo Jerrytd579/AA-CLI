@@ -355,6 +355,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             try:
                 sample = self.desktop.recovery_sample()
                 inactive = 0
+                # A window being dragged can be readable at every step. Require three
+                # identical measurements before trusting its coordinates again.
                 stable = stable + 1 if sample == last else 1
                 last = sample
                 if stable >= 3:
@@ -368,6 +370,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                     else:
                         self.desktop.guard()
                         self.window_resumes += 1
+                        # The old text boxes belong to the previous screen. Force the
+                        # caller to read the settled window before using any of them.
                         self.rescan = True
                         self.words = []
                         event.update(recovered_box=box, wait_seconds=round(time.monotonic() - start, 2))
@@ -574,6 +578,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             self.desktop.click(target)
             return "Clicked the visible world name."
         if self.mode in ("play", "repeat"):
+            # These modes own the transitions between rounds. Returning here keeps the
+            # ordinary replay loop below from also acting on the same result screen.
             if self.level == "Summer Hunt":
                 from aa_cli.modes.summer import farm
 

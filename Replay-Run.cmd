@@ -1,4 +1,5 @@
 @echo off
+rem A dropped ZIP becomes the first argument. Otherwise use the newest local run recording.
 setlocal
 cd /d "%~dp0"
 set "session=%~1"
@@ -9,5 +10,6 @@ if not defined session (
   exit /b 1
 )
 echo Offline replay. No Roblox input will be sent.
+rem The replay entry point reads saved inputs without sending any to the game.
 call Start-AA.cmd --replay "%session%"
 pause

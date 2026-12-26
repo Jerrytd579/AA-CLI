@@ -355,6 +355,8 @@ class SupportChain:
         print(self.status, flush=True)
         if self.reset_index == 4:
             self.reset_index = None
+            # Start the wait after the last switch turns off. An earlier timer could let
+            # the fourth unit restart while its old ability is still cooling down.
             self.ready_at = run.clock() + self.cooldown
             self.status = f"All four Off. Waiting {self.cooldown:.2f}s before {self.name} restart"
             run.note(self.status)
