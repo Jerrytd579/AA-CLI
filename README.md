@@ -4,7 +4,7 @@
 
 **0.47.0rc1** is a release candidate. This build reorganizes the code by responsibility, improves multiplayer entry on scaled displays, and keeps the Summer party setting visible for every run type. See the [changelog](CHANGELOG.md).
 
-[Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development)
+[Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
 > [!IMPORTANT]
 > **Press F8 to stop.** AA-CLI uses the real mouse and keyboard. Keep Roblox visible and in front while it runs. Start with one supervised match before enabling Repeat. Some modes use in-game keys, portals, or shop currency. Check the rules of the game and platform before using automation.
@@ -177,12 +177,15 @@ The default data directory is `%LOCALAPPDATA%\AA-CLI`. It contains configuration
 
 ## Development
 
-The project uses Python, Tkinter, Pillow, NumPy, prompt_toolkit, and RapidOCR on Windows. Dependencies and the package version are defined in [pyproject.toml](pyproject.toml).
+Read [How AA-CLI turns a command into a click](docs/architecture.md) to follow a run from the GUI or terminal through screen reading, placement, upgrades and replay. It includes two offline examples, a diagram of the control flow and a table of renamed imports.
+
+[pyproject.toml](pyproject.toml) defines the dependencies and reads the release number from [aa_cli/__init__.py](aa_cli/__init__.py). The optional development install includes Ruff for consistent formatting and import checks. The Windows launchers only install runtime dependencies.
 
 ```powershell
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
-.\.venv\Scripts\python.exe -m aa_cli --gui
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m ruff check aa_cli tests
+.\.venv\Scripts\python.exe -m ruff format --check aa_cli tests
 .\.venv\Scripts\python.exe -m unittest discover -s tests -t . -q
 ```
 
@@ -198,9 +201,10 @@ Remove-Item Env:AA_TEST_UI
 
 | Area | Starting points |
 | --- | --- |
-| Interface and commands | [app.py](aa_cli/gui/app.py), [cli.py](aa_cli/cli.py), [levels.py](aa_cli/config/levels.py) |
+| Interface and commands | [app.py](aa_cli/gui/app.py), [cli.py](aa_cli/cli.py), [commands.py](aa_cli/config/commands.py), [levels.py](aa_cli/config/levels.py) |
 | Window alignment and input | [dock.py](aa_cli/desktop/dock.py), [driver.py](aa_cli/desktop/driver.py), [viewport.py](aa_cli/desktop/viewport.py) |
-| Match lifecycle | [live.py](aa_cli/gameplay/live.py), [journey.py](aa_cli/navigation/journey.py) |
+| Reading the game | [reading.py](aa_cli/vision/reading.py), [field.py](aa_cli/vision/field.py), [board.py](aa_cli/vision/board.py) |
+| Match lifecycle | [session.py](aa_cli/gameplay/session.py), [live.py](aa_cli/gameplay/live.py), [journey.py](aa_cli/navigation/journey.py), [results.py](aa_cli/navigation/results.py) |
 | Live placement and upgrades | [placement.py](aa_cli/gameplay/placement.py), [preview.py](aa_cli/vision/preview.py), [direct.py](aa_cli/gameplay/direct.py) |
 | Offline simulator | [simulation.py](aa_cli/offline/simulation.py), [placement.py](aa_cli/offline/placement.py) |
 | Priorities and abilities | [plan.py](aa_cli/config/plan.py), [commander.py](aa_cli/gameplay/commander.py), [ritual.py](aa_cli/gameplay/ritual.py) |

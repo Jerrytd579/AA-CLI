@@ -1,0 +1,162 @@
+# How AA-CLI turns a command into a click
+
+Start here if you know Python and are new to reading a game screen. You can try both examples in a Python session from the project folder with the dependencies installed. They only parse text and calculate coordinates.
+
+A **frame** is one screenshot of the game area. The macro reads a frame, decides what to do, checks that the target is still there, and looks at a newer frame for the result. A successful mouse click only tells us an input was sent. The next observation tells us what the game accepted.
+
+## Follow one command
+
+```mermaid
+flowchart TD
+    Form[GUI run form] --> Shell[Shell.execute]
+    Line[Terminal] --> Shell
+    Shell --> Parse[Parse options and resolve the stage]
+    Parse --> Live[Live.start copies the plan into a Run]
+    Live --> Route[Worker enters the selected mode]
+    Route --> Image[Capture the game area]
+    Image --> Read[Read terrain, controls and unit cards]
+    Read --> Decide{What needs attention?}
+    Decide -->|Placement or upgrade| Input[Check the target and send input]
+    Decide -->|Card vote or support ability| Input
+    Decide -->|Waiting for a clear view| Image
+    Input --> Image
+    Decide -->|Match finished| End[Handle rewards and results]
+    End -->|Repeat| Route
+    End -->|Once| Done[Return a status]
+```
+
+Open [gui/model.py](../aa_cli/gui/model.py) and try building the same command as the **Run** form.
+
+```python
+from aa_cli.config.commands import parse_run, words
+from aa_cli.gui.model import command
+
+line = command("infinite Snowy Town", action="Repeat", party="Solo", wave="50")
+assert line == "repeat infinite Snowy Town --solo --wave 50"
+verb, *args = words(line)
+action, route, options = parse_run(verb, args)
+assert (action, route) == ("repeat", "infinite Snowy Town")
+assert options == {"solo": True, "wave_goal": 50}
+```
+
+1. [RunForm.update_preview](../aa_cli/gui/run_form.py) shows the command. [Companion.start](../aa_cli/gui/app.py) submits the preview. The terminal accepts the same text. Both paths use [words and parse_run](../aa_cli/config/commands.py) and [Shell.execute](../aa_cli/cli.py).
+2. [Levels.destination](../aa_cli/config/levels.py) turns the route into the game label `Snowy Town Infinite`. The wave goal travels separately, so looking up a stage never depends on the requested cutoff.
+3. The editor rearranges an `Order`. Applying the edit creates an immutable [Plan](../aa_cli/config/plan.py). [Live.start](../aa_cli/gameplay/session.py) attaches that plan, the stage and options to one [Run](../aa_cli/gameplay/live.py) before starting its worker thread. Changing the next plan cannot reorder a click already in progress.
+4. `Run.worker` handles completion, cancellation and failures. `Run.run` chooses the route. For this stage, [enter_match](../aa_cli/navigation/journey.py) coordinates the lobby, stage selector and party setup. `Run.play_field` prepares the view, reads the team, places units and hands confirmed positions to the upgrade loop.
+5. [wave_goal.py](../aa_cli/modes/wave_goal.py) handles the optional cutoff. [results.py](../aa_cli/navigation/results.py) separates collecting drops from requesting another round. A normal single run stops at its result. Repeat can continue.
+
+### Who controls the mouse?
+
+The worker owns a live run. A **mixin** is an ordinary Python class whose methods are used as part of another class. `Run` combines [ObservationMixin](../aa_cli/gameplay/observation.py), [PositioningMixin](../aa_cli/gameplay/positioning.py) and [PlacementMixin](../aa_cli/gameplay/placement.py). All three see the same `self`, including the latest frame, cancellation signal and confirmed towers. They do not start separate click loops.
+
+The GUI receives log and command messages through a `SimpleQueue`. `Companion.tick` drains it on the Tk window thread and refreshes the status. The [dock](../aa_cli/desktop/dock.py) shares the intended game rectangle with the driver. Stop and [F8](../aa_cli/desktop/hotkey.py) signal cancellation so the worker can stop between actions.
+
+## Read pixels without guessing the monitor
+
+The **client** is the part of the window where Roblox draws the game. Its title bar and borders are outside that rectangle. The driver measures the client in physical desktop pixels. Most readers use an 800 × 600 reference image so the same control can be found on different displays.
+
+| Representation | Example at the center | When to use it |
+| --- | --- | --- |
+| Reference pixels | `(400, 300)` | Crop text, compare pictures or draw a marker on a reference frame |
+| Relative point | `(0.5, 0.5)` | Remember a tower position as fractions of the visible width and height |
+| Physical desktop pixels | `(-720, 510)` | Send input after checking the current client rectangle |
+
+```python
+from aa_cli.config.fixed import normalized, reference_pixel
+from aa_cli.desktop.viewport import screen_point
+
+point = normalized((400, 300))
+assert point == (0.5, 0.5)
+assert reference_pixel(point) == (400, 300)
+client = (-1320, 60, 1200, 900)  # left, top, width, height
+assert screen_point(point, client) == (-720, 510)
+```
+
+The monitor is to the left of the primary display, so its desktop X coordinate can be negative. [viewport.py](../aa_cli/desktop/viewport.py) adds the client's origin once. Adding it again in a detector would send the click to the wrong display. See [the coordinate tests](../tests/vision/test_coordinates.py).
+
+### What a reader sees
+
+- **Pixels and crops.** Pillow uses `(x, y)` with the origin at the top left. X increases rightward and Y downward. A crop `(left, top, right, bottom)` excludes the right and bottom edges. NumPy addresses rows before columns, so the same pixel is `pixels[y, x]`.
+- **Color and masks.** An RGB pixel holds red, green and blue intensities. A mask is a grid of yes/no answers to one question, such as whether a pixel is bright red. A large red region can help locate an occupied area. Other checks determine whether it belongs to the placement preview.
+- **Text.** Optical character recognition (OCR) estimates letters from pixels. [Reader.line](../aa_cli/vision/reading.py) reads a known rectangle and can return an empty string when confidence is low. `reader(frame)` searches the image for text and returns `Word` objects. The reader reverses RGB to the blue-first order the recognition model expects.
+- **Local positions.** A word at the center of a 200-pixel crop starting at X = 300 belongs at X = 400 in the full image. `region_words` maps centers back into full-frame fractions. Use that helper when a result from a smaller search area needs to drive an action.
+- **Terrain.** [detect_board](../aa_cli/vision/board.py) reduces an 800 × 600 view to a 104 × 78 grid for comparing regions. It uses opening arrows, the [minimap](../aa_cli/vision/minimap.py) and terrain evidence to find the enemy lane. It ranks nearby ground and hill sites. The [placement preview](../aa_cli/vision/preview.py) checks the proposed spot again with a unit selected.
+
+Moving the desktop window and moving the in-game camera are different events. For a window change, [driver.py](../aa_cli/desktop/driver.py) checks the physical rectangle and `Run.recover_window` can wait for it to settle. For a camera change, [pose.py](../aa_cli/vision/pose.py) compares terrain between frames. The observation code can translate saved points when there is enough evidence for one consistent shift. A covered field or a mismatched view calls for another check before those points are trusted.
+
+## Follow one placement into upgrades
+
+Suppose slot 2 already shows `1/4` and the worker tries to place a second copy. These objects answer different questions.
+
+| Object | What it describes | Lifetime |
+| --- | --- | --- |
+| [Card](../aa_cli/vision/field.py) | One hotbar slot, its position and a price that may be unreadable | One observation |
+| [Hud](../aa_cli/vision/field.py) | The on-screen display, including cash, cards and feedback | One observation |
+| [Unit](../aa_cli/gameplay/squad.py) | What kind of unit occupies this slot, based on available evidence | Updated as the team is read |
+| [Tower](../aa_cli/gameplay/squad.py) | One placed copy, including its map point and upgrade state | Tracked individually in this match |
+
+1. [identify_team](../aa_cli/gameplay/live.py) combines visible cards with [name and portrait hints](../aa_cli/gameplay/roster.py). The [plan](../aa_cli/config/plan.py) determines which slots still need copies. A placement limit chosen in the GUI can be lower than the game's limit.
+2. [place](../aa_cli/gameplay/placement.py) chooses a slot and a site. It inspects the preview and checks that a result screen or vote has not replaced the field. The [desktop driver](../aa_cli/desktop/driver.py) can check the target again after moving the pointer. A menu can change just from hovering.
+3. `confirm_attempt` looks for feedback. When a counter update arrives late, `unresolved_click` preserves the slot, point and earlier count. For this example, `reconcile_click` can attribute `2/4` to the outstanding click. A jump to `3/4` does not identify which copy belongs at that point. See [the placement evidence tests](../tests/gameplay/test_receipts.py).
+4. `record_tower` adds a confirmed copy to the manager. A blocked spot can be postponed for another attempt. A postponed slot remains eligible even after other slots start upgrading. The game reporting a cap, a user setting a lower target and the worker running out of good sites are separate outcomes.
+5. In visual play, [direct.manage](../aa_cli/gameplay/direct.py) reopens each tower at its own point. That is why two copies of the same unit can have different Max flags. The plan can prioritize income units and leave supports for last. [The final audit](../aa_cli/gameplay/audit.py) can request another pass if the overview disagrees. `RESUME` keeps confirmed Max flags after a new placement. `RECHECK` clears them for another inspection.
+
+### What can interrupt a click?
+
+| Signal or event | Response | Code to read |
+| --- | --- | --- |
+| `HudPending` | Wait for a usable view of the controls or cards and read again. | [field.py](../aa_cli/vision/field.py) |
+| `BallotInterrupted` | A Summer vote interrupted the preview. Handle the vote and get a new preview before placing. | [observation.py](../aa_cli/gameplay/observation.py), [summer.py](../aa_cli/modes/summer.py) |
+| Support switch due | Reserve the mouse between actions and inspect the right tower. | [commander.py](../aa_cli/gameplay/commander.py) |
+| `WindowChanged` | Suspend input. During navigation, reacquire the window and discard stale readings. | [driver.py](../aa_cli/desktop/driver.py), [live.py](../aa_cli/gameplay/live.py) |
+| `MatchOver` | Leave the gameplay loop, even partway through a placement. Let the selected route handle results. | [screen recognition](../aa_cli/vision/results.py), [results actions](../aa_cli/navigation/results.py) |
+
+Commander and Windsong use separate groups of four confirmed towers. [SupportSchedule](../aa_cli/gameplay/commander.py) gives the groups turns on the same worker. The first activation sets a start time on a monotonic clock, which measures elapsed time independently of the wall clock. Each later deadline is `started + offsets[index]`. Taking a little longer on one activation does not move the following deadlines. The reset path checks the switches and waits for the cooldown before a restart.
+
+## Follow a recording back through the code
+
+[RecordDesktop](../aa_cli/storage/recording.py) wraps the live driver. It remembers selected frames and the calls made between them. The recording retains a bounded opening and recent events plus selected evidence. It can have gaps. Saving builds a ZIP with `run.json` and lossless PNG images. [atomic_writer](../aa_cli/storage/files.py) publishes the complete file after the ZIP closes.
+
+[Playback](../aa_cli/offline/replay.py) answers driver calls from that archive. It checks the order and arguments of actions. If a decision diverges, a later frame may belong to a different screen, so playback reports the mismatch. It never falls back to live input. The [simulator](../aa_cli/offline/simulation.py) is a separate tool that generates a small example match without a recording.
+
+The default user directory is `%LOCALAPPDATA%\AA-CLI`. The `--data-dir` option can isolate settings and evidence for testing.
+
+| Location | Contents |
+| --- | --- |
+| `config.toml`, `gui-priorities.json` | Settings and the last saved GUI plan |
+| `knowledge.sqlite3`, `matches.jsonl` | Local observations and one summary per recorded history entry |
+| `aa.log`, `captures/` | Log messages and diagnostic images with matching JSON details |
+| Project `reports/` | Local recordings and optional live-test previews when using the Windows launchers |
+
+Keep private captures, settings and recordings out of commits. A screenshot may contain player names and chat. Shared tests use generated images and [test helpers](../tests/support). Tests for private captures skip when those files are absent.
+
+## Where to make a change
+
+The [source folders](../aa_cli) group related decisions. The [test folders](../tests) mirror them. Start with the smallest part that owns the behavior.
+
+| Change | Start here | Example of the boundary |
+| --- | --- | --- |
+| New command or option | [config](../aa_cli/config), [gui](../aa_cli/gui) | Define the syntax once. The form builds a command and the shell validates it. |
+| Window sizing or input | [desktop](../aa_cli/desktop) | Map a relative point to the measured client just before input. |
+| Reading a new control | [vision](../aa_cli/vision) | Return the observation or an unknown result. Let a caller decide whether to act. |
+| Lobby or results navigation | [navigation](../aa_cli/navigation) | Check the current screen before advancing to another one. |
+| Placement, upgrades or support | [gameplay](../aa_cli/gameplay) | Keep one tower per confirmed copy and reuse the live worker. |
+| Mode-specific behavior | [modes](../aa_cli/modes) | Dungeon separates [route choices](../aa_cli/modes/dungeon/rooms.py), [shop purchases](../aa_cli/modes/dungeon/shop.py), [rewards](../aa_cli/modes/dungeon/rewards.py) and [keys](../aa_cli/modes/dungeon/keys.py). Its [run loop](../aa_cli/modes/dungeon/run.py) returns to shared field play for combat. |
+| File formats and replay | [storage](../aa_cli/storage), [offline](../aa_cli/offline) | Keep writing, reading and replay checks consistent. Cover old recordings with a test. |
+
+### Updating a script that used the older flat source tree
+
+The Windows launchers and the `aa-cli` entry point are unchanged. A script that imports internal Python names needs the new path. Examples from before 0.47 follow.
+
+| Earlier import location | Current location |
+| --- | --- |
+| `aa_cli.gui`, `aa_cli.gui_model`, `aa_cli.run_ui` | `aa_cli.gui.app`, `aa_cli.gui.model`, `aa_cli.gui.run_form` |
+| `aa_cli.live` | `aa_cli.gameplay.live.Run` and `aa_cli.gameplay.session.Live` |
+| `aa_cli.desktop`, `aa_cli.viewport`, `aa_cli.dock` | `aa_cli.desktop.driver`, `aa_cli.desktop.viewport`, `aa_cli.desktop.dock` |
+| `aa_cli.journey` | `aa_cli.navigation.journey` for entry, `aa_cli.navigation.results` for reward and replay actions |
+| `aa_cli.placement` | `aa_cli.offline.placement` for the simulator. Live placement now lives in `aa_cli.gameplay.placement`. |
+| `aa_cli.dungeon`, `aa_cli.dungeon_keys` | `aa_cli.modes.dungeon.run`, `aa_cli.modes.dungeon.keys` |
+| `aa_cli.recording` | `aa_cli.storage.recording` for recording, `aa_cli.offline.replay` for playback |
+| `aa_cli.vision` image templates | `aa_cli.vision.templates` |
+
+See [Development](../README.md#development) for the full test command and the optional Windows docking check.

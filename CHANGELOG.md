@@ -4,8 +4,13 @@
 
 - Keep the Summer party setting visible when changing between Once, Repeat and Record. Show whether the first match uses Find Match.
 - Detect the larger settings icon seen at 150% scaling. Check independent field controls before handling lobby prompts on multiplayer entry.
-- Group the source by responsibility. Windows launchers, terminal commands, and local profile paths stay the same. Scripts that imported internal modules must use the new paths in the [README](README.md#development).
+- Group the source by responsibility. Windows launchers, terminal commands, and local profile paths stay the same. Scripts that imported internal modules must use the new paths in the [code walkthrough](docs/architecture.md#updating-a-script-that-used-the-older-flat-source-tree).
 - Read the package version from `aa_cli/__init__.py` for installation, the terminal, and the GUI.
+- Share command parsing between the GUI and terminal. Keep multi-word stage names intact and handle party and wave options consistently.
+- Separate navigation, placement verification, upgrades and Dungeon shop purchases into focused modules. Reuse coordinate conversion, text reading, priority rules and file handling.
+- Record and replay additional movement and interaction actions. Check the expected action and image before proceeding through a recording.
+- Publish complete previews, recordings and settings through one file writer. A failed save leaves the previous file intact.
+- Organize tests alongside the same source areas. Add offline examples and explain how observations lead to actions, including how a delayed counter can confirm a placement.
 
 ## 0.46.0rc8
 
