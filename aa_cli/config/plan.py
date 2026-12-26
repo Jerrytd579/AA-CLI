@@ -80,6 +80,21 @@ class Plan:
     rooms: tuple = ROOM_ORDER
     cards: tuple = CARD_ORDER
 
+    @classmethod
+    def from_commands(cls, commands):
+        """Rebuild a saved plan from a GUI profile or a recorded match."""
+        # commands() emits at most one entry each for placement, upgrades,
+        # two priority toggles, Dungeon rooms and Summer cards. Earlier
+        # recordings may only have the first two or no saved preferences.
+        if not isinstance(commands, list) or len(commands) > 6:
+            raise ValueError("Invalid saved plan. Expected up to six commands.")
+        plan = cls()
+        for args in commands:
+            if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+                raise ValueError("Invalid saved plan. Each command must be a list of words.")
+            plan = plan.edit(args)
+        return plan
+
     def edit(self, args):
         """Validate one command and return a replacement so active matches keep their
         settings.

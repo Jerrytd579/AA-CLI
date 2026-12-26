@@ -160,24 +160,17 @@ def load_priorities(path):
 
 
 def parse_priorities(data):
-    """Check the document shape, then let Plan.edit validate each stored command."""
+    """Check the GUI labels and let the shared plan reader validate priorities."""
     if not isinstance(data, dict):
         raise ValueError("Invalid priority settings.")
-    commands, labels = data.get("plan"), data.get("labels")
+    labels = data.get("labels")
     if not (
         isinstance(labels, list)
         and len(labels) == 6
         and all(isinstance(v, str) and len(v) <= 40 for v in labels)
-        and isinstance(commands, list)
-        and len(commands) <= 6
     ):
         raise ValueError("Invalid priority settings.")
-    plan = Plan()
-    for args in commands:
-        if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
-            raise ValueError("Invalid slot priority.")
-        plan = plan.edit(args)
-    return plan, labels
+    return Plan.from_commands(data.get("plan")), labels
 
 
 def save_priorities(path, plan, labels):

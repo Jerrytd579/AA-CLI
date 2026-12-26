@@ -11,6 +11,7 @@ import threading
 from zipfile import BadZipFile, ZipFile
 
 from aa_cli.config.fixed import SIZE
+from aa_cli.config.plan import Plan
 from aa_cli.storage.recording import RecordedActions, event_args, read_frame, read_manifest, walk_args
 
 
@@ -183,18 +184,15 @@ def replay(path, settings, reader=None):
                         dict(meta, events=after, offset=at - 1, resume_joined=bool(meta["joined"])),
                     )
                 )
+            # The opening and field checkpoint belong to the same match.
+            # Validate their shared, immutable plan before loading the OCR model.
+            plan = Plan.from_commands(meta.get("plan", []))
             engine = reader if reader is not None else Reader()
             reports = [f"Original result | {result}"]
             for title, section in parts:
                 backend = Playback(archive, section)
                 run = Run(settings, meta["level"], threading.Event())
-                commands = meta.get("plan", [])
-                if not isinstance(commands, list) or len(commands) > 2:
-                    raise ValueError("Invalid recording plan")
-                for args in commands:
-                    if not isinstance(args, list) or not all(isinstance(s, str) for s in args):
-                        raise ValueError("Invalid recording plan arguments")
-                    run.plan = run.plan.edit(args)
+                run.plan = plan
                 run.placements_only = meta.get("placements_only") is True
                 # Replace both the delay and the time source. A five-second wait advances
                 # the recorded clock without blocking the person inspecting the file.

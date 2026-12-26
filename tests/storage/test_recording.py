@@ -11,6 +11,7 @@ from zipfile import ZipFile
 from PIL import Image, ImageDraw
 
 from aa_cli.config.commands import words
+from aa_cli.config.plan import Plan
 from aa_cli.config.settings import Settings
 from aa_cli.gameplay.live import Run
 from aa_cli.offline.replay import Playback, ReplayEnd, replay
@@ -172,6 +173,35 @@ class ReplayTests(unittest.TestCase):
             text = replay(path, self.settings, Lines())
         self.assertIn("1 frames", text)
         self.assertIn("Difference at event 2", text)
+
+    def test_replay_restores_every_priority_the_gui_can_save(self):
+        # A profile can change all six groups. A short recording still needs
+        # the full plan to reproduce why the next unit or room was chosen.
+        for args in (
+            ["place", "3:1", "1"],
+            ["upgrade", "--focus", "1", "3"],
+            ["economy-first", "off"],
+            ["supports-last", "off"],
+            ["rooms", "shop", "rarechest"],
+            ["cards", "speed", "pearls"],
+        ):
+            self.run.plan = self.run.plan.edit(args)
+        self.assertEqual(len(self.run.plan.commands()), 6)
+        self.source.capture()
+        path = self.tape.save("Stopped")
+        with patch.object(Run, "run", autospec=True, return_value="Stopped") as start:
+            replay(path, self.settings, Lines())
+        restored = start.call_args.args[0]
+        self.assertEqual(restored.plan, self.run.plan)
+        self.assertIsInstance(start.call_args.kwargs["offline"], Playback)
+
+    def test_saved_plan_reader_accepts_old_commands_and_rejects_malformed_data(self):
+        self.assertEqual(Plan.from_commands([]), Plan())
+        commands = [["place", "1:2"], ["upgrade", "1"]]
+        self.assertEqual(Plan.from_commands(commands).commands(), commands)
+        for invalid in (None, "place", ["place"], [["place", 1]], [["place", "8"]], [["reset"]] * 7):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                Plan.from_commands(invalid)
 
     def test_long_fade_leaves_room_for_separate_field_replay(self):
         black = Image.new("RGB", (800, 600))
