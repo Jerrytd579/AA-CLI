@@ -29,6 +29,22 @@ def purpose(text):
     return "start" if key in START else "skip" if key in SKIP else None
 
 
+def button_padding(frame, sides, y):
+    """Check green on both sides of the left label and red around the right one.
+
+    Callers must identify the specific prompt first. Other actions can
+    share these colors. The pointer can cover the words between samples.
+    """
+    for x in sides:
+        r, g, b = frame.getpixel((x, y))[:3]
+        if x < 400:
+            if not (g > 156 and r < 115 and b < 130):
+                return False
+        elif not (r > 151 and g < 110 and b < 118):
+            return False
+    return True
+
+
 def pair(frame):
     """Locate the two solid buttons, excluding the small text cutouts."""
     if not is_reference_frame(frame):
@@ -38,14 +54,7 @@ def pair(frame):
     # labels. Check the edges too, so a sliding prompt uses the fallback.
     def settled(y):
         """Check both sides of the green and red buttons at a given height."""
-        for x in (317, 383, 416, 478):
-            r, g, b = frame.getpixel((x, y))[:3]
-            if x < 400:
-                if not (g > 156 and r < 115 and b < 130):
-                    return False
-            elif not (r > 151 and g < 110 and b < 118):
-                return False
-        return True
+        return button_padding(frame, (317, 383, 416, 478), y)
 
     if settled(98) and settled(110) and not settled(90) and not settled(118):
         return VOTE_YES

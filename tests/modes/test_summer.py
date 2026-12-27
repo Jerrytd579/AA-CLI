@@ -230,6 +230,104 @@ class SummerCards(unittest.TestCase):
             [c.args[0] for c in run.desktop.confirmed_click.call_args_list], [CLOSE, (578 / 800, 0.59)]
         )
 
+    def test_bulby_hiding_the_first_offer_gets_a_second_close_before_voting(self):
+        from unittest.mock import Mock
+
+        from aa_cli.gameplay.direct import CLOSE, panel, selected_panel
+        from aa_cli.modes.summer import CONFIRM_VOTE, vote
+
+        clear = self.ballot("boss")
+        covered = clear.copy()
+        with gameplay_image(FIXTURES / "summer-bulby.png") as unit:
+            covered.paste(unit.crop((0, 180, 296, 411)), (0, 180))
+        # A targeting arrow can hide the red X. This can justify clearing
+        # the panel but must never qualify the unit for an upgrade.
+        covered.paste("black", (261, 213, 295, 241))
+        self.assertFalse(panel(covered))
+        self.assertTrue(selected_panel(covered))
+        selected = self.ballot("boss-selected")
+        blank = Image.new("RGB", clear.size)
+        run = Mock(reader=self.reader, plan=Plan(), preview_base=None)
+        run.clock.return_value = 0
+        run.desktop.capture.side_effect = [covered, covered, clear, clear, selected, blank, blank]
+        hovers = iter([covered, covered, clear, selected])
+
+        def click(point, verify, **kwargs):
+            if point == CLOSE:
+                self.assertFalse(verify(clear))
+            return verify(next(hovers))
+
+        run.desktop.confirmed_click.side_effect = click
+        self.assertTrue(vote(run, covered))
+        points = [c.args[0] for c in run.desktop.confirmed_click.call_args_list]
+        self.assertEqual(points, [CLOSE, (271 / 800, 230 / 600), (222 / 800, 0.59), CONFIRM_VOTE])
+
+    def test_unresponsive_panel_leaves_two_usable_offers(self):
+        from unittest.mock import Mock
+
+        from aa_cli.modes.summer import timer_visible, vote
+
+        covered = self.ballot("zombie")
+        self.assertTrue(timer_visible(covered))
+        blank = Image.new("RGB", covered.size)
+        run = Mock(reader=self.reader, plan=Plan(), preview_base=None)
+        run.clock.return_value = 0
+        run.desktop.capture.side_effect = [covered] * 5 + [blank] * 3
+        run.desktop.confirmed_click.side_effect = lambda pt, verify, **kw: verify(covered)
+        self.assertTrue(vote(run, covered))
+        points = [c.args[0] for c in run.desktop.confirmed_click.call_args_list]
+        self.assertEqual(len(points), 3)
+        self.assertEqual(points[-1], (400 / 800, 0.59))
+
+    def test_vote_button_padding_is_bound_to_a_summer_prompt(self):
+        from unittest.mock import Mock
+
+        from aa_cli.modes.summer import CONFIRM_VOTE, timer_visible, vote_ready
+
+        frame = Image.new("RGB", (800, 600))
+        frame.paste((65, 220, 0), (281, 483, 397, 511))
+        frame.paste((220, 0, 0), (412, 483, 528, 511))
+        reader = Mock()
+        self.assertFalse(vote_ready(frame, reader))
+        # Black countdown, white heading, then three settled counters.
+        frame.paste("white", (330, 156, 450, 164))
+        for x in (222, 400, 578):
+            frame.paste("white", (x - 3, 418, x + 3, 431))
+        self.assertTrue(timer_visible(frame))
+        self.assertTrue(vote_ready(frame, reader))
+        self.assertTrue(285 < CONFIRM_VOTE[0] * 800 < 303 and 488 < CONFIRM_VOTE[1] * 600 < 507)
+        frame.paste("black", (412, 483, 528, 511))
+        self.assertFalse(vote_ready(frame, reader))
+        reader.line.assert_not_called()
+
+    def test_vote_retries_only_if_confirmation_persists(self):
+        from unittest.mock import Mock
+
+        from aa_cli.modes.summer import CONFIRM_VOTE, vote, vote_ready
+
+        clear, selected = self.ballot("boss"), self.ballot("boss-selected")
+        self.assertFalse(vote_ready(clear, self.reader))
+        # Block both words as if the hand cursor or a game effect covers
+        # them. The paired edges are sufficient only on the ballot.
+        selected.paste("black", (314, 484, 366, 510))
+        selected.paste("black", (434, 484, 509, 510))
+        self.assertTrue(vote_ready(selected, self.reader))
+        missing_cancel = selected.copy()
+        missing_cancel.paste("black", (410, 480, 530, 514))
+        self.assertFalse(vote_ready(missing_cancel, self.reader))
+        blank = Image.new("RGB", clear.size)
+        for frames, expected in [(1, 1), (2, 1), (4, 2)]:
+            with self.subTest(frames=frames):
+                run = Mock(reader=self.reader, plan=Plan(), preview_base=None)
+                run.clock.return_value = 0
+                run.desktop.capture.side_effect = [selected] * frames + [blank, blank]
+                run.desktop.confirmed_click.side_effect = lambda pt, check: check(
+                    selected if pt == CONFIRM_VOTE else clear
+                )
+                self.assertTrue(vote(run, clear))
+                points = [c.args[0] for c in run.desktop.confirmed_click.call_args_list]
+                self.assertEqual(points, [(222 / 800, 0.59)] + [CONFIRM_VOTE] * expected)
+
     def test_boss_bar_and_cosmic_override(self):
         rows = offers(self.ballot("boss"), self.reader)
         self.assertEqual(pick(rows)[:3], ("regen", 30, 222))
@@ -263,7 +361,8 @@ class SummerCards(unittest.TestCase):
         self.assertTrue(vote(run, ghost))
         run.desktop.deselect.assert_called_once()
         self.assertEqual(run.desktop.confirmed_click.call_count, 1)
-        self.assertIn("Enemy Speed (+30% pearls)", run.note.call_args.args[0])
+        run.note.assert_any_call("Summer | selected Enemy Speed (+30% pearls)")
+        run.note.assert_called_with("Summer | no Vote press before ballot closed")
 
     def test_upgrade_burst_yields_to_fading_ballot(self):
         from collections import Counter

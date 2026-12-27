@@ -18,7 +18,7 @@ from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.config.plan import Plan
 from aa_cli.storage.recording import read_frame, read_manifest
 from aa_cli.vision.reading import read_key
-from aa_cli.vision.signals import tower_close_visible
+from aa_cli.vision.signals import tower_close_visible, tower_footer
 from aa_cli.vision.text import key
 
 from .commander import auto_state, enable, switch_offset, switch_state
@@ -72,19 +72,13 @@ def panel(f):
     if f.size != SIZE:
         return False
 
-    # Independent close badge, Sell and targeting landmarks.
-    def colors(box):
-        """Split a rectangle into red, green and blue arrays for the panel checks."""
-        return np.moveaxis(np.asarray(f.crop(box).convert("RGB")), 2, 0)
+    r, g, b = np.moveaxis(np.asarray(f.crop((264, 214, 293, 240)).convert("RGB")), 2, 0)
+    return bool(((r > 145) & (g < 114) & (b < 140)).sum() >= 145 and tower_footer(f))
 
-    r, g, b = colors((264, 214, 293, 240))
-    if ((r > 145) & (g < 114) & (b < 140)).sum() < 145:
-        return False
-    r, g, b = colors((80, 379, 135, 400))
-    if ((r > 166) & (g < 130) & (b < 138)).sum() < 150:
-        return False
-    r, g, b = colors((16, 379, 75, 400))
-    return bool(((r < 130) & (g > 155) & (b > 155)).sum() > 170)
+
+def selected_panel(frame):
+    """Decide whether the fixed X is safe to use, even on a partly covered panel."""
+    return panel(frame) or tower_close_visible(frame)
 
 
 def upgrade_ready(f):
@@ -165,7 +159,7 @@ def select_panel(run, tower, *, spending=False):
             tower.selected_probe = (dx, dy)
             tower.upgrade_probe = (probes.index((dx, dy)) + 1) % len(probes)
         point = (x + dx / 800, y + dy / 600)
-        if spending and getattr(run, "level", None) == "Summer Hunt":
+        if getattr(run, "level", None) == "Summer Hunt":
             if not d.confirmed_click(point, lambda f: not summer_timer(run, f), settle=0.018):
                 service_ballot(run, d.capture())
                 return None
@@ -185,7 +179,10 @@ def select_panel(run, tower, *, spending=False):
                 tower.ability_probe = probes.index((dx, dy))
             return f
         if tower_close_visible(f):
-            raise ValueError("Unrecognized tower panel. Upgrade withheld.")
+            # A covered X is enough evidence to dismiss the panel, never
+            # enough evidence to upgrade. Keep the saved point for later.
+            close_selected(run, f)
+            return None
         run.observe()
     run.note(f"Slot {slot} | saved tower not visible, retrying later")
     return None
@@ -498,19 +495,26 @@ def upgrade(run, tower, *, retry_summon=True):
 
 
 def close_selected(run, frame):
-    """Dismiss only a visible tower panel and allow its animation to settle."""
-    for _ in range(2):
-        visible = panel(frame)
+    """Try both sides of the X. Return control to the field if one click missed.
+
+    A fresh frame must still show the selection, since the same screen
+    location falls inside a Summer card once the panel disappears.
+    """
+    for point in (CLOSE, normalized((271, 230))):
+        visible = selected_panel(frame)
         if visible:
-            run.desktop.confirmed_click(CLOSE, panel, settle=0.04)
+            run.desktop.confirmed_click(point, selected_panel, settle=0.04)
         # Give an animating panel the full 230 ms before another click.
         for delay in (0.16, 0.07) if visible else (0,):
             if delay:
                 run.wait(delay)
             run.frame = frame = run.desktop.capture()
-            if not panel(frame) and not tower_close_visible(frame):
-                return
-    raise ValueError("Tower panel stayed open after close.")
+            if not selected_panel(frame):
+                return True
+    # Let the next observation handle results or an expiring ballot.
+    # Do not click elsewhere on the field through a lingering selection.
+    run.note("Unit panel still visible. Rechecking before the next action")
+    return False
 
 
 def manage(run):

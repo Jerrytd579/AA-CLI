@@ -13,6 +13,7 @@ from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.config.plan import CARD_NAMES, CARD_ORDER
 from aa_cli.desktop.control import active_time
 from aa_cli.navigation.party import solo_vote
+from aa_cli.vision.ballot import button_padding
 from aa_cli.vision.field import MatchOver
 from aa_cli.vision.reading import read_key
 from aa_cli.vision.text import key
@@ -28,10 +29,18 @@ def host(f, r):
 
 
 CENTERS = (222, 400, 578)
+# Stay left of the text and the color samples used to verify Vote.
+CONFIRM_VOTE = normalized((295, 497))
+
+
+def bright_heading(frame):
+    """Check for enough white lettering above the three cards to read a heading."""
+    crop = np.asarray(frame.crop((318, 151, 482, 178)).convert("RGB"))
+    return (crop.min(2) > 225).sum() >= 140
 
 
 def timer_visible(frame):
-    """Fast interrupt signal only. Voting still requires the ballot and three cards."""
+    """Fast interrupt signal only. Voting still requires the ballot and readable offers."""
     if frame.size != SIZE:
         return False
     # The horizontal countdown has a black outline even at zero. Its fill
@@ -47,9 +56,13 @@ def timer_visible(frame):
     red, green, blue = bar[4].T
     filled = (red < 88) & (green > 120) & (green < 190) & (blue > 185)
     empty = (bar[4].min(axis=1) >= 10) & (bar[4].max(axis=1) < 45)
-    # A uniformly dark loading screen is not an empty countdown.
+    if (filled | empty).mean() >= 0.94 and (filled.any() or edges.mean(axis=1).min() + 5 < blue.mean()):
+        return True
+    # Some countdowns start with a completely black bar. The center
+    # and right counters and bright heading distinguish it from a fade
+    # even when a unit covers the left card. A vote still needs prompt().
     return bool(
-        (filled | empty).mean() >= 0.94 and (filled.any() or edges.mean(axis=1).min() + 5 < blue.mean())
+        (bar[4].max(axis=1) < 45).mean() > 0.94 and settled(frame, CENTERS[1:]) and bright_heading(frame)
     )
 
 
@@ -62,9 +75,8 @@ def vote_caption(frame, r):
 
 def prompt(frame, r):
     """Confirm an event vote using the dialog header and voting indicators."""
-    crop = np.asarray(frame.crop((318, 151, 482, 178)).convert("RGB"))
     timer = timer_visible(frame)
-    if (crop.min(2) > 225).sum() < 140:
+    if not bright_heading(frame):
         # The timer and caption arrive before the title finishes fading in.
         return timer and (settled(frame) or vote_caption(frame, r))
     # A boss bar directly above the title corrupts the larger OCR crop.
@@ -95,9 +107,9 @@ def counter_height(frame, x):
     return None
 
 
-def settled(frame):
-    """Require all three cards to finish appearing before comparing their rewards."""
-    return all(counter_height(frame, x) for x in CENTERS)
+def settled(frame, centers=CENTERS):
+    """Wait for the counters underneath the cards we can actually inspect."""
+    return all(counter_height(frame, x) for x in centers)
 
 
 def category(title):
@@ -145,10 +157,10 @@ def category(title):
     return "other"
 
 
-def offers(frame, r):
+def offers(frame, r, centers=CENTERS):
     """Read each card into a category, pearl bonus, horizontal center and original title."""
     rows = []
-    for x in CENTERS:
+    for x in centers:
         # During a hover the artwork can grow. Read this card's own counter position
         # instead of assuming that all three titles have the same height.
         small = counter_height(frame, x) == 407
@@ -189,16 +201,29 @@ def pick(rows, order=CARD_ORDER):
     return min((row for row in rows if row[1] or row[0] != "other"), key=rank, default=None)
 
 
+def vote_ready(frame, reader):
+    """Require an active Summer ballot and its specific two-button confirmation.
+
+    The action appears only after picking a card. Checking solid padding
+    in two rows survives the hand cursor obscuring the word Vote. Neither
+    a green patch alone nor the wave-start prompt can authorize this click.
+    """
+    sides = (310, 375, 424, 512)
+    return (
+        frame.size == SIZE
+        and button_padding(frame, sides, 490)
+        and button_padding(frame, sides, 499)
+        and prompt(frame, reader)
+    )
+
+
 def vote(run, frame):
     """Service the whole ballot on the gameplay worker, then reacquire the field."""
     r, d = run.reader, run.desktop
     if not prompt(frame, r):
         return False
-    from aa_cli.gameplay.direct import close_selected, panel
+    from aa_cli.gameplay.direct import close_selected, selected_panel
 
-    if panel(frame):
-        close_selected(run, frame)
-        frame = d.capture()
     preview = getattr(run, "preview_base", None) is not None
     if preview:
         d.deselect()
@@ -210,46 +235,69 @@ def vote(run, frame):
         frame = d.capture()
     order = run.plan.cards
     sent = False
-    confirmed = False
+    attempted_close = False
+    presses = lingering = 0
+    last_offer = frame
+    recording = getattr(run, "recording", None)
     limit = active_time(run) + 17
     misses = 0
+
+    def ready(f):
+        """Check the original ballot again after moving onto the Vote button."""
+        return vote_ready(f, r)
+
+    def preferred(f):
+        """Rank just the readable cards. The left offer can reappear after a slow close."""
+        centers = CENTERS[1:] if selected_panel(f) else CENTERS
+        if settled(f, centers) and prompt(f, r):
+            return pick(offers(f, r, centers), order)
+        return None
+
     while active_time(run) < limit:
-        if panel(frame):
+        if not attempted_close and selected_panel(frame):
+            attempted_close = True
+            if recording is not None:
+                recording.remember("summer-panel", frame)
             close_selected(run, frame)
+            d.aim((0.51, 0.17))
             frame = d.capture()
-            continue
-        if not sent and settled(frame) and prompt(frame, r):
-            choice = pick(offers(frame, r), order)
+            if selected_panel(frame):
+                run.note("Summer | left card covered. Comparing the two unobstructed offers")
+        # Never rank a tower portrait as a card. If both close attempts
+        # missed, the center and right cards are still fully accessible.
+        if not sent:
+            last_offer = frame
+            choice = preferred(frame)
             if choice:
                 group, bonus, x, title = choice
 
                 def same(f):
-                    """Re-evaluate the chosen card on a fresh frame to catch changing offers."""
-                    if panel(f) or not settled(f) or not prompt(f, r):
-                        return False
-                    other = pick(offers(f, r), order)
+                    """Re-rank on hover, including the left card if the tower closed late."""
+                    other = preferred(f)
                     return other is not None and other[:3] == choice[:3]
 
                 sent = d.confirmed_click((x / 800, 0.59), same)
                 if sent:
                     label = CARD_NAMES[group] if group != "other" else title
                     run.note(f"Summer | selected {label} (+{bonus}% pearls)")
-                    run.wait(0.18)
-        if sent and not confirmed:
-
-            def ready(f):
-                """Require the confirmation dialog with both the vote and cancel controls."""
-                return (
-                    prompt(f, r)
-                    and read_key(r, f, (281, 480, 396, 514), 0.5) == "vote"
-                    and read_key(r, f, (409, 480, 521, 514), 0.5) == "cancel"
-                )
-
-            current = d.capture()
-            if ready(current):
-                confirmed = d.confirmed_click((0.422, 0.829), ready)
-                if confirmed:
+                    run.wait(0.12)
+                    frame = d.capture()
+                else:
+                    # A hover can shrink a card and shift the neighbors.
+                    d.aim((0.51, 0.17))
+        if sent and presses < 3:
+            if ready(frame):
+                lingering += 1
+                # Allow the accepted press to animate out. Only retry if
+                # both buttons remain for three consecutive observations.
+                if (not presses or lingering >= 3) and d.confirmed_click(CONFIRM_VOTE, ready):
+                    presses += 1
+                    lingering = 0
+                    if recording is not None:
+                        recording.remember("summer-vote", frame, presses=presses)
                     run.note("Summer | pressed Vote")
+            else:
+                lingering = 0
         run.wait(0.18)
         frame = d.capture()
         if prompt(frame, r):
@@ -257,10 +305,16 @@ def vote(run, frame):
         else:
             misses += 1
             if misses >= 2:
-                if not sent:
-                    run.note("Summer | no readable pick before ballot closed")
+                if not presses:
+                    if recording is not None:
+                        recording.remember("summer-missed", last_offer, selected=sent)
+                    reason = "no Vote press" if sent else "no readable pick"
+                    run.note(f"Summer | {reason} before ballot closed")
                 return True
-    raise ValueError("Summer ballot stayed open. Gameplay paused.")
+    # Re-enter through the regular observation loop so results take
+    # precedence even if the vote stayed on screen beyond its countdown.
+    run.note("Summer | ballot still visible. Rechecking the match")
+    return True
 
 
 def private(f, r):

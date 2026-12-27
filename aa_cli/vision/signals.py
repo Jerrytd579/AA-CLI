@@ -340,8 +340,22 @@ def red_counter(frame, slot):
     return bool(red.sum() >= 100 and red[:, :12].sum() >= 25 and red[:, -12:].sum() >= 25)
 
 
+def tower_footer(frame):
+    """Identify the red Sell or Unsellable button beside the cyan target selector."""
+    row = np.asarray(frame.crop((16, 379, 135, 400)).convert("RGB"))
+    r, g, b = np.moveaxis(row[:, 64:], 2, 0)
+    if ((r > 166) & (g < 130) & (b < 138)).sum() < 150:
+        return False
+    r, g, b = np.moveaxis(row[:, :59], 2, 0)
+    return bool(((r < 130) & (g > 155) & (b > 155)).sum() > 170)
+
+
 def tower_close_visible(frame):
-    """Fixed left unit panel on the normalized Greenie client."""
+    """Locate the left panel even when a hand or targeting arrow hides its X.
+
+    Only use this extra evidence for closing or avoiding a panel. Spending
+    and ability actions still require their original controls to be visible.
+    """
     if not is_reference_frame(frame):
         return False
     a = np.asarray(frame.crop((140, 215, 293, 340)).convert("RGB"))
@@ -353,17 +367,14 @@ def tower_close_visible(frame):
     gold = a[11:20, :115].astype(np.int16)
     gr, gg, gb = np.moveaxis(gold, 2, 0)
     border = ((gr > 170) & (gg > 170)) | ((gr > 145) & (gg > 95) & (gg > gb + 55))
-    # Red badge with four white arms, dark upgrade body and yellow border.
-    return bool(
-        ((r > 165) & (g < 105) & (b < 125)).sum() >= 145
-        and all(
-            sum(bool(white[12 + i * k, 12 + j * k]) for k in range(2, 8)) >= 3
-            for i in (-1, 1)
-            for j in (-1, 1)
-        )
-        and (a[35:115, 8:118].max(axis=2) < 105).mean() > 0.55
-        and border.any(axis=0).sum() > 65
+    if border.any(axis=0).sum() <= 65 or (a[35:115, 8:118].max(axis=2) < 105).mean() <= 0.55:
+        return False
+    # A dark card in a Summer vote can have a gold edge too. Require
+    # either the four arms on a red X or both independent footer buttons.
+    cross = ((r > 165) & (g < 105) & (b < 125)).sum() >= 145 and all(
+        sum(bool(white[12 + i * k, 12 + j * k]) for k in range(2, 8)) >= 3 for i in (-1, 1) for j in (-1, 1)
     )
+    return bool(cross or tower_footer(frame))
 
 
 def horizon_visible(frame):

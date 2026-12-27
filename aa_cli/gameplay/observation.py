@@ -312,14 +312,6 @@ class ObservationMixin:
                     if self.waiting_for_players(frame):
                         continue
                 self.check_match_end(frame)
-                # Tower actions use their own direct captures. On returning to
-                # the field loop dismiss any lingering selection before OCR.
-                if self.visual_mode and self.phase == "abilities" and self.preview_base is None:
-                    from .direct import close_selected, panel
-
-                    if panel(frame):
-                        close_selected(self, frame)
-                        continue
                 if self.level == "Summer Hunt" and self.phase in (
                     "setup",
                     "opening",
@@ -332,6 +324,14 @@ class ObservationMixin:
                     if vote(self, frame):
                         if self.preview_base is not None:
                             raise BallotInterrupted("Summer vote closed. Reselecting the unit")
+                        continue
+                # A timed vote gets the first opportunity to clear a tower.
+                # Otherwise a missed close can consume the entire ballot.
+                if self.visual_mode and self.phase == "abilities" and self.preview_base is None:
+                    from .direct import close_selected, selected_panel
+
+                    if selected_panel(frame):
+                        close_selected(self, frame)
                         continue
                 frame = self.clear_profile(frame)
                 if (
@@ -1017,14 +1017,12 @@ class ObservationMixin:
     def close_panel(self):
         """Close a selected tower and verify that its controls have gone away."""
         if self.visual_mode and self.phase == "abilities":
-            from .direct import CLOSE, panel
+            from .direct import close_selected, selected_panel
 
-            if panel(self.frame) and self.desktop.confirmed_click(CLOSE, panel, settle=0.04):
-                self.wait(0.23)
-                self.frame = self.desktop.capture()
-                if not panel(self.frame):
+            if selected_panel(self.frame):
+                if close_selected(self, self.frame):
                     self.last_hud.panel = False
-                    return
+                return
         self.desktop.deselect()
         badge = (
             self.visual_mode

@@ -520,7 +520,7 @@ class FieldChecks(unittest.TestCase):
         r.desktop.click.assert_called_once()
         self.assertEqual(
             [c.args[0] for c in r.desktop.confirmed_click.call_args_list],
-            [(222 / 800, 0.59), (0.422, 0.829)],
+            [(222 / 800, 0.59), (295 / 800, 497 / 600)],
         )
         self.assertIsNone(r.preview_base)
         self.assertEqual(r.pending_attempt, previous)
