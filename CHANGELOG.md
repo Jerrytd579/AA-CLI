@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.47.0rc3
+
+- Follow the visible green lane from either direction before voting. Measure progress by distance around bends and aim for 50%. Keep the same route through the walk, even when the white arrow moves across the heart.
+- Reconnect short gaps hidden by player icons, including gaps near the enemy entrance. Keep nearby sections of an already connected bend separate.
+- Adjust the next key hold to the observed travel speed. Shorten steps at corners, release early at the midpoint and recheck the route after a jump or Click to Move detour.
+- Preserve the measured minimap percentage in the GUI and match history when a separate field check reports the distance to the road.
+
 ## 0.47.0rc2
 
 - Show the sampled Summer Hunt wave in the GUI and local match history. Use readable upgrade panel titles to fill missing unit labels without changing team priorities.

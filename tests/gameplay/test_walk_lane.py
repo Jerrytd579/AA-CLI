@@ -6,7 +6,50 @@ from aa_cli.vision.board import walk_target
 from tests.support.files import FIXTURES, REPORTS, gameplay_image
 
 
+def minimap_view(name):
+    """Place a small saved gameplay crop in the usual bottom right corner."""
+    from PIL import Image
+
+    frame = Image.new("RGB", (800, 600))
+    with gameplay_image(FIXTURES / f"lane-{name}.png") as crop:
+        frame.paste(crop, (640, 440))
+    return frame
+
+
 class LaneWalkTests(TestCase):
+    def test_navy_bay_stable_route_across_a_break_near_the_entrance(self):
+        from aa_cli.vision.minimap import approach
+
+        start = approach(minimap_view("navy-open"))
+        previous_stop = minimap_view("navy-stop")
+        live = approach(previous_stop, reference=start)
+        self.assertIs(live.trace, start.trace)
+        self.assertAlmostEqual(start.progress, 0.87, delta=0.025)
+        self.assertAlmostEqual(live.progress, 0.59, delta=0.02)
+        self.assertAlmostEqual(live.progress, approach(previous_stop).progress, delta=0.015)
+        self.assertIsNotNone(live.target)
+        self.assertLess(live.target[0], 0.5)
+
+    def test_saved_openings_choose_the_middle_of_the_route(self):
+        from aa_cli.vision.minimap import approach
+
+        # The labels are reference points read from the 160 × 160 crops.
+        # Only these tests know map names. The walker sees just the pixels.
+        for name, middle in (
+            ("magic-party", (93, 96)),
+            ("sand", (76, 72)),
+            ("shibuya", (60, 62)),
+            ("hills", (76, 66)),
+            ("walled", (81, 72)),
+        ):
+            with self.subTest(name=name):
+                step = approach(minimap_view(name))
+                road = step.trace.points
+                x, y = road[len(road) // 2] + 15
+                self.assertAlmostEqual(x, middle[0], delta=4)
+                self.assertAlmostEqual(y, middle[1], delta=4)
+                self.assertEqual(step.centered, name == "walled")
+
     def test_vertical_steps_avoid_hud(self):
         for row in (5, 72):
             x, y = walk_target({(52, row)}, (104, 78))
@@ -66,14 +109,10 @@ class LaneWalkTests(TestCase):
         self.assertIsNone(walk_target(lane | {(x, 39) for x in range(23, 52)}, (104, 78)))
 
     def test_minimap_base_needs_a_walk_even_when_on_the_road(self):
-        from PIL import Image
-
         from aa_cli.vision.minimap import approach
 
         for name in ("ant", "snow"):
-            frame = Image.new("RGB", (800, 600))
-            with gameplay_image(FIXTURES / f"lane-{name}.png") as crop:
-                frame.paste(crop, (640, 440))
+            frame = minimap_view(name)
             step = approach(frame)
             self.assertLess(step.progress, 0.05)
             x, y = step.target
@@ -83,25 +122,18 @@ class LaneWalkTests(TestCase):
             self.assertIsNone(approach(frame))
 
     def test_walk_past_heart_without_reusing_position(self):
-        from PIL import Image
-
         from aa_cli.vision.minimap import approach
 
-        def view(name):
-            frame = Image.new("RGB", (800, 600))
-            with gameplay_image(FIXTURES / f"lane-{name}.png") as crop:
-                frame.paste(crop, (640, 440))
-            return frame
-
-        start, crossing = view("ant"), view("crossing")
+        start, crossing = minimap_view("ant"), minimap_view("crossing")
         self.assertIsNone(approach(crossing))
         live = approach(crossing, reference=start)
         self.assertNotEqual(live.marker, approach(start).marker)
         self.assertIsNotNone(live.target)
-        self.assertIsNone(approach(crossing, reference=view("snow")))
-        bend = approach(view("bend"), reference=start)
+        self.assertIsNone(approach(crossing, reference=minimap_view("snow")))
+        bend = approach(minimap_view("bend"), reference=start)
         self.assertAlmostEqual(bend.progress, 0.31, delta=0.02)
-        self.assertIsNone(bend.target)
+        self.assertIsNotNone(bend.target)
+        self.assertFalse(bend.centered)
 
     def test_ant_kingdom_dark_battle_does_not_trigger_camera_stop(self):
         from types import SimpleNamespace
@@ -133,16 +165,20 @@ class LaneWalkTests(TestCase):
         run.covered_view.return_value = False
         run.desktop.capture.return_value = clear
         run.walk_to_road.return_value = clear
-        start = Approach(0, (0.5, 0.2667), (133, 75), 8.5)
-        end = Approach(0.37, None, (99, 76), 3)
+        start = Approach(0, (0.5, 0.2667), (133, 75), 8.5, 15)
+        after_detour = Approach(0.37, (0.35, 0.5), (99, 76), 3, 14)
+        end = Approach(0.50, None, (85, 76), 2)
         with (
             patch("aa_cli.gameplay.positioning.pair", return_value=True),
-            patch("aa_cli.gameplay.positioning.map_approach", side_effect=[start, start, end]),
+            patch(
+                "aa_cli.gameplay.positioning.map_approach", side_effect=[start, start, after_detour, end]
+            ),
         ):
             self.assertIs(Run.follow_minimap(run, clear, start), clear)
         run.desktop.jump.assert_called_once()
         run.walk_to_road.assert_called_once_with(clear, start.target, None)
-        self.assertIn("37%", run.lane_summary)
+        self.assertEqual(run.desktop.walk.call_args.args[0], "A")
+        self.assertIn("50.0%", run.lane_summary)
 
     def test_back_out_of_tree_before_vote(self):
         from unittest.mock import Mock, patch
@@ -162,7 +198,7 @@ class LaneWalkTests(TestCase):
         run = Mock(covered_view=Run.covered_view, early_route=None)
         run.clock.return_value = 0
         run.desktop.capture.side_effect = [tree, tree, clear]
-        step = Approach(0.28, (0.30, 0.50), (100, 85))
+        step = Approach(0.28, (0.30, 0.50), (100, 85), stride=4.8)
         with patch("aa_cli.gameplay.positioning.pair", return_value=True):
             self.assertIs(Run.follow_minimap(run, clear, step), clear)
         self.assertEqual([c.args for c in run.desktop.walk.call_args_list], [("A", 0.4), ("D", 0.4)])
@@ -188,10 +224,16 @@ class LaneWalkTests(TestCase):
         run = Mock(covered_view=Run.covered_view, early_route=None)
         run.clock.return_value = 0
         second = view("canopy2", "tree")
-        run.desktop.capture.side_effect = [tree, tree, second, second, end]
-        with patch("aa_cli.gameplay.positioning.pair", return_value=True):
-            self.assertIs(Run.follow_minimap(run, start, approach(start)), end)
-        self.assertEqual([c.args[0] for c in run.desktop.walk.call_args_list], ["AS", "AS", "AS"])
+        # The last recorded clear view was only 31% along the path. There
+        # must be a fourth forward command unless the ballot disappears.
+        expired = end.copy()
+        run.desktop.capture.side_effect = [tree, tree, second, second, end, expired]
+        with patch("aa_cli.gameplay.positioning.pair", side_effect=lambda f: f is not expired):
+            self.assertIs(Run.follow_minimap(run, start, approach(start)), expired)
+        self.assertEqual(len(run.desktop.walk.call_args_list), 4)
+        for call in run.desktop.walk.call_args_list:
+            self.assertEqual(set(call.args[0]), {"A", "S"})
+        self.assertNotIn("midpoint reached", run.lane_summary)
 
     def test_fixed_edges_survive_summons_but_reject_camera_motion(self):
         from PIL import ImageChops

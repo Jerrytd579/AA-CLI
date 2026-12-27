@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.47.0rc2** is a release candidate. It keeps live runs going when the mouse moves during a pending click. See the [changelog](CHANGELOG.md).
+**0.47.0rc3** is a release candidate. The opening walk now follows the route on the bottom-right minimap toward its halfway point. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -103,7 +103,7 @@ By default, AA-CLI tries to fill all detected slots before upgrading. Confirmed 
 
 ### Placement, upgrades, and abilities
 
-1. The worker checks Spawn and the lane, positions the camera, and attempts to move closer to usable terrain before voting to start when the opening allows it.
+1. The worker checks Spawn and positions the camera before voting. On a readable minimap, it follows the green track toward **50% of the distance along the lane**. The sidebar shows progress measured from the heart and the distance to the lane. A clear view within 3.5 percentage points of halfway and five minimap pixels of the road counts as arrival. If the map is unclear, the worker uses field evidence. It stops walking when the opening vote disappears or placement begins.
 2. Placement uses the hotbar, placement preview, visible limits, and confirmation signals. Hill units need eligible terrain. On crowded maps the planner also considers spaces beside occupied circles.
 3. When a slot repeatedly fails, the worker can upgrade confirmed towers and retry the missing copies between upgrades. A stalled slot is not counted as full.
 4. Upgrades revisit saved tower positions. Confirmed Max copies leave the rotation. A final audit can check unresolved copies. If terrain becomes obscured or a camera change cannot be verified, the worker can pause or stop instead of guessing.

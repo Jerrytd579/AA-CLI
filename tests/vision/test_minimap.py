@@ -12,7 +12,7 @@ from aa_cli.desktop.viewport import analysis_frame
 from aa_cli.gameplay.live import Run
 from aa_cli.vision.board import detect_board
 from aa_cli.vision.field import HudPending
-from aa_cli.vision.minimap import approach, green_route, read_route, route_lane
+from aa_cli.vision.minimap import approach, green_route, opening_approach, read_route, route_lane
 from aa_cli.vision.reading import Word
 from tests.support.screens import WAVE, game, panel
 from tests.support.terrain import POS, arrow, field, project
@@ -27,6 +27,32 @@ def lane_for(f, early=None):
 
 
 class Minimap(unittest.TestCase):
+    def test_approach_needs_a_current_arrow_and_stops_from_either_side(self):
+        def view(x, y):
+            f = field(chevron=False)
+            arrow(ImageDraw.Draw(f), (x, y), 0)
+            return f
+
+        for start in (view(749, 503), view(703, 530)):
+            origin = opening_approach([start, start])
+            self.assertIsNotNone(origin.target)
+            self.assertIsNone(approach(field(chevron=False), reference=origin))
+            self.assertIsNone(approach(field(chevron=False, terrain=False), reference=origin))
+            self.assertTrue(approach(view(721, 526), reference=origin).centered)
+        self.assertIsNone(opening_approach([view(749, 503), view(703, 530)]))
+
+    def test_diagonal_distance_and_bends_determine_the_waypoint(self):
+        from aa_cli.vision.lane_trace import LaneTrace
+
+        road = np.zeros((100, 125), dtype=bool)
+        np.fill_diagonal(road[:51, :51], True)
+        road[50, 50:121] = True
+        trace = LaneTrace.from_mask(road, np.zeros_like(road), (0, 0))
+        # Fifty diagonal steps and seventy horizontal ones have almost
+        # equal lengths, so the bend itself is the halfway point.
+        self.assertLess(math.dist(trace.points[len(trace.points) // 2], (50, 50)), 2)
+        self.assertLess(math.dist(trace.waypoint(0, 0), (13, 13)), 1)
+
     def test_player_marker_can_cover_a_connected_road_but_empty_space_cannot(self):
         f = field(chevron=False)
         draw = ImageDraw.Draw(f)
@@ -40,7 +66,8 @@ class Minimap(unittest.TestCase):
         recovered = approach(f)
         self.assertIsNotNone(recovered)
         self.assertAlmostEqual(recovered.progress, baseline.progress, delta=0.04)
-        self.assertEqual(recovered.target, baseline.target)
+        # Repairing the hidden section may shift the fitted line by a fraction of a pixel.
+        self.assertLess(math.dist(recovered.target, baseline.target), 1 / 800)
 
     def test_middle_progress_still_requires_proximity_to_the_road(self):
         f = field(chevron=False)
@@ -50,7 +77,11 @@ class Minimap(unittest.TestCase):
         self.assertTrue(0.3 < step.progress < 0.7)
         self.assertGreater(step.distance, 8)
         self.assertGreater(step.target[1], 0.5)
-        self.assertIsNone(approach(field()).target)
+        self.assertIsNotNone(approach(field()).target)
+        centered = field(chevron=False)
+        arrow(ImageDraw.Draw(centered), (721, 525), 0)
+        self.assertTrue(approach(centered).centered)
+        self.assertIsNone(approach(centered).target)
 
     def test_turns_and_scale(self):
         for turn in range(4):

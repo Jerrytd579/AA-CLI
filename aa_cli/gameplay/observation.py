@@ -20,8 +20,7 @@ from aa_cli.navigation.spawn import field_wave, gear_visible, panel_body, panel_
 from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
 from aa_cli.vision.board import LaneCoverage, detect_board
 from aa_cli.vision.field import HudPending, MatchOver, blackout, hud, loading_text
-from aa_cli.vision.minimap import approach as map_approach
-from aa_cli.vision.minimap import green_route
+from aa_cli.vision.minimap import green_route, opening_approach
 from aa_cli.vision.pose import close_view, field_offset, terrain_pose
 from aa_cli.vision.preview import landmarks_match
 from aa_cli.vision.reading import Word, is_reference_frame, region_words, supports_lines
@@ -126,13 +125,8 @@ class ObservationMixin:
                     road = None
                 # Arrows can be between passes when Spawn finishes. Give
                 # them another sweep before relying on static terrain.
-                step = map_approach(fresh, self.early_route)
-                if step and step.target:
-                    prior = map_approach(self.route_samples[-2], self.early_route)
-                    if not prior or not prior.target or dist(prior.target, step.target) > 0.04:
-                        step = None
-                steer = bool(step and step.target)
-                if not steer and not report.get("source", "").startswith(("Opening arrows", "Minimap")):
+                step = opening_approach(self.route_samples, self.early_route)
+                if step is None and not report.get("source", "").startswith(("Opening arrows", "Minimap")):
                     from aa_cli.vision.board import arrow_lane, rank_sites
 
                     for _ in range(10):
@@ -142,6 +136,7 @@ class ObservationMixin:
                             self.walk_checked = True
                             return True
                         self.route_samples.append(fresh)
+                    step = opening_approach(self.route_samples, self.early_route)
                     lane = arrow_lane(self.route_samples, fresh, (104, 78), (8, 8, 96, 63))
                     if lane:
                         small = fresh.convert("RGB").resize((104, 78), Image.Resampling.BOX)
@@ -161,12 +156,10 @@ class ObservationMixin:
                         or source.startswith(("Opening arrows", "Minimap", "Enemy health bars"))
                     )
                 )
-                if steer or trusted:
+                if step or trusted:
                     if trusted:
                         self.opening_road = (road, source, scene(self.route_samples[-1]))
-                    if self.approach_lane(
-                        road if trusted else None, before_vote=True, step=step if steer else None
-                    ):
+                    if self.approach_lane(road if trusted else None, before_vote=True, step=step):
                         self.opening_road = None
                         if self.route_samples:
                             report = {}

@@ -33,6 +33,7 @@ from aa_cli.navigation.spawn import (
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.board import LaneCoverage, detect_board, open_ground
 from aa_cli.vision.field import HudPending, blackout, loading_text
+from aa_cli.vision.lane_trace import MIDPOINT
 from aa_cli.vision.minimap import approach as map_approach
 from aa_cli.vision.minimap import green_route
 from aa_cli.vision.pose import aligned, close_view, terrain_pose
@@ -44,6 +45,40 @@ from aa_cli.vision.signals import FIELD, field_visible, invitation, lobby_surfac
 from .overview import overview_visible
 
 logger = logging.getLogger(__name__)
+
+
+def _walk_command(step, speed):
+    """Convert a waypoint into movement keys and a hold time for this map.
+
+    A diagonal moves on both axes at once. Walk the longer axis alone for
+    the excess distance, then add the other key. This also handles headings
+    between the eight compass directions without turning the camera.
+    """
+    x, y = step.target
+    dx, dy = (x - 0.5) * 800, (y - 0.5) * 600
+    axes = sorted(((abs(dx), "D" if dx > 0 else "A"), (abs(dy), "S" if dy > 0 else "W")))
+    (minor, second), (major, first) = axes
+    diagonal = minor * 2**0.5
+    lead = (major - minor) / (major - minor + diagonal)
+    seconds = round(max(0.16, min(1.35, step.stride / speed)), 2)
+    if seconds * (1 - lead) < 0.10:
+        return first, seconds, 0.0
+    if seconds * lead < 0.10:
+        return first + second, seconds, 0.0
+    return first + second, seconds, round(seconds * lead, 2)
+
+
+def _walk_summary(step):
+    """Show measured progress even if the walk ended short of the goal."""
+    if step is None:
+        return "Minimap | marker lost. Rescanning terrain"
+    status = "midpoint reached" if step.centered else "short of target"
+    return f"Minimap | {step.progress:.1%} from heart | {step.distance:.1f} map px from lane | {status}"
+
+
+def _walk_open(frame):
+    """Movement is only safe while the opening prompt and playfield are visible."""
+    return bool(pair(frame)) and not panel_visible(frame) and not blackout(frame)
 
 
 class PositioningMixin:
@@ -411,95 +446,95 @@ class PositioningMixin:
         return ImageStat.Stat(area).stddev[0] < 4
 
     def follow_minimap(self, current, step):
-        """Use the opening countdown for walking, without two trips through Settings."""
-        reference = current
-        deadline = self.clock() + 8.5
-        stalled = False
-        jumped = False
+        """Walk the opening lane using a fixed route and a fresh arrow at each turn."""
+        deadline = self.clock() + 20
+        # Navy Bay covered about 12 map pixels per second. Only the first
+        # stride uses that estimate. Smaller/larger maps supply their own scale.
+        speed = 12.0
+        stalled = jumped = clicked = False
         obscured_steps = []
-        for index in range(7):
-            if (
-                not step
-                or not step.target
-                or not pair(current)
-                or panel_visible(current)
-                or blackout(current)
-                or self.clock() >= deadline
-            ):
+        for index in range(18):
+            if not step or not step.target or not _walk_open(current) or self.clock() >= deadline:
                 break
-            x, y = step.target
-            dx, dy = (x - 0.5) * 800, (y - 0.5) * 600
-            keys = (("D" if dx > 0 else "A") if abs(dx) > 0.38 * abs(dy) else "") + (
-                ("S" if dy > 0 else "W") if abs(dy) > 0.38 * abs(dx) else ""
-            )
-            self.note(f"Minimap | {step.progress:.0%} from heart. Following lane {keys}")
-            if stalled:
-                if jumped:
-                    # A wall beside the heart can defeat a straight walk
-                    # and a jump even while the background animates. Give
-                    # Roblox one chance to route around it, then measure
-                    # the live marker again before accepting the new view.
-                    self.note("Minimap | marker stalled after jump. Trying Click to Move")
-                    current = self.walk_to_road(current, step.target, None)
-                    step = map_approach(current, self.early_route, reference=reference)
+            previous = step
+            if stalled and jumped:
+                if clicked:
                     break
+                # Give Roblox one chance to find a way around a wall. Make
+                # the next decision from the new marker, even after a detour.
+                self.note("Minimap | marker stalled after jump. Trying Click to Move")
+                current = self.walk_to_road(current, step.target, None)
+                clicked = True
+                step = map_approach(current, reference=previous)
+                if not step or dist(previous.marker, step.marker) < 2:
+                    break
+                stalled = jumped = False
+                continue
+            if stalled:
                 self.desktop.jump()
                 jumped = True
-            # Clear the heart icon on the first stride so the markers stay separate.
-            stride = 1.35 if index == 0 else 1.05
-            if abs(step.progress - 0.5) < 0.25:
-                stride = 0.4
-            self.desktop.walk(keys, stride, stop_when=lambda f: not pair(f))
-            self.wait(0.21)
+            keys, stride, lead = _walk_command(step, speed)
+            self.lane_summary = f"Minimap | {step.progress:.1%} from heart → {MIDPOINT:.0%}"
+            self.note(f"{self.lane_summary} | {keys} for {stride:.2f}s")
+
+            def stop_at_turn(frame):
+                """The driver checks during a hold, too. Release early on a fast map."""
+                if not _walk_open(frame):
+                    return True
+                live = map_approach(frame, reference=previous)
+                return bool(
+                    live and (live.centered or dist(previous.marker, live.marker) >= previous.stride)
+                )
+
+            self.desktop.walk(keys, stride, lead=lead, stop_when=stop_at_turn)
+            self.wait(0.18)
             current = self.desktop.capture()
-            if self.covered_view(current) and pair(current):
-                self.wait(0.14)
-                current = self.desktop.capture()
-            if self.covered_view(current) and pair(current) and not panel_visible(current):
-                obscured_steps.append((keys, stride))
-                under = map_approach(current, self.early_route, reference=reference)
-                # Adjacent trees can obscure successive steps. Stay on the
-                # minimap only while the arrow advances toward the middle.
-                if (
-                    len(obscured_steps) < 3
-                    and under
-                    and under.target
-                    and abs(under.progress - 0.5) < abs(step.progress - 0.5) - 0.02
-                    and index < 6
-                    and self.clock() + 1.4 < deadline
-                ):
-                    self.note("Minimap | crossing obstruction toward clear ground")
-                    step = under
-                    continue
-                self.note("Minimap | view obstructed. Backing out toward last clear view")
-                for keys, stride in reversed(obscured_steps):
-                    reverse = keys.translate(str.maketrans("WASD", "SDWA"))
-                    self.desktop.walk(reverse, stride, stop_when=lambda f: not pair(f))
-                    self.wait(0.3)
-                    current = self.desktop.capture()
-                    if not self.covered_view(current) or not pair(current) or panel_visible(current):
-                        break
-                step = map_approach(current, self.early_route, reference=reference)
-                break
-            obscured_steps.clear()
-            previous, step = step, map_approach(current, self.early_route, reference=reference)
-            if step is None and pair(current):
+            step = map_approach(current, reference=previous)
+            # Let a moving icon or tree clear before deciding that movement
+            # failed. A cached heart is fine, a cached player arrow is not.
+            if (not step or self.covered_view(current)) and _walk_open(current):
                 self.wait(0.16)
                 current = self.desktop.capture()
-                step = map_approach(current, self.early_route, reference=reference)
-            if not step or (
-                abs(step.progress - 0.5) > abs(previous.progress - 0.5) + 0.035
-                and step.distance >= previous.distance
-            ):
+                step = map_approach(current, reference=previous)
+            if not _walk_open(current):
                 break
-            stalled = dist(previous.marker, step.marker) < 5
-        if step:
-            self.lane_summary = (
-                f"Minimap | {step.progress:.0%} from heart | {step.distance:.1f} map pixels from lane"
-            )
-            self.note(self.lane_summary)
-        else:
-            self.note("Minimap | marker lost. Stopping to rescan terrain")
+            if self.covered_view(current):
+                obscured_steps.append((keys, stride, lead))
+                if (
+                    len(obscured_steps) < 3
+                    and step
+                    and step.target
+                    and abs(step.progress - MIDPOINT) < abs(previous.progress - MIDPOINT) - 0.02
+                    and index < 17
+                    and self.clock() + 1.6 < deadline
+                ):
+                    self.note("Minimap | crossing obstruction toward clear ground")
+                    continue
+                self.note("Minimap | view obstructed. Backing out toward last clear view")
+                for keys, stride, lead in reversed(obscured_steps):
+                    reverse = keys.translate(str.maketrans("WASD", "SDWA"))
+                    self.desktop.walk(reverse, stride, lead=lead, stop_when=lambda f: not _walk_open(f))
+                    self.wait(0.3)
+                    current = self.desktop.capture()
+                    if not self.covered_view(current) or not _walk_open(current):
+                        break
+                step = map_approach(current, reference=previous)
+                break
+            obscured_steps.clear()
+            if not step or not step.target:
+                break
+            travel = dist(previous.marker, step.marker)
+            # A two-pixel correction can be a successful final step. Judge
+            # stalls relative to the request, not the size of a full stride.
+            stalled = travel < min(2.0, previous.stride * 0.35)
+            if not stalled:
+                jumped = False
+                # A turn that passes halfway is corrected from the other
+                # side. Never assume the intended key duration was achieved.
+                if travel >= 3:
+                    speed = min(35.0, max(4.0, travel / stride))
+        self.lane_summary = _walk_summary(step)
+        self.note(self.lane_summary)
         return current
 
     def walk_to_road(self, start, point, distance):
@@ -511,7 +546,12 @@ class PositioningMixin:
             self.wait(0.48)
             fresh = self.desktop.capture()
             self.check_match_end(fresh)
-            if blackout(fresh) or panel_visible(fresh) or lobby_surface(fresh):
+            if (
+                blackout(fresh)
+                or panel_visible(fresh)
+                or lobby_surface(fresh)
+                or (distance is None and not pair(fresh))
+            ):
                 self.note("Lane | waiting for the field to clear")
                 return fresh
             self.desktop.walk_to(point)
@@ -569,8 +609,10 @@ class PositioningMixin:
             return False
         previous_distance = self.walk_distance
         if previous_distance is not None and distance is not None:
-            self.lane_summary = f"Lane distance | {previous_distance:.0f} → {distance:.0f} pixels"
-            self.note(self.lane_summary)
+            measured = f"Lane distance | {previous_distance:.0f} → {distance:.0f} pixels"
+            self.note(measured)
+            if not self.lane_summary.startswith("Minimap"):
+                self.lane_summary = measured
             self.walk_distance = None
         # Reaching the middle of the minimap and actually standing near
         # the lane are separate checks. If the first move came up short,
@@ -591,6 +633,10 @@ class PositioningMixin:
             return False
         self.walk_checked = True
         if step is not None:
+            if step.centered:
+                self.lane_summary = _walk_summary(step)
+                self.note(self.lane_summary)
+                return False
             point = step.target
         if point is None:
             if distance is None:
@@ -605,6 +651,14 @@ class PositioningMixin:
         start = self.desktop.capture()
         if panel_visible(start) or blackout(start) or (before_vote and not pair(start)):
             return False
+        if step:
+            # A manual camera turn or pause between scanning and walking
+            # can change the direction of the very first key press.
+            step = map_approach(start, reference=step)
+            if not step or not step.target:
+                self.lane_summary = _walk_summary(step)
+                self.note(self.lane_summary)
+                return False
         self.walk_steps += 1
         self.walk_distance = distance
         if step:

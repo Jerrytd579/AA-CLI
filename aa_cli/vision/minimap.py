@@ -6,15 +6,21 @@ defended end. The approach reader uses connected road pixels to suggest a
 walk. The route reader gives board.py a shape to match against terrain.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from math import dist
 
 import numpy as np
 from PIL import Image, ImageFilter
 
+from aa_cli.vision.lane_trace import LaneTrace, at_midpoint
 from aa_cli.vision.reading import is_reference_frame
 
 # Normalized capture coordinates, excluding both outlines and the rounded corners.
 BOX = (655, 455, 786, 583)
+# At spawn the white arrow and heart can extend into the map rim. Use the
+# wider box for icons only, keeping the blue border out of the road mask.
+ICONS = (651, 452, 790, 586)
+OFFSET = (BOX[0] - ICONS[0], BOX[1] - ICONS[1])
 
 
 def green_route(frame):
@@ -80,6 +86,13 @@ class Approach:
     target: tuple[float, float] | None
     marker: tuple[float, float]
     distance: float = 0.0  # shortest gap to the route in minimap pixels
+    stride: float = 0.0  # straight-line distance to the next waypoint, in the same units
+    trace: LaneTrace | None = field(default=None, compare=False, repr=False)
+
+    @property
+    def centered(self):
+        """Only an observed arrow near the middle of the track counts as arrival."""
+        return at_midpoint(self.progress, self.distance)
 
 
 def _marker_crossings(frame, green, marker):
@@ -93,17 +106,23 @@ def _marker_crossings(frame, green, marker):
     markers = (blue > 117) & (blue - red > 76) & (blue - middle > 27)
     # Include the independently verified white arrow, even at the rim.
     x, y = (round(v) for v in marker)
-    markers[max(0, y - 3) : y + 4, max(0, x - 3) : x + 4] = True
+    # The arrow's dark outline also hides the road when just its edge touches it.
+    markers[max(0, y - 5) : y + 6, max(0, x - 5) : x + 6] = True
     extra = np.zeros_like(green)
+    # A tight bend can enter this small box twice. Label entire connected
+    # strokes first so a marker can't create a shortcut across the bend.
+    labels = np.zeros_like(green, dtype=np.int16)
+    for label, (ys, xs) in enumerate(_components(green, 2, 2200, 2200), 1):
+        labels[ys.astype(int), xs.astype(int)] = label
     for ys, xs in _components(_dilate(markers, 3), 22, 260, 700):
         if max(np.ptp(xs), np.ptp(ys)) > 21:
             continue
         x0, x1 = max(0, int(xs.min()) - 1), int(xs.max()) + 2
         y0, y1 = max(0, int(ys.min()) - 1), int(ys.max()) + 2
-        local = green[y0:y1, x0:x1]
+        local = labels[y0:y1, x0:x1]
         # Only fill short gaps between separate strokes. Connect the
         # nearest green ends through the icon, never fill its entire box.
-        parts = [c.T for c in _components(local, 2, 160, 260)]
+        parts = [np.argwhere(local == label) for label in np.unique(local) if label]
         if not 2 <= len(parts) <= 3:
             continue
         for index, a in enumerate(parts):
@@ -120,105 +139,91 @@ def _marker_crossings(frame, green, marker):
     return extra & ~green
 
 
-def approach(frame, early=None, *, reference=None):
-    """Trace from the heart before play. Never steer on a dot or a disconnected stub."""
-    green = green_route(frame)
-    if green is None:
-        return None
-    # At spawn the player can extend beyond the lane crop, into the map rim.
-    box = (651, 452, 790, 586)
-    arrow = _arrow(frame, box)
-    if arrow is None:
-        return None
-    ax, ay, heading = arrow
-    # When the chevron crosses the heart, the heart itself is obscured.
-    # Reuse only the route and heart while the live green line still agrees.
-    if reference is not None:
-        original = green_route(reference)
-        if original is None or (original & green).sum() < 0.78 * max(original.sum(), green.sum()):
-            return None
-        green = original
-    else:
-        reference = frame
-    white = np.min(np.asarray(reference.crop(box).convert("RGB")), axis=2) >= 172
+def _opening_trace(frame, early, arrow, green):
+    """Read the base and road once, before enemies and moving players cover them."""
+    white = np.min(np.asarray(frame.crop(ICONS).convert("RGB")), axis=2) >= 172
     hearts = [
         (x.mean(), y.mean())
         for y, x in _components(white, 35, 85)
-        if 6 <= np.ptp(x) <= 13 and 6 <= np.ptp(y) <= 13
+        if 6 <= np.ptp(x) <= 13 and (6 <= np.ptp(y) <= 13 or (y.min() <= 2 and np.ptp(y) == 5))
     ]
     if len(hearts) != 1:
         return None
-    hx, hy = hearts[0]
-    if early is not None and early.shape == green.shape and (early & green).sum() >= 0.85 * green.sum():
-        green = green | early  # fill the short gap under the moving arrow
-    y, x = np.nonzero(green)
-    x, y = x + BOX[0] - box[0], y + BOX[1] - box[1]
-    d2 = (x - hx) ** 2 + (y - hy) ** 2
-    if d2.min() > 13**2:
+    if early is not None and early.shape == green.shape:
+        if (early & green).sum() >= 0.85 * max(early.sum(), green.sum()):
+            green = green | early
+    # Repair player-sized interruptions even near the far end. Previously
+    # a long first fragment could pass as a complete route on its own.
+    bridges = _marker_crossings(frame, green, np.asarray(arrow[:2]) - OFFSET)
+    return LaneTrace.from_mask(green, bridges, np.asarray(hearts[0]) - OFFSET)
+
+
+def approach(frame, early=None, *, reference=None):
+    """Read a live player on a fixed route. Never borrow an old player position."""
+    green = green_route(frame)
+    if green is None:
         return None
-    start = int(x[d2.argmin()]), int(y[d2.argmin()])
-    road = set(zip(x.tolist(), y.tolist()))
-    remaining = road.copy()
-    # Use unaltered pixels first. Most solo maps need no repair at all.
-    for attempt in range(2):
-        remaining.remove(start)
-        queue = [start]
-        parent = {start: None}
-        for u, v in queue:
-            for i in range(u - 1, u + 2):
-                for j in range(v - 1, v + 2):
-                    if (i, j) in remaining:
-                        remaining.remove((i, j))
-                        parent[i, j] = (u, v)
-                        queue.append((i, j))
-        if len(road & parent.keys()) >= 0.72 * len(road):
-            break
-        if attempt:
-            return None
-        dx, dy = BOX[0] - box[0], BOX[1] - box[1]
-        # When following an earlier route, cover the old arrow in the
-        # reference. The live arrow still supplies the current position.
-        original_marker = (ax, ay) if reference is frame else _arrow(reference, box)
-        if not original_marker:
-            return None
-        gap = _marker_crossings(reference, green, (original_marker[0] - dx, original_marker[1] - dy))
-        if not gap.any():
-            return None
-        v, u = np.nonzero(gap)
-        remaining = road.copy()
-        remaining.update(zip((u + dx).tolist(), (v + dy).tolist()))
-    path = []
-    point = next(p for p in reversed(queue) if p in road)
-    while point is not None:
-        path.append(point)
-        point = parent[point]
-    if len(path) < 60:
+    arrow = _arrow(frame, ICONS)
+    if arrow is None:
         return None
-    delta = np.asarray(path[::-1]) - [ax, ay]
-    distances = np.linalg.norm(delta, axis=1)
-    idx = int(distances.argmin())
-    progress = idx / (len(path) - 1)
-    gap = float(distances[idx])
-    if gap > 25 or (0.30 <= progress <= 0.70 and gap <= 8):
-        return Approach(progress, None, (ax, ay), gap)
-    # Follow a bend instead of aiming through scenery at the far side of a loop.
-    mid = len(path) // 2
-    # Far from the track, aim for a nearby section first. Once close,
-    # follow the traced path inward without crossing the inside of a loop.
-    stride = 8 if gap > 8 and 0.24 <= progress <= 0.76 else 22
-    goal = min(idx + stride, mid) if idx < mid else max(idx - stride, mid)
-    dx, dy = delta[goal]
+    ax, ay, heading = arrow
+    marker = (ax, ay)
+    previous = None
+    if isinstance(reference, Approach):
+        trace = reference.trace
+        previous = reference.progress, dist(marker, reference.marker)
+    elif reference is not None:
+        # A saved opening frame can supply a heart hidden under the live arrow.
+        original = green_route(reference)
+        original_arrow = _arrow(reference, ICONS)
+        if original is None or original_arrow is None:
+            return None
+        trace = _opening_trace(reference, early, original_arrow, original)
+    else:
+        trace = _opening_trace(frame, early, arrow, green)
+    if trace is None or not trace.agrees(green):
+        return None
+
+    player = np.asarray(marker) - OFFSET
+    index, gap = trace.locate(player, previous)
+    progress = index / (len(trace.points) - 1)
+    if at_midpoint(progress, gap) or gap > 25:
+        return Approach(progress, None, marker, gap, trace=trace)
+
+    dx, dy = trace.waypoint(index, gap) - player
+    stride = float(np.hypot(dx, dy))
+    if stride < 1:
+        return None
+    # Rotate the minimap direction into camera-relative controls. The same
+    # point feeds keyboard walking and Roblox's Click to Move fallback.
     co, si = np.cos(heading), np.sin(heading)
     sx, sy = dx * co + dy * si, dy * co - dx * si
-    if distances[goal] < 8:
+    scale = min(10.0, 198 / stride, 140 / max(1, abs(sy)))
+    target = round(float(0.5 + sx * scale / 800), 4), round(float(0.5 + sy * scale / 600), 4)
+    return Approach(progress, target, marker, gap, stride, trace)
+
+
+def opening_approach(frames, early=None):
+    """Require two matching views before walking or accepting an initial midpoint."""
+    if len(frames) < 2:
         return None
-    scale = min(198 / distances[goal], 140 / max(1, abs(sy)))
-    return Approach(
-        progress,
-        (round(float(0.5 + sx * scale / 800), 4), round(float(0.5 + sy * scale / 600), 4)),
-        (ax, ay),
-        gap,
-    )
+    fresh = frames[-1]
+    step = approach(fresh, early)
+    if step is None:
+        # The latest marker may cover the heart. Only reuse an earlier road
+        # when the live minimap still agrees and shows its own white arrow.
+        for frame in (frames[-2], frames[0]):
+            step = approach(fresh, early, reference=frame)
+            if step:
+                break
+    if not step or not (step.target or step.centered):
+        return None
+    prior = approach(frames[-2], reference=step)
+    if not prior or dist(prior.marker, step.marker) > 3:
+        return None
+    if step.target and (not prior.target or dist(prior.target, step.target) > 0.04):
+        return None
+    return step
 
 
 def _dilate(mask, width):
