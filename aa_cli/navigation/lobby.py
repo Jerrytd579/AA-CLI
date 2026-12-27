@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image, ImageStat
 
 from aa_cli.config.fixed import AREA_TILES, PLAY, REGULAR, normalized
+from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.navigation.party import travelling
 from aa_cli.navigation.selector import (
@@ -145,9 +146,9 @@ def mark_route(run, step=None):
     if not isinstance(scan, LobbyScan):
         return
     if scan.started is None:
-        scan.started = time.monotonic()
+        scan.started = active_time(run, time.monotonic())
     if step:
-        scan.times.setdefault(step, round(time.monotonic() - scan.started, 2))
+        scan.times.setdefault(step, round(active_time(run, time.monotonic()) - scan.started, 2))
 
 
 def center_modal(frame):
@@ -544,14 +545,14 @@ def walk_to_room(run, route, index):
             run.note(f"Walking {keys} | room route {index} | {run.walk_monitor.mode}")
             mark_route(run, "Walk")
             baseline = run.frame, run.transitions, run.window_resumes
-            started = time.monotonic()
+            started = active_time(run, time.monotonic())
             interrupted = reached = False
             try:
                 reached = send_walk(run, keys, remaining, lead)
                 remaining = 0
             except WindowChanged as exc:
                 # Never include time spent waiting for focus in movement time.
-                elapsed = time.monotonic() - started
+                elapsed = active_time(run, time.monotonic()) - started
                 remaining -= elapsed
                 lead = max(0.0, lead - elapsed)
                 interruptions += 1
@@ -594,14 +595,18 @@ def walk_to_room(run, route, index):
 def wait_for_selector(run):
     """Poll for the stage menu while the avatar settles at the doorway."""
     run.note("Waiting for the stage selector to open")
-    started = time.monotonic()
+    started = active_time(run, time.monotonic())
     for attempt in range(12):
         run.wait(0.09 if attempt < 4 else 0.25)
         words = lobby_read(run) if attempt < 2 else run.read(scan=lambda f: selector_scan(f, run.reader))
         require_clear(words)
         if room_menu(words, run.frame) or chooser(words):
             break
-        if attempt >= 2 and time.monotonic() - started > 3 and lobby_surface(run.frame, words):
+        if (
+            attempt >= 2
+            and active_time(run, time.monotonic()) - started > 3
+            and lobby_surface(run.frame, words)
+        ):
             break
     return words
 

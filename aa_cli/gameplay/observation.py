@@ -13,6 +13,7 @@ from math import dist
 from PIL import Image
 
 from aa_cli.config.fixed import SIZE, normalized
+from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, CameraMismatch, LobbyReturn
 from aa_cli.navigation.spawn import field_wave, gear_visible, panel_body, panel_visible, ready_view
@@ -199,7 +200,7 @@ class ObservationMixin:
                 self.vote_state = (kind, attempts + 1, now + 0.55)
                 self.saw_start |= kind == "start"
                 if self.multiplayer and kind == "start":
-                    self.ready_since = self.clock()
+                    self.ready_since = active_time(self)
                     self.note("Ready | Waiting for other players and wave 1")
                 if kind == "start" and self.level == "Heaven's Stadium Climb":
                     from aa_cli.modes.stadium import confirm_opening
@@ -259,7 +260,7 @@ class ObservationMixin:
                 self.prestart = False
                 self.note("Multiplayer match started")
                 return False
-        if self.clock() - self.ready_since >= 180:
+        if active_time(self) - self.ready_since >= 180:
             raise ValueError("No active wave confirmed within 3 minutes of voting Ready.")
         self.wait(0.3)
         return True
@@ -295,7 +296,7 @@ class ObservationMixin:
 
     def read(self, scan=None):
         """Keep a transition inside the current step, without consuming retries."""
-        deadline = time.monotonic() + 90
+        deadline = active_time(self, time.monotonic()) + 90
         previous_step = self.message
         waiting = self.rescan
         fading = False
@@ -303,12 +304,12 @@ class ObservationMixin:
         overview_closes = 0
         ad_attempts = 0
         polls = 0
-        while self.ready_since is not None or time.monotonic() < deadline:
+        while self.ready_since is not None or active_time(self, time.monotonic()) < deadline:
             try:
                 frame = self.desktop.capture()
                 if self.ready_since is not None:
                     # Keep the opening wait separate from map and loading retries.
-                    deadline = time.monotonic() + 90
+                    deadline = active_time(self, time.monotonic()) + 90
                     if self.waiting_for_players(frame):
                         continue
                 self.check_match_end(frame)
@@ -900,8 +901,8 @@ class ObservationMixin:
         signature = (wave, self.last_hud.cash, len(self.used))
         if signature != self.wave_signature:
             self.wave_signature = signature
-            self.wave_changed = time.monotonic()
-        elif not self.visual_mode and time.monotonic() - self.wave_changed > 480:
+            self.wave_changed = active_time(self, time.monotonic())
+        elif not self.visual_mode and active_time(self, time.monotonic()) - self.wave_changed > 480:
             raise ValueError(
                 "The wave, balance, and placement count have been unchanged for eight minutes."
             )

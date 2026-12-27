@@ -8,6 +8,7 @@ the same Run.play_field() used by other game modes.
 
 from aa_cli.config.fixed import normalized, reference_pixel
 from aa_cli.config.plan import ROOM_ORDER
+from aa_cli.desktop.control import active_time
 from aa_cli.navigation.party import solo_vote
 from aa_cli.navigation.spawn import field_wave
 from aa_cli.vision.field import MatchOver, blackout
@@ -183,8 +184,8 @@ def preview_room(run, choice, order):
 def enter_room(run, after_battle):
     """Advance through non-combat screens until the next playable room or a confirmed finish."""
     order = getattr(getattr(run, "plan", None), "rooms", ROOM_ORDER)
-    hard_stop = run.clock() + 300
-    deadline = run.clock() + 100
+    hard_stop = active_time(run) + 300
+    deadline = active_time(run) + 100
     # The loop spans several screens between two fights. Remember the last
     # accepted action while its animation is still visible. A key or chest
     # also needs separate proof before a second request can be sent.
@@ -200,12 +201,12 @@ def enter_room(run, after_battle):
     finished = False
     awaiting_entry = False
     entered_at = None
-    while run.clock() < deadline:
+    while active_time(run) < deadline:
         frame = run.desktop.capture()
         if blackout(frame):
             run.wait(0.5)
             continue
-        if launched and run.clock() - entered_at < 3:
+        if launched and active_time(run) - entered_at < 3:
             run.wait(0.4)
             continue
         if (
@@ -259,7 +260,7 @@ def enter_room(run, after_battle):
             point = normalized((320 if empty else 480, 344))
             if run.desktop.confirmed_click(point, lambda f: leave_prompt(f, run.reader)):
                 awaiting_entry = empty
-                deadline = min(hard_stop, run.clock() + 100)
+                deadline = min(hard_stop, active_time(run) + 100)
                 run.note("Dungeon | confirmed Finish" if empty else "Dungeon | rechecking chest inventory")
                 previous = None
                 run.wait(1.5)
@@ -267,7 +268,7 @@ def enter_room(run, after_battle):
         else:
             choice = route(frame, run.reader, after_battle, skipped, run.note, order)
         if choice and key_pending and choice[0] in KEY_ACTIONS:
-            if run.clock() - entered_at > 12:
+            if active_time(run) - entered_at > 12:
                 raise ValueError("Dungeon key request unconfirmed. No second key requested.")
             run.wait(0.5)
             continue
@@ -280,7 +281,7 @@ def enter_room(run, after_battle):
             return "complete"
         if choice and pending_chest and choice[0] != "opendungeon":
             if not chest_progress(pending_chest, choice[0]):
-                if run.clock() - entered_at > 12:
+                if active_time(run) - entered_at > 12:
                     raise ValueError("Boss chest count did not decrease. Withholding further clicks.")
                 run.wait(0.45)
                 continue
@@ -296,7 +297,7 @@ def enter_room(run, after_battle):
             and choice == previous
             and choice[0] in {"opendungeon", "next", "dungeon", "savechests", "finishchests", "leaveshop"}
         ):
-            if run.clock() - entered_at >= 3:
+            if active_time(run) - entered_at >= 3:
                 previous = None
         if not choice or choice == previous:
             run.wait(0.5)
@@ -397,7 +398,7 @@ def enter_room(run, after_battle):
                 pending_chest = action
             previous = choice
             launched = action in {"enterroom", "startbattle", "nextroom"}
-            entered_at = run.clock()
+            entered_at = active_time(run)
             deadline = min(hard_stop, entered_at + 100)
             after_battle = not launched
             run.wait(1)
@@ -409,8 +410,8 @@ def wait_for_room_result(run):
     from aa_cli.vision.results import result_sheet
 
     run.note("Dungeon | camera uncertain. Waiting for room results without tower input")
-    deadline = run.clock() + 600
-    while run.clock() < deadline:
+    deadline = active_time(run) + 600
+    while active_time(run) < deadline:
         run.wait(1)
         frame = run.desktop.capture()
         if blackout(frame):

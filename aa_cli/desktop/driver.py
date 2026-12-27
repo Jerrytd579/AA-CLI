@@ -23,7 +23,7 @@ from aa_cli.config.fixed import SIZE as CLIENT_SIZE
 from aa_cli.vision.field import blackout
 from aa_cli.vision.signals import lobby_surface
 
-from .control import PointerMoved
+from .control import PauseBeforeInput, PointerMoved
 from .viewport import (
     analysis_frame,
     choose_size,
@@ -86,6 +86,14 @@ def docked_action(action):
         started = time.monotonic()
         retry = False
         while True:
+            if control and (control.paused or self._generation != control.generation):
+                # The user may be working in another app. Reclaim input only
+                # when the original player is active and buttons are up.
+                control.checkpoint()
+                self._generation = control.generation
+                control.wait_for_pointer(self, drift=False)
+                started = time.monotonic()
+                retry = True
             with link.lock if link else nullcontext():
                 if self.cancel.is_set():
                     raise InterruptedError("Stopped")
@@ -96,6 +104,10 @@ def docked_action(action):
                     retry = False
                     try:
                         return action(self, *args, **kwargs)
+                    except PauseBeforeInput:
+                        # No press has gone out. Drop the stale hover and
+                        # let the outer loop wait without locking the GUI.
+                        continue
                     except PointerMoved:
                         # A move during the hover is reversible. Never
                         # replay a click or a scroll that already went out.
@@ -185,6 +197,7 @@ class Desktop(WindowsCapture):
     # still rejects dark frames and the lobby sidebar.
     camera_check = None
     control = None
+    _generation = 0
     _retrying = False
     dock = None
     client_pixels = None
@@ -367,6 +380,8 @@ class Desktop(WindowsCapture):
         """The process and window were verified on attachment. Captions can change."""
         if self.cancel.is_set():
             raise InterruptedError("Stopped")
+        if self._inside_action and not self._input_sent and self.pause_pending:
+            raise PauseBeforeInput
         hwnd = self.user.GetForegroundWindow()
         if not hwnd:
             raise WindowChanged("inactive", "Windows has no active window.")
@@ -388,6 +403,11 @@ class Desktop(WindowsCapture):
         if actual != self.box:
             kind = "resized" if actual[2:] != self.box[2:] else "moved"
             raise WindowChanged(kind, f"Roblox {kind} from {self.box} to {actual}.", actual)
+
+    @property
+    def pause_pending(self):
+        """Notice even a quick pause and resume during one expensive image check."""
+        return self.control is not None and self._generation != self.control.generation
 
     def restore_if_inactive(self):
         """A single activation attempt is safe when Windows has no foreground app."""
@@ -743,9 +763,12 @@ class Desktop(WindowsCapture):
     def _zoom_steps(self, sign, count):
         """Send individual wheel steps with a stop and focus check between them."""
         for _ in range(count):
+            if self.pause_pending:
+                return False
             self.guard()
             self.send_mouse(WHEEL, data=120 * sign)
             self.wait_input(0.018 if sign < 0 else 0.022)
+        return True
 
     def _prepare_zoom(self, point):
         """Recheck the image after hovering so a menu or loading screen can cancel camera
@@ -768,7 +791,8 @@ class Desktop(WindowsCapture):
         """Widen an existing playfield without dragging or changing the heading."""
         if not self._prepare_zoom((0.5, 0.46)):
             return False
-        self._zoom_steps(-1, 16)
+        if not self._zoom_steps(-1, 16):
+            return False
         self.wait_input(0.12)
 
     @docked_action
@@ -779,13 +803,18 @@ class Desktop(WindowsCapture):
             return False
         # Reach first person from a wide starting view, then give Roblox
         # time to capture relative movement before starting the pitch.
-        self._zoom_steps(1, 20)
+        if not self._zoom_steps(1, 20):
+            return False
         self.wait_input(0.10)
+        if self.pause_pending:
+            return False
         self.guard()
         self.send_mouse(RIGHT_DOWN)
         try:
             self.wait_input(0.075)
             for _ in range(10):
+                if self.pause_pending:
+                    return False
                 self.guard()
                 self.send_mouse(MOVE | NO_COALESCE, 0, 56)
                 self.wait_input(0.024)
@@ -793,7 +822,8 @@ class Desktop(WindowsCapture):
             self.send_mouse(RIGHT_UP)
         self.wait_input(0.035)
         # First person may lock the pointer to the center until zoomed out.
-        self._zoom_steps(-1, 26)
+        if not self._zoom_steps(-1, 26):
+            return False
         self.wait_input(0.12)
         self.aim(point)
 
@@ -807,6 +837,8 @@ class Desktop(WindowsCapture):
         self._input_sent = True
         try:
             for i in range(6):
+                if self.pause_pending:
+                    break
                 self.guard()
                 # Round the cumulative endpoints before subtracting. This keeps six small
                 # moves equal to the requested total, even for a one-pixel drag.
@@ -906,7 +938,7 @@ class Desktop(WindowsCapture):
             while True:
                 self.guard()
                 now = time.monotonic()
-                if now >= end:
+                if now >= end or self.pause_pending:
                     break
                 if lead and len(held) == 1 and now >= start + lead:
                     if self.user.GetAsyncKeyState(state_keys[keys[1]]) & 0x8000:

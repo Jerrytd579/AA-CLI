@@ -71,7 +71,24 @@ class Live:
             return "Testing W once in Regular Stages. Keep Roblox in front. Type status afterward for the result."
         if mode == "checkplay":
             return "Testing Play once. Leave Roblox in front. Type status after the click for the result."
-        return f"{mode.capitalize()} {level} started. Keep Roblox in front. F8 stops. Type status after the run."
+        return f"{mode.capitalize()} {level} started. Keep Roblox in front. F7 pauses or resumes. F8 stops."
+
+    def pause(self, value=None):
+        """Toggle with F7 or the button. Explicit terminal commands are idempotent."""
+        if not self.active:
+            return "No live session."
+        return self.session.control.pause(value)
+
+    @property
+    def message(self):
+        """Show temporary input status without overwriting the worker's original step."""
+        session = self.session
+        if self.active:
+            if session.control.paused:
+                return "Paused | F7 to resume"
+            if session.control.waiting:
+                return session.control.waiting
+        return session.message
 
     def stop(self):
         """Request cancellation without blocking the UI while the worker unwinds."""
@@ -98,7 +115,7 @@ class Live:
             line
             for line in (
                 f"{session.level} | {session.message}",
-                session.control.waiting if self.active else "",
+                self.message if self.message != session.message else "",
                 f"Mouse recoveries | {session.control.recoveries}" if session.control.recoveries else "",
                 session.window_description(),
                 f"Replay file | {session.report_path}" if session.report_path else "",

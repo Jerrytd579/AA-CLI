@@ -1,6 +1,6 @@
 """Drive real input decisions using the simulated Windows pointer on a left-hand monitor."""
 
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from aa_cli.config.fixed import PLAY, normalized
 from aa_cli.desktop.control import InputControl
@@ -15,6 +15,108 @@ class MouseHandoff(CursorCase):
         self.d.user.GetAsyncKeyState.return_value = 0
         self.d.user.SetCursorPos.side_effect = self.move_cursor
         self.point = (0.5, 0.5)
+
+    def test_mouse_wait_preserves_search_time_but_not_game_time(self):
+        from aa_cli.desktop.control import active_time
+
+        run = Mock(control=self.d.control)
+        run.clock.return_value = 125.0
+        self.d.control.idle = 110.0
+        self.assertEqual(active_time(run), 15)
+        self.assertEqual(active_time(run, 132.0), 22)
+        self.assertEqual(run.clock(), 125)
+
+    def test_f7_quick_tap_and_hold_toggle_only_once(self):
+        from aa_cli.desktop.hotkey import press
+
+        held = False
+        toggles = []
+        for tick, state in enumerate([0x8001, 0x8000, 0x8001, 0, 1, 0]):
+            if press(state, held):
+                toggles.append(tick)
+            held = bool(state & 0x8000)
+        self.assertEqual(toggles, [0, 4])
+
+    def test_pause_during_hover_releases_dock_and_checks_again_before_press(self):
+        control = self.d.control
+        link = self.d.dock = DockLink(21)
+        link.target = self.d.window, self.d.box
+        seen = []
+
+        def check(image):
+            seen.append(image)
+            if len(seen) == 1:
+                control.pause()
+                return True
+            return False
+
+        def resume(delay):
+            if delay == 0.05:
+                self.assertFalse(link.lock.locked())
+                self.assertFalse(self.buttons)
+                self.position = (-840, 455)
+                control.pause()
+            return False
+
+        self.d.cancel.wait.side_effect = resume
+        self.assertFalse(self.d.confirmed_click(self.point, check))
+        self.assertEqual(len(seen), 2)
+        self.assertFalse(self.buttons)
+        self.assertEqual(self.d.control.recoveries, 0)
+
+    def test_pause_during_camera_releases_right_button(self):
+        def pause(delay):
+            if self.buttons and self.buttons[-1][0] == RIGHT_DOWN:
+                self.d.control.pause(True)
+            return False
+
+        self.d.cancel.wait.side_effect = pause
+        self.assertFalse(self.d.top_down())
+        self.assertEqual([flag for flag, _ in self.buttons[-2:]], [RIGHT_DOWN, RIGHT_UP])
+        self.assertTrue(self.d.control.paused)
+
+    def test_diagonal_walk_releases_keys_when_paused(self):
+        from tests.support.windows import Machine
+
+        m = Machine()
+        m.d.control = m.run.control
+        m.on_tick = lambda: m.run.control.pause(True)
+        with patch("aa_cli.desktop.driver.time.monotonic", side_effect=lambda: m.time):
+            m.d.walk("WD", 3)
+        self.assertFalse(m.held)
+        self.assertTrue(m.run.control.paused)
+        self.assertLess(m.time, 0.1)
+
+    def test_f8_while_paused_cancels_without_recapturing(self):
+        self.d.control.pause()
+        self.d.cancel.wait.return_value = True
+        with self.assertRaises(InterruptedError):
+            self.d.click(self.point)
+        self.assertFalse(self.buttons)
+        self.d.user.SetCursorPos.assert_not_called()
+
+    def test_foreign_foreground_after_pause_waits_without_stealing_focus(self):
+        control = self.d.control
+        control.pause()
+        samples = 0
+
+        def change(delay):
+            nonlocal samples
+            if delay == 0.05:
+                control.pause()
+                self.d.user.GetForegroundWindow.return_value = 73
+            elif delay == 0.04:
+                samples += 1
+                self.assertFalse(self.buttons)
+                if samples >= 8:
+                    self.d.user.GetForegroundWindow.return_value = self.d.window.hwnd
+            return False
+
+        self.d.cancel.wait.side_effect = change
+        self.d.click(self.point)
+        self.assertGreaterEqual(samples, 13)
+        self.d.user.SetForegroundWindow.assert_not_called()
+        self.assertEqual(len(self.buttons), 2)
 
     def drift_once(self, delay):
         # Reproduce the 43 by 32 pixel displacement recorded while selecting

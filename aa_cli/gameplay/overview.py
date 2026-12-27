@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat
 
 from aa_cli.config.fixed import SIZE, hotbar_center, normalized
+from aa_cli.desktop.control import active_time
 from aa_cli.vision.field import MatchOver, amount
 from aa_cli.vision.match_hud import outlined_price
 from aa_cli.vision.reading import Word, is_reference_frame, read_key, supports_lines
@@ -605,13 +606,13 @@ class Overview:
         if not self.economy_done or not r.deployed() or r.phase != "overview":
             return
         team = set(r.units) - currency_slots(r.units)
-        deadline = time.monotonic() + 25
+        deadline = active_time(r, time.monotonic()) + 25
         for _ in range(6):
             frame = self.read()
             if not overview_visible(frame, r.reader):
                 return
             for x, y in rows(frame):
-                if time.monotonic() >= deadline:
+                if active_time(r, time.monotonic()) >= deadline:
                     return
                 if not green_button(frame, x, y):
                     continue
@@ -638,7 +639,7 @@ class Overview:
         direction = -1
         missing = 0
         paused = False
-        last = time.monotonic()
+        last = active_time(r, time.monotonic())
         while any(maxed[s] < n for s, n in needed.items()):
             f = self.read()
             if not overview_visible(f, r.reader):
@@ -669,7 +670,7 @@ class Overview:
                 ),
                 None,
             )
-            if time.monotonic() - last > 480:
+            if active_time(r, time.monotonic()) - last > 480:
                 raise ValueError("No currency upgrade confirmed for eight minutes.")
             if pending:
                 if not paused:
@@ -678,7 +679,7 @@ class Overview:
                     continue
                 if r.visual_mode:
                     if self.burst(pending, f):
-                        last = time.monotonic()
+                        last = active_time(r, time.monotonic())
                     else:
                         r.wait(0.65)
                     continue
@@ -686,7 +687,7 @@ class Overview:
                 if cash is None or cash < pending.price:
                     r.wait(0.42)
                 elif self.buy(pending):
-                    last = time.monotonic()
+                    last = active_time(r, time.monotonic())
                 else:
                     r.wait(0.18)
                 continue

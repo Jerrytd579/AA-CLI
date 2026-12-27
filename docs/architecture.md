@@ -51,7 +51,9 @@ assert options == {"solo": True, "wave_goal": 50}
 
 The worker owns a live run. A **mixin** is an ordinary Python class whose methods are used as part of another class. `Run` combines [ObservationMixin](../aa_cli/gameplay/observation.py), [PositioningMixin](../aa_cli/gameplay/positioning.py) and [PlacementMixin](../aa_cli/gameplay/placement.py). All three see the same `self`, including the latest frame, cancellation signal and confirmed towers. They do not start separate click loops.
 
-The GUI receives log and command messages through a `SimpleQueue`. `Companion.tick` drains it on the Tk window thread and refreshes the status. The [dock](../aa_cli/desktop/dock.py) shares the intended game rectangle with the driver. Stop and [F8](../aa_cli/desktop/hotkey.py) signal cancellation so the worker can stop between actions.
+The GUI receives log and command messages through a `SimpleQueue`. `Companion.tick` drains it on the Tk window thread and refreshes the status. The [dock](../aa_cli/desktop/dock.py) shares the intended game rectangle with the driver. The [hotkey listener](../aa_cli/desktop/hotkey.py) and the GUI share one [input control](../aa_cli/desktop/control.py). F7 pauses the current worker. F8 signals cancellation even while paused.
+
+If a hover is interrupted, the driver releases the dock lock, waits for a quiet mouse over the active player, then measures the client and verifies the hovered target again. A button press, wheel event or key press that already went out must never be sent a second time by this retry. The local search clock excludes time spent waiting for the operator. Roblox continues playing, so support timers and the configured Repeat stop time use elapsed real time.
 
 ## Read pixels without guessing the monitor
 

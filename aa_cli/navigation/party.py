@@ -11,6 +11,7 @@ import time
 import numpy as np
 
 from aa_cli.config.fixed import normalized
+from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import blackout
@@ -210,10 +211,10 @@ def await_public(run):
 
 def wait_for_public_match(run):
     """Handle the number popup. Otherwise only observe until a match is visible."""
-    deadline = time.monotonic() + 600
+    deadline = active_time(run, time.monotonic()) + 600
     run.note("Find Match clicked. Waiting for match controls")
     attempts = 0
-    while time.monotonic() < deadline:
+    while active_time(run, time.monotonic()) < deadline:
         run.wait(0.4)
         try:
             frame = run.desktop.capture()

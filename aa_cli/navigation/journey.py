@@ -11,6 +11,7 @@ import time
 
 from aa_cli.config.fixed import MAP_ROWS, PLAY_HERE, SELECT, START, normalized, reference_pixel
 from aa_cli.config.levels import PORTALS
+from aa_cli.desktop.control import active_time
 from aa_cli.navigation.lobby import (
     fixed_hall,
     lobby_read,
@@ -216,8 +217,8 @@ class StageEntry:
     def enter(self):
         """Read one screen per decision and hand a detected field back to Run.play_field."""
         run = self.run
-        deadline = time.monotonic() + 210
-        while time.monotonic() < deadline:
+        deadline = active_time(run, time.monotonic()) + 210
+        while active_time(run, time.monotonic()) < deadline:
             words = self.read_screen()
             require_clear(words)
             lobby = lobby_surface(run.frame, words)
@@ -240,7 +241,7 @@ class StageEntry:
                 run.desktop.last_lobby_click = None
                 select_fixed(run, self.target)
                 self.visited = self.act_requested = True
-                deadline = time.monotonic() + 210
+                deadline = active_time(run, time.monotonic()) + 210
             elif self.fixed and self.act_requested:
                 if self.advance_launch(words):
                     return

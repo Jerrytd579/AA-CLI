@@ -27,6 +27,35 @@ class CliTests(unittest.TestCase):
     def cmd(self, command):
         return self.shell.execute(words(command))
 
+    def test_pause_resume_share_one_live_worker_and_leave_simulation_alone(self):
+        from unittest.mock import patch
+
+        from aa_cli.gameplay.live import Run
+
+        def wait_for_stop(run):
+            run.cancel.wait(5)
+            return "Stopped"
+
+        live = self.shell.live
+        with patch.object(Run, "run", wait_for_stop):
+            live.start("Summer Hunt", "play")
+            worker, session = live.thread, live.session
+            session.placed[4] = 3
+            for _ in range(2):
+                self.assertIn("Paused", self.cmd("pause"))
+            self.assertIn("Paused", self.cmd("status"))
+            self.assertEqual(self.shell.controller.state, "idle")
+            for _ in range(2):
+                self.cmd("resume")
+            self.assertFalse(session.control.paused)
+            self.assertEqual(session.control.generation, 1)
+            self.assertIs(worker, live.thread)
+            self.assertEqual(live.session.placed[4], 3)
+            live.pause()
+            self.cmd("stop")
+            worker.join(1)
+            self.assertFalse(live.active)
+
     def test_plan_controls(self):
         self.cmd("plan place 2:1 4 1")
         self.cmd("plan upgrade 1 2")

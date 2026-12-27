@@ -11,6 +11,7 @@ import numpy as np
 
 from aa_cli.config.fixed import SIZE
 from aa_cli.config.plan import CARD_NAMES, CARD_ORDER
+from aa_cli.desktop.control import active_time
 from aa_cli.navigation.party import solo_vote
 from aa_cli.vision.field import MatchOver
 from aa_cli.vision.reading import read_key
@@ -210,9 +211,9 @@ def vote(run, frame):
     order = run.plan.cards
     sent = False
     confirmed = False
-    limit = run.clock() + 17
+    limit = active_time(run) + 17
     misses = 0
-    while run.clock() < limit:
+    while active_time(run) < limit:
         if panel(frame):
             close_selected(run, frame)
             frame = d.capture()
@@ -307,8 +308,8 @@ def enter(run):
             d.walk(keys, duration)
             run.wait(0.3)
     opened = started = selected = False
-    deadline = run.clock() + 100
-    while run.clock() < deadline:
+    deadline = active_time(run) + 100
+    while active_time(run) < deadline:
         f = d.capture()
         if active(f, r) and (solo_vote(f, r) or field_wave(f, r)):
             run.frame, run.words = f, r(f)

@@ -7,7 +7,7 @@
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
 > [!IMPORTANT]
-> **Press F8 to stop.** AA-CLI uses the real mouse and keyboard. Keep Roblox visible and in front while it runs. Start with one supervised match before enabling Repeat. Some modes use in-game keys, portals, or shop currency. Check the rules of the game and platform before using automation.
+> **F7 pauses and resumes. F8 stops, even while paused.** AA-CLI uses the real mouse and keyboard. Keep Roblox visible and in front while it runs. Start with one supervised match before enabling Repeat. Some modes use in-game keys, portals, or shop currency. Check the rules of the game and platform before using automation.
 
 ## Quick start
 
@@ -24,9 +24,9 @@
 2. Open Anime Adventures in one Roblox Player window. Start in the lobby with the usual camera view and WASD movement.
 3. Double-click **Start-GUI.cmd**. Wait for **Roblox docked**. If the game is full screen, press **F11** in Roblox first.
 4. In **Run**, choose **Infinite**, **Planet Greenie**, **Solo**, and **Once**. Leave the wave cutoff empty for a normal Infinite run.
-5. Click **Start run**. Watch the first placements and confirm that the selected team and upgrade order look right. Use **Stop** or **F8** to cancel.
+5. Click **Start run**. Watch the first placements and confirm that the selected team and upgrade order look right. Use **Pause** or **F7** to take the mouse. Use **Resume** or **F7** to continue. Use **Stop** or **F8** to cancel.
 
-For a terminal session, open **Start-AA.cmd** instead. Start only one interface at a time so it can register F8. You can also use the GUI's **Console** tab.
+For a terminal session, open **Start-AA.cmd** instead. Start only one interface at a time so only one app listens for F7 and F8. You can also use the GUI's **Console** tab.
 
 ```powershell
 git clone https://github.com/Jerrytd579/AA-CLI.git
@@ -41,6 +41,8 @@ The GUI starts on the display containing the player. Drag the companion by its t
 The player remains a separate Windows window. The GUI measures the game area, borders, scaling, and usable space on the destination display. It fits an 800 × 600 client or a larger 4∶3 size when Roblox enforces a higher minimum. The screen readers work in 800 × 600 coordinates and map inputs back to physical pixels.
 
 During a move, the GUI waits for active input to finish. The worker checks the new client position before continuing. Let both windows settle. A second monitor does **not** give the macro an independent pointer or keyboard.
+
+During live play, the Start button becomes **Pause**. The terminal also accepts `pause` and `resume`. Pausing keeps the worker and its saved towers. Roblox keeps playing, so waves, ability timers and a timed Repeat stop can still advance. Bring Roblox back to the front when resuming.
 
 If your mouse moves during a pending click, release its buttons and let it settle with Roblox in front. AA-CLI waits about a quarter second, aims again, and repeats the original screen checks. It keeps the current run and never repeats a press that already went out. A different application covering the destination still blocks input.
 

@@ -105,7 +105,7 @@ class Console(tk.Frame):
         self.prompt.bind("<Up>", lambda e: self.recall(-1))
         self.prompt.bind("<Down>", lambda e: self.recall(1))
         self.prompt.bind("<Tab>", self.complete)
-        self.write("Type help for all commands. Use F8 to stop live play.")
+        self.write("Type help for all commands. F7 pauses or resumes live play. F8 stops.")
 
     def write(self, line, tag=""):
         """Append colored output without moving a reader who scrolled back."""
@@ -332,9 +332,9 @@ class Companion:
         self.arrange(gap, head, foot, sw if wide else 0, sh)
         self.show(0)
         self.say(
-            "Ready. F8 stops the macro."
+            "Ready. F7 pauses. F8 stops."
             if compact
-            else "Set your stage and priorities, then start a run. F8 stops the macro."
+            else "Set your stage and priorities, then start a run. F7 pauses or resumes. F8 stops."
         )
         try:
             plan, names = load_priorities(self.file)
@@ -607,6 +607,11 @@ class Companion:
                 self.stop_at = self.started + 60 * minutes
                 self.console.write(f"Repeat will stop in {minutes} minutes, even during a match.")
 
+    def pause(self):
+        """Share the F7 toggle and keep Tk updates on the window thread."""
+        self.shell.live.pause()
+        self.refresh()
+
     def stop(self):
         """Signal the same cancellation path as the keyboard stop control."""
         self.shell.stop()
@@ -746,10 +751,11 @@ class Companion:
         self.root.after(120, self.tick)
 
     def begin_live(self):
-        """Replace editable controls with status and a stop button while a worker runs."""
+        """Reuse Start for Pause and Resume so Stop stays visible on compact displays."""
         self.live.place(x=0, y=0, width=358, height=552)
         self.live.lift()
-        self.action.config(text="Running…", state="disabled")
+        self.action.config(text="Pause   F7", command=self.pause, state="normal")
+        self.was_paused = False
         self.stop_at = None
         self.started = time.monotonic()
         self.was_live = True
@@ -778,14 +784,23 @@ class Companion:
             self.begin_live()
         elif self.was_live and not active:
             self.live.place_forget()
-            self.action.config(state="normal")
+            self.action.config(state="normal", command=self.start)
             self.show(self.tab)
             self.console.write(live.status())
             self.say(live.session.message, RED if live.session.message.startswith("Blocked") else TEXT)
         self.was_live = active
         if active:
+            paused = live.session.control.paused
+            if paused != self.was_paused:
+                self.was_paused = paused
+                self.action.config(text="Resume   F7" if paused else "Pause   F7")
+                if self.dock and self.dock.enabled:
+                    # A click on the GUI transfers focus to this window.
+                    # Return it only from here, never from another app.
+                    self.dock.return_focus = not paused
+                    self.last_sync = 0
             self.live.refresh(live.session)
-            self.say(live.session.message)
+            self.say(live.message, LILAC if paused else TEXT)
             self.elapsed = int(now - self.started)
             seconds = self.elapsed
             if self.stop_at is not None:

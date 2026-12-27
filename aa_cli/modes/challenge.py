@@ -10,6 +10,7 @@ from math import dist
 
 from aa_cli.config.fixed import PLAY_HERE, SIZE, normalized
 from aa_cli.config.levels import STORY
+from aa_cli.desktop.control import active_time
 from aa_cli.navigation.lobby import travel_area
 from aa_cli.navigation.results import capture, return_lobby
 from aa_cli.vision.ballot import ballot
@@ -172,7 +173,7 @@ def enter(run):
     daily = getattr(run, "level", "") == "Daily Challenge"
     run.note("Finding the Daily Challenge" if daily else "Finding the current Challenge")
     travel_area(run, "Challenges")
-    deadline = run.clock() + 120
+    deadline = active_time(run) + 120
     if daily and not find_daily(run):
         return False
     steps = 1 if daily else 0
@@ -180,7 +181,7 @@ def enter(run):
     from aa_cli.navigation.party import NO_FIND_MATCH, join_public, public
 
     local_prompts = 0
-    while run.clock() < deadline:
+    while active_time(run) < deadline:
         run.wait(0.27)
         run.frame = frame = capture(run)
         if blackout(frame):
@@ -245,7 +246,7 @@ def enter(run):
 
         if run.desktop.confirmed_click(point, verify):
             sent.add(name)
-            deadline = run.clock() + 100
+            deadline = active_time(run) + 100
             run.note(f"Challenge | selected {name}")
             run.wait(0.72)
     raise ValueError("Challenge entrance or opening vote unconfirmed. Check the lobby screen.")

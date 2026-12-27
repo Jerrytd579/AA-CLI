@@ -18,7 +18,7 @@ from PIL import Image, ImageChops, ImageDraw
 from aa_cli.config.commands import RunOptions
 from aa_cli.config.fixed import SIZE
 from aa_cli.config.plan import Plan
-from aa_cli.desktop.control import InputControl
+from aa_cli.desktop.control import InputControl, active_time
 from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.desktop.viewport import describe
 from aa_cli.gameplay.errors import LobbyReturn
@@ -212,12 +212,16 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.last_wave_number = None
         self.last_wave_change = None
         self.last_wave_read = None
-        self.wave_changed = time.monotonic()
+        self.wave_changed = active_time(self, time.monotonic())
 
     def wait(self, seconds):
         """Pause in a way that lets the stop event interrupt long transitions."""
         if self.cancel.wait(seconds):
             raise InterruptedError("Stopped")
+        # An ability deadline can be awaited inside a hover check. The
+        # driver must unwind that action before waiting for the operator.
+        if self.control.paused and not getattr(getattr(self, "desktop", None), "_inside_action", False):
+            self.control.checkpoint()
 
     def note(self, message):
         """Send the same progress message to the worker log and the status display."""
@@ -340,7 +344,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         if not self.navigating:
             raise change
         previous_step = self.message
-        start = time.monotonic()
+        start = active_time(self, time.monotonic())
         if deadline is None:
             deadline = start + 90
         event = {
@@ -358,7 +362,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         asked_focus = False
         original = self.desktop.window
         needs_fit = False
-        while time.monotonic() < deadline:
+        while active_time(self, time.monotonic()) < deadline:
             try:
                 sample = self.desktop.recovery_sample()
                 inactive = 0
@@ -381,7 +385,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                         # caller to read the settled window before using any of them.
                         self.rescan = True
                         self.words = []
-                        event.update(recovered_box=box, wait_seconds=round(time.monotonic() - start, 2))
+                        event.update(
+                            recovered_box=box,
+                            wait_seconds=round(active_time(self, time.monotonic()) - start, 2),
+                        )
                         logger.info("Roblox ready | %s", event)
                         self.note(previous_step)
                         return
@@ -393,7 +400,9 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                     self.desktop.restore_if_inactive()
                     asked_focus = True
             self.wait(0.15)
-        event.update(last_issue=str(change), wait_seconds=round(time.monotonic() - start, 2))
+        event.update(
+            last_issue=str(change), wait_seconds=round(active_time(self, time.monotonic()) - start, 2)
+        )
         raise ValueError(f"Roblox did not settle during {previous_step}. Last window check | {change}")
 
     def refresh_priority_unit(self, slot, frame):

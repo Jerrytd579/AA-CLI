@@ -12,6 +12,7 @@ from math import dist
 
 from aa_cli.config.fixed import normalized
 from aa_cli.config.levels import PORTALS
+from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.navigation.lobby import navigation_press
 from aa_cli.navigation.party import public, solo_replay
@@ -70,9 +71,9 @@ def return_lobby(run):
     """Process rewards and select the lobby action once, waiting for visible arrival."""
     run.phase = "replay"
     run.navigating = True
-    deadline = run.clock() + 150
+    deadline = active_time(run) + 150
     sent = False
-    while run.clock() < deadline:
+    while active_time(run) < deadline:
         run.wait(0.45)
         run.frame = frame = capture(run)
         if blackout(frame):
@@ -146,11 +147,11 @@ def replay_match(run):
     repeat = getattr(run, "mode", None) == "repeat"
     portal = getattr(run, "level", None) in PORTALS
     stadium = getattr(run, "level", None) == "Heaven's Stadium Climb"
-    deadline = time.monotonic() + (120 if repeat else 30)
+    deadline = active_time(run, time.monotonic()) + (120 if repeat else 30)
     clicks = 0
     rewards = 0
     popups = 0
-    while time.monotonic() < deadline:
+    while active_time(run, time.monotonic()) < deadline:
         words = run.read(scan=lambda f: [FIELD]) if stadium else run.read()
         if getattr(run, "level", None) == "Infinity Castle":
             from aa_cli.modes.mansion import advance
@@ -178,7 +179,7 @@ def replay_match(run):
                 lambda f: not results_controls(f, run.reader) and reward_prompt(f, run.reader),
             ):
                 rewards += 1
-                deadline = max(deadline, time.monotonic() + 15)
+                deadline = max(deadline, active_time(run, time.monotonic()) + 15)
                 run.note(f"Dismissed item reward {rewards}")
             run.wait(0.6)
             continue
@@ -205,7 +206,7 @@ def replay_match(run):
                     ):
                         clicks = 1
                         # Matchmaking can take as long as a first join.
-                        deadline = time.monotonic() + 600
+                        deadline = active_time(run, time.monotonic()) + 600
                         run.note("Summer | Find Match selected. Waiting for the start vote")
                         run.desktop.aim((0.51, 0.32))
                 if clicks or point:
@@ -273,7 +274,7 @@ def replay_match(run):
             advanced = getattr(run, "result_advanced", False)
             if advance_results(run, run.frame):
                 if not advanced and run.result_advanced:
-                    deadline = max(deadline, time.monotonic() + 15)
+                    deadline = max(deadline, active_time(run, time.monotonic()) + 15)
                 run.wait(0.5)
                 continue
         # A wave label from the previous match often survives behind the buttons. Only

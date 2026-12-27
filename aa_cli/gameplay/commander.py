@@ -232,6 +232,11 @@ def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
             or not identity_ok(fresh)
         ):
             return False
+        # Roblox keeps advancing while the operator has the mouse. A
+        # late click would disturb the rotation. Let the existing missed
+        # deadline check decide how to handle it on the next visit.
+        if deadline is not None and run.clock() > deadline + MAX_LATENESS:
+            return False
         pressed = run.clock()
         return True
 

@@ -7,6 +7,7 @@ spends it. The results screen can instead offer a direct Select action.
 
 from aa_cli.config.fixed import PORTAL_SELECT, SIZE, normalized, reference_pixel
 from aa_cli.config.levels import PORTALS
+from aa_cli.desktop.control import active_time
 from aa_cli.vision.reading import read_letters, region_words, supports_lines
 from aa_cli.vision.results import portal_strip, result_button
 from aa_cli.vision.signals import player_profile
@@ -210,9 +211,9 @@ def repeat_portal(run, button):
     run.note(f"Portal result | {action} selected for {run.level}")
     from aa_cli.vision.ballot import ballot
 
-    deadline = run.clock() + 90
+    deadline = active_time(run) + 90
     selected = False
-    while run.clock() < deadline:
+    while active_time(run) < deadline:
         run.wait(0.45)
         run.frame = frame = capture(run)
         if selected:
@@ -233,7 +234,7 @@ def repeat_portal(run, button):
                 raise ValueError("Portal selection changed. No Select sent.")
             run.note(f"Selected {run.level} once. Waiting for new start vote")
             selected = True
-            deadline = run.clock() + 150
+            deadline = active_time(run) + 150
             continue
         if confirmed_lobby(frame, run.reader):
             run.phase = "entry"

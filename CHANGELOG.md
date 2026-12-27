@@ -2,6 +2,7 @@
 
 ## 0.47.0rc2
 
+- Pause and resume the same live session with F7, the GUI or the terminal. F8 still cancels immediately. Exclude paused time from local searches while keeping ability and timed Repeat deadlines on real elapsed time.
 - Keep the match and tracked units when the mouse moves before a click. Wait for a quiet pointer and button release, recheck the window, and repeat the hover check before sending any input. Include mouse recoveries in live status and local diagnostics.
 
 ## 0.47.0rc1

@@ -14,6 +14,7 @@ from math import dist
 from PIL import ImageStat
 
 from aa_cli.config.fixed import normalized
+from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.navigation.spawn import (
     close_settings,
@@ -236,7 +237,7 @@ class PositioningMixin:
                     and not pair(self.frame)
                 ):
                     # A manual vote can remove the buttons before our first scan.
-                    self.ready_since = self.clock()
+                    self.ready_since = active_time(self)
                     self.note("Waiting for the multiplayer start")
                     continue
                 if (

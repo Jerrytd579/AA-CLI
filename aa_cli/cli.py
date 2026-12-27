@@ -84,7 +84,8 @@ HELP = """Level selection and live match placement (Windows)
 Offline simulation
   demo [discover|strategy] [manual]   Start a new simulated match
   status | team | limits              Inspect the session and remembered caps
-  pause | resume | step | stop        Control simulation; stop cancels capture too
+  pause | resume | stop               Control live play or simulation
+  step                                Advance the paused simulator
   lookup "Unit Name"                  Look up a sourced community record
 Windows observation
   window                             List visible desktop Roblox windows
@@ -96,7 +97,7 @@ Screenshot recognition, any platform
   inspect PNG                         Recognize regions on a separate screenshot
   stats                              Last ten local match summaries
   paths | help | quit                 Show data directory, commands, or exit
-F8 stops a session globally when registered on Windows. Ctrl+C stops in the terminal.
+F7 pauses or resumes live play on Windows. F8 stops even while paused. Ctrl+C stops in the terminal.
 Quote paths or names containing spaces. Use status for the last live result or diagnostic path."""
 
 
@@ -112,7 +113,7 @@ class Shell:
         self.live = Live(settings)
         self.prepare_player = None
         self.cancel = threading.Event()
-        self.stopkey = StopKey(self.stop)
+        self.stopkey = StopKey(self.stop, self.live.pause)
 
     def stop(self):
         """Signal a running worker through its cancellation event."""
@@ -294,6 +295,8 @@ class Shell:
         if cmd == "paths":
             return str(self.settings.root)
         if cmd in ("pause", "resume"):
+            if self.live.active:
+                return self.live.pause(cmd == "pause")
             return self.controller.control(cmd)
         actions = {
             "help": lambda: HELP,
@@ -436,7 +439,7 @@ def main(argv=None):
                 print(shell.execute(["step"]))
             print(shell.execute(["team"]))
             return 0 if shell.controller.state == "completed" else 1
-        key = "Windows F8 registered" if shell.stopkey.active else "terminal stop / Ctrl+C available"
+        key = "F7 pause/resume · F8 stop" if shell.stopkey.active else "terminal stop / Ctrl+C available"
         print(
             f"AA CLI {__version__} | {key}\nStory · Infinite · Legend · Raid · Portal · Stadium · Challenge · Other\n"
             "Type levels for exact commands. Add repeat or record before a destination.\n"
@@ -449,7 +452,7 @@ def main(argv=None):
             if not session:
                 return ""
             goal = f" through wave {session.wave_goal}" if session.wave_goal else ""
-            return f" {session.level}{goal} | {session.message}"
+            return f" {session.level}{goal} | {shell.live.message}"
 
         prompt = (
             interactive_prompt(shell.levels, live_bar)

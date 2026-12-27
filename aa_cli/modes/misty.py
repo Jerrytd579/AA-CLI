@@ -1,6 +1,7 @@
 """Misty Village event menu and repeat route."""
 
 from aa_cli.config.fixed import SIZE, normalized
+from aa_cli.desktop.control import active_time
 from aa_cli.navigation.lobby import click_play, travel_area
 from aa_cli.navigation.party import solo_vote
 from aa_cli.navigation.selector import chooser
@@ -228,9 +229,9 @@ def enter(run):
     elif not ready and confirmed_lobby(frame, run.reader) and not chooser(run.reader(frame)):
         travel_area(run, "Misty Village")
         run.wait(1)
-    deadline = run.clock() + 90
+    deadline = active_time(run) + 90
     selected = False
-    while run.clock() < deadline:
+    while active_time(run) < deadline:
         frame = run.desktop.capture()
         if blackout(frame):
             run.wait(0.45)
@@ -277,8 +278,8 @@ def enter(run):
         run.wait(0.65)
     if selected:
         # Loading time is independent of OCR throughput.
-        deadline = run.clock() + 115
-        while run.clock() < deadline:
+        deadline = active_time(run) + 115
+        while active_time(run) < deadline:
             frame = run.desktop.capture()
             if not blackout(frame):
                 if in_stage(run, frame, []):

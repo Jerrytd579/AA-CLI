@@ -3,6 +3,7 @@
 import re
 
 from aa_cli.config.fixed import normalized
+from aa_cli.desktop.control import active_time
 from aa_cli.vision.ballot import ballot
 from aa_cli.vision.reading import read_key
 
@@ -136,8 +137,8 @@ def launch(run):
         )
 
     played = started = opened = False
-    deadline = run.clock() + 90
-    while run.clock() < deadline:
+    deadline = active_time(run) + 90
+    while active_time(run) < deadline:
         run.wait(0.3)
         run.frame = d.capture()
         if not raid and not opened and friends(run.frame, r):

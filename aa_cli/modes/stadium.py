@@ -5,6 +5,7 @@ import time
 from math import cos, hypot, sin, tau
 
 from aa_cli.config.fixed import normalized
+from aa_cli.desktop.control import active_time
 from aa_cli.navigation.lobby import travel_area
 from aa_cli.navigation.party import solo_host
 from aa_cli.vision.ballot import ballot
@@ -324,8 +325,8 @@ def climb(run):
             return True
 
         press(actions[stage], guard)
-        deadline = time.monotonic() + (85 if stage == "privacy" else 6)
-        while time.monotonic() < deadline:
+        deadline = active_time(run, time.monotonic()) + (85 if stage == "privacy" else 6)
+        while active_time(run, time.monotonic()) < deadline:
             new = screen(r, d.capture())
             if new in (*actions, "climb") and new != stage:
                 stage = new
@@ -388,8 +389,8 @@ def wait_vote(run):
     """Confirm the match has arrived and pass opening control to the gameplay loop."""
     d, r = run.desktop, run.reader
     run.note("Waiting for Stadium opening vote")
-    deadline = time.monotonic() + 100
-    while time.monotonic() < deadline:
+    deadline = active_time(run, time.monotonic()) + 100
+    while active_time(run, time.monotonic()) < deadline:
         run.frame = d.capture()
         vote = ballot(run.frame, r)
         if vote and vote[0] == "start":

@@ -257,6 +257,13 @@ class DesktopTest(unittest.TestCase):
             self.assertEqual(shell.live.session.plan, shell.live.plan)
             self.assertEqual(app.live.items[0][1]["text"], "Elyssia")
             self.assertIn("Wave 7", app.live.summary["text"])
+            worker = shell.live.thread
+            for expected in ("Resume", "Pause", "Resume"):
+                app.action.invoke()
+                pump(0.13)
+                self.assertIn(expected, app.action["text"])
+                self.assertIs(shell.live.thread, worker)
+                self.assertEqual(shell.live.session.control.paused, expected == "Resume")
             app.stop_button.invoke()
             pump()
             self.assertFalse(shell.live.active)
