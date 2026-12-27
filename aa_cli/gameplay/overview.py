@@ -338,11 +338,13 @@ class Overview:
         self.status = message
         self.run.note(message)
 
-    def _press_tab(self, frame, opened, *, inset=8):
+    def tab(self, frame, opened, *, inset=8):
         """Hover and click the correctly oriented tab to change drawer visibility."""
         r = self.run
         if not opened and (r.phase != "overview" or not r.deployed()):
             raise ValueError("Unit Overview requires a confirmed cap for each occupied slot.")
+        if not opened and not arrow(frame, False):
+            raise ValueError("Could not verify the yellow Unit Overview tab.")
         # close() already checked the title and card layout. The fresh
         # hover check below is the last word before pressing either tab.
         point = normalized((493 if opened else 775, 300))
@@ -425,7 +427,7 @@ class Overview:
             if overview_visible(f, r.reader):
                 return f
             if attempt in (0, 4) and arrow(f, False):
-                self._press_tab(f, False)
+                self.tab(f, False)
             else:
                 r.wait(0.10)
         raise DrawerUnavailable("Unit Overview did not finish opening.")
@@ -456,7 +458,7 @@ class Overview:
                 if poll % 3 == 0:
                     if not attempts:
                         r.note("Closing Unit Overview")
-                    self._press_tab(frame, True, inset=8 if attempts % 2 == 0 else 0)
+                    self.tab(frame, True, inset=8 if attempts % 2 == 0 else 0)
                     attempts += 1
             elif not drawer_header(frame) and not arrow(frame, True):
                 if arrow(frame, False):
