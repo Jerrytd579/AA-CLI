@@ -2,6 +2,7 @@
 
 from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.desktop.control import active_time
+from aa_cli.gameplay.recovery import complete_match
 from aa_cli.navigation.lobby import click_play, travel_area
 from aa_cli.navigation.party import solo_vote
 from aa_cli.navigation.selector import chooser
@@ -306,8 +307,7 @@ def farm(run):
         try:
             return run.play_field()
         except MatchOver as result:
-            run.completed += 1
-            run.save_match(result)
+            complete_match(run, result)
             run.note(f"Misty Village | match {run.completed} ended | {result}")
             return_lobby(run)
             if run.mode != "repeat":

@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.51.0** Upgrades keep a working click point while a unit waits for income and check which copy actually reached Max. See the [changelog](CHANGELOG.md).
+**0.52.0** A window move or resize can now resume the same match. Repeat can also recover after a confirmed return to the lobby. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -143,6 +143,14 @@ All three switches start on. Replace `off` with `on` to re-enable one. `plan` di
 | Windsong | 0.00 s | 5.00 s | 32.01 s | 37.01 s |
 
 These are target offsets for enabling Auto, measured from the start of each sequence. Actual clicks depend on game response. The offsets are editable in [commander.py](aa_cli/gameplay/commander.py). Different unit modifiers can change buff coverage.
+
+### Recovering a match
+
+If Roblox moves or changes size while the macro is placing or upgrading units, keep the original player open. Give it focus and let the window settle. The worker waits up to 90 seconds, checks the client dimensions, then reads two new frames. It keeps confirmed units and pending placement counts. A replacement game client or a field that no longer lines up cannot inherit the old click positions.
+
+Small camera shifts can move the saved positions together once the same terrain agrees across separate frames. A stray in-game Settings panel can close automatically. Use **F7** before changing game settings yourself and **F8** to stop.
+
+**Repeat** can re-enter Summer Hunt, Misty Village, Challenge, Daily Challenge and Infinite after two consecutive lobby readings. If a disconnect dialog appears, both **Leave** and **Reconnect** must be visible before the worker can press **Reconnect**. Dungeon recovery can resume only the existing run. A completed match resets the limit of two consecutive re-entries. **Play** never starts another match through this recovery path.
 
 ## Summer Hunt
 

@@ -9,6 +9,7 @@ the same Run.play_field() used by other game modes.
 from aa_cli.config.fixed import normalized, reference_pixel
 from aa_cli.config.plan import ROOM_ORDER
 from aa_cli.desktop.control import active_time
+from aa_cli.gameplay.recovery import complete_match, prepare_reentry
 from aa_cli.navigation.party import solo_vote
 from aa_cli.navigation.results import return_lobby
 from aa_cli.navigation.spawn import field_wave
@@ -577,24 +578,19 @@ def farm(run):
                 if run.mode != "repeat":
                     raise
                 wait_for_room_result(run)
-        except LobbyReturn:
-            if run.mode != "repeat" or run.lobby_retries >= 2:
-                raise
-            run.lobby_retries += 1
+        except LobbyReturn as interruption:
+            prepare_reentry(run, interruption)
             run.dungeon_resume_only = True
             run.note("Dungeon | reconnecting to existing run only")
-            run.reset_match()
             continue
         except MatchOver as result:
-            run.lobby_retries = 0
             if str(result) == "Match results":
                 title = read_key(run.reader, run.frame, (145, 150, 495, 220), 0.50)
                 if "defeat" in title or "lost" in title:
                     result = MatchOver("Defeat")
                 elif "victory" in title:
                     result = MatchOver("Victory")
-            run.save_match(result)
-            run.completed += 1
+            complete_match(run, result)
             if run.mode != "repeat":
                 return str(result)
             lost = any(w in str(result).lower() for w in ("defeat", "lost"))

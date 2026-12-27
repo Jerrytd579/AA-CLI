@@ -108,6 +108,36 @@ def field_offset(before, after):
     return delta if delta is not None else _patch_offset(before, after, "RGB")
 
 
+def stable_offset(samples, source, frame, delta):
+    """Check successive signed offsets against one reference image.
+
+    A single 800 x 600 reference pixel can round differently across frames.
+    Two exact readings are sufficient. If they disagree by a pixel, require
+    a third reading that returns to the first one. A moving view, a repeated
+    capture or a mix of the opening map and a backup cannot prove stability.
+    Keep only the two most recent independent frames in the caller's list.
+    """
+    if delta is None:
+        samples.clear()
+        return False
+    if samples and samples[-1][0] is not source:
+        samples.clear()
+    if any(frame is picture for _, picture, _ in samples):
+        return False
+    stable = False
+    if samples:
+        last = samples[-1][2]
+        stable = delta == last or (
+            len(samples) == 2
+            and samples[0][2] == delta
+            and (0, 0) not in (last, delta)
+            and math.dist(last, delta) <= math.sqrt(2)
+        )
+    samples.append((source, frame, delta))
+    del samples[:-2]
+    return stable
+
+
 def _patch_offset(before, after, mode):
     """Estimate a signed pixel shift from patches agreeing across the field."""
     import cv2

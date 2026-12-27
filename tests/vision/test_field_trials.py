@@ -9,7 +9,34 @@ from PIL import Image
 
 from aa_cli.storage.history import recent, save_match
 from aa_cli.vision.board import detect_board
+from aa_cli.vision.pose import stable_offset
 from tests.support.files import REPORTS
+
+
+class FieldOffsets(TestCase):
+    def test_one_pixel_jitter_requires_a_third_independent_capture(self):
+        history = []
+        opening, first, second = object(), object(), object()
+        self.assertFalse(stable_offset(history, opening, first, (12, -3)))
+        self.assertFalse(stable_offset(history, opening, first, (12, -3)))
+        self.assertFalse(stable_offset(history, opening, second, (13, -4)))
+        self.assertFalse(stable_offset(history, opening, first, (12, -3)))
+        self.assertTrue(stable_offset(history, opening, object(), (12, -3)))
+        self.assertEqual(len(history), 2)
+
+    def test_drift_zero_and_separate_reference_images_cannot_vote_together(self):
+        opening, backup = object(), object()
+        for values in (
+            [(12, 0), (13, 0), (14, 0)],
+            [(0, 0), (1, 0), (0, 0)],
+            [(12, 0), (14, 0), (12, 0)],
+            [(12, 0), None, (12, 0)],
+        ):
+            history = []
+            for delta in values:
+                self.assertFalse(stable_offset(history, opening, object(), delta))
+        self.assertFalse(stable_offset(history, backup, object(), (12, 0)))
+        self.assertTrue(stable_offset(history, backup, object(), (12, 0)))
 
 
 class LiveEvidence(TestCase):

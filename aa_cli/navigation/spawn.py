@@ -234,8 +234,9 @@ def settings_words(run, *, closing=False):
             """Use the small panel reader before asking the caller for more detail."""
             return fast_panel(frame, run.reader, closing=closing) or field_wave(frame, run.reader)
 
-        words = run.read(scan=scan)
+        words = run.read(scan=scan, expect_settings=True)
     else:
+        # Text-only readers do not inspect field overlays or auto-close panels.
         words = run.read()
     if has_settings(words) or (closing and panel_visible(run.frame)):
         return words

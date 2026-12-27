@@ -11,6 +11,7 @@ from math import dist
 from aa_cli.config.fixed import PLAY_HERE, SIZE, normalized
 from aa_cli.config.levels import STORY
 from aa_cli.desktop.control import active_time
+from aa_cli.gameplay.recovery import complete_match
 from aa_cli.navigation.lobby import travel_area
 from aa_cli.navigation.results import capture, return_lobby
 from aa_cli.vision.ballot import ballot
@@ -285,8 +286,7 @@ def challenges(run):
             except CameraMismatch:
                 await_result(run)
         except MatchOver as result:
-            run.completed += 1
-            run.save_match(result)
+            complete_match(run, result)
             run.note(f"Challenge {run.completed} | {result}. Returning to lobby")
             return_lobby(run)
             if getattr(run, "level", "") == "Daily Challenge" and not re.search(

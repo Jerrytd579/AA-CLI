@@ -11,7 +11,7 @@ from PIL import Image
 
 from aa_cli.config.fixed import SIZE, hotbar_center, reference_distance
 from aa_cli.desktop.driver import WindowChanged
-from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite
+from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite, PreviewInterrupted
 from aa_cli.navigation.spawn import panel_visible
 from aa_cli.vision.ballot import pair
 from aa_cli.vision.board import LaneCoverage, open_ground
@@ -616,7 +616,7 @@ class PlacementMixin:
             self.note(f"Slot {slot} | looking for a clear site")
             self.defer_site(slot, site)
             return None
-        except BallotInterrupted:
+        except PreviewInterrupted:
             raise
         except HudPending:
             self.defer_site(slot, site)
@@ -984,7 +984,7 @@ class PlacementMixin:
         return True
 
     def _interrupt_placement(self, slot, prior_attempt):
-        """A vote took the mouse before placement. Keep the previous pending receipt."""
+        """An interruption preceded the world press. Keep the previous pending receipt."""
         self.pending_attempt = prior_attempt
         self.placement_stalls[slot] -= 1
 
@@ -1069,7 +1069,15 @@ class PlacementMixin:
                     return cursor_controls(f, self.reader, slot, site)
                 return selected.placement_hint and not moved(scene(self.frame), f)
 
-            if not self.desktop.confirmed_click(site, still_clear):
+            try:
+                sent = self.desktop.confirmed_click(site, still_clear)
+            except WindowChanged as change:
+                if change.press_sent:
+                    self._remember_press(slot, site, count)
+                else:
+                    self._interrupt_placement(slot, prior_attempt)
+                raise
+            if not sent:
                 self.desktop.deselect()
                 if ballot_open:
                     self._interrupt_placement(slot, prior_attempt)
@@ -1194,10 +1202,8 @@ class PlacementMixin:
                     raise
                 self.postpone_placement(slot)
                 continue
-            except BallotInterrupted:
+            except (PreviewInterrupted, WindowChanged):
                 self._interrupt_placement(slot, prior_attempt)
-                raise
-            except WindowChanged:
                 raise
             except ValueError:
                 self.desktop.deselect()

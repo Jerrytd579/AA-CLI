@@ -22,13 +22,14 @@ from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
 from aa_cli.vision.board import LaneCoverage, detect_board
 from aa_cli.vision.field import HudPending, MatchOver, blackout, hud, loading_text
 from aa_cli.vision.minimap import green_route, opening_approach, route_issue
-from aa_cli.vision.pose import close_view, field_offset, terrain_pose
+from aa_cli.vision.pose import close_view, field_offset, stable_offset, terrain_pose
 from aa_cli.vision.preview import landmarks_match
 from aa_cli.vision.reading import Word, is_reference_frame, region_words, supports_lines
 from aa_cli.vision.results import replay_strip, result_sheet, results_controls
 from aa_cli.vision.scene import moved, scene, stable_preview
 from aa_cli.vision.signals import (
     FIELD,
+    central_notice,
     confirmed_lobby,
     feedback_lines,
     field_visible,
@@ -42,6 +43,7 @@ from aa_cli.vision.signals import (
 )
 
 from .overview import DrawerUnavailable, overview_visible
+from .recovery import close_field_settings, handle_disconnect, repeat_field
 from .squad import Unit, panel_evidence
 
 
@@ -327,8 +329,8 @@ class ObservationMixin:
             self.frame = frame
             raise MatchOver(result)
 
-    def read(self, scan=None):
-        """Keep a transition inside the current step, without consuming retries."""
+    def read(self, scan=None, *, expect_settings=False):
+        """Read a usable frame. An intentional Settings visit owns its own controls."""
         deadline = active_time(self, time.monotonic()) + 90
         previous_step = self.message
         waiting = self.rescan
@@ -367,14 +369,7 @@ class ObservationMixin:
                         close_selected(self, frame)
                         continue
                 frame = self.clear_profile(frame)
-                if (
-                    self.mode == "repeat"
-                    and (self.level.endswith(" Infinite") or self.level == "Dungeon")
-                    and self.phase in ("placing", "abilities")
-                    and self.visual_mode
-                    and self.clock() >= getattr(self, "lobby_probe_at", 0)
-                    and self.check_return(frame)
-                ):
+                if repeat_field(self) and self.clock() >= self.lobby_probe_at and self.check_return(frame):
                     self.wait(0.6)
                     again = self.desktop.capture()
                     if confirmed_lobby(again, self.reader):
@@ -400,6 +395,7 @@ class ObservationMixin:
                         "setup",
                         "opening",
                         "placing",
+                        "abilities",
                     ):
                         close = invitation(frame)
                         if close:
@@ -486,6 +482,17 @@ class ObservationMixin:
                     if not words:
                         words = self.reader(frame)
                 self.desktop.guard()
+                # A clean field already passed the panel checks in
+                # placement_scan. Only inspect unexpected screens here.
+                if (
+                    not dark
+                    and not expect_settings
+                    and self.visual_mode
+                    and self.phase in ("placing", "abilities")
+                    and FIELD not in words
+                    and close_field_settings(self, frame)
+                ):
+                    continue
             except WindowChanged as exc:
                 self.recover_window(exc, deadline)
                 waiting = True
@@ -495,20 +502,11 @@ class ObservationMixin:
             self.frame, self.words = frame, words
             if (
                 not dark
-                and self.mode == "repeat"
-                and (self.level.endswith(" Infinite") or self.level == "Dungeon")
+                and self.visual_mode
                 and self.phase in ("placing", "abilities")
-                and any(w.text.casefold().strip() == "disconnected" for w in words)
+                and FIELD not in words
             ):
-                from .recovery import reconnect, reconnect_target
-
-                point = reconnect_target(words)
-                if point is None or self.lobby_retries >= 2:
-                    raise ValueError(
-                        "Disconnected. Cannot confirm safe reconnect or retry budget exhausted."
-                    )
-                reconnect(self, point)
-                raise LobbyReturn("Reconnected to lobby")
+                handle_disconnect(self, words)
             if dark or loading_text(self.words):
                 if not fading:
                     self.note(f"Waiting for the screen to return | {previous_step}")
@@ -555,7 +553,7 @@ class ObservationMixin:
             ):
                 return None
         # A results sheet or a card vote can cover an otherwise intact HUD.
-        if panel_body(frame):
+        if panel_body(frame) or central_notice(frame):
             return None
         return [FIELD, *feedback_lines(frame, self.reader, self.preview_base)]
 
@@ -724,6 +722,10 @@ class ObservationMixin:
                 collection[slot] = candidates(points)
         for tower in self.manager.towers:
             tower.point = shift(tower.point)
+            # Only the position changed. Preserve each confirmed Max and
+            # Auto state, but collect both provisional Max probes in one view.
+            if not tower.maxed and tower.max_probe is not None:
+                tower.clear_max()
         if self.pending_attempt and self.pending_attempt[1] is not None:
             slot, site, when = self.pending_attempt
             self.pending_attempt = slot, shift(site), when
@@ -853,7 +855,7 @@ class ObservationMixin:
 
     def recheck_field(self, attempts, delay):
         """Pause world input while reading the normal vote and results flow."""
-        prior_offset = prior_frame = None
+        samples = []
         for attempt in range(attempts):
             if attempt < 3 or attempt % 30 == 0:
                 label = (
@@ -881,7 +883,7 @@ class ObservationMixin:
                 or tower_close_visible(fresh)
                 or blackout(fresh)
             ):
-                prior_offset = prior_frame = None
+                samples.clear()
                 continue
 
             source = self.map_frame
@@ -892,7 +894,7 @@ class ObservationMixin:
                 if terrain_pose(self.map_frame, fresh) is None:
                     source = self.field_backup
                     delta = field_offset(source, fresh)
-            if delta is not None and delta == prior_offset and fresh is not prior_frame:
+            if stable_offset(samples, source, fresh, delta):
                 pose = terrain_pose(source, fresh)
                 pure = pose is None or (
                     abs(pose[0]) < 0.4
@@ -912,21 +914,30 @@ class ObservationMixin:
                             if self.phase == "placing":
                                 raise HudPending("Field coordinates updated. Rechecking placement")
                             return obs
-            prior_offset, prior_frame = delta, fresh
         return None
 
     def observe_field(self):
         """Combine a fresh HUD with camera evidence before allowing a field action."""
-        for attempt in range(3):
+        # One extra capture is available only for discarding an interrupted
+        # preview. Unreadable HUDs still get three attempts.
+        for attempt in range(4):
             if self.visual_mode and (self.phase == "placing" or getattr(self, "direct_scan", False)):
                 self.read(scan=self.placement_scan)
             else:
                 self.read()
             try:
                 self.last_hud = self.read_hud()
+                if self.recheck_preview and not self.last_hud.panel:
+                    self.recheck_preview = False
+                    if self.last_hud.placement_hint and self.preview_base is None:
+                        # The player may still be holding a translucent
+                        # preview after the old click was interrupted.
+                        self.desktop.deselect()
+                        self.wait(0.12)
+                        continue
                 break
             except HudPending:
-                if attempt == 2:
+                if attempt >= 2:
                     raise
                 self.wait(0.15)
         self.check_progress()

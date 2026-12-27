@@ -60,6 +60,9 @@ class WindowChanged(ValueError):
         super().__init__(message)
         self.kind = kind
         self.observed = observed
+        # A guard can trip between button down and button up. The field
+        # must check for a receipt before considering another placement.
+        self.press_sent = False
 
 
 class DockLink:
@@ -196,6 +199,9 @@ class Desktop(WindowsCapture):
     # Live runs supply a phase-aware final check. A driver used on its own
     # still rejects dark frames and the lobby sidebar.
     camera_check = None
+    # During a match the map and all tower receipts belong to one window.
+    # Navigation can follow a game client recreated by the original process.
+    navigating = None
     control = None
     _generation = 0
     _retrying = False
@@ -212,7 +218,8 @@ class Desktop(WindowsCapture):
             window, box = link.target
             if window != self.window:
                 if (
-                    window.pid != self.window.pid
+                    (self.navigating is not None and not self.navigating())
+                    or window.pid != self.window.pid
                     or window.exe != self.window.exe
                     or self.window_pid(self.window.hwnd) == self.window.pid
                     or window.hwnd != foreground
@@ -425,14 +432,15 @@ class Desktop(WindowsCapture):
         ):
             self.user.SetForegroundWindow(hwnd)
 
-    def recovery_sample(self):
-        """Only accept a replacement game window from the original process."""
+    def recovery_sample(self, *, allow_replacement=True):
+        """Navigation can follow a replacement. A live map belongs to one client only."""
         if self.cancel.is_set():
             raise InterruptedError("Stopped")
         hwnd = self.user.GetForegroundWindow()
         # Do not follow an auxiliary window while the original still exists.
         if (
-            hwnd
+            allow_replacement
+            and hwnd
             and hwnd != self.window.hwnd
             and self.window_pid(hwnd) == self.window.pid
             and self.window_pid(self.window.hwnd) != self.window.pid
@@ -595,6 +603,9 @@ class Desktop(WindowsCapture):
         self.send_mouse(LEFT_DOWN)
         try:
             self.wait_input(0.075, releasing=True)
+        except WindowChanged as change:
+            change.press_sent = True
+            raise
         finally:
             self.send_mouse(LEFT_UP)
 

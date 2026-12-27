@@ -11,8 +11,11 @@ from PIL import Image
 from aa_cli.cli import Shell
 from aa_cli.config.fixed import PLAY, PLAY_HERE, REGULAR, SELECT, START, normalized
 from aa_cli.config.settings import Settings
-from aa_cli.desktop.driver import WindowChanged
+from aa_cli.desktop.driver import LEFT_DOWN, LEFT_UP, WindowChanged
 from aa_cli.desktop.windows import Window
+from aa_cli.gameplay.direct import watch_match
+from aa_cli.gameplay.recovery import resume_field_window
+from aa_cli.gameplay.squad import Tower
 from aa_cli.navigation.journey import enter_match
 from aa_cli.navigation.lobby import mansion_close, signed_direction, walk_to_room
 from aa_cli.vision.ryn import STORY_WALKS
@@ -135,6 +138,114 @@ class WindowRecovery(unittest.TestCase):
         m.foreground = 55
         self.assertRaises(WindowChanged, m.run.read)
         self.assertEqual(m.time, 0)
+        m.ui.SendInput.assert_not_called()
+
+    def field(self):
+        """Attach the scripted client to an active match with a recorded tower."""
+        m = self.m
+        m.run.navigating = m.run.entering = False
+        m.run.visual_mode = True
+        m.run.phase = "abilities"
+        m.d.fitted_size = (800, 600)
+        m.run.manager.towers.append(Tower(2, (0.45, 0.48), maxed=True, automatic=True))
+        m.run.preview_count = (1, (0, 1))
+        m.run.words = [word("Old selection")]
+        return m
+
+    def test_mountain_temple_resize_while_watching_after_max(self):
+        """Reproduce the two client rectangles recorded at the end of the live test."""
+        m = self.field()
+        m.d.box = (910, 267, 800, 600)
+        m.box = (0, 23, 2560, 1369)
+        m.run.level = "Summer Hunt"
+        m.run.unresolved_click = (1, (0.48, 0.44), (0, 1))
+        m.run.reader.return_value = [word("Wave 38")]
+        m.frame = Image.new("RGB", (800, 600), "gray")
+
+        def observe():
+            """Stop once the actual reader sees two fresh frames inside the fitted client."""
+            self.assertEqual(m.run.read(), [word("Wave 38")])
+            raise InterruptedError
+
+        m.run.observe = observe
+        with self.assertRaises(InterruptedError):
+            watch_match(m.run, False)
+        self.assertEqual(m.run.window_resumes, 1)
+        self.assertEqual(m.run.window_events[-1]["observed_box"], (0, 23, 2560, 1369))
+        self.assertEqual(m.d.box[2:], (800, 600))
+        self.assertEqual(len(m.grabs), 2)
+        self.assertEqual(m.grabs[0], m.grabs[1])
+        self.assertIsNone(m.run.preview_count)
+        self.assertEqual(m.run.unresolved_click, (1, (0.48, 0.44), (0, 1)))
+        self.assertEqual(m.run.manager.towers, [Tower(2, (0.45, 0.48), maxed=True, automatic=True)])
+        m.ui.SendInput.assert_not_called()
+        m.ui.SetForegroundWindow.assert_not_called()
+
+    def test_move_after_app_switch_remeasures_without_stealing_focus(self):
+        m = self.field()
+        m.foreground = 55
+
+        def tick():
+            if m.time >= 0.4:
+                m.foreground = 44
+                m.box = (126 if m.time < 0.8 else 170, 84, 800, 600)
+
+        m.on_tick = tick
+        resume_field_window(m.run, WindowChanged("focus", "another app"))
+        self.assertEqual(m.d.box, (170, 84, 800, 600))
+        self.assertTrue(m.run.rescan)
+        self.assertEqual(m.run.words, [])
+        m.ui.SetWindowPos.assert_not_called()
+        m.ui.SetForegroundWindow.assert_not_called()
+        m.ui.SendInput.assert_not_called()
+
+    def test_live_map_never_follows_a_replacement_client(self):
+        m = self.field()
+        m.foreground = 66
+        m.pid[66] = m.pid.pop(44)
+        m.d.identify = MagicMock(return_value=Window(66, 900, m.d.window.exe))
+        m.on_tick = lambda: setattr(m, "cancelled", True)
+        with self.assertRaises(InterruptedError):
+            resume_field_window(m.run, WindowChanged("resized", "test"))
+        self.assertEqual(m.d.window.hwnd, 44)
+        m.d.identify.assert_not_called()
+        m.ui.SendInput.assert_not_called()
+
+    def test_reused_active_handle_rejects_field_recovery(self):
+        m = self.field()
+        m.pid[44] = 901
+        with self.assertRaisesRegex(WindowChanged, "original Roblox process"):
+            resume_field_window(m.run, WindowChanged("moved", "test"))
+        self.assertEqual(m.run.window_resumes, 0)
+        m.ui.SetWindowPos.assert_not_called()
+
+    def test_window_moves_while_world_button_is_down(self):
+        m = self.field()
+        m.run.phase = "placing"
+        site = (0.46, 0.44)
+        m.d.confirm_pointer = MagicMock()
+        m.d.send_mouse = MagicMock()
+        m.on_tick = lambda: setattr(m, "box", (165, 83, 800, 600))
+        m.d.confirmed_click = lambda point, verify: m.d.press(point)
+        with self.assertRaises(WindowChanged) as error:
+            m.run._commit_preview(1, None, site, m.frame, None, None)
+        resume_field_window(m.run, error.exception)
+        self.assertEqual([c.args[0] for c in m.d.send_mouse.call_args_list], [LEFT_DOWN, LEFT_UP])
+        self.assertEqual(m.run.unresolved_click, (1, site, (0, 1)))
+        self.assertEqual(m.run.placed[1], 0)
+        self.assertFalse(m.run.preview_count)
+
+    def test_move_during_hover_keeps_only_the_previous_attempt(self):
+        m = self.field()
+        prior = (2, (0.44, 0.42), 6.2)
+        m.run.pending_attempt = (1, (0.46, 0.44), 7.0)
+        m.run.placement_stalls[1] = 1
+        m.d.confirmed_click = MagicMock(side_effect=WindowChanged("moved", "during hover"))
+        with self.assertRaises(WindowChanged):
+            m.run._commit_preview(1, None, (0.46, 0.44), m.frame, None, prior)
+        self.assertEqual(m.run.pending_attempt, prior)
+        self.assertIsNone(m.run.unresolved_click)
+        self.assertEqual(m.run.placement_stalls[1], 0)
         m.ui.SendInput.assert_not_called()
 
     def test_lost_focus_while_holding_wd_releases_and_checks_menu(self):

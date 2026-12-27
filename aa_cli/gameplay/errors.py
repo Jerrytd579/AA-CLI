@@ -11,7 +11,11 @@ class LobbyReturn(ValueError):
     """A verified lobby replaced an active field."""
 
 
-class BallotInterrupted(HudPending):
+class PreviewInterrupted(HudPending):
+    """A verified dialog replaced a preview. Recheck the slot without rejecting its site."""
+
+
+class BallotInterrupted(PreviewInterrupted):
     """A Summer vote cancelled the preview before any placement click."""
 
 

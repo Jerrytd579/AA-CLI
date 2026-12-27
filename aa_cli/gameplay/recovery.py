@@ -1,38 +1,140 @@
-"""Recovery for an interrupted field or a disconnected Infinite run."""
+"""Recover from temporary window changes, known menus and verified lobby returns."""
 
 from math import dist
 
+from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
+from aa_cli.gameplay.errors import LobbyReturn, PreviewInterrupted
+from aa_cli.navigation.spawn import close_settings, fast_panel, has_settings
+from aa_cli.vision.reading import supports_lines
 from aa_cli.vision.signals import confirmed_lobby
 
 
-def wait_for_field_focus(run, change):
-    """Keep tower receipts through a short application switch without taking focus.
+def resume_field_window(run, change):
+    """Keep tower receipts through a move, resize or temporary switch to another app.
 
-    The desktop driver has already released any held keys. Only the same
-    Roblox window with the same dimensions may resume. The caller starts
-    a new observation, never a replay of the interrupted mouse press.
+    The driver has already released held inputs. A simple focus interruption
+    only needs two guard checks. For new bounds, reuse the stable measurements
+    used in navigation, bound to the original window. In either case the
+    caller starts a fresh observation instead of replaying a mouse press.
     """
-    if change.kind != "focus" or run.visual_mode is not True:
+    if run.visual_mode is not True:
         raise change
-    run.note("Waiting for Roblox focus. Keeping confirmed tower positions")
-    deadline = run.clock() + 90
+    deadline = active_time(run) + 90
+    if change.kind == "focus":
+        run.note("Waiting for Roblox focus. Keeping confirmed tower positions")
     stable = 0
     while stable < 2:
-        if run.clock() >= deadline:
+        if active_time(run) >= deadline:
+            raise change
+        if change.kind in ("moved", "resized", "bounds", "inactive", "hidden", "capture"):
+            run.recover_window(change, deadline, field=True)
+            break
+        if change.kind != "focus":
             raise change
         run.wait(0.25)
         try:
             run.desktop.guard()
             stable += 1
         except WindowChanged as latest:
-            if latest.kind != "focus":
-                raise
+            change = latest
             stable = 0
     run.rescan = True
     run.words = []
-    run.preview_base = None
+    run.preview_base = run.preview_count = None
+    run.recheck_preview = True
     run.note("Roblox ready. Reading the field again")
+
+
+def close_field_settings(run, frame):
+    """Close only the titled game Settings panel, using the normal verified X.
+
+    The close routine reads two more frames with expect_settings=True, just
+    like an intentional Spawn or Vote to Lose action. Those reads must not
+    start a second close loop.
+    """
+    if not supports_lines(run.reader):
+        return False
+    # Only text in the Settings header can identify this panel. A word
+    # elsewhere in the scene or another dark dialog is insufficient.
+    words = fast_panel(frame, run.reader, closing=True)
+    if not words or not has_settings(words):
+        return False
+    run.frame = frame
+    close_settings(run, words)
+    run.recheck_preview = True
+    if run.preview_base is not None:
+        raise PreviewInterrupted("Settings closed. Reselecting the unit")
+    return True
+
+
+# An unexpected lobby is different from a normal results page. Only
+# restart modes that have a known entry route and an explicit Repeat.
+MAX_REENTRIES = 2
+
+
+def repeat_field(run):
+    """Return whether this active field may resume from a confirmed lobby."""
+    return (
+        run.mode == "repeat"
+        and run.visual_mode
+        and run.phase in ("placing", "abilities")
+        and (
+            run.level in ("Dungeon", "Summer Hunt", "Challenge", "Daily Challenge")
+            or run.level.endswith(" Infinite")
+            or run.level.startswith("Misty Village")
+        )
+    )
+
+
+def handle_disconnect(run, words):
+    """Respond only to a central heading, never to player chat mentioning a disconnect."""
+    if not any(
+        abs(w.x - 0.5) < 0.14 and 0.16 < w.y < 0.76 and w.text.strip().casefold() == "disconnected"
+        for w in words
+    ):
+        return
+    if not repeat_field(run):
+        raise ValueError("Disconnected. This command does not automatically re-enter the match.")
+    if run.lobby_retries >= MAX_REENTRIES:
+        raise ValueError("Disconnected. Re-entry limit reached.")
+    point = reconnect_target(words)
+    if point is None:
+        raise ValueError("Disconnected. Both Leave and Reconnect must be visible.")
+    reconnect(run, point)
+    raise LobbyReturn("Reconnected to lobby")
+
+
+def complete_match(run, result):
+    """Count an actual result once and restore the next match's retry budget."""
+    run.completed += 1
+    run.lobby_retries = 0
+    run.save_match(result)
+
+
+def prepare_reentry(run, interruption):
+    """Forget field evidence after two confirmed lobby views. Keep the selected route."""
+    from aa_cli.navigation.lobby import LobbyScan
+
+    run.save_match(interruption)
+    if run.mode != "repeat" or run.lobby_retries >= MAX_REENTRIES:
+        raise interruption
+    run.lobby_retries += 1
+    run.note(f"Lobby confirmed twice. Re-entering {run.level} ({run.lobby_retries}/{MAX_REENTRIES})")
+    run.reset_match()
+    run.frame = None
+    run.solo = run.start_options.solo
+    run.navigating = True
+    run.lobby_scan = LobbyScan()
+
+
+def repeat_route(run, route):
+    """Restart an event's own entry path without nesting another match loop."""
+    while True:
+        try:
+            return route(run)
+        except LobbyReturn as interruption:
+            prepare_reentry(run, interruption)
 
 
 def reconnect_target(words):
@@ -68,13 +170,25 @@ def reconnect(run, point):
         return fresh is not None and dist(fresh, point) < 0.018
 
     run.note("Disconnected. Checking Reconnect and Leave controls")
-    if not run.desktop.confirmed_click(point, verify):
-        raise ValueError("Reconnect dialog changed. Click withheld.")
-    deadline = run.clock() + 90
+    try:
+        if not run.desktop.confirmed_click(point, verify):
+            raise ValueError("Reconnect dialog changed. Click withheld.")
+    except WindowChanged as change:
+        if not change.press_sent:
+            raise
+        # A press may have reached the client. Wait for the lobby
+        # instead of reissuing the request on a changed screen.
+        resume_field_window(run, change)
+    deadline = active_time(run) + 90
     confirmed = 0
-    while run.clock() < deadline:
+    while active_time(run) < deadline:
         run.wait(0.75)
-        frame = run.desktop.capture()
+        try:
+            frame = run.desktop.capture()
+        except WindowChanged as change:
+            resume_field_window(run, change)
+            confirmed = 0
+            continue
         confirmed = confirmed + 1 if confirmed_lobby(frame, run.reader) else 0
         if confirmed == 2:
             return

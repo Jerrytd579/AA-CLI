@@ -20,11 +20,12 @@ from aa_cli.config.fixed import SIZE
 from aa_cli.config.plan import Plan
 from aa_cli.desktop.control import InputControl, active_time
 from aa_cli.desktop.driver import Desktop, WindowChanged
-from aa_cli.desktop.viewport import describe
+from aa_cli.desktop.viewport import describe, proportional
 from aa_cli.gameplay.errors import LobbyReturn
 from aa_cli.gameplay.observation import ObservationMixin
 from aa_cli.gameplay.placement import PlacementMixin
 from aa_cli.gameplay.positioning import PositioningMixin
+from aa_cli.gameplay.recovery import complete_match, prepare_reentry, repeat_route, resume_field_window
 from aa_cli.gameplay.roster import opening_unit, priority_unit
 from aa_cli.navigation.journey import enter_match
 from aa_cli.navigation.lobby import LobbyScan, check_walk, click_play
@@ -182,6 +183,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.spawn_checked = False
         self.spawn_sent = False
         self.settings_requested = False
+        self.recheck_preview = False
+        self.lobby_probe_at = 0
         self.launched_match = False
         self.compact_hud = CompactHUD()
         self.coverage = None
@@ -346,9 +349,13 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         path = diagnostic(self.settings, canvas, "lobby-click", info)
         return " | ".join([*details, str(path)])
 
-    def recover_window(self, change, deadline=None):
-        """Wait outside input calls, then remeasure and require a fresh screen."""
-        if not self.navigating:
+    def recover_window(self, change, deadline=None, *, field=False):
+        """Settle the window between actions. Only the outer field loop may request a refit.
+
+        A capture deep inside a placement or upgrade may still have a target
+        from an older view. Let that action unwind completely before refitting.
+        """
+        if not self.navigating and not field:
             raise change
         previous_step = self.message
         start = active_time(self, time.monotonic())
@@ -368,10 +375,11 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         last = None
         asked_focus = False
         original = self.desktop.window
+        old_size = self.desktop.box[2:]
         needs_fit = False
         while active_time(self, time.monotonic()) < deadline:
             try:
-                sample = self.desktop.recovery_sample()
+                sample = self.desktop.recovery_sample(allow_replacement=not field)
                 inactive = 0
                 # A window being dragged can be readable at every step. Require three
                 # identical measurements before trusting its coordinates again.
@@ -379,6 +387,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 last = sample
                 if stable >= 3:
                     window, box = sample
+                    if field and window != original:
+                        raise WindowChanged("process", "The original Roblox window changed.")
                     if needs_fit or box != self.desktop.box or window != original:
                         needs_fit = True
                         self.desktop.refit(box)
@@ -387,6 +397,16 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                         stable = 0
                     else:
                         self.desktop.guard()
+                        if field:
+                            # Fractions survive a move or a proportional resize.
+                            # A different field of view needs a new map.
+                            if self.desktop.window != original:
+                                raise WindowChanged("process", "The original Roblox window changed.")
+                            size = self.desktop.box[2:]
+                            if size != old_size and not (proportional(old_size) and proportional(size)):
+                                raise ValueError(
+                                    "Roblox changed aspect ratio. Saved field clicks withheld."
+                                )
                         self.window_resumes += 1
                         # The old text boxes belong to the previous screen. Force the
                         # caller to read the settled window before using any of them.
@@ -400,10 +420,12 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                         self.note(previous_step)
                         return
             except WindowChanged as exc:
+                if field and exc.kind == "process":
+                    raise
                 change = exc
                 stable = 0
                 inactive = inactive + 1 if exc.kind == "inactive" else 0
-                if inactive >= 3 and not asked_focus:
+                if not field and inactive >= 3 and not asked_focus:
                     self.desktop.restore_if_inactive()
                     asked_focus = True
             self.wait(0.15)
@@ -535,6 +557,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         if offline is None:
             self.desktop.dock = self.dock_link
             self.desktop.control = self.control
+            self.desktop.navigating = lambda: self.navigating
         if self.mode in ("play", "repeat"):
             self.desktop.camera_check = self.camera_screen
         if offline is None and self.mode in ("play", "repeat", "area", "checkplay", "checkwalk"):
@@ -579,11 +602,11 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             if self.level == "Summer Hunt":
                 from aa_cli.modes.summer import farm
 
-                return farm(self)
+                return repeat_route(self, farm)
             if self.level.startswith("Misty Village"):
                 from aa_cli.modes.misty import farm
 
-                return farm(self)
+                return repeat_route(self, farm)
             if self.level == "Dungeon Keys":
                 from aa_cli.modes.dungeon.keys import collect
 
@@ -595,7 +618,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             if self.level in ("Challenge", "Daily Challenge"):
                 from aa_cli.modes.challenge import challenges
 
-                return challenges(self)
+                return repeat_route(self, challenges)
             self.note("Finding the requested stage")
             try:
                 enter_match(self)
@@ -619,21 +642,14 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             try:
                 return self.play_field()
             except LobbyReturn as exc:
-                self.save_match(exc)
-                if self.mode != "repeat" or not self.level.endswith(" Infinite") or self.lobby_retries >= 2:
+                if not self.level.endswith(" Infinite"):
                     raise
-                self.lobby_retries += 1
-                self.note(f"Lobby confirmed twice. Re-entering {self.level} ({self.lobby_retries}/2)")
-                self.reset_match()
-                self.navigating = True
-                self.lobby_scan = LobbyScan()
+                prepare_reentry(self, exc)
                 enter_match(self)
                 self.entering = self.navigating = False
                 continue
             except MatchOver as result:
-                self.lobby_retries = 0
-                self.completed += 1
-                self.save_match(result)
+                complete_match(self, result)
                 if self.mode != "repeat":
                     if self.mode == "play" and self.visual_mode:
                         self.phase = "replay"
@@ -761,9 +777,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             try:
                 self.place()
             except WindowChanged as change:
-                from .recovery import wait_for_field_focus
-
-                wait_for_field_focus(self, change)
+                resume_field_window(self, change)
             except HudPending as exc:
                 self.note(str(exc))
                 self.wait(0.22)
@@ -778,7 +792,12 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         if self.visual_mode:
             from .direct import manage, restore
 
-            fresh = self.desktop.capture()
+            while True:
+                try:
+                    fresh = self.desktop.capture()
+                    break
+                except WindowChanged as change:
+                    resume_field_window(self, change)
             for slot in self.units:
                 self.refresh_priority_unit(slot, fresh)
             if getattr(self, "positions_from", None):

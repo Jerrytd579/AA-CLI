@@ -254,6 +254,26 @@ class FieldChecks(unittest.TestCase):
         r.desktop.click.assert_not_called()
         self.assertFalse(r.translate_field(later, (31, 0)))
 
+    def test_repeated_offset_survives_one_pixel_of_rounding_on_the_captured_lane(self):
+        from PIL import ImageChops
+
+        r = self.blizzard_run()
+        r.phase = "abilities"
+        tower = r.manager.towers[0]
+        tower.max_probe = (0, 0)
+        tower.max_title = "elyssia"
+        # Read from one fixed picture. Each observation replaces r.frame.
+        source = r.frame
+        frames = (ImageChops.offset(source, x, -7) for x in (13, 14, 13))
+        r.read = lambda **kwargs: setattr(r, "frame", next(frames))
+        self.assertIsNotNone(r.recheck_field(3, 0.25))
+        self.assertEqual(tower.point, (SITE[0] + 13 / 800, SITE[1] - 7 / 600))
+        self.assertIsNone(tower.max_probe)
+        self.assertEqual(tower.max_title, "")
+        self.assertTrue(tower.automatic)
+        self.assertEqual(r.unresolved_click, (2, (NEAR[0] + 13 / 800, NEAR[1] - 7 / 600), (1, 4)))
+        r.desktop.click.assert_not_called()
+
     def test_recovery_rejects_moving_scene_and_off_field_tower(self):
         from PIL import ImageChops
 
@@ -262,7 +282,8 @@ class FieldChecks(unittest.TestCase):
 
         r = self.blizzard_run()
         self.assertIsNone(field_offset(r.map_frame, r.frame.rotate(3)))
-        frames = iter(ImageChops.offset(r.frame, x, 0) for x in (12, 13, 16, 19))
+        source = r.frame
+        frames = (ImageChops.offset(source, x, 0) for x in (12, 13, 16, 19))
         r.read = lambda **kw: setattr(r, "frame", next(frames))
         with self.assertRaises(CameraMismatch):
             r.observe()

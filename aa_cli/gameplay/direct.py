@@ -24,7 +24,7 @@ from aa_cli.vision.signals import selected_neighbor, tower_close_visible, tower_
 from aa_cli.vision.text import key
 
 from .commander import auto_state, enable, switch_offset, switch_state
-from .recovery import wait_for_field_focus
+from .recovery import resume_field_window
 from .squad import DANGEROUS, Tower, Unit, confirmed_copies, currency_slots, is_income_unit
 
 UPGRADE = normalized((210, 382))
@@ -595,16 +595,22 @@ def manage(run):
     # These markers are internal instructions, compared by identity. RESUME preserves
     # confirmed Max flags after new placements. RECHECK invalidates the flags because the
     # final count was inconclusive.
+    resuming = False
     while result is RECHECK or result is RESUME:
         if result is RECHECK:
             for tower in run.manager.towers:
                 tower.clear_max()
         try:
+            if resuming:
+                # A second move can arrive while recapturing the field.
+                # Keep it inside the same recovery boundary.
+                run.phase = "abilities"
+                run.observe()
+                resuming = False
             result = direct_cycle(run, audit_done=result is RECHECK)
         except WindowChanged as change:
-            wait_for_field_focus(run, change)
-            run.phase = "abilities"
-            run.observe()
+            resume_field_window(run, change)
+            resuming = True
             result = RESUME
     return result
 
@@ -806,7 +812,7 @@ def watch_match(run, abilities, *, recheck=False):
         try:
             obs = run.observe()
         except WindowChanged as exc:
-            wait_for_field_focus(run, exc)
+            resume_field_window(run, exc)
             continue
         if run.visual_mode is True and (obs.panel or panel(run.frame)):
             run.close_panel()

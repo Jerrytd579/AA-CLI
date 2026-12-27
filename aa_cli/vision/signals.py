@@ -162,6 +162,20 @@ def field_tab(frame):
     return 145 <= gold.sum() <= 650 and (np.min(np.stack([r, g, b]), axis=0) > 178).sum() >= 20
 
 
+def central_notice(frame):
+    """Decide whether to read the full text despite a visible health bar.
+
+    A client dialog can cover just the middle of an 800 x 600 image.
+    A broad, flat gray background with light text warrants another read.
+    Only actual words in the expected layout can authorize an action.
+    """
+    if not is_reference_frame(frame):
+        return False
+    patch = frame.crop((264, 262, 536, 338)).convert("L")
+    tones = patch.histogram()
+    return max(tones[15:121]) > 0.70 * patch.width * patch.height and sum(tones[190:]) >= 24
+
+
 def field_visible(frame, gear=False):
     """A match needs independent HUD landmarks, even when the balance is zero."""
     if not is_reference_frame(frame) or lobby_sidebar(frame):

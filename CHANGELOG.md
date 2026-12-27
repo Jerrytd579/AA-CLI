@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.52.0
+
+- Resume a visual match on the original Roblox window after a move or resize. Wait for stable bounds, refit as needed and read two fresh frames before using saved positions. Keep a delivered placement pending through button release and discard interrupted hovers.
+- Check a one-pixel camera disagreement against a third independent image. Require the same reference throughout and preserve the existing rotation, zoom, travel and safe-position limits.
+- Close a verified stray Settings panel or event invitation while managing units. Leave intentional Settings visits for Spawn and Vote to Lose alone. Check for a stale placement preview after an interruption.
+- Extend verified Repeat re-entry to Summer Hunt, Misty Village, Challenge and Daily Challenge. Require a full Reconnect dialog or two lobby readings, preserve the selected mode and limit consecutive re-entries to two. Dungeon can only resume the existing run after an interruption.
+
 ## 0.51.0
 
 - Recognize the dim green upgrade button independently of price. Hold only that copy while the visible yen digits are unchanged, retry after five seconds at most and keep handling results, votes, timed abilities and unfinished placements.
