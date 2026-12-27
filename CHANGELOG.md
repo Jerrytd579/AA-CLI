@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.51.0
+
+- Recognize the dim green upgrade button independently of price. Hold only that copy while the visible yen digits are unchanged, retry after five seconds at most and keep handling results, votes, timed abilities and unfinished placements.
+- Reuse a field observation across waiting copies and release it after any input. Keep the successful click point for the next payout without weakening the independent Max check.
+- Check both the title and selection marker before retiring a clustered copy. A name matching another slot, a changed identity or a clear arrow over a neighbor cannot count as a second Max confirmation. Preserve the final Unit Overview audit.
+
 ## 0.50.0
 
 - Skip redundant screen reads after a clean placement response. Keep the independent hover and fraction checks before another map click. Attribute late terrain and low-funds messages only to a recent press on the same slot and site.

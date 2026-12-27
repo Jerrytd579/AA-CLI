@@ -18,7 +18,7 @@ from aa_cli.vision.board import LaneCoverage, open_ground
 from aa_cli.vision.field import HudPending, blackout, reported_limit
 from aa_cli.vision.pose import close_view, terrain_pose
 from aa_cli.vision.preview import blocked_sites, highlighted_sites, landmarks_match, pink_range
-from aa_cli.vision.scene import balance_changed, moved, preview_changed, scene
+from aa_cli.vision.scene import BALANCE_BOX, balance_changed, moved, preview_changed, scene
 from aa_cli.vision.signals import (
     cursor_controls,
     invitation,
@@ -30,9 +30,6 @@ from aa_cli.vision.signals import (
 
 from . import sites
 from .squad import Tower, Unit, confirmed_copies, currency_slots, terrain_restriction
-
-# Changes in this strip of gold digits indicate that income may have arrived.
-BALANCE_BOX = (365, 489, 436, 508)
 
 
 class PlacementMixin:

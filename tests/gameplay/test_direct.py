@@ -12,6 +12,162 @@ from tests.support.files import REPORTS, gameplay_image
 
 
 class Direct(unittest.TestCase):
+    def test_a_clear_neighbor_marker_invalidates_both_max_probes(self):
+        from aa_cli.gameplay.direct import accept_max
+        from aa_cli.vision.signals import selected_neighbor
+
+        run = MagicMock()
+        run.reader.line.return_value = "Windsong"
+        first = Tower(4, (0.4, 0.5), automatic=True, selected_probe=(0, 0))
+        second = Tower(4, (0.45, 0.5))
+        run.manager.towers = [first, second]
+        view = Image.new("RGB", (800, 600), "#354057")
+        draw = ImageDraw.Draw(view)
+
+        def marker(x):
+            # White-blue V with a black outline, above the selected copy.
+            points = [(x - 6, 277), (x, 283), (x + 6, 277)]
+            for width, color in [(10, "black"), (3, "#c0dbff")]:
+                draw.line(points, fill=color, width=width, joint="curve")
+                for px, py in points:
+                    r = width // 2
+                    draw.ellipse((px - r, py - r, px + r, py + r), fill=color)
+
+        self.assertTrue(accept_max(run, first, view, "windsong", "windsong"))
+        self.assertFalse(first.maxed)
+        first.selected_probe = (0, -4)
+        marker(360)
+        self.assertTrue(selected_neighbor(view, first.point, [second.point]))
+        self.assertFalse(accept_max(run, first, view, "windsong", "windsong"))
+        self.assertIsNone(first.max_probe)
+        self.assertTrue(first.automatic)
+        self.assertFalse(first.maxed)
+        marker(320)
+        # Equally bright icons cannot by themselves resolve the selection.
+        self.assertFalse(selected_neighbor(view, first.point, [second.point]))
+        self.assertFalse(second.maxed)
+
+    def test_mountain_temple_copies_have_separate_selection_markers(self):
+        from aa_cli.config.fixed import normalized
+        from aa_cli.gameplay.direct import dim_upgrade, maximum, upgrade_ready
+        from aa_cli.vision.reading import Reader
+        from aa_cli.vision.signals import selected_neighbor
+
+        # These are actual counter-confirmed Windsong locations. The
+        # selected fourth copy must not retire the first three as well.
+        group = [normalized(p) for p in [(342, 365), (324, 380), (342, 397), (372, 380)]]
+        with gameplay_image(REPORTS / "temple51-max-4.png") as frame:
+            self.assertTrue(maximum(frame, Reader()))
+            self.assertFalse(dim_upgrade(frame))
+            for point in group:
+                self.assertEqual(
+                    selected_neighbor(frame, point, [p for p in group if p != point]), point != group[-1]
+                )
+        with gameplay_image(REPORTS / "route49-elyssia.png") as window:
+            frame = window.crop((1, 31, 801, 631)).convert("RGB")
+            self.assertFalse(upgrade_ready(frame))
+            self.assertTrue(dim_upgrade(frame))
+            self.assertFalse(maximum(frame, Reader()))
+            self.assertTrue(selected_neighbor(frame, normalized((342, 335)), [normalized((358, 304))]))
+
+    def test_dim_button_keeps_the_useful_point_and_rechecks_on_income(self):
+        from aa_cli.gameplay.direct import UPGRADE_PROBES, awaiting_income, dim_upgrade
+        from aa_cli.vision.scene import BALANCE_BOX
+
+        run = MagicMock(recording=None, phase="abilities", level="Dungeon")
+        run.units = {2: Unit("Elyssia")}
+        run.manager.schedule = CommanderChain()
+        tower = Tower(2, (0.4, 0.5))
+        tower.upgrade_probe = 2
+        run.manager.towers = [tower]
+        run.clock.return_value = 50
+        run.reader.line.return_value = "Elyssia"
+        run.frame = Image.new("RGB", (800, 600))
+        self.assertFalse(dim_upgrade(run.frame))
+        run.frame.paste((20, 61, 12), (154, 369, 264, 392))
+        run.frame.paste("gold", (380, 492, 397, 506))
+        run.desktop.capture.return_value = run.frame
+        with (
+            patch("aa_cli.gameplay.direct.panel", return_value=True),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.ability_on_panel"),
+            patch("aa_cli.gameplay.direct.maximum") as maximum,
+        ):
+            upgrade(run, tower)
+            maximum.assert_not_called()
+        run.desktop.confirmed_click.assert_not_called()
+        self.assertFalse(tower.maxed)
+        self.assertEqual(tower.selected_probe, UPGRADE_PROBES[2])
+        self.assertEqual(tower.upgrade_probe, 2)
+        self.assertTrue(awaiting_income(run, tower))
+        self.assertFalse(awaiting_income(run, Tower(2, (0.45, 0.5))))
+        run.frame.paste("gold", (400, 492, 416, 506))
+        self.assertFalse(awaiting_income(run, tower))
+        self.assertIsNone(tower.income_wait)
+        tower.income_wait = 55, run.frame.crop(BALANCE_BOX)
+        run.clock.return_value = 55
+        self.assertFalse(awaiting_income(run, tower))
+        tower.income_wait = 60, run.frame.crop(BALANCE_BOX)
+        run.frame.paste("black", BALANCE_BOX)
+        self.assertFalse(awaiting_income(run, tower))
+
+    def test_waiting_farms_share_one_observation_without_releasing_priorities(self):
+        from aa_cli.vision.scene import BALANCE_BOX
+
+        run = MagicMock(recording=None, level="Summer Hunt")
+        run.manager.schedule = CommanderChain()
+        run.units = {1: Unit("Elyssia"), 2: Unit("C.E.O.")}
+        run.frame = Image.new("RGB", (800, 600))
+        run.frame.paste("gold", (380, 492, 397, 506))
+        farms = [Tower(2, (x, 0.5)) for x in (0.4, 0.45, 0.50)]
+        for farm in farms:
+            farm.income_wait = 15, run.frame.crop(BALANCE_BOX)
+        run.manager.towers = [Tower(1, (0.35, 0.5)), *farms]
+        run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
+        run.clock.return_value = 10
+        visits = []
+
+        def payout(seconds):
+            if not visits:
+                self.assertEqual(run.observe.call_count, 1)
+                run.frame.paste("gold", (401, 492, 414, 506))
+
+        def visit(session, tower):
+            visits.append(tower.slot)
+            tower.maxed = True
+
+        run.wait.side_effect = payout
+        with (
+            patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.watch_match"),
+        ):
+            manage(run)
+        self.assertEqual(visits, [2, 2, 2, 1])
+
+    def test_foreign_and_changed_titles_do_not_confirm_an_unknown_slot(self):
+        run = MagicMock(recording=None, phase="abilities", level="Summer Hunt")
+        run.units = {2: Unit(), 3: Unit("Zombio(Risan)")}
+        run.manager.schedule = CommanderChain()
+        tower = Tower(2, (0.4, 0.5))
+        run.manager.towers = [tower, Tower(2, (0.45, 0.5))]
+        with (
+            patch("aa_cli.gameplay.direct.panel", return_value=True),
+            patch("aa_cli.gameplay.direct.service_ballot", return_value=False),
+            patch("aa_cli.gameplay.direct.read_identity", return_value="Zombie (Risen)") as title,
+            patch("aa_cli.gameplay.direct.maximum", return_value=True) as maximum,
+            patch("aa_cli.gameplay.direct.upgrade_ready", return_value=False),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.ability_on_panel"),
+        ):
+            upgrade(run, tower)
+            maximum.assert_not_called()
+            for label in ("Elyssia", "Unknown", "Elyssia", "Elyssia"):
+                self.assertFalse(tower.maxed)
+                title.return_value = label
+                upgrade(run, tower)
+        self.assertTrue(tower.maxed)
+
     def test_fast_panel_checks_keep_slow_animation_budget(self):
 
         from aa_cli.gameplay.direct import close_selected, select_panel

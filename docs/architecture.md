@@ -119,6 +119,10 @@ Suppose slot 2 already shows `1/4` and the worker tries to place a second copy. 
 4. `record_tower` adds a confirmed copy to the manager. A blocked spot can be postponed for another attempt. A postponed slot remains eligible even after other slots start upgrading. The game reporting a cap, a user setting a lower target and the worker running out of good sites are separate outcomes.
 5. In visual play, [direct.manage](../aa_cli/gameplay/direct.py) reopens each tower at its own point. That is why two copies of the same unit can have different Max flags. The plan can prioritize income units and leave supports for last. [The final audit](../aa_cli/gameplay/audit.py) can request another pass if the overview disagrees. [Overview.close](../aa_cli/gameplay/overview.py) verifies the returned F tab before resuming. If effects cover the open tab, the heading and paired controls on each card identify the drawer. The red X on each card is a landmark only. `RESUME` keeps confirmed Max flags after a new placement. `RECHECK` clears them for another inspection.
 
+### How does the worker avoid clicking the same tower repeatedly?
+
+The [direct upgrade loop](../aa_cli/gameplay/direct.py) distinguishes a dim green Upgrade button from a Max label. It stores a small crop of the balance on the affected copy. Placement and upgrades share the same [digit comparison](../aa_cli/vision/scene.py), so the code never needs a price table. Unchanged balances can share one field read while the worker skips waiting copies. Any input invalidates that shared read. The [selection marker](../aa_cli/vision/signals.py) can veto a Max reading when the arrow clearly points to another saved copy. The marker alone never confirms an upgrade.
+
 ### What can interrupt a click?
 
 | Signal or event | Response | Code to read |

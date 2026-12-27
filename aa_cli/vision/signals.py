@@ -8,6 +8,8 @@ similar colors in the world. NumPy arrays index rows before columns.
 """
 
 import re
+from functools import cache
+from math import dist
 
 import numpy as np
 from PIL import Image
@@ -376,6 +378,53 @@ def red_counter(frame, slot):
     a = np.asarray(frame.crop((x - 17, 508, x + 18, 521)).convert("RGB"))
     red = (a[:, :, 0] > 185) & (a[:, :, 1] < 130) & (a[:, :, 2] < 155)
     return bool(red.sum() >= 100 and red[:, :12].sum() >= 25 and red[:, -12:].sum() >= 25)
+
+
+@cache
+def _selection_outline():
+    """Draw a tiny reference V once, with a light center and a dark rim.
+
+    The game marks a selected tower with a downward chevron. Half-pixel
+    coordinates keep the two arms symmetric on an even-width pixel grid.
+    """
+    import cv2
+
+    shape = np.zeros((13, 18), dtype=np.float32)
+    corners = np.array([[6, 6], [17, 17], [28, 6]], dtype=np.int32)
+    cv2.polylines(shape, [corners], False, -1.0, 9, shift=1)
+    cv2.polylines(shape, [corners], False, 1.0, 4, shift=1)
+    return shape
+
+
+def selected_neighbor(frame, point, peers):
+    """Reject a clear selection marker over another copy, never infer Max from it.
+
+    The marker floats about 20 reference pixels above the saved location.
+    Search only the nearby 800 x 600 field region. A weak fit, two similar
+    shapes or an icon between towers leave the ordinary panel checks in charge.
+    """
+    if not is_reference_frame(frame):
+        return False
+    import cv2
+
+    x, y = reference_pixel(point)
+    area = frame.crop((x - 68, y - 70, x + 69, y + 40)).convert("RGB")
+    scores = cv2.matchTemplate(
+        np.asarray(area.convert("L"), dtype=np.float32), _selection_outline(), cv2.TM_CCOEFF_NORMED
+    )
+    _, best, _, (u, v) = cv2.minMaxLoc(scores)
+    if best < 0.70:
+        return False
+    scores[max(v - 7, 0) : v + 8, max(u - 10, 0) : u + 11] = 0
+    # The center falls between two columns. Look at both arms of the
+    # pale blue V so a one-pixel difference in scale is harmless.
+    core = area.crop((u + 7, v + 6, u + 11, v + 9))
+    red, green, blue = np.moveaxis(np.asarray(core), 2, 0)
+    pale = (red > 100) & (red < green) & (green < blue)
+    if scores.max() > best - 0.09 or pale.sum() < 3:
+        return False
+    base = (x - 68 + u + 9, y - 70 + v + 6 + 20)
+    return dist(base, (x, y)) > 20 and any(dist(base, reference_pixel(p)) < 10 for p in peers)
 
 
 def tower_footer(frame):

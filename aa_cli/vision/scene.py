@@ -12,6 +12,10 @@ from PIL import Image, ImageChops, ImageStat
 
 from aa_cli.vision.preview import landmarks_match, overlay_only
 
+# Both placement and upgrades watch these gold digits in the 800 x 600
+# reference view. Keep the floating payment animation above them out.
+BALANCE_BOX = (365, 489, 436, 508)
+
 
 def scene(frame):
     """Compress the central field into a 28 by 16 image, excluding most interface controls."""

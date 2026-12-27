@@ -155,6 +155,17 @@ class Tower:
     # before treating this individual copy as complete.
     max_probe: tuple | None = None
     selected_probe: tuple | None = None
+    max_title: str = ""
+    # A disabled button applies to one copy at its current tier. Keep a
+    # tiny balance crop and an expiry, never an assumed price for the slot.
+    income_wait: tuple[float, Image.Image] | None = field(default=None, repr=False, compare=False)
+
+    def clear_max(self):
+        """Forget provisional or disputed Max evidence while keeping the location and Auto state."""
+        self.maxed = False
+        self.max_probe = None
+        self.max_title = ""
+        self.income_wait = None
 
 
 def confirmed_copies(run):

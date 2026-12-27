@@ -19,7 +19,8 @@ from aa_cli.config.plan import Plan
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.storage.recording import read_frame, read_manifest
 from aa_cli.vision.reading import read_key
-from aa_cli.vision.signals import tower_close_visible, tower_footer
+from aa_cli.vision.scene import BALANCE_BOX, balance_changed
+from aa_cli.vision.signals import selected_neighbor, tower_close_visible, tower_footer
 from aa_cli.vision.text import key
 
 from .commander import auto_state, enable, switch_offset, switch_state
@@ -104,6 +105,37 @@ def upgrade_ready(f):
         or (gold[:5].mean() > 0.70 and gold.mean() > 0.30)
         or (filled[:5].mean() > 0.78 and filled.mean() > 0.39)
     )
+
+
+def dim_upgrade(frame):
+    """Recognize the dark green fill on an unaffordable upgrade.
+
+    A missing, gray or partly drawn button is inconclusive. Require both
+    the top stripe and most of the button around the price to be dim green.
+    These coordinates use the 800 x 600 game view.
+    """
+    if getattr(frame, "size", None) != SIZE:
+        return False
+    red, green, blue = np.moveaxis(
+        np.asarray(frame.crop((154, 369, 264, 392)).convert("RGB"), dtype=np.int16), 2, 0
+    )
+    dark = (green > 26) & (green < 138) & (green > red + 11) & (green > blue + 9)
+    return bool(dark[:5].mean() > 0.70 and dark.mean() > 0.46)
+
+
+def awaiting_income(run, tower):
+    """Use this turn's field image to release one copy on payout or timeout."""
+    if tower.income_wait is None:
+        return False
+    until, previous = tower.income_wait
+    if (
+        run.clock() < until
+        and getattr(run.frame, "size", None) == SIZE
+        and not balance_changed(previous, run.frame.crop(BALANCE_BOX))
+    ):
+        return True
+    tower.income_wait = None
+    return False
 
 
 def maximum(f, reader):
@@ -335,10 +367,41 @@ def read_identity(reader, frame, expected):
     return title
 
 
+def accept_max(run, tower, frame, name, expected):
+    """Record Max evidence for one copy. A foreign panel must be closed.
+
+    A first valid reading can still be provisional. Return whether the
+    caller may service an ability on this panel. Only tower.maxed retires it.
+    """
+    slot = tower.slot
+    match = expected or name
+    if not same_unit(match, key(read_identity(run.reader, frame, match))):
+        tower.clear_max()
+        run.note(f"Slot {slot} | identity changed before Max. Retrying")
+        return False
+    peers = [t.point for t in run.manager.towers if t is not tower and t.slot == slot]
+    if peers and selected_neighbor(frame, tower.point, peers):
+        tower.clear_max()
+        run.note(f"Slot {slot} | Max belongs to a neighboring copy. Trying another point")
+        return False
+    if (peers or name == "shadowsorcererritual") and (
+        tower.max_probe is None
+        or tower.max_probe == tower.selected_probe
+        or not same_unit(tower.max_title, name)
+    ):
+        tower.max_probe = tower.selected_probe
+        tower.max_title = name
+        run.note(f"Slot {slot} at {tower.point} | rechecking Max from another point")
+    else:
+        tower.maxed = True
+    return True
+
+
 def upgrade(run, tower, *, retry_summon=True):
     """Visit one confirmed tower and make a bounded burst of verified purchases."""
     if tower.maxed or run.phase == "placing" or not run.placement_pass_done():
         return
+    tower.income_wait = None
     slot = tower.slot
     d = run.desktop
     f = select_panel(run, tower, spending=True)
@@ -368,17 +431,27 @@ def upgrade(run, tower, *, retry_summon=True):
         run.note(f"Slot {slot} | tower title unreadable. Withholding upgrades")
         close_selected(run, f)
         return
-    other = {key(u.name) for s, u in run.units.items() if s != slot and u.name}
-    mismatch = bool(name and name != expected and name in other)
+    # An unknown portrait is common for Elyssia. A neighbor can still
+    # be identified by a different slot even when its name is misspelled
+    # on the small hotbar (for example Zombio versus Zombie).
+    if not expected and any(
+        s != slot and unit.name and same_unit(key(unit.name), name) for s, unit in run.units.items()
+    ):
+        run.note(f"Slot {slot} | {name} belongs to another slot. Trying another point")
+        close_selected(run, f)
+        return
     # Identify the income slots once for this panel. Looking up a tower
     # in the set then costs the same regardless of how many copies exist.
     income = currency_slots(run.units)
     sent = 0
+    initial = f
+    ready = upgrade_ready(f)
+    dim = not ready and dim_upgrade(f)
     if (
-        not mismatch
-        and name == expected
+        name == expected
         and slot in income
-        and not upgrade_ready(f)
+        and not ready
+        and not dim
         and not maximum(f, run.reader)
         and sum(not t.maxed and t.slot in income for t in run.manager.towers) == 1
     ):
@@ -393,12 +466,13 @@ def upgrade(run, tower, *, retry_summon=True):
             if service_ballot(run, fresh) or not panel(fresh):
                 return
             f = fresh
-            if upgrade_ready(f):
+            ready = upgrade_ready(f)
+            if ready:
                 if not same_unit(expected, key(read_identity(run.reader, f, expected))):
                     close_selected(run, f)
                     return
                 break
-    if not mismatch and upgrade_ready(f):
+    if ready:
         # The Summer timer can appear while a tower panel remains clickable.
         # Keep the hover predicate free of OCR and mouse input.
         def can_upgrade(fresh):
@@ -441,24 +515,22 @@ def upgrade(run, tower, *, retry_summon=True):
             f = d.capture()
             if service_ballot(run, f):
                 return
-    at_max = not mismatch and maximum(f, run.reader)
-    if at_max and expected:
-        if not same_unit(expected, key(read_identity(run.reader, f, expected))):
-            run.note(f"Slot {slot} | identity changed before Max. Retrying")
+    # A positive dim reading is useful evidence on this exact frame.
+    # Reclassify only if the burst or the final-farm poll replaced it.
+    if f is not initial:
+        dim = panel(f) and dim_upgrade(f) and not upgrade_ready(f)
+    if not dim and maximum(f, run.reader):
+        if not accept_max(run, tower, f, name, expected):
             close_selected(run, f)
             return
-    copies = sum(t.slot == slot for t in run.manager.towers)
-    if at_max and (copies > 1 or expected == "shadowsorcererritual") and tower.max_probe is None:
-        # A clustered neighbor can open instead. Require a second selection
-        # near this copy before retiring its saved position.
-        tower.max_probe = tower.selected_probe
-        run.note(f"Slot {slot} at {tower.point} | rechecking Max from another point")
     else:
-        tower.maxed = at_max
-        if not at_max:
-            tower.max_probe = None
-            if sent and tower.selected_probe in UPGRADE_PROBES:
-                tower.upgrade_probe = UPGRADE_PROBES.index(tower.selected_probe)
+        tower.clear_max()
+        # A dim upgrade still confirms a useful click point. Keep it for
+        # the next payout. A subsequent Max check will use a second point.
+        if dim:
+            tower.income_wait = run.clock() + 5.0, f.crop(BALANCE_BOX)
+        if (sent or dim) and tower.selected_probe in UPGRADE_PROBES:
+            tower.upgrade_probe = UPGRADE_PROBES.index(tower.selected_probe)
     deferred = False
     if (
         tower.maxed
@@ -472,22 +544,21 @@ def upgrade(run, tower, *, retry_summon=True):
             run.note("Shadow Sorcerer | Ritual pressed once")
             replace_ritual(run, tower)
             return
-    if not mismatch and not run.ritual_sent and tower.maxed and name == "shadowsorcererritual":
+    if not run.ritual_sent and tower.maxed and name == "shadowsorcererritual":
         tower.maxed = False
-    if not mismatch:
-        # Reuse a title we already read on a useful visit. This leaves
-        # the original identity used for all future checks untouched.
-        if name != expected and (sent or tower.maxed):
-            run.units[slot].panel_name = title.strip()
-        if not run.units[slot].support and run.manager.schedule.upcoming(run, 1.8):
-            deferred = tower.maxed and not tower.automatic and auto_state(f) == "off"
-        else:
-            ability_on_panel(run, tower, f, name)
+    # Reuse a title we already read on a useful visit. This leaves
+    # the original identity used for all future checks untouched.
+    if name != expected and (sent or tower.maxed):
+        run.units[slot].panel_name = title.strip()
+    if not run.units[slot].support and run.manager.schedule.upcoming(run, 1.8):
+        deferred = tower.maxed and not tower.automatic and auto_state(f) == "off"
+    else:
+        ability_on_panel(run, tower, f, name)
     if run.recording is not None:
         run.recording.remember(
             f"direct-{slot}", f, point=tower.point, clicks=sent, maxed=tower.maxed, label=name
         )
-    state = "wrong unit" if mismatch else "Max" if tower.maxed else "retry later"
+    state = "Max" if tower.maxed else "waiting for income" if tower.income_wait else "retry later"
     run.note(f"Slot {slot} at {tower.point} | {sent} direct upgrade clicks | {state}")
     close_selected(run, f)
     return deferred
@@ -527,8 +598,7 @@ def manage(run):
     while result is RECHECK or result is RESUME:
         if result is RECHECK:
             for tower in run.manager.towers:
-                tower.maxed = False
-                tower.max_probe = None
+                tower.clear_max()
         try:
             result = direct_cycle(run, audit_done=result is RECHECK)
         except WindowChanged as change:
@@ -614,10 +684,15 @@ def direct_cycle(run, audit_done):
                 )
                 if carry is not None:
                     ordinary = [carry]
+        waiting_for_income = False
+        observed = None
         for tower in income or ordinary or pending:
             if tower.maxed:
                 continue
-            obs = run.observe()
+            # A row of unaffordable towers can share one fresh field
+            # observation. Any intervening input consumes that picture.
+            obs = run.observe() if observed is None else observed
+            observed = None
             if obs.panel:
                 run.close_panel()
                 continue
@@ -638,6 +713,11 @@ def direct_cycle(run, audit_done):
                     run.wait(0.04)
                     break
                 if waiting.get(id(tower), 0) > run.clock():
+                    observed = obs
+                    continue
+                if awaiting_income(run, tower):
+                    waiting_for_income = True
+                    observed = obs
                     continue
                 before = (tower.maxed, tower.automatic, tower.upgrades, tower.max_probe)
                 if upgrade(run, tower):
@@ -650,7 +730,11 @@ def direct_cycle(run, audit_done):
                     stalled.pop(identity, None)
                 else:
                     stalled[identity] = stalled.get(identity, 0) + 1
-                    if stalled[identity] >= 3:
+                    if tower.income_wait is not None:
+                        # A real payout may arrive during the ordinary
+                        # three-second cooldown for an unreadable panel.
+                        waiting_for_income = True
+                    elif stalled[identity] >= 3:
                         waiting[identity] = run.clock() + 3
                         if stalled[identity] == 3 or stalled[identity] % 10 == 0:
                             run.note(
@@ -667,7 +751,7 @@ def direct_cycle(run, audit_done):
             run.observe()
             run.manager.tick(False)
             run.direct_scan = True
-        run.wait(0.45)
+        run.wait(0.20 if waiting_for_income else 0.45)
     # A Max tower whose switch yielded to a deadline needs only the switch.
     for tower in deferred:
         run.observe()
