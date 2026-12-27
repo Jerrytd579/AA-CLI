@@ -5,8 +5,9 @@ cd /d "%~dp0"
 rem Keep run recordings next to this checkout even when started from a shortcut.
 set "AA_REPORT_DIR=%CD%\reports"
 if not exist ".venv\Scripts\python.exe" goto create_env
-rem Compare installed metadata with the source version before deciding to install.
-".venv\Scripts\python.exe" -c "import importlib.metadata as m, sys; from aa_cli import __version__; sys.exit(m.version('aa-observer-cli') != __version__)" 2>nul
+rem -I keeps old build metadata in this folder out of the installed version lookup.
+rem Read the checkout version directly so a newer source tree still triggers setup.
+".venv\Scripts\python.exe" -I -c "import importlib.metadata as m, runpy; raise SystemExit(m.version('aa-observer-cli') != runpy.run_path('aa_cli/__init__.py')['__version__'])" 2>nul
 if not errorlevel 1 goto run
 goto install
 :create_env
@@ -18,7 +19,7 @@ if errorlevel 1 goto no_launcher
 py -3 -m venv .venv
 if errorlevel 1 goto failure
 :install
-".venv\Scripts\python.exe" -m pip install .
+".venv\Scripts\python.exe" -I -m pip install .
 if errorlevel 1 goto failure
 :run
 rem Pass the original arguments through so the Python entry point owns option parsing.

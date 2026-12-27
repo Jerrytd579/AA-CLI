@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.48.0rc4
+
+- Compare the checkout with the package installed in the project environment. Ignore stale `.egg-info` directories during the check and installation. Both GUI and terminal launchers use this check.
+- Test matching, newer and older versions with conflicting local metadata. An up-to-date install can start offline.
+
 ## 0.48.0rc3
 
 - Choose Midnight, Forest, Ember or Rose in Settings. Update the open companion, dropdowns, console, status panel, taskbar icon and landscape without rebuilding the form or detaching the player.

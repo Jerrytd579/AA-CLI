@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.48.0rc3** is a release candidate. It adds four saved color themes to Settings while keeping movement choices in each team profile. See the [changelog](CHANGELOG.md).
+**0.48.0rc4** is a release candidate. It keeps the Windows launcher from reinstalling a matching build when stale package metadata remains beside the source. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -221,7 +221,7 @@ The default data directory is `%LOCALAPPDATA%\AA-CLI`. It contains configuration
 
 Read [How AA-CLI turns a command into a click](docs/architecture.md) to follow a run from the GUI or terminal through screen reading, placement, upgrades and replay. It includes two offline examples, a diagram of the control flow and a table of renamed imports.
 
-[pyproject.toml](pyproject.toml) defines the dependencies and reads the release number from [aa_cli/__init__.py](aa_cli/__init__.py). The optional development install includes Ruff for consistent formatting and import checks. The Windows launchers only install runtime dependencies.
+[pyproject.toml](pyproject.toml) defines the dependencies and reads the release number from [aa_cli/__init__.py](aa_cli/__init__.py). The optional development install includes Ruff for consistent formatting and import checks. The Windows launchers only install runtime dependencies. Both launchers compare the checkout version to the copy installed in the project environment. A matching version skips installation, including when a previous build left stale metadata in the source folder.
 
 ```powershell
 py -3 -m venv .venv
