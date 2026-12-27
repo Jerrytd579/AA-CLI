@@ -2,6 +2,7 @@
 
 ## 0.47.0rc2
 
+- Keep the cursor off the Friends Only label when confirming a solo Summer portal. Recheck the private option and the sole host before starting.
 - Pause and resume the same live session with F7, the GUI or the terminal. F8 still cancels immediately. Exclude paused time from local searches while keeping ability and timed Repeat deadlines on real elapsed time.
 - Follow the minimap path inward from the heart even when player markers cover short stretches. Check distance to the lane separately from progress along it. Try Click to Move when a straight walk and jump both stall. Allow one correction before the first placement.
 - Close Unit Overview even when effects obscure its F tab. Verify the heading and card layout, retry a missed close and yield to results or a Summer vote.

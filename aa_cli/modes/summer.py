@@ -9,7 +9,7 @@ import re
 
 import numpy as np
 
-from aa_cli.config.fixed import SIZE
+from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.config.plan import CARD_NAMES, CARD_ORDER
 from aa_cli.desktop.control import active_time
 from aa_cli.navigation.party import solo_vote
@@ -329,7 +329,12 @@ def enter(run):
             if started:
                 run.note("Summer | started as sole host")
         elif not opened and private(f, r):
-            opened = d.confirmed_click((0.5, 0.585), lambda fresh: private(fresh, r))
+            # The game draws a hand over the pointer. At the button center
+            # it hides "Only", so the second read could never pass. Use the
+            # yellow padding below "Open", clear of both lines of text.
+            opened = d.confirmed_click(normalized((354, 359)), lambda fresh: private(fresh, r))
+            if not opened:
+                d.aim((0.5, 0.3))
         elif not selected and mode_dialog(f, r):
             selected = d.confirmed_click((0.357, 0.55), lambda fresh: mode_dialog(fresh, r))
         run.wait(0.4)

@@ -130,6 +130,45 @@ class SummerCards(unittest.TestCase):
             self.assertTrue(mode_dialog(frame, self.reader))
             self.assertEqual(find_match(frame, self.reader), (400, 326))
 
+    def test_solo_hover_keeps_friends_only_readable_and_rechecks_host(self):
+        from unittest.mock import Mock, patch
+
+        from aa_cli.config.fixed import reference_pixel
+        from aa_cli.modes import summer
+
+        run = Mock(multiplayer=False)
+        run.clock.side_effect = range(12)
+        prompt, host, playing = object(), object(), object()
+        run.desktop.capture.side_effect = [prompt, prompt, host, playing]
+        run.reader.return_value = []
+        sent = []
+
+        def click(point, verify):
+            # Moving to the center used to conceal the lower word of
+            # "Friends Only" on the hover frame in Navy Bay.
+            x, y = reference_pixel(point)
+            if not sent:
+                self.assertTrue(341 <= x <= 365 and 356 <= y <= 365)
+                self.assertFalse(verify(host))
+                self.assertTrue(verify(prompt))
+            else:
+                self.assertFalse(verify(prompt))
+                self.assertTrue(verify(host))
+            sent.append((x, y))
+            return True
+
+        run.desktop.confirmed_click.side_effect = click
+        with patch.multiple(
+            summer,
+            private=lambda f, r: f is prompt,
+            host=lambda f, r: f is host,
+            active=lambda f, r: f is playing,
+            solo_vote=lambda f, r: f is playing,
+        ):
+            summer.enter(run)
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(sent[-1], (400, 465))
+
     def test_public_entry_uses_find_match(self):
         from unittest import mock
 
