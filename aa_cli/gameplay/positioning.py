@@ -30,6 +30,7 @@ from aa_cli.navigation.spawn import (
     settings_words,
     wave_number,
 )
+from aa_cli.storage.diagnostics import missed_walk
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.board import LaneCoverage, detect_board, open_ground
 from aa_cli.vision.field import HudPending, blackout, loading_text
@@ -449,6 +450,7 @@ class PositioningMixin:
 
     def follow_minimap(self, current, step):
         """Walk the opening lane using a fixed route and a fresh arrow at each turn."""
+        start = current
         deadline = self.clock() + 20
         # Navy Bay covered about 12 map pixels per second. Only the first
         # stride uses that estimate. Smaller/larger maps supply their own scale.
@@ -536,6 +538,8 @@ class PositioningMixin:
                 if travel >= 3:
                     speed = min(35.0, max(4.0, travel / stride))
         self.lane_summary = _walk_summary(step)
+        if not step or not step.centered:
+            missed_walk(self.settings, start, current)
         self.note(self.lane_summary)
         return current
 
@@ -674,7 +678,7 @@ class PositioningMixin:
         if point is None:
             if distance is None:
                 return False
-            self.lane_summary = f"Lane | distance {distance:.0f}px. Keeping position"
+            self.lane_summary = f"Lane | {distance:.0f}px to road. Track percentage unknown"
             self.note(self.lane_summary)
             return False
         if not before_vote:

@@ -67,15 +67,29 @@ def _arrow(frame, box=BOX):
     for y, x in _components(white):
         if max(np.ptp(y), np.ptp(x)) > 8 or intensity[y.astype(int), x.astype(int)].mean() < 200:
             continue
-        dx, dy = x - x.mean(), y - y.mean()
+        # Enlarged HUD markers contain about 28 white pixels instead of
+        # 15–18. Fit the same chevron at that scale without loosening the
+        # shape test for unrelated white marks.
+        scale = min(1.3, max(1.0, (len(x) / 18) ** 0.5))
+        dx, dy = (x - x.mean()) / scale, (y - y.mean()) / scale
         across, forward = abs(co * dx + si * dy), si * dx - co * dy
         # Squared distance from two short arms extending from the tip.
         along = np.clip((across + 1.8 - forward) / 2, 0, 3.2)
         error = ((along - across) ** 2 + (1.8 - along - forward) ** 2).mean(axis=1)
         idx = int(error.argmin())
-        if error[idx] <= 0.62 and error[(idx + 16) % 32] - error[idx] > 0.38:
-            hits.append((float(x.mean()), float(y.mean()), float(angles[idx])))
-    return hits[0] if len(hits) == 1 else None
+        contrast = error[(idx + 16) % 32] - error[idx]
+        if error[idx] <= 0.62 and contrast > 0.38:
+            hits.append(((float(x.mean()), float(y.mean()), float(angles[idx])), contrast))
+    if len(hits) == 1:
+        return hits[0][0]
+    if len(hits) == 2:
+        # At spawn a remaining sliver of the heart can look like a second
+        # arrow. Only resolve a tight overlap with one clear directional
+        # shape. Two separated or equally plausible markers remain ambiguous.
+        (best, strong), (other, weak) = sorted(hits, key=lambda h: -h[1])
+        if dist(best[:2], other[:2]) <= 9 and strong >= 1.0 and weak <= 0.7:
+            return best
+    return None
 
 
 @dataclass(frozen=True)
@@ -162,7 +176,7 @@ def _marker_crossings(frame, green, marker):
     return extra & ~green
 
 
-def _opening_trace(frame, early, arrow, green):
+def _opening_trace(frame, early, arrow, green, *, overlap=False):
     """Read the base and road once, before enemies and moving players cover them."""
     white = np.min(np.asarray(frame.crop(ICONS).convert("RGB")), axis=2) >= 172
     hearts = [
@@ -170,6 +184,18 @@ def _opening_trace(frame, early, arrow, green):
         for y, x in _components(white, 35, 85)
         if 6 <= np.ptp(x) <= 13 and (6 <= np.ptp(y) <= 13 or (y.min() <= 2 and np.ptp(y) == 5))
     ]
+    partial = not hearts and overlap
+    if partial:
+        # Teleport can put the arrow over the same heart on every frame.
+        # Only consider the remaining white lobe beside it, and only for
+        # the halfway point, which is identical from either end of the road.
+        hearts = [
+            ((x.mean() + arrow[0]) / 2, (y.mean() + arrow[1]) / 2)
+            for y, x in _components(white, 13, 40)
+            if 3 <= min(np.ptp(x), np.ptp(y))
+            and 5 <= max(np.ptp(x), np.ptp(y)) <= 10
+            and 4 <= dist((x.mean(), y.mean()), arrow[:2]) <= 9
+        ]
     if len(hearts) != 1:
         return None
     if early is not None and early.shape == green.shape:
@@ -178,7 +204,16 @@ def _opening_trace(frame, early, arrow, green):
     # Repair icon-sized interruptions even near the far end. Previously
     # a long first fragment could pass as a complete route on its own.
     bridges = _marker_crossings(frame, green, np.asarray(arrow[:2]) - OFFSET)
-    return LaneTrace.from_mask(green, bridges, np.asarray(hearts[0]) - OFFSET)
+    trace = LaneTrace.from_mask(green, bridges, np.asarray(hearts[0]) - OFFSET)
+    if trace and partial:
+        # A white speck halfway along a lane cannot define its start.
+        # The traced line must account for almost the entire green road.
+        line = np.zeros_like(green)
+        x, y = np.rint(trace.points).astype(int).T
+        line[y, x] = True
+        if (green & _dilate(line, 7)).sum() < 0.94 * green.sum():
+            return None
+    return trace
 
 
 def approach(frame, early=None, *, reference=None, goal=DEFAULT_GOAL):
@@ -204,7 +239,7 @@ def approach(frame, early=None, *, reference=None, goal=DEFAULT_GOAL):
         original_arrow = _arrow(reference, ICONS)
         if original is None or original_arrow is None:
             return None
-        trace = _opening_trace(reference, early, original_arrow, original)
+        trace = _opening_trace(reference, early, original_arrow, original, overlap=goal == 0.5)
     else:
         trace = _opening_trace(frame, early, arrow, green)
     if trace is None or not trace.agrees(green):
@@ -229,7 +264,7 @@ def approach(frame, early=None, *, reference=None, goal=DEFAULT_GOAL):
     return Approach(progress, target, marker, gap, stride, trace, goal)
 
 
-def opening_approach(frames, early=None, *, goal=DEFAULT_GOAL):
+def opening_approach(frames, early=None, *, goal=DEFAULT_GOAL, before_spawn=None):
     """Require two matching views before walking or accepting an initial position."""
     if len(frames) < 2:
         return None
@@ -238,7 +273,9 @@ def opening_approach(frames, early=None, *, goal=DEFAULT_GOAL):
     if step is None:
         # The latest marker may cover the heart. Only reuse an earlier road
         # when the live minimap still agrees and shows its own white arrow.
-        for frame in (frames[-2], frames[0]):
+        for frame in (before_spawn, frames[-2], frames[0], frames[len(frames) // 2]):
+            if frame is None:
+                continue
             step = approach(fresh, early, reference=frame, goal=goal)
             if step:
                 break
@@ -250,6 +287,15 @@ def opening_approach(frames, early=None, *, goal=DEFAULT_GOAL):
     if step.target and (not prior.target or dist(prior.target, step.target) > 0.04):
         return None
     return step
+
+
+def route_issue(frame):
+    """Describe missing evidence on the last opening view, only on a failed walk."""
+    if green_route(frame) is None:
+        return "track hidden or incomplete"
+    if _arrow(frame, ICONS) is None:
+        return "player arrow missing or ambiguous"
+    return "heart, connected route or two matching positions unavailable"
 
 
 def _dilate(mask, width):

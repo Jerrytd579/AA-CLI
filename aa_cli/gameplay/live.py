@@ -145,6 +145,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.setup_start = None
         self.setup_times = {}
         self.early_route = None
+        self.before_spawn = None
         self.route_samples = []
         self.initial = []
         self.visual_mode = False
@@ -683,10 +684,12 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                             field_wave(frame, self.reader) if supports_lines(self.reader) else None
                         )
                     )
-            # The countdown usually has the clearest line. Keep only its
-            # green pixels, never a pre-teleport position or heading.
+            # The avatar can hide the heart after teleport. Keep the old
+            # view for the shape of the road only, never the player's pose.
             if self.prestart or countdown(self.words) or wave_number(self.words) == 0:
                 self.early_route = green_route(self.frame)
+                if self.early_route is not None and self.plan.walk_to_lane:
+                    self.before_spawn = self.frame
             self.prepare_view()
         except WindowChanged as exc:
             # Reacquire a fresh screen after an interrupted drag. Never

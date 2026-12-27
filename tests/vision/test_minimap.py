@@ -27,6 +27,35 @@ def lane_for(f, early=None):
 
 
 class Minimap(unittest.TestCase):
+    def test_spawn_over_heart_borrows_the_road_but_never_an_old_heading(self):
+        before = field(turns=2)
+        current = field(chevron=False)
+        current.paste("#182e4b", (764, 495, 777, 510))
+        draw = ImageDraw.Draw(current)
+        arrow(draw, (770, 502), 0)
+        step = opening_approach([current, current], before_spawn=before, goal=0.37)
+        self.assertAlmostEqual(step.progress, 0, delta=0.02)
+        self.assertEqual(step.goal, 0.37)
+        self.assertLess(step.target[0], 0.5)
+        self.assertIsNone(opening_approach([current, current]))
+        self.assertIsNone(opening_approach([current, field(chevron=False)], before_spawn=before))
+        different = before.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        self.assertIsNone(opening_approach([current, current], before_spawn=different))
+
+    def test_partial_heart_only_supplies_a_midpoint_on_a_complete_lane(self):
+        current = field(chevron=False)
+        current.paste("#182e4b", (764, 495, 777, 510))
+        draw = ImageDraw.Draw(current)
+        arrow(draw, (770, 502), 0)
+        draw.ellipse((775, 498, 778, 504), fill="white")
+        step = opening_approach([current, current])
+        self.assertLess(step.target[0], 0.5)
+        self.assertIsNone(opening_approach([current, current], goal=0.37))
+        # A long second arm beyond the apparent endpoint means the line
+        # starts in the middle. Reject it even though the icon looks valid.
+        draw.line((750, 503, 750, 564), fill="#28ef15", width=3)
+        self.assertIsNone(opening_approach([current, current]))
+
     def test_approach_needs_a_current_arrow_and_stops_from_either_side(self):
         def view(x, y):
             f = field(chevron=False)

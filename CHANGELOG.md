@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.49.0
+
+- Read the player arrow at more than one size and distinguish it from the exposed edge of the heart. Borrow the road from a matching pre-teleport view while requiring two fresh marker readings.
+- Retry the minimap independently of the main road scan. A partially visible heart can guide a midpoint walk only when the traced lane covers almost all the visible road. Other goals still require a clear heart.
+- Report unknown progress separately from distance to the road. Keep a single local image of the two minimap corners if a walk falls short.
+
 ## 0.48.0rc4
 
 - Compare the checkout with the package installed in the project environment. Ignore stale `.egg-info` directories during the check and installation. Both GUI and terminal launchers use this check.

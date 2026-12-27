@@ -17,10 +17,11 @@ from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, CameraMismatch, LobbyReturn
 from aa_cli.navigation.spawn import field_wave, gear_visible, panel_body, panel_visible, ready_view
+from aa_cli.storage.diagnostics import missed_walk
 from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
 from aa_cli.vision.board import LaneCoverage, detect_board
 from aa_cli.vision.field import HudPending, MatchOver, blackout, hud, loading_text
-from aa_cli.vision.minimap import green_route, opening_approach
+from aa_cli.vision.minimap import green_route, opening_approach, route_issue
 from aa_cli.vision.pose import close_view, field_offset, terrain_pose
 from aa_cli.vision.preview import landmarks_match
 from aa_cli.vision.reading import Word, is_reference_frame, region_words, supports_lines
@@ -142,22 +143,35 @@ class ObservationMixin:
                     """The board scan still supplies placement sites when walking is disabled."""
                     if self.plan.walk_to_lane:
                         return opening_approach(
-                            self.route_samples, self.early_route, goal=self.plan.lane_percent / 100
+                            self.route_samples,
+                            self.early_route,
+                            goal=self.plan.lane_percent / 100,
+                            before_spawn=self.before_spawn,
                         )
 
                 step = walk_target()
-                if step is None and not report.get("source", "").startswith(("Opening arrows", "Minimap")):
+                field_known = report.get("source", "").startswith(("Opening arrows", "Minimap"))
+                if step is None and (self.plan.walk_to_lane or not field_known):
                     from aa_cli.vision.board import arrow_lane, rank_sites
 
-                    for _ in range(10):
+                    # A nearby road in the main view tells us nothing about
+                    # progress along it. Retry the corner map independently.
+                    for index in range(6 if field_known else 10):
                         self.wait(0.12)
                         fresh = self.desktop.capture()
                         if not pair(fresh):
                             self.walk_checked = True
                             return True
                         self.route_samples.append(fresh)
-                    step = walk_target()
-                    lane = arrow_lane(self.route_samples, fresh, (104, 78), (8, 8, 96, 63))
+                        if index in (1, 5, 9):
+                            step = walk_target()
+                            if step:
+                                break
+                    lane = (
+                        None
+                        if field_known
+                        else arrow_lane(self.route_samples, fresh, (104, 78), (8, 8, 96, 63))
+                    )
                     if lane:
                         small = fresh.convert("RGB").resize((104, 78), Image.Resampling.BOX)
                         try:
@@ -166,6 +180,12 @@ class ObservationMixin:
                             pass
                         else:
                             report["source"] = "Opening arrows"
+                    if step is None and self.plan.walk_to_lane:
+                        missed_walk(self.settings, self.before_spawn or frame, fresh)
+                        self.note(
+                            f"Minimap | target {self.plan.lane_percent}% unverified | {route_issue(fresh)}"
+                        )
+                self.before_spawn = None
                 source = report.get("source", "unconfirmed")
                 self.note(f"Before Yes | {source}")
                 trusted = (

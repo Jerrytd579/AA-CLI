@@ -10,7 +10,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from aa_cli.config.levels import Levels
-from aa_cli.storage.diagnostics import diagnostic
+from aa_cli.storage.diagnostics import diagnostic, missed_walk
 from aa_cli.storage.files import atomic_writer, read_json, read_png, write_bytes, write_json, write_png
 
 
@@ -28,6 +28,22 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(read_json(self.path), team)
         self.assertIn(team["team"], self.path.read_text(encoding="utf8"))
         self.assertEqual(list(self.root.iterdir()), [self.path])
+
+    def test_missed_walk_keeps_only_the_last_pair_of_corners(self):
+        settings = SimpleNamespace(root=self.root)
+        views = [Image.new("RGB", (800, 600), "red") for _ in range(2)]
+        for view, color in zip(views, ["blue", "green"]):
+            view.paste(color, (640, 440, 800, 600))
+        missed_walk(settings, None, views[0])
+        missed_walk(settings, *views)
+        path = self.root / "captures" / "last-missed-walk.png"
+        pair = read_png(path, expected_size=(320, 160))
+        self.assertEqual(pair.getpixel((0, 0)), (0, 0, 255))
+        self.assertEqual(pair.getpixel((160, 0)), (0, 128, 0))
+        self.assertEqual(list(path.parent.iterdir()), [path])
+        with patch("aa_cli.storage.diagnostics.write_png", side_effect=PermissionError):
+            missed_walk(settings, *views)
+        self.assertEqual(read_png(path).tobytes(), pair.tobytes())
 
     def test_failed_rename_preserves_saved_and_in_memory_levels(self):
         levels = Levels(self.root)

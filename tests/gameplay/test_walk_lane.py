@@ -17,6 +17,31 @@ def minimap_view(name):
 
 
 class LaneWalkTests(TestCase):
+    def test_magic_town_marker_and_heart_overlap(self):
+        from aa_cli.vision.minimap import opening_approach
+
+        # This match was already crowded when the failure was reported.
+        # Take only the observed icon pair and use the clear road from a
+        # saved opening on the same map. No camera or map name lookup.
+        clear = minimap_view("magic-party")
+        current = clear.copy()
+        with gameplay_image(REPORTS / "route49-magic.png") as window:
+            field = window.crop((1, 31, 801, 631))
+            current.paste(field.crop((651, 483, 667, 510)), (651, 483))
+        for reference in (None, clear):
+            step = opening_approach([current, current], before_spawn=reference)
+            self.assertEqual(step.progress, 0.0)
+            self.assertGreater(step.target[0], 0.65)
+            self.assertAlmostEqual(step.marker[0], 4, delta=1)
+
+    def test_shibuya_larger_marker(self):
+        from aa_cli.vision.minimap import opening_approach
+
+        with gameplay_image(REPORTS / "shibuya-arrival.png") as frame:
+            step = opening_approach([frame, frame])
+            self.assertAlmostEqual(step.progress, 0.617, delta=0.02)
+            self.assertIsNotNone(step.target)
+
     def test_opening_with_two_lane_gaps_under_orange_circles(self):
         from aa_cli.vision.minimap import green_route, opening_approach
 

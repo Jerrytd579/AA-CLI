@@ -146,6 +146,32 @@ class Order(unittest.TestCase):
                     self.assertTrue(r.handle_ballot(prompt()))
                     r.desktop.confirmed_click.assert_called_once()
 
+    def test_nearby_arrows_do_not_end_the_minimap_scan(self):
+        r = self.r
+        r.phase, r.entering, r.visual_mode = "opening", False, True
+        r.setup_times["Camera"] = 0
+        r.before_spawn = start = prompt()
+        r.desktop.capture.return_value = prompt()
+        r.reader.wave = ""
+        r.approach_lane = MagicMock(return_value=False)
+        road = ([], [], {(52, 39)}, (104, 78))
+
+        def visible(*args, report, **kwargs):
+            report["source"] = "Opening arrows"
+            return road
+
+        target = object()
+        with (
+            patch("aa_cli.gameplay.observation.detect_board", side_effect=visible),
+            patch("aa_cli.gameplay.observation.opening_approach", side_effect=[None, target]) as read,
+        ):
+            self.assertTrue(r.handle_ballot(prompt()))
+        self.assertEqual(read.call_count, 2)
+        self.assertIs(read.call_args.kwargs["before_spawn"], start)
+        self.assertIsNone(r.before_spawn)
+        r.approach_lane.assert_called_once_with(road, before_vote=True, step=target)
+        r.desktop.confirmed_click.assert_not_called()
+
     def test_switches_cover_spawn_preview_walk_and_obstacle_fallback(self):
         from aa_cli.vision.minimap import Approach
 

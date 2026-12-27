@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.48.0rc4** is a release candidate. It keeps the Windows launcher from reinstalling a matching build when stale package metadata remains beside the source. See the [changelog](CHANGELOG.md).
+**0.49.0** Opening movement checks your position along the route even when Spawn lands directly beside the road. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -115,6 +115,8 @@ Choose **Midnight** (the original), **Forest**, **Ember**, or **Rose** under **T
 </details>
 
 Use a whole number from **0% at the heart** to **100% at the enemy entrance**. The default is **50%**. A lower percentage keeps the character closer to the base. The percentage follows the length of the green track around bends.
+
+When Spawn covers the heart with your arrow, AA-CLI checks the same map from before teleport and reads your position again. At 50% it can also use a partly visible heart beside the arrow if the full road is clear. A nearby road alone leaves progress unknown. If the walk falls short, `captures/last-missed-walk.png` in the local data folder keeps just the two minimaps from the latest missed walk.
 
 Changes save automatically for the next run. **Reset movement** restores the track target and the three switches while keeping unit, room and card choices. Save the team again under **Profiles** to update a named copy. Stop an active run before editing movement.
 
