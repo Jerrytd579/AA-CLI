@@ -41,7 +41,7 @@ from aa_cli.vision.signals import (
     visible_cards,
 )
 
-from .overview import overview_visible
+from .overview import DrawerUnavailable, overview_visible
 from .squad import Unit, panel_evidence
 
 
@@ -301,7 +301,6 @@ class ObservationMixin:
         waiting = self.rescan
         fading = False
         visible = 0
-        overview_closes = 0
         ad_attempts = 0
         polls = 0
         while self.ready_since is not None or active_time(self, time.monotonic()) < deadline:
@@ -412,11 +411,10 @@ class ObservationMixin:
                     ):
                         # A right-hand overview can hide prices and is not a
                         # tower panel. Only dismiss it using its own F tab.
-                        if overview_closes >= 2:
-                            self.frame = frame
-                            raise ValueError("Unit Overview stayed open over the field.")
-                        self.overview.tab(frame, opened=True)
-                        overview_closes += 1
+                        try:
+                            self.overview.close(frame)
+                        except DrawerUnavailable:
+                            self.wait(0.35)
                         continue
                     if (
                         self.phase == "opening"

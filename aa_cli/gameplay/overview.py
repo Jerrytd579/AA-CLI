@@ -19,7 +19,7 @@ from aa_cli.desktop.control import active_time
 from aa_cli.vision.field import MatchOver, amount
 from aa_cli.vision.match_hud import outlined_price
 from aa_cli.vision.reading import Word, is_reference_frame, read_key, supports_lines
-from aa_cli.vision.signals import FIELD
+from aa_cli.vision.signals import FIELD, field_tab, field_visible
 from aa_cli.vision.text import key
 
 from .squad import currency_slots
@@ -68,9 +68,26 @@ def arrow(frame, opened):
     return None
 
 
+def drawer_header(frame):
+    """Check for the wide gold heading on the black strip above the card list.
+
+    Effects behind the F tab can join the edges of its yellow triangle.
+    Sample the header sparsely first to avoid text recognition during
+    ordinary gameplay. The header alone never authorizes a click.
+    """
+    if not is_reference_frame(frame):
+        return False
+    sample = np.asarray(frame.crop(TITLE).convert("RGB"))[::3, ::3]
+    red, green, blue = np.moveaxis(sample, 2, 0)
+    gold = (red > 182) & (green > 107) & (blue < 105)
+    return bool(gold.any(axis=0).sum() >= 38 and (sample.max(axis=2) < 75).mean() > 0.48)
+
+
 def overview_visible(frame, reader):
-    """Require the open tab shape and title before treating the right side as a drawer."""
-    if not arrow(frame, True) or not supports_lines(reader):
+    """Verify the title and either the F icon or the two-column unit layout."""
+    if not supports_lines(reader) or not (
+        arrow(frame, True) or (drawer_header(frame) and _card_rows(frame))
+    ):
         return False
     return any(
         read_key(reader, frame, box, 0.84) == "unitoverview"
@@ -149,8 +166,13 @@ class Row:
 
 def rows(frame):
     """Find whole cards, including after scrolling. Red Xs are landmarks only."""
-    if not arrow(frame, True):
+    if not arrow(frame, True) and not drawer_header(frame):
         return []
+    return _card_rows(frame)
+
+
+def _card_rows(frame):
+    """Find pairs of red remove icons and cyan targeting buttons at fixed column offsets."""
     a = np.asarray(frame.convert("RGB"))
     result = []
     for x in (544, 674):
@@ -316,25 +338,29 @@ class Overview:
         self.status = message
         self.run.note(message)
 
-    def tab(self, frame, opened):
+    def _press_tab(self, frame, opened, *, inset=8):
         """Hover and click the correctly oriented tab to change drawer visibility."""
         r = self.run
         if not opened and (r.phase != "overview" or not r.deployed()):
             raise ValueError("Unit Overview requires a confirmed cap for each occupied slot.")
-        point = arrow(frame, opened)
-        if not point or (opened and not overview_visible(frame, r.reader)):
-            raise ValueError("Could not verify the yellow Unit Overview tab.")
+        # close() already checked the title and card layout. The fresh
+        # hover check below is the last word before pressing either tab.
+        point = normalized((493 if opened else 775, 300))
         # The in-game cursor covers the lower half of the F when centered.
         # Hover just inside its right edge to preserve the triangle landmark.
-        point = (point[0] + 8 / 800, point[1])
+        point = (point[0] + inset / 800, point[1])
 
         def still(fresh):
             """Check the icon again while allowing the cursor to cover some of its pixels."""
-            if arrow(fresh, opened):
-                return not opened or overview_visible(fresh, r.reader)
+            if opened:
+                # A delayed close must never reopen the drawer. The
+                # cursor may cover F but cannot cover the title or rows.
+                return overview_visible(fresh, r.reader)
+            if arrow(fresh, False):
+                return True
             # The hover tint and cursor can mask the F. The unoccluded
             # left half must retain the already verified triangle outline.
-            x = 493 if opened else 775
+            x = 775
             box = (x - 12, 286, x + 4, 314)
             a, b = (np.asarray(f.crop(box).convert("L")) for f in (frame, fresh))
             return bool((a < 55).sum() >= 45 and ((a < 55) == (b < 55)).mean() > 0.84)
@@ -391,20 +417,60 @@ class Overview:
 
     def drawer(self, opened):
         """Open or close the drawer and wait until the expected layout appears."""
+        if not opened:
+            return self.close()
         r = self.run
         for attempt in range(8):
             f = self.read()
-            if opened and overview_visible(f, r.reader):
+            if overview_visible(f, r.reader):
                 return f
-            if not opened and arrow(f, False) and not arrow(f, True):
-                return f
-            if attempt in (0, 4) and arrow(f, not opened):
-                self.tab(f, not opened)
+            if attempt in (0, 4) and arrow(f, False):
+                self._press_tab(f, False)
             else:
                 r.wait(0.10)
-        if opened:
-            raise DrawerUnavailable("Unit Overview did not finish opening.")
-        raise ValueError("Unit Overview did not finish closing.")
+        raise DrawerUnavailable("Unit Overview did not finish opening.")
+
+    def close(self, frame=None):
+        """Recover an open drawer, including one left over after the final audit.
+
+        Callers can be inside Run.read, so use direct captures here. Results
+        and votes can interrupt recovery. Never resume world clicks simply
+        because the title became unreadable during an animation.
+        """
+        r = self.run
+        attempts = clear = 0
+        for poll in range(24):
+            if frame is None:
+                frame = r.desktop.capture()
+            r.frame = frame
+            r.check_match_end(frame)
+            if r.level == "Summer Hunt":
+                from aa_cli.modes.summer import vote
+
+                if vote(r, frame):
+                    frame = None
+                    clear = 0
+                    continue
+            if overview_visible(frame, r.reader):
+                clear = 0
+                if poll % 3 == 0:
+                    if not attempts:
+                        r.note("Closing Unit Overview")
+                    self._press_tab(frame, True, inset=8 if attempts % 2 == 0 else 0)
+                    attempts += 1
+            elif not drawer_header(frame) and not arrow(frame, True):
+                if arrow(frame, False):
+                    return frame
+                # Two clear field views can confirm the returned tab
+                # even if a reward briefly spoils its exact outline.
+                clear = clear + 1 if field_tab(frame) and field_visible(frame) else 0
+                if clear >= 2:
+                    return frame
+            else:
+                clear = 0
+            frame = None
+            r.wait(0.13)
+        raise DrawerUnavailable("Unit Overview is still moving. Rechecking the field.")
 
     def set_auto(self, enabled):
         """Verify the current switch state, request a change once and check the result."""
