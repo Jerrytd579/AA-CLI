@@ -6,6 +6,10 @@
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
+![AA-CLI running Summer Hunt on Navy Bay with Roblox docked beside live unit counts, Windsong timing, and Pause and Stop buttons](docs/images/summer-hunt-live.jpg)
+
+*Solo Summer Hunt, wave 12. AA-CLI has placed 15 units and is selecting a Zombie for upgrades. The right panel tracks each slot’s placements and confirmed Max upgrades.*
+
 > [!IMPORTANT]
 > **F7 pauses and resumes. F8 stops, even while paused.** AA-CLI uses the real mouse and keyboard. Keep Roblox visible and in front while it runs. Start with one supervised match before enabling Repeat. Some modes use in-game keys, portals, or shop currency. Check the rules of the game and platform before using automation.
 
