@@ -12,7 +12,6 @@ class MouseHandoff(CursorCase):
     def setUp(self):
         super().setUp()
         self.d.control = InputControl(self.d.cancel)
-        self.d.user.GetAsyncKeyState.return_value = 0
         self.d.user.SetCursorPos.side_effect = self.move_cursor
         self.point = (0.5, 0.5)
 
@@ -206,3 +205,52 @@ class MouseHandoff(CursorCase):
         self.d.click(self.point)
         self.assertEqual([button for button, _ in self.buttons], [LEFT_DOWN, LEFT_UP])
         self.assertFalse(self.d.control.recoveries)
+
+    def test_drag_between_actions_never_gets_moved_to_the_next_tower(self):
+        self.d.click(self.point)
+        self.buttons.clear()
+        self.d.user.SetCursorPos.reset_mock()
+        self.position = (-766, 505)
+        self.d.user.GetAsyncKeyState.return_value = 0x8000
+        samples = 0
+
+        def release(delay):
+            nonlocal samples
+            if delay == 0.04:
+                self.assertFalse(self.buttons)
+                self.d.user.SetCursorPos.assert_not_called()
+                samples += 1
+                if samples == 3:
+                    self.d.user.GetAsyncKeyState.return_value = 0
+            return False
+
+        self.d.cancel.wait.side_effect = release
+        self.d.click((0.25, 0.25))
+        self.assertGreaterEqual(samples, 8)
+        self.assertEqual(self.buttons, [(LEFT_DOWN, (-1000, 250)), (LEFT_UP, (-1000, 250))])
+        self.assertEqual(self.d.control.recoveries, 1)
+
+    def test_movement_between_hovers_yields_once_without_extra_presses(self):
+        self.d.aim(self.point)
+        self.position = (-770, 420)
+        self.d.click((0.3, 0.7))
+        self.d.click(self.point)
+        self.assertEqual(self.d.control.recoveries, 1)
+        self.assertEqual([event for event, _ in self.buttons], [LEFT_DOWN, LEFT_UP] * 2)
+
+    def test_gui_pause_during_press_finishes_the_release_only(self):
+        link = self.d.dock = DockLink(21)
+        link.target = self.d.window, self.d.box
+
+        def pause(delay):
+            if delay == 0.075:
+                self.d.user.GetForegroundWindow.return_value = link.host
+                self.d.control.pause(True)
+            return False
+
+        self.d.cancel.wait.side_effect = pause
+        self.assertTrue(self.d.confirmed_click(self.point, lambda f: True))
+        self.assertTrue(self.d.control.paused)
+        self.assertFalse(link.lock.locked())
+        self.assertEqual([event for event, _ in self.buttons], [LEFT_DOWN, LEFT_UP])
+        self.d.user.SetForegroundWindow.assert_not_called()

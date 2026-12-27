@@ -7,7 +7,7 @@
 - Pause and resume the same live session with F7, the GUI or the terminal. F8 still cancels immediately. Exclude paused time from local searches while keeping ability and timed Repeat deadlines on real elapsed time.
 - Follow the minimap path inward from the heart even when player markers cover short stretches. Check distance to the lane separately from progress along it. Try Click to Move when a straight walk and jump both stall. Allow one correction before the first placement.
 - Close Unit Overview even when effects obscure its F tab. Verify the heading and card layout, retry a missed close and yield to results or a Summer vote.
-- Keep the match and tracked units when the mouse moves before a click. Wait for a quiet pointer and button release, recheck the window, and repeat the hover check before sending any input. Include mouse recoveries in live status and local diagnostics.
+- Keep the match and tracked units when the mouse moves before a click or between actions. Wait for a quiet pointer and button release, recheck the window, and repeat the hover check before sending any input. Include mouse recoveries in live status and local diagnostics.
 
 ## 0.47.0rc1
 

@@ -12,6 +12,11 @@ import time
 logger = logging.getLogger(__name__)
 
 
+def buttons_up(user):
+    """Read Windows' left, right and middle button states without sending input."""
+    return not any(user.GetAsyncKeyState(key) & 0x8000 for key in (1, 2, 4))
+
+
 def active_time(run, now=None):
     """Return seconds the worker could use for a local timeout.
 
@@ -45,6 +50,9 @@ class InputControl:
         self.waiting = ""
         self.recoveries = 0
         self.idle = 0.0
+        # Only the worker writes this. A change between two actions
+        # belongs to the operator, even before the next hover begins.
+        self.pointer = None
 
     def pause(self, value=None):
         """Set, clear or toggle pause from either interface without touching Windows input."""
@@ -79,7 +87,8 @@ class InputControl:
         operator is using it or while another application has focus.
         """
         started = time.monotonic()
-        self.waiting = "Waiting for mouse movement to finish"
+        settling = "Waiting for mouse movement to finish"
+        self.waiting = settling
         logger.info(self.waiting)
         try:
             previous = desktop.cursor()
@@ -90,17 +99,18 @@ class InputControl:
                 current = desktop.cursor()
                 user = desktop.user
                 focused = user.GetForegroundWindow() == desktop.window.hwnd
-                released = not any(user.GetAsyncKeyState(key) & 0x8000 for key in (1, 2, 4))
+                released = buttons_up(user)
                 quiet = quiet + 1 if not self.paused and current == previous and released and focused else 0
                 previous = current
+                self.waiting = settling if focused else "Bring Roblox to the front to resume"
                 if not focused:
-                    self.waiting = "Bring Roblox to the front to resume"
                     # A closed player cannot return. Let the normal window
                     # checks decide whether the same process can be recovered.
                     if desktop.window_pid(desktop.window.hwnd) != desktop.window.pid:
-                        break
+                        return
             if drift:
                 self.recoveries += 1
+            self.pointer = previous
             logger.info("Mouse settled. Rechecking the pending action")
         finally:
             self.idle += time.monotonic() - started

@@ -23,7 +23,7 @@ from aa_cli.config.fixed import SIZE as CLIENT_SIZE
 from aa_cli.vision.field import blackout
 from aa_cli.vision.signals import lobby_surface
 
-from .control import PauseBeforeInput, PointerMoved
+from .control import PauseBeforeInput, PointerMoved, buttons_up
 from .viewport import (
     analysis_frame,
     choose_size,
@@ -409,6 +409,10 @@ class Desktop(WindowsCapture):
         """Notice even a quick pause and resume during one expensive image check."""
         return self.control is not None and self._generation != self.control.generation
 
+    def companion_focused(self):
+        """The Pause button takes focus as soon as the user presses the mouse."""
+        return self.dock is not None and self.user.GetForegroundWindow() == self.dock.host
+
     def restore_if_inactive(self):
         """A single activation attempt is safe when Windows has no foreground app."""
         hwnd = self.window.hwnd
@@ -503,6 +507,7 @@ class Desktop(WindowsCapture):
                 raise ValueError("An overlay covers the intended click.")
 
         check_target()
+        self.prepare_pointer((p.x, p.y))
         if not self.user.SetCursorPos(p.x, p.y):
             raise OSError("Unable to move the pointer.")
         self.guard()
@@ -529,15 +534,23 @@ class Desktop(WindowsCapture):
         if flags & (LEFT_DOWN | RIGHT_DOWN | WHEEL):
             self._input_sent = True
 
-    def wait_input(self, delay):
-        """Pause briefly for the game to process input, waking early on a stop request."""
+    def wait_input(self, delay, *, releasing=False):
+        """Wait for the game to process an input, waking early on a stop request."""
         if self.cancel.wait(delay):
             raise InterruptedError("Stopped")
+        # Clicking Pause transfers focus to the companion. A press that
+        # already went out must be released exactly once. The next action
+        # checks both the pause state and player focus before any input.
+        if releasing and self.companion_focused():
+            return
         self.guard()
 
-    def confirm_pointer(self, target, trace=None):
-        """Refuse a press if the mouse drifted or something now covers the player."""
-        self.guard()
+    def expect_pointer(self, target, trace=None):
+        """Check mouse ownership before a move or press, including a stationary drag."""
+        if self.control is not None and not buttons_up(self.user):
+            raise PointerMoved("Waiting for the operator to release the mouse.")
+        if target is None:
+            return
         actual = self.cursor()
         if trace is not None:
             trace["screen_actual"] = actual
@@ -545,6 +558,21 @@ class Desktop(WindowsCapture):
             raise PointerMoved(
                 f"Cursor moved before the click. Expected screen pixel {target}, observed {actual}."
             )
+        return actual
+
+    def prepare_pointer(self, target):
+        """Let a user's movement finish before moving the mouse to a new destination."""
+        if self.control is not None:
+            # A camera drag intentionally locks the pointer to the center.
+            # Never replay that gesture after sending its first event.
+            if not self._input_sent:
+                self.expect_pointer(self.control.pointer)
+            self.control.pointer = target
+
+    def confirm_pointer(self, target, trace=None):
+        """Refuse a press if the mouse drifted or something now covers the player."""
+        self.guard()
+        actual = self.expect_pointer(target, trace)
         owner = self.user.GetAncestor(self.user.WindowFromPoint(w.POINT(*actual)), 2)
         if owner != self.window.hwnd:
             raise ValueError("Another window covers the actual cursor position.")
@@ -566,7 +594,7 @@ class Desktop(WindowsCapture):
         self.confirm_pointer(target, trace)
         self.send_mouse(LEFT_DOWN)
         try:
-            self.wait_input(0.075)
+            self.wait_input(0.075, releasing=True)
         finally:
             self.send_mouse(LEFT_UP)
 
@@ -578,7 +606,7 @@ class Desktop(WindowsCapture):
         self.confirm_pointer(target)
         self.send_mouse(RIGHT_DOWN)
         try:
-            self.wait_input(0.09)
+            self.wait_input(0.09, releasing=True)
         finally:
             self.send_mouse(RIGHT_UP)
 
@@ -620,6 +648,7 @@ class Desktop(WindowsCapture):
             dy = ((y - oy) * 65536 + 32768) // sh
             if not (0 <= dx <= 65535 and 0 <= dy <= 65535):
                 raise ValueError("The target lies outside the visible desktop.")
+            self.prepare_pointer((x, y))
             self.send_mouse(MOVE | NO_COALESCE | VIRTUAL_DESKTOP | ABSOLUTE, dx, dy)
 
         for dx in offsets:
@@ -739,7 +768,7 @@ class Desktop(WindowsCapture):
         self.guard()
         self.send_walk_key("Q", 0x10, release=False, mode="scan")
         try:
-            self.wait_input(0.065)
+            self.wait_input(0.065, releasing=True)
         finally:
             self.send_walk_key("Q", 0x10, release=True, mode="scan")
 
@@ -749,7 +778,7 @@ class Desktop(WindowsCapture):
         self.guard()
         self.send_walk_key(" ", 0x39, release=False, mode="scan")
         try:
-            self.wait_input(0.075)
+            self.wait_input(0.075, releasing=True)
         finally:
             self.send_walk_key(" ", 0x39, release=True, mode="scan")
 
@@ -855,7 +884,7 @@ class Desktop(WindowsCapture):
         self.guard()
         self.send_walk_key("E", 0x12, release=False, mode="scan")
         try:
-            self.wait_input(0.14)
+            self.wait_input(0.14, releasing=True)
         finally:
             self.send_walk_key("E", 0x12, release=True, mode="scan")
 
@@ -936,9 +965,11 @@ class Desktop(WindowsCapture):
             end = start + seconds
             next_check = start + 0.20
             while True:
+                if self.pause_pending or self.companion_focused():
+                    break
                 self.guard()
                 now = time.monotonic()
-                if now >= end or self.pause_pending:
+                if now >= end:
                     break
                 if lead and len(held) == 1 and now >= start + lead:
                     if self.user.GetAsyncKeyState(state_keys[keys[1]]) & 0x8000:

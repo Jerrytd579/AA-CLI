@@ -28,6 +28,9 @@ class CursorCase(unittest.TestCase):
         self.position = (40, 40)
         self.moves, self.buttons = [], []
         self.d.user = MagicMock()
+        # The normal operator is hands-off. Tests for a drag can set the
+        # high bit to model Windows reporting a held mouse button.
+        self.d.user.GetAsyncKeyState.return_value = 0
         self.d.user.GetForegroundWindow.return_value = self.d.window.hwnd
         self.d.user.IsIconic.return_value = False
         self.d.window_pid = lambda hwnd: self.d.window.pid

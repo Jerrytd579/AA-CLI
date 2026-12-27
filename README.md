@@ -48,7 +48,7 @@ During a move, the GUI waits for active input to finish. The worker checks the n
 
 During live play, the Start button becomes **Pause**. The terminal also accepts `pause` and `resume`. Pausing keeps the worker and its saved towers. Roblox keeps playing, so waves, ability timers and a timed Repeat stop can still advance. Bring Roblox back to the front when resuming.
 
-If your mouse moves during a pending click, release its buttons and let it settle with Roblox in front. AA-CLI waits about a quarter second, aims again, and repeats the original screen checks. It keeps the current run and never repeats a press that already went out. A different application covering the destination still blocks input.
+If you move or drag the mouse between actions or during a pending click, release its buttons and let it settle with Roblox in front. AA-CLI waits about a quarter second, aims again, and repeats the original screen checks. It keeps the current run and never repeats a press that already went out. A different application covering the destination still blocks input.
 
 Use **Detach** while idle to restore the original player position. **Dock player** links it again. For a separate control window from startup, run `.\Start-GUI.cmd --detached`. If both windows cannot fit, move the companion to a larger display or use detached mode.
 
@@ -121,6 +121,8 @@ These are target offsets for enabling Auto, measured from the start of each sequ
 Choose **Run → Summer Event → Summer Hunt**. Use `summer` for one solo run or `repeat summer` for solo replays. `repeat summer --multiplayer` uses Find Match for entry and rejoining.
 
 In **Profiles → Summer cards**, move a card above **Highest pearl bonus** to give it priority regardless of payout. For cards below that row, the largest readable pearl bonus wins. Row order breaks ties.
+
+When a ballot appears, AA-CLI interrupts placement or upgrades and closes any selected unit. If the unit still covers the left card after two tries, it compares the other two choices. The activity log shows the selected card and the Vote press separately. The macro waits for the ballot to clear before resuming play.
 
 The default standard-card order follows the Ryn preset, read left to right.
 
