@@ -7,6 +7,7 @@ from PIL import Image
 
 from aa_cli.gameplay import audit
 from aa_cli.gameplay.direct import same_unit
+from aa_cli.gameplay.squad import Tower
 from aa_cli.vision.field import HudPending
 from tests.support.files import REPORTS
 
@@ -25,9 +26,9 @@ class UpgradeAudit(TestCase):
             [(x, y) for y in ys for x in (624, 754) if (p, x, y) not in {(0, 754, 305), (4, 754, 379)}]
             for p, ys in enumerate(centers)
         ]
-        run = Mock(recording=None, audit_capture=False)
-        run.manager.towers = [None] * 15
-        run.placed = {1: 15}
+        run = Mock(recording=None, audit_capture=False, card_counts={1: (1, 1), 2: (2, 2)})
+        run.manager.towers = [Tower(3, (i / 20, 0.5)) for i in range(12)]
+        run.placed = {3: 12}
         run.overview.drawer.return_value = 0
         with (
             patch.object(audit, "scroll", side_effect=[0, 1, 2, 3, 4, 4] * 3),
@@ -38,6 +39,7 @@ class UpgradeAudit(TestCase):
         ):
             self.assertTrue(audit.scan(run))
             self.assertEqual(price.call_count, 15)
+            self.assertEqual(run.audited_max, {1: 1, 2: 2, 3: 12})
             price.side_effect = lambda p, r, x, y: None if audit.card_index(x, y, p, 15) == 4 else 0
             self.assertFalse(audit.scan(run))
             price.side_effect = None
@@ -54,8 +56,8 @@ class UpgradeAudit(TestCase):
         self.assertFalse(same_unit("shadowsorcererritual", "shadowsorcerer"))
 
     def test_available_card_prevents_completion(self):
-        run = Mock(recording=None, audit_capture=False)
-        run.manager.towers = [None]
+        run = Mock(recording=None, audit_capture=False, card_counts={})
+        run.manager.towers = [Tower(1, (0.4, 0.5))]
         run.placed = {1: 1}
         with (
             patch.object(audit, "scroll"),

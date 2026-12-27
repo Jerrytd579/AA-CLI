@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.47.0rc3** is a release candidate. The opening walk now follows the route on the bottom-right minimap toward its halfway point. See the [changelog](CHANGELOG.md).
+**0.47.0rc4** is a release candidate. It targets the halfway point on the minimap and recovers missed upgrades when a placement is still outstanding. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -105,8 +105,8 @@ By default, AA-CLI tries to fill all detected slots before upgrading. Confirmed 
 
 1. The worker checks Spawn and positions the camera before voting. On a readable minimap, it follows the green track toward **50% of the distance along the lane**. The sidebar shows progress measured from the heart and the distance to the lane. A clear view within 3.5 percentage points of halfway and five minimap pixels of the road counts as arrival. If the map is unclear, the worker uses field evidence. It stops walking when the opening vote disappears or placement begins.
 2. Placement uses the hotbar, placement preview, visible limits, and confirmation signals. Hill units need eligible terrain. On crowded maps the planner also considers spaces beside occupied circles.
-3. When a slot repeatedly fails, the worker can upgrade confirmed towers and retry the missing copies between upgrades. A stalled slot is not counted as full.
-4. Upgrades revisit saved tower positions. Confirmed Max copies leave the rotation. A final audit can check unresolved copies. If terrain becomes obscured or a camera change cannot be verified, the worker can pause or stop instead of guessing.
+3. When a slot repeatedly fails, confirmed towers get an upgrade turn before another short placement search. After Max, unfinished slots rotate continuously until deployment is complete or the match ends. A new tower goes back into the upgrade queue. Votes, results and scheduled abilities still take priority.
+4. Upgrades revisit saved tower positions. If another app takes focus, the worker waits up to 90 seconds for the same Roblox window. When restarting mid-match, hotbar counters can reveal towers without saved positions. After the direct upgrades, a Unit Overview check can finish those copies even while a placement is outstanding. Only confirmed Max copies leave the rotation.
 5. Ordinary active abilities use the unit panel. Four confirmed copies are required for a coordinated Commander or Windsong sequence. These units continue through normal upgrades.
 
 | Support | First | Second | Third | Fourth |

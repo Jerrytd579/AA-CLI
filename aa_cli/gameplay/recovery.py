@@ -1,8 +1,38 @@
-"""Bounded recovery for unattended Infinite repeats in the original game window."""
+"""Recovery for an interrupted field or a disconnected Infinite run."""
 
 from math import dist
 
+from aa_cli.desktop.driver import WindowChanged
 from aa_cli.vision.signals import confirmed_lobby
+
+
+def wait_for_field_focus(run, change):
+    """Keep tower receipts through a short application switch without taking focus.
+
+    The desktop driver has already released any held keys. Only the same
+    Roblox window with the same dimensions may resume. The caller starts
+    a new observation, never a replay of the interrupted mouse press.
+    """
+    if change.kind != "focus" or run.visual_mode is not True:
+        raise change
+    run.note("Waiting for Roblox focus. Keeping confirmed tower positions")
+    deadline = run.clock() + 90
+    stable = 0
+    while stable < 2:
+        if run.clock() >= deadline:
+            raise change
+        run.wait(0.25)
+        try:
+            run.desktop.guard()
+            stable += 1
+        except WindowChanged as latest:
+            if latest.kind != "focus":
+                raise
+            stable = 0
+    run.rescan = True
+    run.words = []
+    run.preview_base = None
+    run.note("Roblox ready. Reading the field again")
 
 
 def reconnect_target(words):

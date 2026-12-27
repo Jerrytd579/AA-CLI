@@ -2,7 +2,7 @@
 
 import re
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from math import dist
 
@@ -155,6 +155,23 @@ class Tower:
     # before treating this individual copy as complete.
     max_probe: tuple | None = None
     selected_probe: tuple | None = None
+
+
+def confirmed_copies(run):
+    """Count known copies per slot, including units already on the field at attachment.
+
+    The hotbar gives the number deployed. The saved list gives positions
+    we can click. They describe the same units, so take the larger count
+    for each slot. A requested limit or failed click never adds a copy.
+    """
+    counts = Counter(t.slot for t in list(run.manager.towers))
+    counts |= Counter(dict(run.placed))
+    # A placement-limit message describes capacity. In a public match
+    # it can appear at 1/6 when teammates have used the remaining spaces.
+    # Only the numerator of the selected hotbar card is a personal count.
+    for slot, (seen, _) in dict(run.card_counts).items():
+        counts[slot] = max(counts[slot], seen)
+    return +counts
 
 
 def panel_words(words):

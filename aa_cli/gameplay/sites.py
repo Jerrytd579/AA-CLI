@@ -97,11 +97,12 @@ def terrain_sites(run, slot, unit):
     return primary, use_hills
 
 
-def group_sites(run, slot, unit):
+def group_sites(run, slot, unit, candidates=None):
     """Keep each additional support in range of every earlier copy of the same slot."""
     group = [t.point for t in run.manager.towers if t.slot == slot]
-    points = [p for p in run.sites if all(fits_cluster(p, q) for q in group)]
-    if not points:
+    pool = run.sites if candidates is None else candidates
+    points = [p for p in pool if all(fits_cluster(p, q) for q in group)]
+    if not points and candidates is None:
         raise NoPlacementSite(f"No sites within the {unit.name} cluster")
     return points, group
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.47.0rc4
+
+- Keep confirmed placement positions when Roblox briefly loses focus during deployment or upgrades. Wait for the same window and read the field again before acting.
+- Reconcile the number of deployed units per slot with the saved positions. Include previously deployed copies in the sidebar and final Unit Overview check. Allow this check while another slot still has room.
+- Keep the personal hotbar count when a multiplayer limit banner reports a larger capacity. Recheck a contradictory banner without counting the missing copies as placed.
+- Give known towers an upgrade turn before another placement search. After Max, cycle through unfinished slots without the old 12-second delay. Preserve search progress across short retries and upgrade each newly confirmed copy.
+- Check the edges of occupied circles for additional Commander and Windsong sites within range of every confirmed group member.
+
 ## 0.47.0rc3
 
 - Follow the visible green lane from either direction before voting. Measure progress by distance around bends and aim for 50%. Keep the same route through the walk, even when the white arrow moves across the heart.

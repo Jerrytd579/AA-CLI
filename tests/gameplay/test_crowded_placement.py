@@ -146,6 +146,33 @@ class CrowdedPlacement(unittest.TestCase):
         self.assertFalse(r.deployed())
         r.desktop.click.assert_not_called()
 
+    def test_continuous_retries_rotate_without_resetting_the_search_after_max(self):
+        r = self.run_state
+        r.initial.append(Card(0.58, 0.9, None, 4))
+        r.units[4] = Unit("Windsong", "ground")
+        for tower in r.manager.towers:
+            tower.maxed = True
+        for slot in (4, 5):
+            r.postpone_placement(slot)
+        turns = []
+
+        def crowded(*, rounds):
+            (slot,) = r.remaining_slots()
+            turns.append(slot)
+            r.placement_stalls[slot] += rounds
+
+        r.place = crowded
+        for _ in range(6):
+            self.assertTrue(r.retry_placement(continuous=True))
+        self.assertEqual(turns, [4, 5] * 3)
+        self.assertEqual(r.placement_stalls[4], 6)
+        self.assertFalse(r.deployed())
+        self.assertEqual(set(r.placement_retries), {4, 5})
+        r.manager.towers[0].maxed = False
+        r.postpone_placement(4)
+        r.postpone_placement(5)
+        self.assertFalse(r.retry_placement())
+
     def test_result_screens_interrupt_hotbar_retry_and_final_hover(self):
         from aa_cli.vision.reading import Reader
 

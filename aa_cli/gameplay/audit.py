@@ -15,6 +15,7 @@ from .overview import (
     same_page,
     upgrade_cost,
 )
+from .squad import confirmed_copies
 
 
 def card_index(x, y, page, count):
@@ -97,7 +98,8 @@ def scan(run):
     cards = {}
     # A counter can show more units than we have verified map points for. Use the larger
     # count so a missing location cannot make the audit look complete.
-    expected = max(len(run.manager.towers), sum(run.placed.values()))
+    copies = confirmed_copies(run)
+    expected = sum(copies.values())
     for page in range(24):
         visible = rows(frame)
         if run.recording is not None:
@@ -122,7 +124,12 @@ def scan(run):
     else:
         return False
     run.note(f"Overview verified {sum(cards.values())}/{expected} Max")
-    return expected > 0 and set(cards) == set(range(expected)) and all(cards.values())
+    complete = expected > 0 and set(cards) == set(range(expected)) and all(cards.values())
+    if complete:
+        # We can report a verified total without inventing a click point
+        # or enabling a support ability on an unidentified unit.
+        run.audited_max = copies
+    return complete
 
 
 def verify(run):

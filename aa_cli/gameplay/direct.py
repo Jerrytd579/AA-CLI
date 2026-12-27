@@ -16,13 +16,15 @@ import numpy as np
 
 from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.config.plan import Plan
+from aa_cli.desktop.driver import WindowChanged
 from aa_cli.storage.recording import read_frame, read_manifest
 from aa_cli.vision.reading import read_key
 from aa_cli.vision.signals import tower_close_visible, tower_footer
 from aa_cli.vision.text import key
 
 from .commander import auto_state, enable, switch_offset, switch_state
-from .squad import DANGEROUS, Tower, Unit, currency_slots, is_income_unit
+from .recovery import wait_for_field_focus
+from .squad import DANGEROUS, Tower, Unit, confirmed_copies, currency_slots, is_income_unit
 
 UPGRADE = normalized((210, 382))
 CLOSE = normalized((283, 226))
@@ -283,6 +285,8 @@ def replace_ritual(run, tower):
     run.note(f"Ritual | slot {slot} now {count[0]}/{count[1]}. Replacing caster")
     run.phase = "placing"
     run.manager.towers.remove(tower)
+    if getattr(run, "audited_max", None):
+        run.audited_max.pop(slot, None)
     run.placed[slot] -= 1
     run.used.discard(tower.point)
     run.capped.discard(slot)
@@ -525,7 +529,7 @@ def manage(run):
     """Run upgrade passes iteratively, distinguishing a new tower from an incomplete final
     check.
     """
-    result = direct_cycle(run, audit_done=False)
+    result = RESUME
     # These markers are internal instructions, compared by identity. RESUME preserves
     # confirmed Max flags after new placements. RECHECK invalidates the flags because the
     # final count was inconclusive.
@@ -534,7 +538,13 @@ def manage(run):
             for tower in run.manager.towers:
                 tower.maxed = False
                 tower.max_probe = None
-        result = direct_cycle(run, audit_done=result is RECHECK)
+        try:
+            result = direct_cycle(run, audit_done=result is RECHECK)
+        except WindowChanged as change:
+            wait_for_field_focus(run, change)
+            run.phase = "abilities"
+            run.observe()
+            result = RESUME
     return result
 
 
@@ -554,11 +564,8 @@ def direct_cycle(run, audit_done):
     farms = currency_slots(run.units) if plan.economy_first else set()
     supports = {slot for slot, unit in run.units.items() if unit.rotation and plan.supports_last}
     towers = run.manager.towers
-    if not towers:
+    if not towers and not (run.visual_mode is True and confirmed_copies(run)):
         return "No confirmed map positions in this run. Direct upgrades withheld."
-    missing = any(
-        sum(t.slot == s for t in towers) < run.reported_limits.get(s, 1) for s in farms if s in run.capped
-    )
     run.phase = "abilities"
     run.direct_scan = True
     chain = run.manager.schedule
@@ -575,6 +582,7 @@ def direct_cycle(run, audit_done):
     deferred = []
     stalled = {}
     waiting = {}
+    retry_ready = False
     while pending:
         # Keep every copy of both buff units out of the spending queue
         # until earlier units finish, even during a temporary income wait.
@@ -589,9 +597,6 @@ def direct_cycle(run, audit_done):
             if t.slot in farms
             and ((not dungeon and stalled.get(id(t), 0) < 6) or waiting.get(id(t), 0) <= run.clock())
         ]
-        if not any(t.slot in farms for t in pending) and missing:
-            run.note("Missing income location. Team upgrades withheld")
-            break
         if not ordinary and any(t.slot not in supports and not t.maxed for t in towers):
             run.note("Team Max unconfirmed. Commander and Windsong spending withheld")
             break
@@ -621,8 +626,6 @@ def direct_cycle(run, audit_done):
                 if carry is not None:
                     ordinary = [carry]
         for tower in income or ordinary or pending.copy():
-            if missing and tower.slot not in farms:
-                continue
             if tower.maxed:
                 pending.remove(tower)
                 continue
@@ -635,7 +638,10 @@ def direct_cycle(run, audit_done):
             if getattr(run, "mode", None) == "repeat" and run.jump_due(obs):
                 continue
             if not obs.placement_hint and not obs.feedback:
-                if placement_pending(run) and run.retry_placement():
+                # Give upgrades the first turn and at least one visit
+                # between short searches for an unfinished placement.
+                if retry_ready and placement_pending(run) and run.retry_placement():
+                    retry_ready = False
                     pending.extend(t for t in towers if not t.maxed and t not in pending)
                     if plan.upgrades:
                         pending.sort(key=lambda t: plan.rank(t.slot))
@@ -648,6 +654,7 @@ def direct_cycle(run, audit_done):
                 before = (tower.maxed, tower.automatic, tower.upgrades, tower.max_probe)
                 if upgrade(run, tower):
                     deferred.append(tower)
+                retry_ready = True
                 # Several copies can share the same slot. Track stalls by object identity
                 # so an obscured copy cannot delay every other copy.
                 identity = id(tower)
@@ -693,13 +700,19 @@ def direct_cycle(run, audit_done):
     post_max_abilities = os.environ.get("AA_POST_MAX_ABILITIES") == "1"
     if not pending and all(t.maxed for t in towers):
         close_selected(run, run.desktop.capture())
-        if placement_pending(run):
-            run.note("Saved towers at Max. Continuing placement retries before the final check")
+        missing = confirmed_copies(run) - Counter(t.slot for t in towers)
+        if placement_pending(run) and not missing:
+            run.note("Saved towers at Max. Continuing placement until the counters are full")
             return watch_match(run, post_max_abilities)
+        if missing:
+            run.note(f"Recovering copies without saved positions | {dict(missing)}")
         if run.visual_mode is True and not audit_done:
             from .audit import verify
 
             if not verify(run):
+                if missing:
+                    run.note("Untracked copies still need a final check. Keeping confirmed Max positions")
+                    return watch_match(run, post_max_abilities, recheck=True)
                 run.note("Final check incomplete. Returning to saved positions")
                 # The outer loop owns retries so an inconclusive audit cannot
                 # leave nested upgrade cycles waiting on the call stack.
@@ -707,16 +720,17 @@ def direct_cycle(run, audit_done):
         if audit_done:
             run.note("Direct recheck finished. Independent Max count unconfirmed")
             return watch_match(run, post_max_abilities, recheck=True)
+        if placement_pending(run):
+            run.note("Existing units verified at Max. Continuing placement")
+            return watch_match(run, post_max_abilities)
         run.mark_setup("All recorded towers maxed")
-        run.note(f"All {len(towers)} saved towers at Max. Upgrades complete.")
+        run.note(f"All {len(towers) + sum(missing.values())} towers at Max. Upgrades complete.")
     return watch_match(run, bool(pending) or post_max_abilities)
 
 
 def watch_match(run, abilities, *, recheck=False):
     """Keep checking results and outstanding work after ordinary upgrade clicks stop."""
-    retry_at = run.clock() + 60 if recheck else None
-    from aa_cli.desktop.driver import WindowChanged
-
+    retry_at = run.clock() + 20 if recheck else None
     next_jump = run.clock() + 600
     while True:
         if run.visual_mode is True and not abilities:
@@ -724,22 +738,7 @@ def watch_match(run, abilities, *, recheck=False):
         try:
             obs = run.observe()
         except WindowChanged as exc:
-            if exc.kind != "focus" or abilities or run.visual_mode is not True:
-                raise
-            run.note("Post-Max watch paused for focus (up to 60 seconds)")
-            deadline = run.clock() + 60
-            stable = 0
-            while stable < 2:
-                if run.clock() >= deadline:
-                    raise
-                run.wait(0.25)
-                try:
-                    run.desktop.guard()
-                    stable += 1
-                except WindowChanged as change:
-                    if change.kind != "focus":
-                        raise
-                    stable = 0
+            wait_for_field_focus(run, exc)
             continue
         if run.visual_mode is True and (obs.panel or panel(run.frame)):
             run.close_panel()
@@ -757,24 +756,24 @@ def watch_match(run, abilities, *, recheck=False):
             run.wait(1.5)
             continue
         if (
-            placement_pending(run)
-            and not obs.panel
-            and not obs.placement_hint
-            and not obs.feedback
-            and run.retry_placement()
-        ):
-            if not placement_pending(run) or any(not t.maxed for t in run.manager.towers):
-                return RESUME
-            continue
-        if (
             retry_at is not None
             and run.clock() >= retry_at
             and not obs.panel
             and not obs.placement_hint
             and not run.manager.schedule.upcoming(run, 3)
         ):
-            run.note("Max audit unresolved. Revisiting saved positions only")
-            return RECHECK
+            run.note("Rechecking outstanding Max evidence")
+            return RESUME
+        if (
+            placement_pending(run)
+            and not obs.panel
+            and not obs.placement_hint
+            and not obs.feedback
+            and run.retry_placement(continuous=not recheck)
+        ):
+            if not placement_pending(run) or any(not t.maxed for t in run.manager.towers):
+                return RESUME
+            continue
         if abilities:
             run.manager.tick(False)
         run.wait(0.4)

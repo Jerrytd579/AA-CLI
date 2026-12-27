@@ -184,6 +184,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         # A placement count refers to confirmed copies. Rejected sites, explicit game
         # limits and user-defined stopping points are separate kinds of evidence.
         self.placed = Counter()
+        self.audited_max = Counter()
         self.preview_base = None
         self.preview_count = None
         self.red_skips = Counter()
@@ -753,6 +754,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         while not self.placement_pass_done():
             try:
                 self.place()
+            except WindowChanged as change:
+                from .recovery import wait_for_field_focus
+
+                wait_for_field_focus(self, change)
             except HudPending as exc:
                 self.note(str(exc))
                 self.wait(0.22)

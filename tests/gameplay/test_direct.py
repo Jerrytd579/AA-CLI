@@ -311,6 +311,66 @@ class UnitRecovery(unittest.TestCase):
             self.assertFalse(tower.maxed)
             self.assertNotEqual(*run.desktop.click.call_args_list)
 
+    def test_existing_slots_get_checked_before_an_unfinished_support_can_block_them(self):
+        from collections import Counter
+
+        from aa_cli.gameplay.squad import confirmed_copies
+
+        # Match resumed on Magic Town with three already deployed damage
+        # units. The last Windsong is still missing, so the target is 14.
+        run = MagicMock(visual_mode=True)
+        run.units = {s: Unit() for s in range(1, 7)}
+        run.manager.schedule = CommanderChain()
+        run.manager.towers = [
+            Tower(slot, (0.3 + n / 100, 0.5), maxed=True)
+            for slot, copies in [(3, 4), (4, 3), (5, 3), (6, 1)]
+            for n in range(copies)
+        ]
+        run.placed = Counter(t.slot for t in run.manager.towers)
+        run.reported_limits = {1: 1, 2: 2, 3: 4, 5: 3, 6: 1}
+        run.capped = set(run.reported_limits)
+        run.card_counts = {1: (1, 1), 2: (2, 2), 4: (3, 6)}
+        run.placement_retries = {4: 80}
+        self.assertEqual(confirmed_copies(run), {1: 1, 2: 2, 3: 4, 4: 3, 5: 3, 6: 1})
+        with (
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.audit.verify", return_value=True) as audit,
+            patch("aa_cli.gameplay.direct.watch_match") as watch,
+        ):
+            manage(run)
+        audit.assert_called_once_with(run)
+        watch.assert_called_once()
+        run.mark_setup.assert_not_called()
+        self.assertEqual(len(run.manager.towers), 11)
+
+    def test_active_upgrade_recovers_focus_without_forgetting_a_copy(self):
+        from aa_cli.desktop.driver import WindowChanged
+
+        run = MagicMock(visual_mode=True)
+        run.clock.return_value = 5
+        run.units = {1: Unit("Shadow Sorcerer (Ritual)"), 2: Unit("Elyssia")}
+        run.manager.schedule = CommanderChain()
+        run.manager.towers = [Tower(1, (0.64, 0.33)), Tower(2, (0.60, 0.33))]
+        run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
+        visits = []
+
+        def visit(session, tower):
+            visits.append(tower.slot)
+            if len(visits) == 2:
+                raise WindowChanged("focus", "another app is active")
+            tower.maxed = True
+
+        with (
+            patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.audit.verify", return_value=True),
+            patch("aa_cli.gameplay.direct.watch_match"),
+        ):
+            manage(run)
+        self.assertEqual(visits, [1, 2, 2])
+        self.assertEqual(run.desktop.guard.call_count, 2)
+        run.desktop.click.assert_not_called()
+
     def test_post_max_focus_rescans_without_clicking(self):
         from aa_cli.desktop.driver import WindowChanged
 

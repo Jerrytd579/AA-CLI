@@ -12,7 +12,6 @@ from PIL import Image
 from aa_cli.config.fixed import SIZE, hotbar_center, reference_distance
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite
-from aa_cli.gameplay.squad import currency_slots
 from aa_cli.navigation.spawn import panel_visible
 from aa_cli.vision.ballot import pair
 from aa_cli.vision.board import LaneCoverage, open_ground
@@ -30,7 +29,7 @@ from aa_cli.vision.signals import (
 )
 
 from . import sites
-from .squad import Tower, Unit, terrain_restriction
+from .squad import Tower, Unit, confirmed_copies, currency_slots, terrain_restriction
 
 # Changes in this strip of gold digits indicate that income may have arrived.
 BALANCE_BOX = (365, 489, 436, 508)
@@ -92,12 +91,12 @@ class PlacementMixin:
         # only once every other planned slot has had its placement turn.
         return self.deployed() or (
             bool(self.placement_retries)
-            and bool(self.manager.towers)
+            and bool(self.manager.towers or confirmed_copies(self))
             and not self.placements_only
             and not self.remaining_slots()
         )
 
-    def postpone_placement(self, slot, delay=12):
+    def postpone_placement(self, slot, delay=12, *, keep_search=False):
         """Save unfinished evidence and schedule a later retry for a blocked slot."""
         # Keep an unanswered world click attached to its own slot until
         # that card is selected again. Never infer a cap from failed clicks.
@@ -107,9 +106,11 @@ class PlacementMixin:
         if self.pending_attempt and self.pending_attempt[0] == slot:
             self.pending_attempt = None
         self.placement_retries[slot] = self.clock() + delay
-        self.placement_stalls[slot] = 0
-        self.extra_sites.pop(slot, None)
-        self.note(f"Slot {slot} | {self.placed[slot]} confirmed. Retrying placement in {delay}s")
+        if not keep_search:
+            self.placement_stalls[slot] = 0
+            self.extra_sites.pop(slot, None)
+        when = f"in {delay}s" if delay else "on the next clear view"
+        self.note(f"Slot {slot} | {self.placed[slot]} confirmed. Retrying placement {when}")
 
     def reopen_slot(self, slot):
         """Put a deferred slot back into consideration for a placement turn."""
@@ -117,12 +118,18 @@ class PlacementMixin:
         self.unresolved_click = self.held_clicks.pop(slot, None)
         self.note(f"Slot {slot} | checking the counter and nearby ground again")
 
-    def retry_placement(self):
+    def retry_placement(self, *, continuous=False):
         """Take a short placement turn between upgrades and after Max."""
-        slot = min(self.placement_retries, key=self.placement_retries.get, default=None)
+        # Reopening removes the slot. Postponing appends it at the back,
+        # giving every unfinished slot a turn once upgrades are complete.
+        slot = (
+            next(iter(self.placement_retries), None)
+            if continuous
+            else min(self.placement_retries, key=self.placement_retries.get, default=None)
+        )
         if (
             slot is None
-            or self.clock() < self.placement_retries[slot]
+            or (not continuous and self.clock() < self.placement_retries[slot])
             or self.manager.schedule.upcoming(self, 6.0)
         ):
             return False
@@ -135,10 +142,19 @@ class PlacementMixin:
             self.place(rounds=2)
         except HudPending as exc:
             self.note(str(exc))
+        except WindowChanged:
+            if slot in self.remaining_slots():
+                self.postpone_placement(slot, 0, keep_search=True)
+            raise
         finally:
             self.phase = prior
         if slot in self.remaining_slots():
-            self.postpone_placement(slot, 3 if self.placed[slot] > count else 12)
+            # A two-turn search must not keep resetting the failure
+            # count, or the wider terrain search can never be reached.
+            delay = 0 if continuous else 3 if self.placed[slot] > count else 12
+            self.postpone_placement(slot, delay, keep_search=True)
+        if continuous and slot in self.placement_retries:
+            self.wait(0.10)
         return True
 
     def rotation_slot(self, slot):
@@ -200,9 +216,25 @@ class PlacementMixin:
             )
         self.pending_attempt = None
         if feedback == "cap":
+            # A multiplayer limit message can arrive while our own fraction
+            # is still low. Let other units play, then check this card again.
+            # Keep the less common message-only path for unreadable cards.
+            limit = counter_limit or reported_limit(self.words)
+            seen = self.card_counts.get(slot)
+            if (
+                self.visual_mode
+                and counter_limit is None
+                and seen
+                and limit
+                and max(seen[0], self.placed[slot]) < min(seen[1], limit)
+            ):
+                self.note(
+                    f"Slot {slot} | limit message {limit} with counter {seen[0]}/{seen[1]}. Rechecking"
+                )
+                self.postpone_placement(slot)
+                return
             self.unresolved_click = None
             self.capped.add(slot)
-            limit = counter_limit or reported_limit(self.words)
             if limit is not None:
                 self.reported_limits[slot] = limit
             self.note(
@@ -452,11 +484,12 @@ class PlacementMixin:
                             site = alternate
                             continue
                 farm = slot in currency_slots(self.units)
+                clustered = self.rotation_slot(slot) and self.placed[slot] > 0
                 if (
                     attempt == 0
                     and self.visual_mode
                     and not hill
-                    and not self.units[slot].support
+                    and (not self.units[slot].support or clustered)
                     and isinstance(early, Image.Image)
                     and (
                         farm
@@ -473,8 +506,13 @@ class PlacementMixin:
                         excluded | self.rejected[slot] | self.crowded_sites,
                         site,
                     )
+                    if clustered:
+                        # Red circles also expose free ground next to
+                        # teammates. Never spend a fourth buff unit outside
+                        # the range of any of its earlier copies.
+                        neighbors, _ = sites.group_sites(self, slot, self.units[slot], neighbors)
                     if neighbors:
-                        if self.coverage and not farm:
+                        if self.coverage and not farm and not clustered:
                             neighbors = self.coverage.near_lane(neighbors)
                         candidates.update(neighbors)
                         candidates.difference_update(self.used)

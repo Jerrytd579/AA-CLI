@@ -52,6 +52,8 @@ class RepeatRecovery(TestCase):
             units={1: Unit("Zombie")},
             visual_mode=True,
             placement_retries={},
+            card_counts={1: (1, 1)},
+            placed={1: 1},
             reported_limits={},
             capped=set(),
         )

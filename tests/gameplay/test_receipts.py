@@ -528,6 +528,24 @@ class FieldChecks(unittest.TestCase):
         self.assertFalse(any(r.unverified.values()))
         self.assertFalse(any(r.placement_stalls.values()))
 
+    def test_public_limit_does_not_create_five_windsongs(self):
+        from aa_cli.gameplay.squad import confirmed_copies
+
+        r = run()
+        r.multiplayer = True
+        r.words = [Word("Cannot place more than 6 of this unit", 0.5, 0.77)]
+        r.card_counts[4] = (1, 6)
+        r.record_tower(4, SITE)
+        r.unresolved_click = (4, NEAR, (1, 6))
+        r.refusal(4, NEAR, "cap")
+        self.assertEqual(confirmed_copies(r), {4: 1})
+        self.assertNotIn(4, r.capped)
+        self.assertIn(4, r.placement_retries)
+        self.assertIn(4, r.held_clicks)
+        r.reopen_slot(4)
+        r.reconcile_click(4, (2, 6))
+        self.assertEqual(confirmed_copies(r), {4: 2})
+
     def test_delayed_limit_advances_once(self):
         r = run()
         r.words = [Word(LIMIT, 0.5, 0.774)]

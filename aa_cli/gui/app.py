@@ -22,6 +22,7 @@ from prompt_toolkit.document import Document
 from aa_cli import __version__
 from aa_cli.config.commands import words
 from aa_cli.desktop.dock import GA_ROOT, Dock, Native, layout, on_display
+from aa_cli.gameplay.squad import confirmed_copies
 from aa_cli.terminal import Menu
 
 from .appearance import (
@@ -192,16 +193,18 @@ class LivePanel(tk.Frame):
         # Take one snapshot for all six rows. The worker can confirm a
         # placement or upgrade while the GUI paints the next row.
         maxed = Counter(t.slot for t in list(session.manager.towers) if t.maxed)
+        maxed |= getattr(session, "audited_max", Counter())
+        copies = confirmed_copies(session)
         limits = dict(session.plan.placement)
         for s, cells in zip(SLOTS, self.items):
             unit = session.units.get(s)
-            count = session.placed.get(s, 0)
+            count = copies[s]
             target = limits.get(s) or session.reported_limits.get(s)
             if unit and unit.rotation:
                 target = min(target or 4, 4)
             placed = f"{count}/{target}" if target else str(count)
             name = unit.display_name if unit else ""
-            for cell, value in zip(cells, (s, name or "-", placed, maxed[s])):
+            for cell, value in zip(cells, (s, name or "-", placed, min(count, maxed[s]))):
                 cell.config(text=value)
         chains = (session.manager.commander, session.manager.windsong)
         active = [c for c in chains if c.group]
