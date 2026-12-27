@@ -22,7 +22,9 @@ from .rooms import (
     board,
     board_depth,
     continue_aligned,
+    depth_label,
     green,
+    has_heart,
     is_room_card,
     panel_heading,
     retry_allowed,
@@ -144,7 +146,7 @@ def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER, 
     if on_board is None:
         on_board = board(frame, reader)
     if on_board:
-        return room_choice(frame, reader, order)
+        return room_choice(frame, reader, order, on_board=True)
     entry = entry_menu(frame, reader)
     if entry:
         return entry
@@ -212,7 +214,10 @@ def enter_room(run, after_battle):
     # also needs separate proof before a second request can be sent.
     previous = None
     key_pending = False
-    retry_checked = False
+    # Keep the last fight separate from the new card shown in the GUI.
+    # Selecting a card changes run.dungeon_depth before its preview opens.
+    # Reading that value again would turn the preview into a second loss.
+    battle_depth = getattr(run, "dungeon_depth", None) if after_battle else None
     pending_chest = None
     # A confirmed sale retires the lowest row because the offers slide up.
     # A different screen resets both pieces of shop state.
@@ -340,62 +345,57 @@ def enter_room(run, after_battle):
             if not ready:
                 run.wait(0.5)
                 continue
-        if (
-            choice
-            and choice == previous
-            and choice[0] in {"opendungeon", "next", "dungeon", "savechests", "finishchests", "leaveshop"}
-        ):
-            if active_time(run) - entered_at >= 3:
-                previous = None
-        if not choice or choice == previous:
+        if not choice:
             run.wait(0.5)
             continue
         action, point = choice
-        # Some result sheets expose only "Next". A board at the same
-        # depth with remaining hearts is independent evidence of a loss.
-        prior_depth = getattr(run, "dungeon_depth", None)
-        if (
-            after_battle
-            and prior_depth
-            and not retry_checked
-            and action not in ("next", "opendungeon")
-            and on_board
-            and retry_allowed(frame, run.reader, prior_depth)
-        ):
-            if getattr(run, "dungeon_retry_played", False):
-                raise ValueError(f"Two losses at depth {prior_depth}. Run preserved.")
-            run.dungeon_retry = True
-        if getattr(run, "dungeon_retry", False):
-            if action in KEY_ACTIONS:
-                if not entry_menu(frame, run.reader):
-                    run.wait(0.35)
-                    continue
-                if getattr(run, "dungeon_resume_only", False) or run.dungeon_keys_used >= run.key_limit:
-                    return "complete"
-                run.dungeon_retry = False
-                run.dungeon_retry_played = False
-                run.note("Dungeon | previous run ended. Continuing within key budget")
-            if on_board and not retry_checked:
-                depth = run.dungeon_depth or board_depth(frame, run.reader)
-                if not retry_allowed(frame, run.reader, depth):
-                    run.wait(0.35)
-                    continue
-                run.dungeon_depth = depth
-                retry_checked = True
-                run.note(f"Dungeon | retry heart and depth {run.dungeon_depth} verified")
-            if (
-                run.dungeon_retry
-                and not retry_checked
-                and action not in ("next", "opendungeon", "continue", "returntodungeon", "dungeon")
-            ):
+        if choice == previous:
+            # A delivered mouse click can still be ignored by Roblox.
+            # Only retry navigation that is still visible. The board
+            # stops returning actions as soon as Room selected appears.
+            # Keys, purchases and Open ×1 have separate receipt checks.
+            navigation = on_board or action in {
+                "opendungeon",
+                "next",
+                "dungeon",
+                "savechests",
+                "finishchests",
+                "leaveshop",
+            }
+            if not navigation or active_time(run) - entered_at < 3:
+                run.wait(0.5)
+                continue
+            if on_board:
+                run.note(f"Dungeon | {action} still visible. Rechecking before another click")
+        use_key = action in KEY_ACTIONS
+        retry = getattr(run, "dungeon_retry", False)
+        if on_board:
+            # A generic Next button can hide a defeat. The same depth
+            # and a remaining life on the selected room confirm a retry.
+            depth = depth_label(frame, run.reader)
+            if not depth:
                 run.wait(0.35)
                 continue
-        elif on_board:
-            depth = board_depth(frame, run.reader)
-            if depth:
-                run.dungeon_depth = depth
-                key_pending = False
-        use_key = action in KEY_ACTIONS
+            if retry or depth == battle_depth:
+                expected = battle_depth or getattr(run, "dungeon_depth", None) or depth
+                if depth != expected or not has_heart(frame, depth, choice):
+                    run.wait(0.35)
+                    continue
+                if getattr(run, "dungeon_retry_played", False):
+                    return "defeat"
+                run.dungeon_retry = True
+                battle_depth = depth
+            run.dungeon_depth = depth
+            key_pending = False
+        elif retry and use_key:
+            if not entry_menu(frame, run.reader):
+                run.wait(0.35)
+                continue
+            if getattr(run, "dungeon_resume_only", False) or run.dungeon_keys_used >= run.key_limit:
+                return "complete"
+        elif retry and action not in ("next", "opendungeon", "continue", "returntodungeon", "dungeon"):
+            run.wait(0.35)
+            continue
         if use_key and getattr(run, "dungeon_resume_only", False):
             raise ValueError("Existing Dungeon unavailable after reconnect. New key withheld.")
         if use_key and run.dungeon_keys_used >= run.key_limit:
@@ -415,6 +415,10 @@ def enter_room(run, after_battle):
             fresh = route(f, run.reader, after_battle, skipped, order=order)
             if not same_choice(f, run.reader, choice, fresh):
                 return False
+            if on_board:
+                if getattr(run, "dungeon_retry", False):
+                    return retry_allowed(f, run.reader, run.dungeon_depth, fresh)
+                return board_depth(f, run.reader) == run.dungeon_depth
             if choice == SHOP_EXIT:
                 # A tooltip or animation can hide an affordable offer during
                 # the hover. Recheck the visible balance and prices too.
@@ -426,9 +430,13 @@ def enter_room(run, after_battle):
         # From here down, the device has both rechecked the target under
         # the cursor and sent the click. A purchase still needs its debit.
         if run.desktop.confirmed_click(point, unchanged):
+            if action == "enterroom" and getattr(run, "dungeon_retry", False):
+                run.note(f"Dungeon | retry heart and depth {run.dungeon_depth} verified")
             if use_key:
                 key_pending = True
+                battle_depth = None
                 run.dungeon_depth = None
+                run.dungeon_retry = False
                 run.dungeon_retry_played = False
                 run.dungeon_keys_used += 1
                 run.chest_counts = None
@@ -477,6 +485,11 @@ def wait_for_room_result(run):
     raise ValueError("Dungeon results still unavailable after camera interruption")
 
 
+def defeat_message(run):
+    """Report a second loss consistently, whether the result or the board confirmed it."""
+    return f"Defeat at depth {run.dungeon_depth}. No further retries."
+
+
 def farm(run):
     """Play rooms under the current key budget, allowing a single verified retry after a loss."""
     from aa_cli.gameplay.errors import CameraMismatch, LobbyReturn
@@ -484,11 +497,11 @@ def farm(run):
     while True:
         run.phase = "entry"
         run.navigating = True
-        if (
-            enter_room(run, run.completed > 0 and not getattr(run, "dungeon_resume_only", False))
-            == "complete"
-        ):
+        status = enter_room(run, run.completed > 0 and not getattr(run, "dungeon_resume_only", False))
+        if status == "complete":
             return "Dungeon complete. Key budget reached."
+        if status == "defeat":
+            return defeat_message(run)
         # A reconnect should resume the existing dungeon. Only clear the restriction after
         # enter_room has recognized the next field.
         run.dungeon_resume_only = False
@@ -522,13 +535,15 @@ def farm(run):
                 title = read_key(run.reader, run.frame, (145, 150, 495, 220), 0.50)
                 if "defeat" in title or "lost" in title:
                     result = MatchOver("Defeat")
+                elif "victory" in title:
+                    result = MatchOver("Victory")
             run.save_match(result)
             run.completed += 1
             if run.mode != "repeat":
                 return str(result)
             lost = any(w in str(result).lower() for w in ("defeat", "lost"))
             if lost and getattr(run, "dungeon_retry", False):
-                return f"Defeat at depth {run.dungeon_depth}. No further retries."
+                return defeat_message(run)
             # Record the loss before clearing per-field data. The next map visit checks
             # depth and hearts before committing to the same room.
             run.dungeon_retry = lost

@@ -26,6 +26,17 @@ def game():
     return frame
 
 
+def dungeon_tile(x=322, heart=None, *, checkpoint=False):
+    """Draw an unlocked tile and optionally its leftmost filled heart in reference pixels."""
+    frame = game()
+    rim, face = ("#009900", "#0a4010") if checkpoint else ("#838ca2", "#1e1f2c")
+    frame.paste(rim, (x - 31, 317, x + 31, 322))
+    frame.paste(face, (x - 32, 329, x + 32, 391))
+    if heart:
+        frame.paste(heart, (x - 29, 395, x - 22, 402))
+    return frame
+
+
 def panel(close=False):
     """Place an optional close button on a dark settings panel."""
     frame = game()

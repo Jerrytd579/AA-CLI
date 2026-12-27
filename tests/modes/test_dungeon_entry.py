@@ -7,11 +7,13 @@ from unittest.mock import Mock, patch
 from aa_cli.config.commands import RunOptions
 from aa_cli.config.fixed import normalized, reference_pixel
 from aa_cli.gameplay.live import Run
+from aa_cli.modes.dungeon import rooms
 from aa_cli.modes.dungeon import run as dungeon
 from aa_cli.modes.dungeon.shop import Purchase
+from aa_cli.vision.field import MatchOver
 from aa_cli.vision.reading import Reader, Word
 from tests.support.files import REPORTS, gameplay_image
-from tests.support.screens import game
+from tests.support.screens import dungeon_tile, game
 
 
 class DungeonEntry(TestCase):
@@ -22,15 +24,168 @@ class DungeonEntry(TestCase):
         self.run_aa.wait = Mock()
         self.run_aa.note = Mock()
 
-    def test_menu_wins_over_wave_and_key_limit_still_applies(self):
+    def saved_screens(self, *stamps, series="d38"):
+        """Restore elapsed recording time, including the loading gaps between pictures."""
+        screens = []
+        times = [0.0]
+        for stamp in stamps:
+            with gameplay_image(REPORTS / f"{series}-{stamp}.png") as image:
+                screens.append(image.copy())
+            times.append((int(stamp) - int(stamps[0])) / 1e9)
         run = self.run_aa
+        run.clock = lambda: times[run.desktop.capture.call_count]
+        return screens
+
+    def play_screens(self, screens, after_battle=False):
+        """Send the worker screenshots in order. A hover sees the most recent screenshot."""
+        run = self.run_aa
+        frames = iter(screens)
+        frame = None
+        self.pressed = []
+
+        def capture():
+            nonlocal frame
+            frame = next(frames)
+            return frame
+
+        def confirm(point, verify):
+            self.assertTrue(verify(frame))
+            self.pressed.append(reference_pixel(point))
+            return True
+
+        run.desktop.capture.side_effect = capture
+        run.desktop.confirmed_click.side_effect = confirm
+        return dungeon.enter_room(run, after_battle)
+
+    def board_labels(self, depth=13):
+        """Supply only the two texts needed for an otherwise empty board."""
+        self.run_aa.reader.line.side_effect = lambda image, box, score: {
+            (290, 182, 408, 201): "Dungeon Depth",
+            (423, 180, 485, 200): f"{depth}/20",
+        }.get(box, "")
+
+    def entry_screen(self):
+        """Show the green button that requests a new Dungeon Key."""
         frame = game()
         frame.paste("lime", (330, 372, 471, 403))
-        run.desktop.capture.side_effect = [frame, frame]
-        run.reader.line.side_effect = lambda image, box, score: {
+        self.run_aa.reader.line.side_effect = lambda image, box, score: {
             (84, 122, 378, 184): "Dungeon Run",
             (313, 370, 489, 406): "Enter Dungeon",
         }.get(box, "")
+        return frame
+
+    def test_heart_belongs_to_the_chosen_room_including_checkpoints(self):
+        card = ("emptyroom", normalized((322, 341)))
+        preview = ("enterroom", normalized((461, 409)))
+        other_preview = ("enterroom", normalized((337, 409)))
+        red = (169, 0, 0)
+        self.assertFalse(rooms.has_heart(dungeon_tile(heart=(156, 43, 13)), 13, card))
+        self.assertTrue(rooms.has_heart(dungeon_tile(heart=red), 13, preview))
+        self.assertFalse(rooms.has_heart(dungeon_tile(heart=red), 13, other_preview))
+        self.assertFalse(rooms.has_heart(dungeon_tile(477, red), 13, card))
+        green = dungeon_tile(heart=red, checkpoint=True)
+        self.assertTrue(rooms.has_heart(green, 5, ("openchest", card[1])))
+        self.assertFalse(rooms.has_heart(green, 13, card))
+
+    def test_same_depth_checks_the_life_at_hover_and_withholds_a_third_attempt(self):
+        run = self.run_aa
+        self.board_labels()
+        run.dungeon_depth = 13
+        frame = dungeon_tile(heart=(169, 0, 0))
+        run.desktop.capture.side_effect = [dungeon_tile(), frame, frame]
+        run.desktop.confirmed_click.side_effect = InterruptedError
+        with self.assertRaises(InterruptedError):
+            dungeon.enter_room(run, True)
+        self.assertTrue(run.dungeon_retry)
+        self.assertEqual(run.desktop.capture.call_count, 3)
+        _, verify = run.desktop.confirmed_click.call_args.args
+        self.assertTrue(verify(frame))
+        self.assertFalse(verify(dungeon_tile()))
+        self.board_labels(14)
+        self.assertFalse(verify(frame))
+
+        self.board_labels()
+        run.completed = 2
+        run.dungeon_retry = False
+        run.dungeon_retry_played = True
+        run.desktop.capture.side_effect = [frame]
+        run.desktop.confirmed_click.reset_mock()
+        self.assertEqual(dungeon.farm(run), "Defeat at depth 13. No further retries.")
+        run.desktop.confirmed_click.assert_not_called()
+        self.assertEqual(run.dungeon_keys_used, 0)
+
+    def test_next_room_preview_is_not_a_loss_even_after_a_retry(self):
+        run = self.run_aa
+        run.dungeon_depth = 15
+        run.dungeon_retry_played = True
+        self.board_labels(16)
+        tile = dungeon_tile()
+        preview = dungeon_tile(heart=(169, 0, 0))
+        preview.paste("lime", (395, 395, 528, 423))
+        preview.paste("lime", (292, 308, 352, 316))
+        labels = run.reader.line.side_effect
+        run.reader.line.side_effect = lambda frame, box, score: (
+            "Dungeon Room" if box == (389, 284, 535, 315) else labels(frame, box, score)
+        )
+        with self.assertRaises(StopIteration):
+            self.play_screens([tile, tile, preview], after_battle=True)
+        self.assertEqual(self.pressed, [(322, 341), (461, 409)])
+        self.assertFalse(getattr(run, "dungeon_retry", False))
+
+    def test_saved_preview_and_teleport_do_not_consume_a_retry(self):
+        run = self.run_aa
+        run.reader = Reader()
+        run.dungeon_depth = 15
+        run.dungeon_retry_played = True
+        screens = self.saved_screens(
+            "1797996886559453100",
+            "1797996887423233300",  # board and hover
+            "1797996888133677500",  # orange multiplier on the preview
+            "1797996891581007900",  # full hearts during teleport
+            "1797996904625976400",  # next combat
+        )
+        self.assertFalse(rooms.retry_allowed(screens[2], run.reader, 16))
+        self.assertFalse(rooms.retry_allowed(screens[3], run.reader, 16))
+        self.assertIsNone(dungeon.route(screens[3], run.reader, True))
+        self.assertIsNone(self.play_screens(screens, after_battle=True))
+        self.assertEqual(self.pressed, [(477, 341), (337, 448)])
+        self.assertEqual(run.dungeon_depth, 16)
+        self.assertFalse(getattr(run, "dungeon_retry", False))
+        self.assertIs(run.frame, screens[-1])
+
+    def test_dungeon_result_records_the_visible_title(self):
+        run = self.run_aa
+        run.mode = "play"
+        run.frame = game()
+        run.reader.line.return_value = "Victory!"
+        run.play_field = Mock(side_effect=MatchOver("Match results"))
+        run.save_match = Mock()
+        with patch.object(dungeon, "enter_room", return_value=None):
+            self.assertEqual(dungeon.farm(run), "Victory")
+        self.assertEqual(str(run.save_match.call_args.args[0]), "Victory")
+
+    def test_saved_enter_stays_open_beyond_the_original_timeout(self):
+        run = self.run_aa
+        run.reader = Reader()
+        run.dungeon_depth = 4
+        screens = self.saved_screens(
+            "1797916892027117800",  # Enter
+            "1797916893604600900",  # only 1.6 seconds later
+            "1797916896565170900",  # still visible after 4.5 seconds
+            "1797916991084719700",  # last sample with Enter
+            "1797917006255741000",  # room selected 114 seconds after the first press
+            "1797917030653054200",  # playable field
+            series="d35",
+        )
+        self.assertIsNone(self.play_screens(screens, after_battle=True))
+        self.assertEqual(self.pressed, [(539, 409)] * 3)
+        self.assertIs(run.frame, screens[-1])
+        self.assertEqual((run.dungeon_depth, run.dungeon_keys_used), (5, 0))
+
+    def test_menu_wins_over_wave_and_key_limit_still_applies(self):
+        run = self.run_aa
+        frame = self.entry_screen()
+        run.desktop.capture.side_effect = [frame, frame]
         run.reader.return_value = [Word("Dungeon Room (Depth 20)", 0.5, 0.05)]
         with (
             patch.object(dungeon, "field_wave", return_value=True),
@@ -39,6 +194,21 @@ class DungeonEntry(TestCase):
             dungeon.enter_room(run, False)
         self.assertEqual(run.dungeon_keys_used, 0)
         run.desktop.confirmed_click.assert_not_called()
+
+    def test_navigation_retry_cannot_repeat_an_unconfirmed_key_request(self):
+        run = self.run_aa
+        run.key_limit = 2
+        run.dungeon_depth = 1
+        run.dungeon_retry = True
+        run.dungeon_retry_played = True
+        run.clock = lambda: (0, 0, 4, 13)[run.desktop.capture.call_count]
+        frame = self.entry_screen()
+        with self.assertRaisesRegex(ValueError, "No second key requested"):
+            self.play_screens([frame] * 3, after_battle=True)
+        self.assertEqual(self.pressed, [(400, 386)])
+        self.assertEqual(run.dungeon_keys_used, 1)
+        self.assertIsNone(run.dungeon_depth)
+        self.assertFalse(run.dungeon_retry or run.dungeon_retry_played)
 
     def test_uninterrupted_field_can_still_attach_after_a_transient_frame(self):
         run = self.run_aa
@@ -132,8 +302,7 @@ class DungeonEntry(TestCase):
         # Ending the sequence at the entry menu must consume no key.
         run = self.run_aa
         run.reader = Reader()
-        screens = []
-        for stamp in (
+        screens = self.saved_screens(
             "1797999283054346200",
             "1797999324768636100",  # rare 2 and 1
             "1797999327983584100",
@@ -147,26 +316,8 @@ class DungeonEntry(TestCase):
             "1797999360313293100",
             "1797999362244962500",
             "1797999441279629600",
-        ):
-            with gameplay_image(REPORTS / f"d38-{stamp}.png") as image:
-                screens.append(image.copy())
-        frames = iter(screens)
-        pressed = []
-
-        def capture():
-            nonlocal frame
-            frame = next(frames)
-            return frame
-
-        def confirm(point, verify):
-            self.assertTrue(verify(frame))
-            pressed.append(reference_pixel(point))
-            return True
-
-        frame = None
-        run.desktop.capture.side_effect = capture
-        run.desktop.confirmed_click.side_effect = confirm
-        self.assertEqual(dungeon.enter_room(run, False), "complete")
-        self.assertEqual(pressed, [(583, 319)] * 2 + [(583, 258)] * 7 + [(553, 407), (320, 344)])
+        )
+        self.assertEqual(self.play_screens(screens), "complete")
+        self.assertEqual(self.pressed, [(583, 319)] * 2 + [(583, 258)] * 7 + [(553, 407), (320, 344)])
         self.assertEqual(run.chest_counts, (0, 0))
         self.assertEqual((run.dungeon_clears, run.dungeon_keys_used), (1, 0))

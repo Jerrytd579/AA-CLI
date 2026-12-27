@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.47.0rc8
+
+- Keep the last battle depth separate from the next preview. Verify a filled heart on the selected room, including green checkpoints, and recheck it after moving the cursor. Ignore orange difficulty icons and the hearts shown during teleport.
+- Recheck a room or Enter button that remains visible three seconds after a click. Keep duplicate key, shop and chest requests blocked until the game confirms them.
+- Record Victory when the Dungeon title resolves a generic result. Report a second defeat consistently whether it was recognized on the result sheet or the room board.
+
 ## 0.47.0rc7
 
 - Wait for Continue to line up before reading shop offers or chest counts. Recheck the shop before leaving, recognize a sold-out shelf on restart and let a verified sale expose another item with the same position and priority.

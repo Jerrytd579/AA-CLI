@@ -71,6 +71,13 @@ def active_card(frame, x):
     return (rim[:, :, 2] > 95).sum() >= 65 and np.median(tile[:, :, 2]) >= 28
 
 
+def checkpoint_card(frame, x):
+    """Green checkpoint cards have a dim blue channel even when unlocked."""
+    rim = np.asarray(frame.crop((x - 32, 305, x + 32, 325)).convert("RGB"))
+    tile = np.asarray(frame.crop((x - 29, 331, x + 29, 387)).convert("RGB"))
+    return (rim[:, :, 1] > 95).sum() >= 60 and np.median(tile[:, :, 1]) >= 35
+
+
 def rewards(frame, reader, x):
     """Collect the reward types visible on a single room card."""
     found = set()
@@ -108,37 +115,34 @@ def room_rank(labels, order=ROOM_ORDER):
     return (*(item in labels for item in order), sum(ROOM_VALUES[label] for label in labels))
 
 
-def room_choice(frame, reader, order=ROOM_ORDER):
+def room_choice(frame, reader, order=ROOM_ORDER, *, on_board=None):
     """Handle an already selected room or choose the highest-ranked available card."""
+    if on_board is None:
+        on_board = board(frame, reader)
+    # Roblox puts five full hearts on a selected tile while teleporting.
+    # The tile and its rewards still look clickable during that interval.
+    if on_board and read_key(reader, frame, (310, 409, 490, 442), 0.55) == "roomselected":
+        return None
     for x in (539, 411, 384, 337, 461, 616, 260, 694):
         if green(frame, x, 448) and (
             read_key(reader, frame, (x - 72, 244, x + 74, 275), 0.63) == "dungeonroom"
-            or (
-                board(frame, reader)
-                and read_key(reader, frame, (x - 42, 434, x + 42, 461), 0.65) == "enter"
-            )
+            or (on_board and read_key(reader, frame, (x - 42, 434, x + 42, 461), 0.65) == "enter")
         ):
             return "enterroom", normalized((x, 448))
         if green(frame, x, 409) and (
             read_key(reader, frame, (x - 72, 284, x + 74, 315), 0.68) == "dungeonroom"
-            or (
-                board(frame, reader) and read_key(reader, frame, (x - 42, 394, x + 42, 424), 0.6) == "enter"
-            )
+            or (on_board and read_key(reader, frame, (x - 42, 394, x + 42, 424), 0.6) == "enter")
         ):
             return "enterroom", normalized((x, 409))
     # Green checkpoint cards can put OPEN below other rewards.
     # Activating this card leads to the save/open dialog, not a chest spend.
-    if board(frame, reader):
+    if on_board:
         # The final tile has a red rim and both BOSS and OPEN badges.
         red, g, b = np.asarray(frame.crop((372, 329, 428, 345)).convert("RGB")).transpose(2, 0, 1)
-        if ((red > 30) & (g < 20) & (b < 20)).mean() > 0.65 and reader.line(
-            frame, (423, 180, 485, 200), 0.50
-        ).strip() == "20/20":
+        if ((red > 30) & (g < 20) & (b < 20)).mean() > 0.65 and depth_label(frame, reader) == 20:
             return "openchest", normalized((400, 339))
         for x in ROOM_CENTERS:
-            rim = np.asarray(frame.crop((x - 32, 305, x + 32, 325)).convert("RGB"))
-            tile = np.asarray(frame.crop((x - 29, 331, x + 29, 387)).convert("RGB"))
-            if (rim[:, :, 1] > 95).sum() < 60 or np.median(tile[:, :, 1]) < 35:
+            if not checkpoint_card(frame, x):
                 continue
             for cx, cy in ((x - 17, 389), (x + 17, 389), (x, 372), (x - 17, 372), (x + 17, 372)):
                 box = (cx - 18, cy - 6, cx + 18, cy + 6)
@@ -178,25 +182,58 @@ def room_depth(frame, reader):
     return int(match[1]) if match else None
 
 
+def depth_label(frame, reader):
+    """Read the counter once the Dungeon Depth heading has been recognized."""
+    label = reader.line(frame, (423, 180, 485, 200), 0.5).replace(" ", "")
+    match = re.fullmatch(r"([1-9]|1[0-9]|20)/20", label)
+    return int(match[1]) if match else None
+
+
 def board_depth(frame, reader):
     """Read the same depth from the map between battles."""
-    if board(frame, reader):
-        label = reader.line(frame, (423, 180, 485, 200), 0.5).replace(" ", "")
-        m = re.fullmatch(r"([1-9]|1[0-9]|20)/20", label)
-        if m:
-            return int(m[1])
+    return depth_label(frame, reader) if board(frame, reader) else None
 
 
-def retry_allowed(frame, reader, depth):
-    """Require the expected depth and a visible remaining heart on a usable room."""
+def targets_card(choice, x):
+    """Match a card or its preview to a room center in 800 × 600 reference pixels."""
+    action, point = choice
+    target_x, _ = reference_pixel(point)
+    if action == "enterroom":
+        # The preview opens beside the room. Its Enter button is
+        # about 140 pixels left or right of the card.
+        return 130 <= abs(target_x - x) <= 150
+    return is_room_card(action) and target_x == x
+
+
+def has_heart(frame, depth, choice):
+    """Look for a filled life on the usable card that owns this action.
+
+    Hearts fill from the left. The first one sits 26 reference pixels
+    left of the tile center. The orange difficulty multiplier in a room
+    preview can overlap another tile, but has much more green than a heart.
+    """
+    for x in ROOM_CENTERS:
+        if not targets_card(choice, x):
+            continue
+        if not (
+            active_card(frame, x)
+            or (depth in (5, 10, 15) and checkpoint_card(frame, x))
+            or (depth == 20 and x == 400)
+        ):
+            continue
+        red, g, b = np.asarray(frame.crop((x - 33, 393, x - 18, 406)).convert("RGB")).transpose(2, 0, 1)
+        if ((red > 120) & (g < 28) & (b < 28)).sum() >= 28:
+            return True
+    return False
+
+
+def retry_allowed(frame, reader, depth, choice=None):
+    """Recheck the depth and a remaining heart together on a fresh board."""
     if not depth or board_depth(frame, reader) != depth:
         return False
-    for x in ROOM_CENTERS:
-        if active_card(frame, x) or (depth == 20 and x == 400):
-            red, g, b = np.asarray(frame.crop((x - 32, 393, x + 32, 405)).convert("RGB")).transpose(2, 0, 1)
-            if ((red > 120) & (g < 55) & (b < 55)).sum() >= 28:
-                return True
-    return False
+    if choice is None:
+        choice = room_choice(frame, reader, on_board=True)
+    return bool(choice and has_heart(frame, depth, choice))
 
 
 def is_room_card(action):
@@ -219,7 +256,10 @@ def same_choice(frame, reader, original, fresh):
         # this hover opened the room preview. Cast before adding to 8-bit
         # color channels so bright pixels cannot wrap back around to zero.
         x, _ = reference_pixel(point)
-        r, g, b = np.asarray(frame.crop((x - 48, 307, x + 48, 315))).transpose(2, 0, 1)
+        if not targets_card(fresh, x):
+            return False
+        # The glow extends onto adjacent tiles. Sample only the middle.
+        r, g, b = np.asarray(frame.crop((x - 27, 307, x + 27, 316))).transpose(2, 0, 1)
         return bool(((g > 65) & (g > r.astype(int) + 25) & (g > b.astype(int) + 15)).sum() > 35)
     if set(action.split("+")) <= ROOM_VALUES.keys():
         x, _ = reference_pixel(point)

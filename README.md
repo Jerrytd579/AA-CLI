@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.47.0rc7** is a release candidate. It resumes Dungeon rewards after a restart, checks shop purchases and verifies each final chest opening. See the [changelog](CHANGELOG.md).
+**0.47.0rc8** is a release candidate. It keeps Dungeon retries tied to the room you just played and recovers when Roblox misses a room selection. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -156,6 +156,8 @@ Unlisted room types keep their relative order after your choices. `plan rooms re
 The macro saves chests at depths 5, 10 and 15. At depth 20 it opens rare chests first, then regular ones. Each press must account for one chest before another can be opened. Finish requires two empty counters.
 
 The default limit is one new key request. Use `repeat dungeon --keys 0` to resume an existing Dungeon without requesting a new key. The accepted range is 0–999. A key budget is separate from the number of rooms cleared.
+
+Repeat allows one retry after a loss. The board must show the same depth and a remaining heart on the selected room. A second loss ends the session. If Roblox misses a room selection, the worker rechecks the control after three seconds and stops clicking when **Room selected!** appears.
 
 ## Diagnostics and privacy
 
