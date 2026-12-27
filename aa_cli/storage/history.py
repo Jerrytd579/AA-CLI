@@ -32,6 +32,7 @@ def save_match(run, result):
             else getattr(run, "last_wave_number", None)
         ),
         path=run.path_info.get("source", "unknown"),
+        approach=getattr(run, "lane_summary", ""),
         camera_recoveries=run.camera_recoveries,
     )
     schedule = getattr(run.manager, "schedule", None)

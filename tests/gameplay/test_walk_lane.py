@@ -13,6 +13,31 @@ class LaneWalkTests(TestCase):
             self.assertTrue(0.2 < y < 0.75)
             self.assertEqual(y < 0.5, row < 39)
 
+    def test_short_first_walk_gets_one_correction_before_placement(self):
+        from threading import Event
+        from unittest.mock import Mock, patch
+
+        from aa_cli.gameplay.live import Run
+        from tests.support.screens import game, prompt
+
+        run = Run(None, "Summer Hunt", Event())
+        run.walk_steps = 1
+        run.walk_checked = True
+        run.walk_distance = 176
+        run.wait = Mock()
+        run.desktop = Mock()
+        run.desktop.capture.return_value = prompt()
+        run.walk_to_road = Mock(return_value=game())
+        road = ([], [], {(73, y) for y in range(25, 53)}, (104, 78))
+        with patch("aa_cli.gameplay.positioning.pair", side_effect=[True, False]):
+            self.assertTrue(run.approach_lane(road, before_vote=True))
+        self.assertEqual(run.walk_steps, 2)
+        self.assertFalse(run.approach_lane(road, before_vote=True))
+        run.walk_steps = 1
+        run.placed[1] = 1
+        self.assertFalse(run.approach_lane(road, before_vote=True))
+        run.walk_to_road.assert_called_once()
+
     def test_stays_near_lane(self):
         self.assertIsNone(walk_target({(52, 39), (88, 22)}, (104, 78)))
         self.assertIsNone(walk_target(set(), (104, 78)))
@@ -93,6 +118,31 @@ class LaneWalkTests(TestCase):
             run = SimpleNamespace(visual_mode=True, level="Ant Kingdom Infinite", map_frame=opening)
             self.assertFalse(Run.field_shift(run, battle))
             self.assertTrue(Run.field_shift(run, ImageChops.offset(battle, 12, 0)))
+
+    def test_stationary_marker_after_jump_uses_click_to_move_once(self):
+        from unittest.mock import Mock, patch
+
+        from PIL import Image
+
+        from aa_cli.gameplay.live import Run
+        from aa_cli.vision.minimap import Approach
+
+        clear = Image.new("RGB", (800, 600), "gray")
+        run = Mock(early_route=None)
+        run.clock.return_value = 0
+        run.covered_view.return_value = False
+        run.desktop.capture.return_value = clear
+        run.walk_to_road.return_value = clear
+        start = Approach(0, (0.5, 0.2667), (133, 75), 8.5)
+        end = Approach(0.37, None, (99, 76), 3)
+        with (
+            patch("aa_cli.gameplay.positioning.pair", return_value=True),
+            patch("aa_cli.gameplay.positioning.map_approach", side_effect=[start, start, end]),
+        ):
+            self.assertIs(Run.follow_minimap(run, clear, start), clear)
+        run.desktop.jump.assert_called_once()
+        run.walk_to_road.assert_called_once_with(clear, start.target, None)
+        self.assertIn("37%", run.lane_summary)
 
     def test_back_out_of_tree_before_vote(self):
         from unittest.mock import Mock, patch

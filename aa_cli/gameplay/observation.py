@@ -187,8 +187,8 @@ class ObservationMixin:
                                 self.note(
                                     "Before Yes | new lane unclear. Will verify with placement preview"
                                 )
-                # No world input after the start vote. A placement preview
-                # can still refine the sites without moving the avatar.
+                # The opening walk is complete. Only two agreeing placement
+                # previews can justify one correction before the first tower.
                 self.walk_checked = True
                 return True
             self.note("Voting Yes to " + ("start" if kind == "start" else "skip the wave"))

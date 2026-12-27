@@ -267,6 +267,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 "transitions": self.transitions,
                 "setup_seconds": self.setup_times,
                 "path": self.path_info,
+                "approach": self.lane_summary,
+                "walk_steps": self.walk_steps,
                 "lobby_seconds": self.lobby_scan.times,
                 "window_events": self.window_events,
                 "pointer_recoveries": self.control.recoveries,

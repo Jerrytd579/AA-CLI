@@ -591,19 +591,25 @@ def interior_target(pixels):
 
 
 def walk_target(lane, size):
-    """Nearest visible lane edge, stopping short on the avatar side."""
+    """Return only the movement point for callers that do not need a distance."""
+    return lane_approach(lane, size)[1]
+
+
+def lane_approach(lane, size):
+    """Measure once from the avatar to the best connected road, then choose a safe step."""
     w, h = size
     pixels = [((x + 0.5) * 800 / w, (y + 0.5) * 600 / h) for x, y in sorted(supported_lane(lane))]
     if not pixels:
-        return None
+        return None, None
     x, y = min(pixels, key=lambda p: dist(p, (400, 300)))
     distance = dist((x, y), (400, 300))
     if distance <= 115:
-        return interior_target(pixels) if distance <= 65 else None
+        return distance, (interior_target(pixels) if distance <= 65 else None)
     scale = min(190, distance - 44) / distance
     # Shorten the step along the same ray to avoid the HUD.
     if y != 300:
         scale = min(scale, (170 if y < 300 else 145) / abs(y - 300))
     px, py = 400 + (x - 400) * scale, 300 + (y - 300) * scale
     if 160 < px < 630 and 125 < py < 454:
-        return float(px / 800), float(py / 600)
+        return distance, (float(px / 800), float(py / 600))
+    return distance, None

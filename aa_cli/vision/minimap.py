@@ -79,6 +79,45 @@ class Approach:
     progress: float  # fraction of the traced lane measured from the base
     target: tuple[float, float] | None
     marker: tuple[float, float]
+    distance: float = 0.0  # shortest gap to the route in minimap pixels
+
+
+def _marker_crossings(frame, green, marker):
+    """Bridge short breaks where a player icon covers a visible green line.
+
+    The blue chevrons in a party and the white local arrow are drawn over
+    the road. Only join green strokes touching opposite sides of one small
+    icon group. Never let an icon create a new route endpoint.
+    """
+    red, middle, blue = np.moveaxis(np.asarray(frame.crop(BOX).convert("RGB"), dtype=np.int16), 2, 0)
+    markers = (blue > 117) & (blue - red > 76) & (blue - middle > 27)
+    # Include the independently verified white arrow, even at the rim.
+    x, y = (round(v) for v in marker)
+    markers[max(0, y - 3) : y + 4, max(0, x - 3) : x + 4] = True
+    extra = np.zeros_like(green)
+    for ys, xs in _components(_dilate(markers, 3), 22, 260, 700):
+        if max(np.ptp(xs), np.ptp(ys)) > 21:
+            continue
+        x0, x1 = max(0, int(xs.min()) - 1), int(xs.max()) + 2
+        y0, y1 = max(0, int(ys.min()) - 1), int(ys.max()) + 2
+        local = green[y0:y1, x0:x1]
+        # Only fill short gaps between separate strokes. Connect the
+        # nearest green ends through the icon, never fill its entire box.
+        parts = [c.T for c in _components(local, 2, 160, 260)]
+        if not 2 <= len(parts) <= 3:
+            continue
+        for index, a in enumerate(parts):
+            for b in parts[index + 1 :]:
+                spans = ((a[:, None] - b) ** 2).sum(axis=2)
+                i, j = np.unravel_index(spans.argmin(), spans.shape)
+                length = int(np.max(np.abs(a[i] - b[j]))) + 1
+                if length > 15:
+                    continue
+                yy, xx = np.rint(np.linspace(a[i], b[j], length)).astype(int).T
+                if not markers[y0 + yy, x0 + xx].any():
+                    continue
+                extra[y0 + yy, x0 + xx] = True
+    return extra & ~green
 
 
 def approach(frame, early=None, *, reference=None):
@@ -118,21 +157,38 @@ def approach(frame, early=None, *, reference=None):
     if d2.min() > 13**2:
         return None
     start = int(x[d2.argmin()]), int(y[d2.argmin()])
-    remaining = set(zip(x.tolist(), y.tolist()))
-    remaining.remove(start)
-    queue = [start]
-    parent = {start: None}
-    for u, v in queue:
-        for i in range(u - 1, u + 2):
-            for j in range(v - 1, v + 2):
-                if (i, j) in remaining:
-                    remaining.remove((i, j))
-                    parent[i, j] = (u, v)
-                    queue.append((i, j))
-    if len(queue) < 0.72 * len(x):
-        return None
+    road = set(zip(x.tolist(), y.tolist()))
+    remaining = road.copy()
+    # Use unaltered pixels first. Most solo maps need no repair at all.
+    for attempt in range(2):
+        remaining.remove(start)
+        queue = [start]
+        parent = {start: None}
+        for u, v in queue:
+            for i in range(u - 1, u + 2):
+                for j in range(v - 1, v + 2):
+                    if (i, j) in remaining:
+                        remaining.remove((i, j))
+                        parent[i, j] = (u, v)
+                        queue.append((i, j))
+        if len(road & parent.keys()) >= 0.72 * len(road):
+            break
+        if attempt:
+            return None
+        dx, dy = BOX[0] - box[0], BOX[1] - box[1]
+        # When following an earlier route, cover the old arrow in the
+        # reference. The live arrow still supplies the current position.
+        original_marker = (ax, ay) if reference is frame else _arrow(reference, box)
+        if not original_marker:
+            return None
+        gap = _marker_crossings(reference, green, (original_marker[0] - dx, original_marker[1] - dy))
+        if not gap.any():
+            return None
+        v, u = np.nonzero(gap)
+        remaining = road.copy()
+        remaining.update(zip((u + dx).tolist(), (v + dy).tolist()))
     path = []
-    point = queue[-1]
+    point = next(p for p in reversed(queue) if p in road)
     while point is not None:
         path.append(point)
         point = parent[point]
@@ -142,11 +198,15 @@ def approach(frame, early=None, *, reference=None):
     distances = np.linalg.norm(delta, axis=1)
     idx = int(distances.argmin())
     progress = idx / (len(path) - 1)
-    if distances[idx] > 25 or 0.26 <= progress <= 0.74:
-        return Approach(progress, None, (ax, ay))
+    gap = float(distances[idx])
+    if gap > 25 or (0.30 <= progress <= 0.70 and gap <= 8):
+        return Approach(progress, None, (ax, ay), gap)
     # Follow a bend instead of aiming through scenery at the far side of a loop.
     mid = len(path) // 2
-    goal = min(idx + 22, mid) if idx < mid else max(idx - 22, mid)
+    # Far from the track, aim for a nearby section first. Once close,
+    # follow the traced path inward without crossing the inside of a loop.
+    stride = 8 if gap > 8 and 0.24 <= progress <= 0.76 else 22
+    goal = min(idx + stride, mid) if idx < mid else max(idx - stride, mid)
     dx, dy = delta[goal]
     co, si = np.cos(heading), np.sin(heading)
     sx, sy = dx * co + dy * si, dy * co - dx * si
@@ -157,6 +217,7 @@ def approach(frame, early=None, *, reference=None):
         progress,
         (round(float(0.5 + sx * scale / 800), 4), round(float(0.5 + sy * scale / 600), 4)),
         (ax, ay),
+        gap,
     )
 
 

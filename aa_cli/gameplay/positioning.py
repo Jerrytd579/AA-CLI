@@ -435,6 +435,13 @@ class PositioningMixin:
             self.note(f"Minimap | {step.progress:.0%} from heart. Following lane {keys}")
             if stalled:
                 if jumped:
+                    # A wall beside the heart can defeat a straight walk
+                    # and a jump even while the background animates. Give
+                    # Roblox one chance to route around it, then measure
+                    # the live marker again before accepting the new view.
+                    self.note("Minimap | marker stalled after jump. Trying Click to Move")
+                    current = self.walk_to_road(current, step.target, None)
+                    step = map_approach(current, self.early_route, reference=reference)
                     break
                 self.desktop.jump()
                 jumped = True
@@ -480,11 +487,16 @@ class PositioningMixin:
                 self.wait(0.16)
                 current = self.desktop.capture()
                 step = map_approach(current, self.early_route, reference=reference)
-            if not step or abs(step.progress - 0.5) > abs(previous.progress - 0.5) + 0.035:
+            if not step or (
+                abs(step.progress - 0.5) > abs(previous.progress - 0.5) + 0.035
+                and step.distance >= previous.distance
+            ):
                 break
             stalled = dist(previous.marker, step.marker) < 5
         if step:
-            self.lane_summary = f"Minimap | {step.progress:.0%} along lane from heart after movement"
+            self.lane_summary = (
+                f"Minimap | {step.progress:.0%} from heart | {step.distance:.1f} map pixels from lane"
+            )
             self.note(self.lane_summary)
         else:
             self.note("Minimap | marker lost. Stopping to rescan terrain")
@@ -497,9 +509,16 @@ class PositioningMixin:
         try:
             movement_mode(self, True)
             self.wait(0.48)
+            fresh = self.desktop.capture()
+            self.check_match_end(fresh)
+            if blackout(fresh) or panel_visible(fresh) or lobby_surface(fresh):
+                self.note("Lane | waiting for the field to clear")
+                return fresh
             self.desktop.walk_to(point)
             self.wait(0.65)
-            if not moved(scene(start), self.desktop.capture()):
+            # A minimap-derived target already lies on the projected
+            # path. Only a measured field edge uses the longer second step.
+            if distance is not None and not moved(scene(start), self.desktop.capture()):
                 self.note("Lane | retrying on the road")
                 x, y = point
                 scale = 1.0 if distance <= 65 else min(1.24, distance / max(1, distance - 44))
@@ -529,7 +548,7 @@ class PositioningMixin:
                 movement_mode(self, False)
         self.wait(0.25)
         current = self.desktop.capture()
-        if not moved(scene(start), current):
+        if distance is not None and not moved(scene(start), current):
             x, y = point
             keys = (("D" if x > 0.5 else "A") if abs(x - 0.5) > 0.065 else "") + (
                 ("S" if y > 0.5 else "W") if abs(y - 0.5) > 0.085 else ""
@@ -543,35 +562,25 @@ class PositioningMixin:
 
     def approach_lane(self, road, *, before_vote=False, step=None):
         """Move toward a supported section of the road before any tower position is recorded."""
-        from aa_cli.vision.board import supported_lane, walk_target
+        from aa_cli.vision.board import lane_approach
 
-        lane = supported_lane(road[2]) if road else set()
-        if not lane and step is None:
+        distance, point = lane_approach(road[2], road[3]) if road else (None, None)
+        if step is None and distance is None:
             return False
-        # Lane cells belong to a small analysis grid. Convert each center back to the
-        # reference image, then measure from the avatar near its center. This distance
-        # depends on the current spawn and zoom.
-        distance = min(
-            (
-                dist((400, 300), ((x + 0.5) * 800 / road[3][0], (y + 0.5) * 600 / road[3][1]))
-                for x, y in lane
-            ),
-            default=None,
-        )
-        # The two displayed measurements are before and after a walk. Measuring again helps
-        # decide whether an additional short approach is justified.
         previous_distance = self.walk_distance
         if previous_distance is not None and distance is not None:
-            self.lane_summary = f"Lane distance | {self.walk_distance:.0f} → {distance:.0f} pixels"
+            self.lane_summary = f"Lane distance | {previous_distance:.0f} → {distance:.0f} pixels"
             self.note(self.lane_summary)
             self.walk_distance = None
-        # Only the rescan from moving arrows can extend a pre-vote approach.
+        # Reaching the middle of the minimap and actually standing near
+        # the lane are separate checks. If the first move came up short,
+        # allow a single correction using fresh moving arrows or a road
+        # seen in two placement previews. Never walk after a placement.
         follow = (
-            before_vote
+            self.walk_steps == 1
             and distance is not None
-            and previous_distance is not None
-            and self.walk_steps == 1
-            and 115 < distance <= previous_distance - 25
+            and distance > 115
+            and (before_vote or previous_distance is not None)
         )
         if (
             (self.walk_checked and not follow)
@@ -581,8 +590,11 @@ class PositioningMixin:
         ):
             return False
         self.walk_checked = True
-        point = step.target if step else walk_target(lane, road[3])
+        if step is not None:
+            point = step.target
         if point is None:
+            if distance is None:
+                return False
             self.lane_summary = f"Lane | distance {distance:.0f}px. Keeping position"
             self.note(self.lane_summary)
             return False
@@ -594,10 +606,10 @@ class PositioningMixin:
         if panel_visible(start) or blackout(start) or (before_vote and not pair(start)):
             return False
         self.walk_steps += 1
+        self.walk_distance = distance
         if step:
             current = self.follow_minimap(start, step)
         else:
-            self.walk_distance = distance
             destination = "track interior" if distance <= 65 else "nearest edge"
             self.note(f"Lane | walking toward {destination} {point}")
             current = self.walk_to_road(start, point, distance)

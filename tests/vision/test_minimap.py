@@ -12,7 +12,7 @@ from aa_cli.desktop.viewport import analysis_frame
 from aa_cli.gameplay.live import Run
 from aa_cli.vision.board import detect_board
 from aa_cli.vision.field import HudPending
-from aa_cli.vision.minimap import green_route, read_route, route_lane
+from aa_cli.vision.minimap import approach, green_route, read_route, route_lane
 from aa_cli.vision.reading import Word
 from tests.support.screens import WAVE, game, panel
 from tests.support.terrain import POS, arrow, field, project
@@ -27,6 +27,31 @@ def lane_for(f, early=None):
 
 
 class Minimap(unittest.TestCase):
+    def test_player_marker_can_cover_a_connected_road_but_empty_space_cannot(self):
+        f = field(chevron=False)
+        draw = ImageDraw.Draw(f)
+        arrow(draw, (774, 513), 0)
+        baseline = approach(f)
+        self.assertLess(baseline.progress, 0.1)
+        self.assertIsNotNone(baseline.target)
+        draw.rectangle((738, 499, 746, 507), fill="#182e4b")
+        self.assertIsNone(approach(f))
+        draw.ellipse((739, 500, 745, 506), fill="#4882ce")
+        recovered = approach(f)
+        self.assertIsNotNone(recovered)
+        self.assertAlmostEqual(recovered.progress, baseline.progress, delta=0.04)
+        self.assertEqual(recovered.target, baseline.target)
+
+    def test_middle_progress_still_requires_proximity_to_the_road(self):
+        f = field(chevron=False)
+        draw = ImageDraw.Draw(f)
+        arrow(draw, (704, 514), 0)
+        step = approach(f)
+        self.assertTrue(0.3 < step.progress < 0.7)
+        self.assertGreater(step.distance, 8)
+        self.assertGreater(step.target[1], 0.5)
+        self.assertIsNone(approach(field()).target)
+
     def test_turns_and_scale(self):
         for turn in range(4):
             for scale in (8, 10, 12):
