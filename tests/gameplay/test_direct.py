@@ -80,6 +80,28 @@ class Direct(unittest.TestCase):
         self.assertNotEqual(clicks[0], clicks[1])
         self.assertNotEqual(clicks[2], clicks[3])
 
+    def test_unreadable_hotbar_uses_panel_title_only_for_display(self):
+        run = MagicMock(recording=None, phase="abilities", level="Summer Hunt")
+        unit = Unit("", "ground")
+        run.units = {2: unit}
+        tower = Tower(2, (0.3, 0.5))
+        run.manager.towers = [tower]
+        run.reader.line.return_value = "Elyssia (Abyssal)"
+        with (
+            patch("aa_cli.gameplay.direct.select_panel"),
+            patch("aa_cli.gameplay.direct.service_ballot", return_value=False),
+            patch("aa_cli.gameplay.direct.upgrade_ready", return_value=False),
+            patch("aa_cli.gameplay.direct.maximum", return_value=True),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.ability_on_panel"),
+        ):
+            upgrade(run, tower)
+        self.assertTrue(tower.maxed)
+        self.assertEqual(unit.display_name, "Elyssia (Abyssal)")
+        self.assertEqual(unit.name, "")
+        self.assertIsNone(unit.rotation)
+        self.assertEqual(unit.terrain, "ground")
+
     def test_wrong_support_panel_never_receives_upgrade_clicks(self):
         for title in ("Wind Song", "Windsong", "Commander (Erwin)"):
             run = MagicMock()

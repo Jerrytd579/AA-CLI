@@ -39,6 +39,30 @@ class Start(unittest.TestCase):
         r.frame = game()
         r.words = [Word("Wave 1", 0.24, 0.11)]
 
+    def test_summer_wave_samples_never_enable_the_infinite_timeout(self):
+        r = self.r
+        r.phase, r.visual_mode, r.level = "abilities", True, "Summer Hunt"
+        r.last_hud = SimpleNamespace(panel=False)
+        r.manager.schedule.upcoming = MagicMock(return_value=False)
+        r.clock = MagicMock(return_value=500)
+        r.last_wave_number = 32
+        r.last_wave_change, r.last_wave_read = 1, 499
+        r.reader.wave = "Wave 32"
+        r.check_progress()
+        self.assertEqual(r.wave_probe_at, 506)
+        r.reader.wave = "Wave 33"
+        r.check_progress()
+        self.assertEqual(r.last_wave_number, 32)
+        r.clock.return_value = 507
+        r.manager.schedule.upcoming.return_value = True
+        r.check_progress()
+        self.assertEqual(r.last_wave_number, 32)
+        r.manager.schedule.upcoming.return_value = False
+        r.check_progress()
+        self.assertEqual(r.last_wave_number, 33)
+        r.reset_match()
+        self.assertIsNone(r.last_wave_number)
+
     def test_punctuated_vote_and_correct_side(self):
         r = self.r
         im = prompt()

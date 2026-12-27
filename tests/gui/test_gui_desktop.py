@@ -222,7 +222,8 @@ class DesktopTest(unittest.TestCase):
         self.assertFalse(u.IsIconic(h))
 
         def fake_match(run):
-            run.units = {1: Unit("Elyssia"), 2: Unit("Zombie")}
+            run.units = {1: Unit(), 2: Unit("Zombie")}
+            run.units[1].panel_name = "Elyssia (Abyssal)"
             run.last_wave_number = 7
             run.placed[1] = 2
             run.note("Testing the read-only live panel")
@@ -255,7 +256,8 @@ class DesktopTest(unittest.TestCase):
             self.assertEqual(app.dock.link.target, (api.candidate, api.client_box(h)))
             self.assertFalse(app.dock.link.pending)
             self.assertEqual(shell.live.session.plan, shell.live.plan)
-            self.assertEqual(app.live.items[0][1]["text"], "Elyssia")
+            self.assertEqual(app.live.items[0][1]["text"], "Elyssia (Abyssal)")
+            self.assertEqual(app.live.items[1][1]["text"], "Zombie")
             self.assertIn("Wave 7", app.live.summary["text"])
             worker = shell.live.thread
             for expected in ("Resume", "Pause", "Resume"):

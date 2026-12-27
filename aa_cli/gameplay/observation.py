@@ -765,12 +765,13 @@ class ObservationMixin:
 
     def check_progress(self):
         """Sample the printed wave only on clean fields, outside ability deadlines."""
+        summer = self.level == "Summer Hunt"
         if (
             not self.visual_mode
             or self.phase not in ("placing", "abilities")
             or self.preview_base is not None
             or self.last_hud.panel
-            or not self.level.endswith(" Infinite")
+            or not (summer or self.level.endswith(" Infinite"))
             or not supports_lines(self.reader)
             or self.clock() < self.wave_probe_at
             or self.manager.schedule.upcoming(self, 1.5)
@@ -779,9 +780,15 @@ class ObservationMixin:
         from aa_cli.modes.wave_goal import wave
 
         now = self.clock()
-        self.wave_probe_at = now + 30
+        self.wave_probe_at = now + (6 if summer else 30)
         number = wave(self.frame, self.reader)
         if number is None:
+            return
+        if summer:
+            # The sidebar and match history share this reading. Summer
+            # bosses can take a long time, so keep Infinite's timeout
+            # and optional wave cutoff separate.
+            self.last_wave_number = number
             return
         # A gap in readable HUD samples cannot establish a continuous stall.
         previous = self.last_wave_read

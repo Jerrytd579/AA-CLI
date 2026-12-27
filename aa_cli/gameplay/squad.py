@@ -3,7 +3,7 @@
 import re
 import time
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import dist
 
 from PIL import Image, ImageChops, ImageStat
@@ -59,6 +59,15 @@ class Unit:
 
     name: str = ""
     terrain: str = "unknown"
+    # The wide upgrade panel can have clearer text than a tiny hotbar.
+    # Use its label only for display. A neighboring tower must never
+    # change a slot's placement rules, priority or ability schedule.
+    panel_name: str = field(default="", init=False, compare=False, repr=False)
+
+    @property
+    def display_name(self):
+        """Prefer the title seen on a successful upgrade when the hotbar was unclear."""
+        return self.panel_name or self.name
 
     @property
     def support(self):

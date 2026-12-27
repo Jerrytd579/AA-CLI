@@ -480,6 +480,10 @@ def upgrade(run, tower, *, retry_summon=True):
     if not mismatch and not run.ritual_sent and tower.maxed and name == "shadowsorcererritual":
         tower.maxed = False
     if not mismatch:
+        # Reuse a title we already read on a useful visit. This leaves
+        # the original identity used for all future checks untouched.
+        if name != expected and (sent or tower.maxed):
+            run.units[slot].panel_name = title.strip()
         if not run.units[slot].support and run.manager.schedule.upcoming(run, 1.8):
             deferred = tower.maxed and not tower.automatic and auto_state(f) == "off"
         else:

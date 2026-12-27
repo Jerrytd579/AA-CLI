@@ -13,6 +13,7 @@ import queue
 import threading
 import time
 import tkinter as tk
+from collections import Counter
 from tkinter import messagebox, ttk
 
 from PIL import Image, ImageTk
@@ -188,15 +189,19 @@ class LivePanel(tk.Frame):
         self.summary.config(
             text=f"{session.mode.title()}    /    {session.phase.title()}    /    Wave {wave or '–'}"
         )
+        # Take one snapshot for all six rows. The worker can confirm a
+        # placement or upgrade while the GUI paints the next row.
+        maxed = Counter(t.slot for t in list(session.manager.towers) if t.maxed)
+        limits = dict(session.plan.placement)
         for s, cells in zip(SLOTS, self.items):
             unit = session.units.get(s)
             count = session.placed.get(s, 0)
-            done = sum(t.maxed for t in list(session.manager.towers) if t.slot == s)
-            target = dict(session.plan.placement).get(s) or session.reported_limits.get(s)
+            target = limits.get(s) or session.reported_limits.get(s)
             if unit and unit.rotation:
                 target = min(target or 4, 4)
             placed = f"{count}/{target}" if target else str(count)
-            for cell, value in zip(cells, (s, (unit.name if unit else "") or "-", placed, done)):
+            name = unit.display_name if unit else ""
+            for cell, value in zip(cells, (s, name or "-", placed, maxed[s])):
                 cell.config(text=value)
         chains = (session.manager.commander, session.manager.windsong)
         active = [c for c in chains if c.group]

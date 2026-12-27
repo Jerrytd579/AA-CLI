@@ -105,7 +105,7 @@ class Live:
         """Summarize available progress, unit counts, navigation and any local evidence."""
         session = self.session
         units = " | ".join(
-            f"Card {s}: {u.name or 'unreadable'}, {u.terrain}, placed {session.placed[s]}"
+            f"Card {s}: {u.display_name or 'unreadable'}, {u.terrain}, placed {session.placed[s]}"
             for s, u in list(session.units.items())
         )
         peak = " | ".join(

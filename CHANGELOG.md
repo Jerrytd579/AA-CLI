@@ -2,6 +2,7 @@
 
 ## 0.47.0rc2
 
+- Show the sampled Summer Hunt wave in the GUI and local match history. Use readable upgrade panel titles to fill missing unit labels without changing team priorities.
 - Interrupt tower actions for Summer cards even with a black countdown. Clear a selected unit using both sides of its close button. If the panel remains, compare the unobstructed cards. Confirm Vote away from the label and retry only if the confirmation is still present.
 - Keep the cursor off the Friends Only label when confirming a solo Summer portal. Recheck the private option and the sole host before starting.
 - Pause and resume the same live session with F7, the GUI or the terminal. F8 still cancels immediately. Exclude paused time from local searches while keeping ability and timed Repeat deadlines on real elapsed time.
