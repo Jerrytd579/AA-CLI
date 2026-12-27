@@ -132,6 +132,7 @@ class Direct(unittest.TestCase):
         run.capped = set()
         run.manager.schedule = SupportSchedule()
         run.manager.towers = [Tower(s, (0.3, 0.4)) for s in (5, 1, 2, 3, 4, 6, 5, 1)]
+        run.mark_setup.side_effect = [None, AssertionError("repeated an already completed cycle")]
         run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
         run.clock.return_value = 1
         visits = []
@@ -148,42 +149,87 @@ class Direct(unittest.TestCase):
             manage(run)
         self.assertEqual(visits, [2, 6, 4, 3, 3, 1, 1, 5, 5])
 
-    def test_dungeon_uses_farm_retry_gap(self):
+    def test_farm_waits_hold_team_spending_until_every_copy_is_max(self):
+        from aa_cli.config.plan import Plan
+
+        for level in ("Dungeon", "Summer Hunt", "Ant Kingdom Infinite"):
+            with self.subTest(level=level):
+                run = MagicMock(level=level)
+                run.plan = Plan(upgrades=(1, 3, 2), focus=True)
+                run.units = {1: Unit("Elyssia"), 2: Unit("Bulby"), 3: Unit("C.E.O.")}
+                run.manager.schedule = CommanderChain()
+                team, ceo, second_ceo, bulby = [
+                    Tower(slot, (0.3 + i * 0.05, 0.4)) for i, slot in enumerate((1, 3, 3, 2))
+                ]
+                run.manager.towers = [team, ceo, second_ceo, bulby]
+                run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
+                elapsed = 0
+                visits = []
+
+                def advance(delay):
+                    nonlocal elapsed
+                    elapsed += delay
+                    self.assertLess(elapsed, 45)
+
+                def visit(session, tower):
+                    visits.append(tower)
+                    if tower is team:
+                        self.assertTrue(all(t.maxed for t in (ceo, second_ceo, bulby)))
+                    # Wait beyond both the old three-miss Dungeon exception
+                    # and the old six-miss exception in the other modes.
+                    tower.maxed = tower is not second_ceo or visits.count(tower) == 8
+
+                run.clock.side_effect = lambda: elapsed
+                run.wait.side_effect = advance
+                with (
+                    patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
+                    patch("aa_cli.gameplay.direct.close_selected"),
+                    patch("aa_cli.gameplay.direct.watch_match"),
+                ):
+                    manage(run)
+                self.assertEqual(visits[-1], team)
+                self.assertEqual(visits.count(second_ceo), 8)
+                self.assertGreater(elapsed, 3)
+
+    def test_late_farm_joins_before_the_next_damage_upgrade(self):
         from aa_cli.config.plan import Plan
 
         run = MagicMock(level="Dungeon")
-        run.plan = Plan()
-        run.units = {s: Unit() for s in (1, 4)}
-        run.capped = set()
+        run.plan = Plan(upgrades=(1, 2, 3))
+        run.units = {1: Unit("Vego"), 2: Unit("Zombie"), 3: Unit()}
         run.manager.schedule = CommanderChain()
-        run.manager.towers = [Tower(s, (0.3, 0.4)) for s in (1, 4)]
+        run.manager.towers = [Tower(slot, (0.3, 0.4)) for slot in (1, 2)]
         run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
         run.clock.return_value = 1
+        run.placement_retries = {3: 0}
         visits = []
+
+        def place():
+            run.placement_retries.clear()
+            run.manager.towers.append(Tower(3, (0.4, 0.5)))
+            run.units[3] = Unit("CEO")
+            return True
 
         def visit(session, tower):
             visits.append(tower.slot)
-            if tower.slot == 1:
-                raise InterruptedError
+            tower.maxed = True
 
-        run.wait.side_effect = [None] * 5 + [AssertionError("team starved")]
+        run.retry_placement.side_effect = place
         with (
-            patch("aa_cli.gameplay.direct.currency_slots", return_value={4}),
             patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
-            self.assertRaises(InterruptedError),
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.watch_match"),
         ):
             manage(run)
-        self.assertEqual(visits, [4, 4, 4, 1])
+        self.assertEqual(visits, [1, 3, 2])
 
-    def test_plan_keeps_income_first(self):
+    def test_economy_switch_takes_precedence_over_custom_order_only_when_enabled(self):
         from aa_cli.config.plan import Plan
 
         run = MagicMock()
-        run.plan = Plan(upgrades=(2, 1))
-        run.units = {s: Unit() for s in (1, 2, 4)}
+        run.units = {1: Unit("Zombie"), 2: Unit("Vego"), 4: Unit("Bulby")}
         run.capped = set()
         run.manager.schedule = CommanderChain()
-        run.manager.towers = [Tower(s, (0.3, 0.4)) for s in (1, 2, 4)]
         run.observe.return_value = MagicMock(panel=False, feedback="", placement_hint=False)
         run.clock.return_value = 1
         visits = []
@@ -193,13 +239,16 @@ class Direct(unittest.TestCase):
             tower.maxed = True
 
         with (
-            patch("aa_cli.gameplay.direct.currency_slots", return_value={4}),
             patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
             patch("aa_cli.gameplay.direct.close_selected"),
             patch("aa_cli.gameplay.direct.watch_match"),
         ):
-            manage(run)
-        self.assertEqual(visits, [4, 2, 1])
+            for active, expected in ((True, [4, 2, 1]), (False, [2, 1, 4])):
+                run.plan = Plan(upgrades=(2, 1), economy_first=active)
+                run.manager.towers = [Tower(s, (0.3, 0.4)) for s in (1, 2, 4)]
+                visits.clear()
+                manage(run)
+                self.assertEqual(visits, expected)
 
     def test_idle_jump_waits_for_clear_field_and_rearms(self):
         run = MagicMock()

@@ -384,16 +384,7 @@ def upgrade(run, tower, *, retry_summon=True):
     ):
         # When only one farm remains, watch for affordability without
         # clicking its portrait repeatedly. Yield promptly to buff timers.
-        # In short Dungeon rooms, give damage dealers a turn between payouts.
-        polls = (
-            2
-            if run.level == "Dungeon"
-            and any(
-                not t.maxed and t.slot not in income and not run.units[t.slot].rotation
-                for t in run.manager.towers
-            )
-            else 8
-        )
+        polls = 8 if getattr(run.plan, "economy_first", True) else 2
         for _ in range(polls):
             if run.manager.schedule.upcoming(run, 1.8):
                 break
@@ -558,11 +549,17 @@ def placement_pending(run):
     return isinstance(retries, dict) and bool(retries)
 
 
+def upgrade_groups(units, plan):
+    """Use recognized hotbar identities for the two optional spending priorities."""
+    farms = currency_slots(units) if plan.economy_first else set()
+    supports = {slot for slot, unit in units.items() if plan.supports_last and unit.rotation}
+    return farms, supports
+
+
 def direct_cycle(run, audit_done):
     """Apply team priorities, sharing input turns with abilities and placement retries."""
     plan = run.plan if isinstance(getattr(run, "plan", None), Plan) else Plan()
-    farms = currency_slots(run.units) if plan.economy_first else set()
-    supports = {slot for slot, unit in run.units.items() if unit.rotation and plan.supports_last}
+    farms, supports = upgrade_groups(run.units, plan)
     towers = run.manager.towers
     if not towers and not (run.visual_mode is True and confirmed_copies(run)):
         return "No confirmed map positions in this run. Direct upgrades withheld."
@@ -575,31 +572,23 @@ def direct_cycle(run, audit_done):
         f"Upgrade order | income {sorted(farms)} | team "
         f"{sorted(set(run.units) - farms - supports)} | supports last {sorted(supports)}"
     )
-    pending = [t for t in towers if not t.maxed]
     if plan.upgrades:
-        pending.sort(key=lambda t: plan.rank(t.slot))
         run.note(plan.describe().splitlines()[-1])
+    dungeon = getattr(run, "level", "") == "Dungeon"
     deferred = []
     stalled = {}
     waiting = {}
     retry_ready = False
-    while pending:
-        # Keep every copy of both buff units out of the spending queue
-        # until earlier units finish, even during a temporary income wait.
-        # The scheduler still services their Auto switches between clicks.
+    # Take a fresh snapshot each pass. A placement retry or Ritual can
+    # add a new level-zero copy while the previous pass is running.
+    while pending := [t for t in towers if not t.maxed]:
+        if plan.upgrades:
+            pending.sort(key=lambda t: plan.rank(t.slot))
+        # Choose the spending group BEFORE applying the retry timer.
+        # A waiting CEO or Bulby is still unfinished. Save the next
+        # payout for it while continuing to handle votes and abilities.
+        income = [t for t in pending if t.slot in farms]
         ordinary = [t for t in pending if t.slot not in supports]
-        # A farm on cooldown cannot use this turn. In Dungeons use the
-        # gap for damage upgrades, then resume farm priority on its retry.
-        dungeon = getattr(run, "level", "") == "Dungeon"
-        income = [
-            t
-            for t in pending
-            if t.slot in farms
-            and ((not dungeon and stalled.get(id(t), 0) < 6) or waiting.get(id(t), 0) <= run.clock())
-        ]
-        if not ordinary and any(t.slot not in supports and not t.maxed for t in towers):
-            run.note("Team Max unconfirmed. Commander and Windsong spending withheld")
-            break
         # In short Dungeon rooms cheap upgrades can consume every payout
         # before a carry can afford its next tier. Give one copy a bounded
         # saving window, then allow the team through if it stalls.
@@ -625,9 +614,8 @@ def direct_cycle(run, audit_done):
                 )
                 if carry is not None:
                     ordinary = [carry]
-        for tower in income or ordinary or pending.copy():
+        for tower in income or ordinary or pending:
             if tower.maxed:
-                pending.remove(tower)
                 continue
             obs = run.observe()
             if obs.panel:
@@ -642,9 +630,9 @@ def direct_cycle(run, audit_done):
                 # between short searches for an unfinished placement.
                 if retry_ready and placement_pending(run) and run.retry_placement():
                     retry_ready = False
-                    pending.extend(t for t in towers if not t.maxed and t not in pending)
-                    if plan.upgrades:
-                        pending.sort(key=lambda t: plan.rank(t.slot))
+                    # A clearer hotbar can identify a late farm. Rebuild
+                    # the groups before the next upgrade gets a turn.
+                    farms, supports = upgrade_groups(run.units, plan)
                     break
                 if chain.upcoming(run, 1.6):
                     run.wait(0.04)
@@ -668,15 +656,8 @@ def direct_cycle(run, audit_done):
                             run.note(
                                 f"Slot {tower.slot} at {tower.point} | Max unconfirmed. Retrying in 3s"
                             )
-                if tower.maxed:
-                    pending.remove(tower)
-                    # Ritual can replace its own maxed caster with a new
-                    # level-zero copy during this upgrade visit.
-                    pending.extend(t for t in towers if not t.maxed and t not in pending)
-                    if plan.upgrades:
-                        pending.sort(key=lambda t: plan.rank(t.slot))
-        if not pending:
-            break
+        if all(t.maxed for t in pending):
+            continue
         if chain.upcoming(run, 1.5):
             continue
         if not income and all(
@@ -698,34 +679,37 @@ def direct_cycle(run, audit_done):
             close_selected(run, frame)
     run.direct_scan = False
     post_max_abilities = os.environ.get("AA_POST_MAX_ABILITIES") == "1"
-    if not pending and all(t.maxed for t in towers):
-        close_selected(run, run.desktop.capture())
-        missing = confirmed_copies(run) - Counter(t.slot for t in towers)
-        if placement_pending(run) and not missing:
-            run.note("Saved towers at Max. Continuing placement until the counters are full")
-            return watch_match(run, post_max_abilities)
-        if missing:
-            run.note(f"Recovering copies without saved positions | {dict(missing)}")
-        if run.visual_mode is True and not audit_done:
-            from .audit import verify
+    # An ability may have replaced its tower during the final visits.
+    # Send that new copy back through the same priority rules.
+    if any(not t.maxed for t in towers):
+        return RESUME
+    close_selected(run, run.desktop.capture())
+    missing = confirmed_copies(run) - Counter(t.slot for t in towers)
+    if placement_pending(run) and not missing:
+        run.note("Saved towers at Max. Continuing placement until the counters are full")
+        return watch_match(run, post_max_abilities)
+    if missing:
+        run.note(f"Recovering copies without saved positions | {dict(missing)}")
+    if run.visual_mode is True and not audit_done:
+        from .audit import verify
 
-            if not verify(run):
-                if missing:
-                    run.note("Untracked copies still need a final check. Keeping confirmed Max positions")
-                    return watch_match(run, post_max_abilities, recheck=True)
-                run.note("Final check incomplete. Returning to saved positions")
-                # The outer loop owns retries so an inconclusive audit cannot
-                # leave nested upgrade cycles waiting on the call stack.
-                return RECHECK
-        if audit_done:
-            run.note("Direct recheck finished. Independent Max count unconfirmed")
-            return watch_match(run, post_max_abilities, recheck=True)
-        if placement_pending(run):
-            run.note("Existing units verified at Max. Continuing placement")
-            return watch_match(run, post_max_abilities)
-        run.mark_setup("All recorded towers maxed")
-        run.note(f"All {len(towers) + sum(missing.values())} towers at Max. Upgrades complete.")
-    return watch_match(run, bool(pending) or post_max_abilities)
+        if not verify(run):
+            if missing:
+                run.note("Untracked copies still need a final check. Keeping confirmed Max positions")
+                return watch_match(run, post_max_abilities, recheck=True)
+            run.note("Final check incomplete. Returning to saved positions")
+            # The outer loop owns retries so an inconclusive audit cannot
+            # leave nested upgrade cycles waiting on the call stack.
+            return RECHECK
+    if audit_done:
+        run.note("Direct recheck finished. Independent Max count unconfirmed")
+        return watch_match(run, post_max_abilities, recheck=True)
+    if placement_pending(run):
+        run.note("Existing units verified at Max. Continuing placement")
+        return watch_match(run, post_max_abilities)
+    run.mark_setup("All recorded towers maxed")
+    run.note(f"All {len(towers) + sum(missing.values())} towers at Max. Upgrades complete.")
+    return watch_match(run, post_max_abilities)
 
 
 def watch_match(run, abilities, *, recheck=False):

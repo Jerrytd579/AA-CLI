@@ -168,7 +168,7 @@ class Plan:
             + "\n"
             + f"Place only | {place or 'all detected slots to game limits'}\n"
             "Upgrade each pass | "
-            + ("income first, then " if self.economy_first else "")
+            + ("max CEO and Bulby first, then " if self.economy_first else "")
             + f"{order or 'saved order'}"
             + (", then remaining towers" if order else "")
             + (". Commander and Windsong upgrade last." if self.supports_last else ".")

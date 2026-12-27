@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.47.0rc9** is a release candidate. Dungeon Repeat returns to the lobby after a clear and opens a fresh Dungeon menu before using another key. See the [changelog](CHANGELOG.md).
+**0.47.0rc10** is a release candidate. It reserves upgrade spending for CEO and Bulby until Max when economy priority is enabled. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -99,7 +99,7 @@ plan
 
 This plan places one copy of slot 2 first, then fills slots 1, 4, and 5 up to their game limits. **Slots omitted from a placement plan are disabled.** An upgrade order works differently. It puts the listed slots first within their groups and keeps remaining towers eligible. Focus mode works on one damage tower until it reaches Max or stalls.
 
-By default, AA-CLI tries to fill all detected slots before upgrading. Confirmed CEO and Bulby units get the first upgrade group. Commander and Windsong get the last group. Turn either rule off independently. Use `plan reset` to clear the entire plan, including card and room preferences.
+By default, AA-CLI tries to fill all detected slots before upgrading. With **Max CEO and Bulby first** on, every placed copy the macro has identified and located must reach Max before the team can spend on upgrades. This includes Dungeons and custom upgrade orders. If a farm is unaffordable or hard to select, the worker retries it while continuing to process abilities, votes, placement retries and results. Turn the rule off to allow team upgrades during those waits. **Commander and Windsong last** works independently. Use `plan reset` to clear the entire plan, including card and room preferences.
 
 ### Placement, upgrades, and abilities
 

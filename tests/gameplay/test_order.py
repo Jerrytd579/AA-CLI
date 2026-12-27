@@ -135,6 +135,14 @@ class Order(unittest.TestCase):
 
 
 class Economy(unittest.TestCase):
+    def test_disabled_economy_rule_leaves_spending_to_the_team(self):
+        from aa_cli.config.plan import Plan
+
+        r, d = setup_game(False)
+        r.plan = Plan(economy_first=False)
+        r.overview.upgrade()
+        self.assertEqual(d.actions, ["open", "on", "close"])
+
     def test_plural_switch_and_obscured_notice(self):
         d = Drawer(False)
         d.opened = True

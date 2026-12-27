@@ -790,7 +790,7 @@ class Overview:
         }
         self.note("All slots capped. Opening Unit Overview")
         self.drawer(True)
-        if needed:
+        if needed and r.plan.economy_first:
             self.farms(needed)
             r.mark_setup("Currency Max")
         self.economy_done = True

@@ -44,7 +44,7 @@ HELP = """Level selection and live match placement (Windows)
   plan place 2:1 1 4 5               Place one slot 2, then fill 1, 4 and 5 only
   plan upgrade 2 1                   Order within groups. Income first, Commander and Windsong last
   plan upgrade --focus 2 1           Prioritize one damage tower until Max or stalled
-  plan economy-first on|off          Upgrade CEO and Bulby first
+  plan economy-first on|off          Max CEO and Bulby before other upgrades
   plan supports-last on|off          Upgrade Commander and Windsong last
   plan | plan reset                  View or clear this terminal's plan
   area mansion                       Teleport only (also challenges, raids, stadium)

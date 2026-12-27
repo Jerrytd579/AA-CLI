@@ -33,7 +33,7 @@ class PriorityEditor(tk.Frame):
         self.focus_button = button(self, "", self.toggle_focus)
         self.rules = {
             "economy_first": (
-                "CEO and Bulby first",
+                "Max CEO and Bulby first",
                 button(self, "", lambda: self.toggle_rule("economy_first"), size=13),
             ),
             "supports_last": (

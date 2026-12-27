@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.47.0rc10
+
+- Apply Max CEO and Bulby first across game modes. Keep saving during retry waits, including in Dungeons, and apply the rule before custom slot order and single-unit focus.
+- Rebuild the upgrade list after a late placement or replacement. Let a newly recognized farm join the priority group immediately. Keep support scheduling and placement recovery active.
+- Honor the off setting in the older overview workflow as well.
+
 ## 0.47.0rc9
 
 - The post-boss Enter Dungeon button remains over the finished field and cannot start a fresh run. Close the panel, use Return to Lobby and wait for the lobby sidebar before opening Dungeon again.
