@@ -2,6 +2,7 @@
 
 ## 0.52.0
 
+- Keep the original Play or Repeat command in a recording. Offline replay also recognizes older Summer runs that began by continuing from results.
 - Resume a visual match on the original Roblox window after a move or resize. Wait for stable bounds, refit as needed and read two fresh frames before using saved positions. Keep a delivered placement pending through button release and discard interrupted hovers.
 - Check a one-pixel camera disagreement against a third independent image. Require the same reference throughout and preserve the existing rotation, zoom, travel and safe-position limits.
 - Close a verified stray Settings panel or event invitation while managing units. Leave intentional Settings visits for Spawn and Vote to Lose alone. Check for a stale placement preview after an interruption.

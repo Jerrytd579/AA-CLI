@@ -232,6 +232,36 @@ class ReplayTests(unittest.TestCase):
                 for name, value in options.items():
                     self.assertEqual(getattr(restored, name), value)
 
+    def test_repeat_is_saved_before_switching_to_play_and_restored_offline(self):
+        run = Run(self.settings, "Summer Hunt", threading.Event(), "repeat")
+        tape = Recording(run, self.folder)
+        tape.event("capture", frame=start_image())
+        run.mode = "play"
+        path = tape.save("Stopped")
+        with (
+            patch("aa_cli.gameplay.live.Desktop", side_effect=AssertionError("real inputs forbidden")),
+            patch.object(Run, "run", autospec=True, return_value="Stopped") as start,
+        ):
+            replay(path, self.settings, Lines())
+        self.assertEqual(start.call_args.args[0].mode, "repeat")
+        self.assertIsInstance(start.call_args.kwargs["offline"], Playback)
+
+    def test_old_summer_results_start_requires_the_two_recorded_phases(self):
+        from aa_cli.offline.replay import recorded_mode
+
+        entry = dict(n=1, op="capture", phase="entry")
+        replaying = dict(n=2, op="capture", phase="replay")
+        meta = dict(level="Summer Hunt", events=[entry, replaying])
+        self.assertEqual(recorded_mode(meta), "repeat")
+        self.assertEqual(recorded_mode(dict(meta, mode="play")), "play")
+        self.assertEqual(recorded_mode(dict(meta, level=LEVEL)), "play")
+        for second in (dict(replaying, n=3), dict(replaying, op="click"), dict(replaying, phase="setup")):
+            self.assertEqual(recorded_mode(dict(meta, events=[entry, second])), "play")
+        self.assertEqual(recorded_mode(dict(meta, events=[entry])), "play")
+        for invalid in (None, ["repeat"], "area", "pick"):
+            with self.assertRaisesRegex(ValueError, "Play or Repeat"):
+                recorded_mode(dict(meta, mode=invalid))
+
     def test_long_fade_leaves_room_for_separate_field_replay(self):
         black = Image.new("RGB", (800, 600))
         for _ in range(87):

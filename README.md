@@ -208,7 +208,7 @@ Repeat allows one retry after a loss. The board must show the same depth and a r
 | `checkplay`, `checkwalk` | Perform a single live lobby interaction to diagnose clicking or walking. |
 | `capture lobby 2` | Save two local frames after the countdown. |
 | `record infinite Ant Kingdom` | Save selected frames and actions from a live attempt. |
-| `replay "path to recording.zip"` | Review a recording offline without sending game input. |
+| `replay "path to recording.zip"` | Review a recording offline with its original Play or Repeat setting. Playback never sends game input. |
 | `demo strategy manual` | Start a local simulation. Use `step`, `resume`, `pause`, and `stop`. |
 
 The default data directory is `%LOCALAPPDATA%\AA-CLI`. It contains configuration, team profiles, logs, captures, local knowledge, and match history. Launchers store diagnostic recordings in `reports\`. Drag an AA-Run ZIP onto **Replay-Run.cmd** or run it without an argument for the newest recording.

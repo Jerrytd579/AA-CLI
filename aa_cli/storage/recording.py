@@ -57,6 +57,9 @@ class Recording:
         separately.
         """
         self.run = run
+        # Capture the command at the start. A supervised test can switch
+        # Repeat to Play after one opening, before the archive is saved.
+        self.mode = run.mode
         self.folder = Path(folder)
         self.start = time.monotonic()
         self.early = []
@@ -148,6 +151,7 @@ class Recording:
             format=FORMAT,
             navigation_inputs=True,
             level=self.run.level,
+            mode=self.mode,
             options=asdict(self.run.start_options),
             plan=self.run.plan.commands() if hasattr(self.run, "plan") else [],
             placements_only=self.run.placements_only,

@@ -159,6 +159,24 @@ class Playback(RecordedActions):
         return self._send("lobby_click", point, name)
 
 
+def recorded_mode(meta):
+    """Recover the original Play or Repeat decision without running arbitrary commands.
+
+    Older Summer recordings sometimes begin on a previous match's results.
+    Play stops on that first capture. Only Repeat takes a second capture
+    in the replay phase before opening the next match. A gap or a results
+    screen later in the recording cannot establish the starting command.
+    """
+    if "mode" in meta:
+        if meta["mode"] not in ("play", "repeat"):
+            raise ValueError("Expected Play or Repeat in the recording.")
+        return meta["mode"]
+    opening = [(e.get("n"), e.get("op"), e.get("phase")) for e in meta["events"][:2]]
+    if meta["level"] == "Summer Hunt" and opening == [(1, "capture", "entry"), (2, "capture", "replay")]:
+        return "repeat"
+    return "play"
+
+
 def replay(path, settings, reader=None):
     """Run the usual match logic against saved evidence, reporting where the two runs diverge."""
     from aa_cli.gameplay.live import Run
@@ -189,11 +207,12 @@ def replay(path, settings, reader=None):
             # Validate their shared, immutable plan before loading the OCR model.
             plan = Plan.from_commands(meta.get("plan", []))
             options = RunOptions.from_recording(meta.get("options", {}))
+            mode = recorded_mode(meta)
             engine = reader if reader is not None else Reader()
             reports = [f"Original result | {result}"]
             for title, section in parts:
                 backend = Playback(archive, section)
-                run = Run(settings, meta["level"], threading.Event(), options=options)
+                run = Run(settings, meta["level"], threading.Event(), mode=mode, options=options)
                 run.plan = plan
                 run.placements_only = meta.get("placements_only") is True
                 # Replace both the delay and the time source. A five-second wait advances
