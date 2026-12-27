@@ -20,6 +20,7 @@ from .rooms import green, panel_heading, room_depth
 # Each row is identified by its vertical center in the reference picture.
 OFFER_ROWS = (227, 281, 335)
 BALANCE_BOX = (175, 415, 217, 434)
+SHOP_EXIT = ("leaveshop", normalized((557, 408)))
 
 
 def price_box(y):
@@ -130,12 +131,22 @@ def offer_visible(frame, y):
     return ((red > 210) & (g > 130) & (b < 90)).mean() >= 0.48
 
 
-def shop(frame, reader, skipped=(), note=None):
+def empty_shelf(frame):
+    """Distinguish a sold-out shop from a row whose price failed to read.
+
+    In the 800 × 600 menu the sold-out panel is dark except for the
+    scrollbar on its right. Even a single item adds a bright icon, text
+    and a coin button. Ignore a few stray pixels from the pointer.
+    """
+    shelf = np.asarray(frame.crop((381, 202, 598, 366)).convert("RGB"))
+    return (shelf.max(axis=2) > 135).mean() < 0.01
+
+
+def shop(frame, reader, skipped=(), note=None, *, title=None):
     """Rank readable affordable offers and propose the best remaining row or the exit."""
-    if (
-        read_key(reader, frame, (190, 175, 316, 216), 0.75) != "shop"
-        or panel_heading(frame, reader) != "dungeonrun"
-    ):
+    if title is None:
+        title = read_key(reader, frame, (190, 175, 316, 216), 0.75)
+    if title != "shop" or panel_heading(frame, reader) != "dungeonrun":
         return None
     depth = room_depth(frame, reader)
     balance = coin_amount(frame, reader, BALANCE_BOX)
@@ -177,7 +188,7 @@ def shop(frame, reader, skipped=(), note=None):
         rank, y = max(options)
         return f"shop{rank}", normalized((583, y))
     if green(frame, 495, 407):
-        return "leaveshop", normalized((557, 408))
+        return SHOP_EXIT
 
 
 def is_purchase(action):
@@ -233,7 +244,7 @@ class Purchase:
             skipped.add(max(set(OFFER_ROWS) - skipped))
 
 
-def check_exit(frame, reader, skipped, checks, note):
+def check_exit(frame, reader, skipped, checks, note, *, hover=False):
     """Return whether to leave and the number of ambiguous checks on this shop visit.
 
     An unreadable or affordable price is a reason to wait for another
@@ -246,7 +257,15 @@ def check_exit(frame, reader, skipped, checks, note):
         for y in OFFER_ROWS
         if y not in skipped and offer_visible(frame, y)
     ]
-    if prices and (balance is None or not all(prices) or min(prices) <= balance):
+    # A sliding panel can hide the prices and the balance together.
+    # Missing evidence is never a reason to abandon a shop on entry.
+    uncertain = balance is None or (not prices and not skipped and not empty_shelf(frame))
+    if uncertain or (prices and (not all(prices) or min(prices) <= balance)):
+        if hover:
+            # Returning False restarts the regular checks on a fresh
+            # frame. Only a confirmed sale can justify passing over an
+            # unrecognized offer after the three normal checks.
+            return not uncertain and bool(skipped) and checks >= 3, checks
         checks += 1
         if checks < 3:
             note("Shop | checking remaining offers after the animation")

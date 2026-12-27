@@ -55,12 +55,11 @@ def special(words):
     return None
 
 
-def shrine(frame, reader):
-    """Accept a well-supported chest benefit only when no recognized risky effect appears."""
-    if (
-        read_key(reader, frame, (170, 181, 344, 219), 0.65) != "shrine"
-        or panel_heading(frame, reader) != "dungeonrun"
-    ):
+def shrine(frame, reader, *, title=None):
+    """Choose an effect on a recognized shrine, after verifying the Dungeon heading."""
+    if title is None:
+        title = read_key(reader, frame, (170, 181, 344, 219), 0.65)
+    if title != "shrine" or panel_heading(frame, reader) != "dungeonrun":
         return None
     effects = [read_key(reader, frame, (416, y, 593, y + 16), 0.48) for y in (244, 255, 298, 309, 352, 364)]
     # An enemy regeneration curse can prevent clearing later rooms.
@@ -88,9 +87,11 @@ def chest_inventory(frame, reader):
     return None
 
 
-def chests(frame, reader):
+def chests(frame, reader, *, title=None):
     """Save at intermediate checkpoints and open rare then ordinary chests at the boss."""
-    if read_key(reader, frame, (155, 178, 355, 219), 0.68) != "openchests":
+    if title is None:
+        title = read_key(reader, frame, (155, 178, 355, 219), 0.68)
+    if title != "openchests":
         return None
     depth = room_depth(frame, reader)
     # Saving keeps earlier chests available for later reward improvements. An unknown depth
@@ -107,39 +108,58 @@ def chests(frame, reader):
         count = chest_count(frame, reader, y)
         if count is None:
             return None
-        if int(count.lstrip("x")):
-            return f"open-{kind}-{count}", normalized((583, y - 17))
+        number = int(count.lstrip("x"))
+        if number:
+            # The same badge can read as "7" and "x7" across a hover.
+            return f"open-{kind}-x{number}", normalized((583, y - 17))
     if green(frame, 482, 408):
         return "finishchests", normalized((553, 407))
 
 
 def chest_progress(previous, current):
-    """Require a decrease before another boss chest click."""
+    """Each Open ×1 press can account for exactly one missing chest."""
     if not previous or not previous.startswith("open-"):
         return True
+    _, kind, count = previous.split("-")
+    before = int(count.lstrip("x"))
     if current == "finishchests":
-        return True
+        return before == 1
     if not current.startswith("open-"):
         return False
-    _, kind, count = previous.split("-")
     _, new_kind, remaining = current.split("-")
     if kind != new_kind:
-        return kind == "rare" and new_kind == "treasure"
-    return int(remaining.lstrip("x")) < int(count.lstrip("x"))
+        return kind == "rare" and before == 1 and new_kind == "treasure"
+    return int(remaining.lstrip("x")) == before - 1
 
 
-def chest_action_ready(run, frame, action):
-    """Read both counters before opening a chest or finishing collection."""
-    counts = chest_inventory(frame, run.reader)
-    if counts is not None:
-        rare, normal = counts
-        run.room_selection = f"Chests | {rare} rare, {normal} regular"
-        if counts != getattr(run, "chest_counts", None):
-            run.note(run.room_selection)
-        run.chest_counts = counts
-    if action.startswith("open-"):
-        return counts is not None
-    if action == "finishchests":
-        return counts == (0, 0)
-    # Save is still appropriate when an animation covers the counts.
+def chest_action_ready(run, frame, action, previous=None):
+    """Retain the last verified inventory through unreadable or contradictory frames."""
+    if previous and not chest_progress(previous, action):
+        return False
+    # Reuse the counts already verified by chests() on this frame.
+    # A rare offer is the only final action that has not read both rows.
+    if action == "savechests":
+        counts = chest_inventory(frame, run.reader)
+        if counts is None:
+            return True
+    elif action == "finishchests":
+        counts = (0, 0)
+    else:
+        _, kind, count = action.split("-")
+        number = int(count.lstrip("x"))
+        if kind == "rare":
+            remaining = chest_count(frame, run.reader, 275)
+            if remaining is None:
+                return False
+            counts = number, int(remaining.lstrip("x"))
+        else:
+            counts = 0, number
+    rare, normal = counts
+    if previous and previous.startswith("open-rare-") and normal != run.chest_counts[1]:
+        # Opening a rare chest cannot consume any of the regular ones.
+        return False
+    run.room_selection = f"Chests | {rare} rare, {normal} regular"
+    if counts != getattr(run, "chest_counts", None):
+        run.note(run.room_selection)
+    run.chest_counts = counts
     return True

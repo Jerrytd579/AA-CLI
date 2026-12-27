@@ -17,10 +17,11 @@ from aa_cli.vision.results import reward_prompt
 from aa_cli.vision.signals import confirmed_lobby
 from aa_cli.vision.text import key
 
-from .rewards import chest_action_ready, chest_progress, chests, shrine, special
+from .rewards import chest_action_ready, chests, shrine, special
 from .rooms import (
     board,
     board_depth,
+    continue_aligned,
     green,
     is_room_card,
     panel_heading,
@@ -29,7 +30,7 @@ from .rooms import (
     room_depth,
     same_choice,
 )
-from .shop import Purchase, check_exit, is_purchase, shop
+from .shop import SHOP_EXIT, Purchase, check_exit, is_purchase, shop
 
 # These labels describe the same key request in different entry dialogs.
 KEY_ACTIONS = frozenset({"startdungeon", "usekey", "usedungeonkey"})
@@ -118,7 +119,7 @@ def dungeon_reward(frame, reader):
     # the 800 × 600 frame. The wave behind the animation is still readable.
     return reward_prompt(frame, reader) or any(
         read_letters(reader, frame, box, 0.60) == "clickanywheretocontinue"
-        for box in ((285, 511, 515, 544), (252, 569, 549, 600))
+        for box in ((285, 511, 515, 544), (252, 569, 549, 600), (302, 472, 500, 500))
     )
 
 
@@ -140,22 +141,24 @@ def next_button(frame, reader):
 
 def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER, *, on_board=None):
     """Recognize the current menu and return one action and point, or None to wait."""
-    entry = entry_menu(frame, reader)
-    if entry:
-        return entry
-    prize = chests(frame, reader)
-    if prize or read_key(reader, frame, (155, 178, 355, 219), 0.68) == "openchests":
-        return prize
-    offer = shrine(frame, reader)
-    if offer:
-        return offer
-    option = shop(frame, reader, skipped, note)
-    if option:
-        return option
     if on_board is None:
         on_board = board(frame, reader)
     if on_board:
         return room_choice(frame, reader, order)
+    entry = entry_menu(frame, reader)
+    if entry:
+        return entry
+    # These menus share a title position. A recognized but unreadable
+    # inventory must never fall through to a generic Continue button.
+    title = read_key(reader, frame, (155, 178, 355, 219), 0.65)
+    if title in ("openchests", "shop"):
+        if not continue_aligned(frame):
+            return None
+        if title == "openchests":
+            return chests(frame, reader, title=title)
+        return shop(frame, reader, skipped, note, title=title)
+    if title == "shrine":
+        return shrine(frame, reader, title=title)
     if read_key(reader, frame, (405, 98, 574, 141), 0.68) == "opendungeon":
         return "opendungeon", normalized((552, 134))
     if next_button(frame, reader):
@@ -315,15 +318,24 @@ def enter_room(run, after_battle):
             and run.dungeon_keys_used >= run.key_limit
         ):
             return "complete"
-        if choice and pending_chest and choice[0] != "opendungeon":
-            if not chest_progress(pending_chest, choice[0]):
-                if active_time(run) - entered_at > 12:
-                    raise ValueError("Boss chest count did not decrease. Withholding further clicks.")
-                run.wait(0.45)
+        if (
+            choice
+            and choice[0] != "opendungeon"
+            and (
+                pending_chest
+                or choice[0] in ("savechests", "finishchests")
+                or choice[0].startswith("open-")
+            )
+        ):
+            if not chest_action_ready(run, frame, choice[0], pending_chest):
+                if pending_chest and active_time(run) - entered_at > 12:
+                    raise ValueError("Boss chest count change unconfirmed. Withholding further clicks.")
+                run.wait(0.4)
                 continue
-            run.note(f"Dungeon chest verified | {pending_chest} -> {choice[0]}")
-            pending_chest = None
-        if choice and choice[0] == "leaveshop":
+            if pending_chest:
+                run.note(f"Dungeon chest verified | {pending_chest} -> {choice[0]}")
+                pending_chest = None
+        if choice == SHOP_EXIT:
             ready, shop_checks = check_exit(frame, run.reader, skipped, shop_checks, run.note)
             if not ready:
                 run.wait(0.5)
@@ -383,10 +395,6 @@ def enter_room(run, after_battle):
             if depth:
                 run.dungeon_depth = depth
                 key_pending = False
-        if action in ("savechests", "finishchests") or action.startswith("open-"):
-            if not chest_action_ready(run, frame, action):
-                run.wait(0.4)
-                continue
         use_key = action in KEY_ACTIONS
         if use_key and getattr(run, "dungeon_resume_only", False):
             raise ValueError("Existing Dungeon unavailable after reconnect. New key withheld.")
@@ -400,10 +408,18 @@ def enter_room(run, after_battle):
 
         def unchanged(f):
             """Recheck the chosen action and any relevant balance after the pointer moves."""
+            if action == "opendungeon" and dungeon_reward(f, run.reader):
+                return False
             if purchase and not purchase.unchanged(f, run.reader):
                 return False
             fresh = route(f, run.reader, after_battle, skipped, order=order)
-            return same_choice(f, run.reader, choice, fresh)
+            if not same_choice(f, run.reader, choice, fresh):
+                return False
+            if choice == SHOP_EXIT:
+                # A tooltip or animation can hide an affordable offer during
+                # the hover. Recheck the visible balance and prices too.
+                return check_exit(f, run.reader, skipped, shop_checks, run.note, hover=True)[0]
+            return True
 
         if is_room_card(action) and preview_room(run, choice, order):
             continue
@@ -432,7 +448,9 @@ def enter_room(run, after_battle):
                 run.note("Dungeon | both final chest counters verified empty")
             if action.startswith("open-"):
                 pending_chest = action
-            previous = choice
+            # A verified debit is a transition even if the next item
+            # moves into the same row and earns the same priority score.
+            previous = None if purchase else choice
             launched = action in {"enterroom", "startbattle", "nextroom"}
             entered_at = active_time(run)
             deadline = min(hard_stop, entered_at + 100)

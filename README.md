@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.47.0rc6** is a release candidate. It recognizes Dungeon menus over completed battles and resumes reward collection after a restart. See the [changelog](CHANGELOG.md).
+**0.47.0rc7** is a release candidate. It resumes Dungeon rewards after a restart, checks shop purchases and verifies each final chest opening. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -151,9 +151,11 @@ plan rooms shop rarechest chest
 repeat dungeon --keys 1
 ```
 
-Unlisted room types keep their relative order after your choices. `plan rooms reset` restores the defaults. Shop choices use readable item effects and available in-run currency. The worker tries to preserve chests until the final boss and checks chest counts during collection.
+Unlisted room types keep their relative order after your choices. `plan rooms reset` restores the defaults. Shop choices use readable item effects and available in-run currency. Each purchase requires a matching balance decrease. An unreadable shop with no confirmed purchases stays open for review.
 
-The default limit is one new key request. `--keys 0` prevents new key requests and is useful when resuming an existing run. The accepted range is 0–999. A key budget is separate from the number of rooms cleared.
+The macro saves chests at depths 5, 10 and 15. At depth 20 it opens rare chests first, then regular ones. Each press must account for one chest before another can be opened. Finish requires two empty counters.
+
+The default limit is one new key request. Use `repeat dungeon --keys 0` to resume an existing Dungeon without requesting a new key. The accepted range is 0–999. A key budget is separate from the number of rooms cleared.
 
 ## Diagnostics and privacy
 

@@ -34,10 +34,26 @@ class DungeonTests(TestCase):
 
         self.assertFalse(chest_progress("open-rare-x3", "open-rare-3"))
         self.assertFalse(chest_progress("open-rare-x3", "open-rare-x8"))
+        self.assertFalse(chest_progress("open-rare-x3", "open-rare-x1"))
+        self.assertFalse(chest_progress("open-rare-x2", "open-treasure-x7"))
+        self.assertFalse(chest_progress("open-treasure-x5", "finishchests"))
         self.assertTrue(chest_progress("open-rare-x3", "open-rare-x2"))
         self.assertTrue(chest_progress("open-rare-x1", "open-treasure-x7"))
         self.assertFalse(chest_progress("open-treasure-x2", "open-rare-x1"))
         self.assertTrue(chest_progress("open-treasure-x1", "finishchests"))
+
+    def test_unexpected_change_of_other_counter_preserves_inventory(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from aa_cli.modes.dungeon.rewards import chest_action_ready
+
+        run = SimpleNamespace(chest_counts=(1, 7), note=Mock())
+        for action in ("open-treasure-x6", "finishchests"):
+            self.assertFalse(chest_action_ready(run, None, action, "open-rare-x1"))
+            self.assertEqual(run.chest_counts, (1, 7))
+        self.assertTrue(chest_action_ready(run, None, "open-treasure-x7", "open-rare-x1"))
+        self.assertEqual(run.chest_counts, (0, 7))
 
     def test_unique_route(self):
         self.assertEqual([k for k, v in run_catalog().items() if v == "Dungeon"], ["dungeon"])

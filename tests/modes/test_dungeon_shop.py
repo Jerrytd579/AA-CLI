@@ -8,6 +8,7 @@ from aa_cli.config.fixed import normalized
 from aa_cli.modes.dungeon.rooms import same_choice
 from aa_cli.modes.dungeon.shop import Purchase, check_exit, is_purchase
 from aa_cli.vision.reading import Word
+from tests.support.screens import game
 
 
 class DungeonShop(unittest.TestCase):
@@ -91,3 +92,34 @@ class DungeonShop(unittest.TestCase):
             self.assertTrue(
                 same_choice(self.frame, self.run.reader, ("chest", (0.4, 0.5)), ("chest", (0.4, 0.5)))
             )
+
+    def test_empty_prices_and_balance_do_not_imply_sold_out(self):
+        with (
+            patch("aa_cli.modes.dungeon.shop.offer_visible", return_value=False),
+            patch("aa_cli.modes.dungeon.shop.coin_amount", return_value=None),
+        ):
+            self.assertFalse(check_exit(self.frame, self.run.reader, set(), 0, self.run.note)[0])
+            self.assertFalse(
+                check_exit(self.frame, self.run.reader, set(), 0, self.run.note, hover=True)[0]
+            )
+
+    def test_sold_out_shop_on_restart_requires_a_blank_shelf_even_at_hover(self):
+        frame = game()
+        frame.paste("#15121e", (380, 201, 600, 370))
+        with patch("aa_cli.modes.dungeon.shop.coin_amount", return_value=492):
+            for hover in (False, True):
+                self.assertTrue(check_exit(frame, self.run.reader, set(), 0, self.run.note, hover=hover)[0])
+            # The icon has arrived but the orange price has not settled.
+            frame.paste("white", (388, 205, 415, 243))
+            for hover in (False, True):
+                self.assertFalse(
+                    check_exit(frame, self.run.reader, set(), 0, self.run.note, hover=hover)[0]
+                )
+
+    def test_menu_alignment_before_reading_tiny_prices(self):
+        from aa_cli.modes.dungeon.rooms import continue_aligned
+
+        for top, ready in ((389, True), (390, True), (394, False), (399, False), (383, False)):
+            frame = game()
+            frame.paste("lime", (419, top, 571, top + 37))
+            self.assertEqual(continue_aligned(frame), ready)

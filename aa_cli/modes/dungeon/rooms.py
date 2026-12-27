@@ -35,6 +35,19 @@ def green(frame, x, y):
     return ((g > 140) & (r < 130) & (b < 105)).mean() > 0.35
 
 
+def continue_aligned(frame):
+    """Check the top edge of Continue before reading shop rows or chest counts.
+
+    In an 800 × 600 picture the green button starts at y=389. A moving
+    panel can still show a readable title while its small prices are ten
+    pixels below the expected row. Sample the blank area left of the text,
+    away from the cursor, allowing two pixels for window scaling.
+    """
+    red, g, b = np.asarray(frame.crop((427, 382, 452, 395)).convert("RGB")).transpose(2, 0, 1)
+    rows = np.flatnonzero(((g > 140) & (red < 130) & (b < 105)).mean(axis=1) > 0.7)
+    return bool(rows.size and abs(382 + rows[0] - 389) <= 2)
+
+
 ROOM_VALUES = {
     "rarechest": 200,
     "chest": 100,

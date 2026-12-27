@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.47.0rc7
+
+- Wait for Continue to line up before reading shop offers or chest counts. Recheck the shop before leaving, recognize a sold-out shelf on restart and let a verified sale expose another item with the same position and priority.
+- Treat 7 and x7 as the same chest count. Require one missing chest per Open ×1 press, preserving the regular count across rare openings. Ignore the moving panel that misread x0 as 80.
+- Handle the additional Gems reward caption over Open Dungeon. Check again after moving the cursor.
+
 ## 0.47.0rc6
 
 - Check the Dungeon Run panel before acting on the previous room’s wave counter. Require a second field view when attaching to a running battle, keeping the start vote and normal room entry immediate.
