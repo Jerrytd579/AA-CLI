@@ -56,6 +56,19 @@ def on_display(work, size, origin=None):
     return (max(x, min(origin[0], x + width - w)), max(y, min(origin[1], y + height - h)), w, h)
 
 
+def panel_widths(stage, gap, available=0):
+    """Return the host width and optional left column, in desktop pixels.
+
+    Reserve the measured player and the 358-pixel command pane first. When
+    the extra column cannot fit, its controls share the existing tab space.
+    """
+    width = stage + 358 + (3 if stage else 2) * gap
+    settings = 252
+    if stage and width + gap + settings <= available:
+        return width + gap + settings, settings
+    return width, 0
+
+
 def layout(available, required):
     """Try progressively smaller margins and headers while preserving space for the controls
     and player.
@@ -71,7 +84,7 @@ def layout(available, required):
         (0, 0, 0, 800, 626),
     ):
         sw, sh = max(sw, rw), max(sh, rh)
-        if sw + 358 + 3 * gap <= w and head + sh + gap + foot <= h:
+        if panel_widths(sw, gap)[0] <= w and head + sh + gap + foot <= h:
             return gap, head, foot, sw, sh
     return None
 

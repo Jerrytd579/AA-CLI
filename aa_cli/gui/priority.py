@@ -250,6 +250,5 @@ class PriorityEditor(tk.Frame):
         except (ValueError, OSError) as exc:
             (self.note if self.placing else self.explanation).config(text=str(exc), fg=RED)
             return False
-        self.load(plan, labels)
         self.save.config(text="✓  Saved")
         return True

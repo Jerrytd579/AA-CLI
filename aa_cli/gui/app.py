@@ -21,7 +21,7 @@ from prompt_toolkit.document import Document
 
 from aa_cli import __version__
 from aa_cli.config.commands import words
-from aa_cli.desktop.dock import GA_ROOT, Dock, Native, layout, on_display
+from aa_cli.desktop.dock import GA_ROOT, Dock, Native, layout, on_display, panel_widths
 from aa_cli.gameplay.squad import confirmed_copies
 from aa_cli.terminal import Menu
 
@@ -49,6 +49,7 @@ from .model import SLOTS, catalog, load_priorities, save_priorities
 from .priority import PriorityEditor
 from .profiles import Profiles
 from .run_form import RunForm
+from .settings_panel import SettingsPanel
 
 
 class LogFeed(logging.Handler):
@@ -250,6 +251,7 @@ class Companion:
         self.last_sync = 0
         self.drag_origin = None
         self.move_callback = None
+        self.refresh_callback = None
         self.constrain = True
         self.borderless = False
         self.native_border = (0, 0)
@@ -281,7 +283,7 @@ class Companion:
         foot = 0 if compact else 72
         sh = 636 if compact else 654
         sw = 808 if compact else 818
-        width = sw + 358 + 3 * gap if wide else 358 + 2 * gap
+        width, _ = panel_widths(sw if wide else 0, gap, work[2])
         height = head + sh + gap + foot
         x = max(0, (work[2] - width) // 2)
         y = max(0, (work[3] - height - 40) // 2)
@@ -306,9 +308,8 @@ class Companion:
         pane = tk.Frame(root, bg=PANEL)
         pane.place(x=width - gap - 358, y=head, width=358, height=sh)
         self.tabs = []
-        for i, name in enumerate(("Run", "Priority", "Console", "Profiles")):
+        for i, name in enumerate(("Run", "Priority", "Console", "Profiles", "Settings")):
             b = button(pane, name, lambda n=i: self.show(n), PANEL, MUTED, 15)
-            b.place(x=1 + i * 89, y=0, width=88, height=47)
             self.tabs.append(b)
         tk.Frame(pane, bg=EDGE).place(x=0, y=47, width=358, height=1)
         self.underline = tk.Frame(pane, bg=LILAC)
@@ -316,7 +317,10 @@ class Companion:
         self.priority = PriorityEditor(pane, self.save_plan)
         self.console = Console(pane, shell, self.execute)
         self.profiles = Profiles(pane, self)
-        self.pages = (self.form, self.priority, self.console, self.profiles)
+        # A child of the root can also be placed inside the command pane.
+        # Both layouts edit exactly the same controls and preferences.
+        self.settings = SettingsPanel(root, self.save_movement)
+        self.pages = (self.form, self.priority, self.console, self.profiles, self.settings)
         self.live = LivePanel(pane)
         self.action = button(pane, "▶    Start run", self.start, LILAC, BG, 16)
         self.action.place(x=20, y=sh - 63, width=194, height=45)
@@ -337,7 +341,7 @@ class Companion:
         self.large_attach = self.attach
         self.stage = stage if wide else None
         self.layout_key = None
-        self.arrange(gap, head, foot, sw if wide else 0, sh)
+        self.arrange(gap, head, foot, sw if wide else 0, sh, available=work[2])
         self.show(0)
         self.say(
             "Ready. F7 pauses. F8 stops."
@@ -406,9 +410,9 @@ class Companion:
         self.icon = ImageTk.PhotoImage(img, master=self.root)
         self.root.iconphoto(True, self.icon)
 
-    def arrange(self, gap, head, foot, sw, sh):
+    def arrange(self, gap, head, foot, sw, sh, *, available):
         """Position the game area, command pane and status controls for a measured layout."""
-        width = sw + 358 + (3 if sw else 2) * gap
+        width, side = panel_widths(sw, gap, available)
         height = head + sh + gap + foot
         self.expected_client = width, height
         self.root.geometry(f"{width}x{height}")
@@ -421,10 +425,19 @@ class Companion:
                 self.large_attach.place(x=width - gap - 102, y=head // 2 - 16, width=102, height=32)
         if self.stage:
             if sw:
-                self.stage.place(x=gap, y=head, width=sw, height=sh)
+                self.stage.place(x=width - 2 * gap - 358 - sw, y=head, width=sw, height=sh)
             else:
                 self.stage.place_forget()
         self.pane.place(x=width - gap - 358, y=head, width=358, height=sh)
+        self.settings.layout(side)
+        self.tab_count = len(self.pages) - bool(side)
+        if side:
+            self.settings.place(in_=self.root, x=gap, y=head, width=side, height=sh)
+            # When the current tab becomes a permanent column the Run page
+            # gets the freed space. Never commit a draft during a resize.
+            if self.tab >= self.tab_count:
+                self.tab = 0
+        self.place_pages()
         self.action.place_configure(y=max(580, sh - 63))
         self.stop_button.place_configure(y=sh - 63)
         old = self.status["text"]
@@ -492,7 +505,7 @@ class Companion:
         key = (work, available, params)
         if self.layout_key != key or client != self.expected_client:
             self.layout_key = key
-            self.arrange(*params)
+            self.arrange(*params, available=available[0])
             self.root.update_idletasks()
             # Tk may reinterpret a negative coordinate as an offset from
             # the primary monitor's right edge when changing the size.
@@ -535,24 +548,66 @@ class Companion:
         self.constrain = True
         self.last_sync = 0
 
-    def set_plan(self, plan, names):
-        """Update the shared session preferences, command preview and priority editor."""
+    def set_plan(self, plan, names, *, movement_only=False):
+        """Update every view of the same plan, retaining unsaved hotbar edits when needed."""
         self.shell.live.plan = plan
+        self.saved_names = names
         self.form.set_plan(plan)
-        self.priority.load(plan, names)
+        self.settings.load(plan)
+        if movement_only:
+            self.priority.previous = plan
+        else:
+            self.priority.load(plan, names)
 
-    def save_plan(self, plan, names):
+    def save_plan(self, plan, names, *, movement_only=False):
         """Store the active team choices while idle, independently of a named profile."""
         if self.shell.live.active:
             raise ValueError("Stop the run before changing your priorities.")
-        save_priorities(self.file, plan, names)
-        self.shell.live.plan = plan
-        self.form.set_plan(plan)
-        self.say("Priorities saved for this hotbar. " + plan.describe().splitlines()[0])
+        try:
+            save_priorities(self.file, plan, names)
+        except (OSError, ValueError):
+            # A console command has already updated the shell. On write
+            # failure, keep it in step with the last successful GUI save.
+            self.shell.live.plan = self.settings.plan
+            raise
+        self.set_plan(plan, names, movement_only=movement_only)
+        if movement_only:
+            self.say("Movement saved for the next run.")
+        else:
+            self.say("Priorities saved for this hotbar. " + plan.describe().splitlines()[0])
+
+    def save_movement(self, plan):
+        """Persist the last applied labels, even if a different name is being typed."""
+        try:
+            self.save_plan(plan, self.saved_names, movement_only=True)
+        except (OSError, ValueError) as exc:
+            self.settings.load(self.shell.live.plan)
+            self.error(f"Movement was not saved. {exc}")
+
+    def place_pages(self):
+        """Fit four or five tabs without disturbing a live overlay or unsaved input."""
+        for i, (control, page) in enumerate(zip(self.tabs, self.pages)):
+            if i >= self.tab_count:
+                control.place_forget()
+                continue
+            left = 1 + 356 * i // self.tab_count
+            width = 356 * (i + 1) // self.tab_count - left
+            control.place(x=left, y=0, width=width, height=47)
+            control.configure(
+                fg=LILAC if i == self.tab else MUTED, font=font(15 if self.tab_count == 4 else 13, True)
+            )
+            if i == self.tab:
+                self.underline.place(x=left, y=46, width=width, height=3)
+                page.place(in_=self.pane, x=20, y=58, width=318, height=500)
+            else:
+                page.place_forget()
+        if not self.was_live:
+            action = {0: "▶    Start run", 2: "Run command"}.get(self.tab, "Back to run")
+            self.action.config(text=action)
 
     def show(self, index):
         """Switch tabs after handling pending edits and active-worker restrictions."""
-        if self.shell.live.active or self.busy:
+        if self.shell.live.active or self.busy or not 0 <= index < self.tab_count:
             return
         if self.tab == 1 and index != 1 and not self.priority.apply():
             return
@@ -561,12 +616,7 @@ class Companion:
         if index == 3:
             self.profiles.refresh()
         self.tab = index
-        for i, (b, page) in enumerate(zip(self.tabs, self.pages)):
-            b.configure(fg=LILAC if i == index else MUTED)
-            page.place_forget()
-        self.underline.place(x=1 + 89 * index, y=46, width=88, height=3)
-        self.pages[index].place(x=20, y=58, width=318, height=500)
-        self.action.config(text=("▶    Start run", "Back to run", "Run command", "Back to run")[index])
+        self.place_pages()
         if index == 2:
             self.console.prompt.focus_set()
         else:
@@ -601,7 +651,7 @@ class Companion:
 
     def start(self):
         """Submit the active form or console line and arm a requested repeat time limit."""
-        if self.tab in (1, 3):
+        if self.tab in (1, 3, 4):
             self.show(0)
         elif self.tab == 2:
             self.console.submit()
@@ -652,9 +702,7 @@ class Companion:
                 # Even a connection failure can finish before the next UI tick.
                 self.begin_live()
             if cmd == "plan" and len(args) > 1:
-                labels = [self.priority.labels[s].get() for s in SLOTS]
-                self.set_plan(self.shell.live.plan, labels)
-                self.save_plan(self.shell.live.plan, labels)
+                self.save_plan(self.shell.live.plan, self.saved_names)
             if cmd == "levels":
                 self.form.catalog = catalog(self.shell.levels)
                 self.form.change_mode()
@@ -756,10 +804,12 @@ class Companion:
         except Exception as exc:
             logging.exception("GUI update failed")
             self.error(str(exc))
-        self.root.after(120, self.tick)
+        if not self.closing:
+            self.refresh_callback = self.root.after(120, self.tick)
 
     def begin_live(self):
         """Reuse Start for Pause and Resume so Stop stays visible on compact displays."""
+        self.settings.lock(True)
         self.live.place(x=0, y=0, width=358, height=552)
         self.live.lift()
         self.action.config(text="Pause   F7", command=self.pause, state="normal")
@@ -792,6 +842,8 @@ class Companion:
             self.begin_live()
         elif self.was_live and not active:
             self.live.place_forget()
+            self.settings.lock(False)
+            self.was_live = False
             self.action.config(state="normal", command=self.start)
             self.show(self.tab)
             self.console.write(live.status())
@@ -835,9 +887,12 @@ class Companion:
             ):
                 return
         self.closing = True
-        if self.move_callback is not None:
-            self.root.after_cancel(self.move_callback)
-            self.move_callback = None
+        # Tk keeps scheduled calls after the widgets they refer to have
+        # gone away. A second GUI in this process must start with a clean queue.
+        for callback in (self.move_callback, self.refresh_callback):
+            if callback is not None:
+                self.root.after_cancel(callback)
+        self.move_callback = self.refresh_callback = None
         self.shell.stop()
         self.finish()
 

@@ -10,7 +10,7 @@ from aa_cli.cli import Shell
 from aa_cli.config.commands import RunOptions, words
 from aa_cli.config.levels import Levels
 from aa_cli.config.plan import Plan
-from aa_cli.desktop.dock import fit_rect
+from aa_cli.desktop.dock import fit_rect, panel_widths
 from aa_cli.gameplay.commander import CommanderChain
 from aa_cli.gameplay.direct import manage
 from aa_cli.gameplay.squad import Tower, Unit
@@ -81,6 +81,15 @@ class GuiModelTest(unittest.TestCase):
         for route, party, expected in cases:
             self.assertEqual(command(route, "Repeat", party, "50", "3", True), expected)
         self.assertEqual(command("infinite Walled City"), "infinite Walled City")
+
+    def test_settings_column_only_uses_space_left_after_the_player_fits(self):
+        # Include a larger minimum imposed by the player on a scaled display.
+        for stage, gap in ((818, 16), (808, 8), (800, 0), (960, 16)):
+            width, side = panel_widths(stage, gap, 2560)
+            self.assertGreater(side, 0)
+            self.assertEqual(panel_widths(stage, gap, width), (width, side))
+            self.assertEqual(panel_widths(stage, gap, width - 1), (stage + 358 + 3 * gap, 0))
+        self.assertEqual(panel_widths(0, 8, 2560), (374, 0))
 
     def test_edit_roundtrip(self):
         original = Plan()

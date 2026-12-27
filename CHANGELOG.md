@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.48.0rc2
+
+- Show Settings on the left when the display has room. On smaller displays, use the same controls in a fifth tab without shrinking the player.
+- Drag the target slider or adjust it by one point, switch Teleport to Spawn, walking and Click to Move independently, or reset just movement. The controls save between runs and follow team profiles.
+- Preserve unsaved hotbar edits during a movement change, restore the previous plan if a save fails, and cancel outstanding GUI refreshes on close.
+
 ## 0.48.0rc1
 
 - Set `plan lane 0` through `plan lane 100` to walk toward a percentage of the traced path from the heart. Existing plans still target 50%. Keep the same destination after turns, jumps, detours and fresh camera readings.

@@ -145,7 +145,6 @@ class Profiles(tk.Frame):
             plan = self.app.shell.live.plan.edit([self.section, *order])
             labels = self.labels()
             self.app.save_plan(plan, labels)
-            self.app.set_plan(plan, labels)
             self.draw()
             self.feedback("Active order updated. Save as to update a named profile.", MINT)
         except (ValueError, OSError) as exc:
@@ -156,7 +155,6 @@ class Profiles(tk.Frame):
         try:
             plan, names = profiles(self.path)[self.name.get().strip()]
             self.app.save_plan(plan, names)
-            self.app.set_plan(plan, names)
             self.draw()
             self.feedback("Loaded team priorities. Stage and key limit unchanged.", MINT)
         except KeyError:

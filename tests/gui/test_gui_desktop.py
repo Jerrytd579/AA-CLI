@@ -60,6 +60,12 @@ class DesktopTest(unittest.TestCase):
         app.show(1)
         editor = app.priority
         editor.labels[1].set("Elyssia")
+        # Changing the movement target on a wide screen must not silently
+        # save or discard an unfinished hotbar edit.
+        app.settings.set_goal(66)
+        self.assertTrue(editor.dirty)
+        self.assertEqual(load_priorities(app.file)[1][0], "")
+        self.assertEqual(editor.labels[1].get(), "Elyssia")
         pump(0.1)
         grip = editor.items[3].winfo_children()[0]
         grip.event_generate("<ButtonPress-1>", x=8, y=14)
@@ -73,6 +79,7 @@ class DesktopTest(unittest.TestCase):
         app.show(0)
         plan, labels = load_priorities(app.file)
         self.assertEqual(plan, shell.live.plan)
+        self.assertEqual(plan.lane_percent, 66)
         self.assertTrue(plan.focus)
         self.assertEqual(plan.upgrades[0], 4)
         self.assertEqual(dict(plan.placement)[2], 2)
@@ -109,10 +116,16 @@ class DesktopTest(unittest.TestCase):
         app.profiles.save()
         app.profiles.move(0, 1)
         self.assertEqual(shell.live.plan, plan)
+        app.settings.reset.invoke()
+        self.assertEqual(shell.live.plan.lane_percent, 50)
+        self.assertEqual(shell.live.plan.placement, plan.placement)
         app.profiles.load()
+        self.assertEqual(app.settings.percent["text"], "66%")
         self.assertEqual(shell.live.plan, plan.edit(["rooms", "shop"]))
         self.assertEqual(load_priorities(app.file), (shell.live.plan, labels))
         app.show(2)
+        app.execute("plan lane 35")
+        self.assertEqual(app.settings.percent["text"], "35%")
         app.execute("plan upgrade --focus 1 2")
         self.assertEqual(shell.live.plan.upgrades, (1, 2))
         app.execute("demo manual")
@@ -175,7 +188,26 @@ class DesktopTest(unittest.TestCase):
                 self.assertLessEqual(left + w, app.stage.winfo_width())
                 self.assertLessEqual(top + ht, app.stage.winfo_height())
                 self.assertEqual(api.rects(h)[2], (800, 600))
+                self.assertLessEqual(api.rects(app.dock.host)[0][2], width)
                 self.assertLessEqual(api.rects(app.dock.host)[0][3], height)
+                if width < 1500:
+                    self.assertEqual(app.tab_count, 5)
+                    app.tabs[-1].invoke()
+                    pump(0.05)
+                    self.assertEqual(app.tab, 4)
+                    self.assertGreater(app.settings.winfo_rootx(), app.stage.winfo_rootx())
+                    self.assertLessEqual(
+                        app.settings.winfo_y() + app.settings.winfo_height(),
+                        app.action.winfo_rooty() - root.winfo_rooty(),
+                    )
+                else:
+                    self.assertEqual(app.tab_count, 4)
+                    self.assertEqual(app.tab, 0)
+                    self.assertLessEqual(
+                        app.settings.winfo_rootx() + app.settings.winfo_width(), app.stage.winfo_rootx()
+                    )
+                self.assertTrue(app.settings.winfo_ismapped())
+                self.assertEqual(app.settings.percent["text"], "35%")
         with patch.object(api, "work", return_value=((*original[:2], 1920, 1032), monitor)):
             window.minsize(960, 600)
             pump(0.6)
@@ -237,6 +269,9 @@ class DesktopTest(unittest.TestCase):
             app.start()
             pump()
             self.assertTrue(shell.live.active)
+            self.assertTrue(app.settings.locked)
+            app.settings.steps[0].invoke()
+            self.assertEqual(shell.live.session.plan.lane_percent, 35)
             activate.assert_called_once_with(h)
             self.assertIs(shell.live.session.dock_link, app.dock.link)
             initial_target = app.dock.link.target
@@ -269,6 +304,8 @@ class DesktopTest(unittest.TestCase):
             app.stop_button.invoke()
             pump()
             self.assertFalse(shell.live.active)
+            self.assertFalse(app.settings.locked)
+            self.assertIn("Start run", app.action["text"])
             self.assertFalse(app.live.winfo_ismapped())
         app.toggle_dock()
         pump()
@@ -278,3 +315,60 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(api.rects(h)[2], (800, 600))
         app.dock.detach()
         self.assertEqual(api.rects(h), before)
+
+    def test_compact_settings_drag_save_failure_and_reopen(self):
+        """All edits use the temporary data directory, including the second startup."""
+        import tkinter as tk
+
+        from aa_cli.cli import Shell
+        from aa_cli.config.settings import Settings
+        from aa_cli.gui.app import Companion
+        from aa_cli.gui.model import load_priorities
+
+        with TemporaryDirectory() as path:
+            for reopening in (False, True):
+                root = tk.Tk()
+                shell = Shell(Settings.load(Path(path)))
+                app = Companion(root, shell, None)
+                try:
+                    app.tabs[-1].invoke()
+                    root.update()
+                    panel = app.settings
+                    slider = panel.slider
+                    self.assertTrue(slider.winfo_ismapped())
+                    if reopening:
+                        self.assertEqual(panel.percent["text"], "76%")
+                        self.assertFalse(shell.live.plan.click_to_move)
+                        self.assertFalse(shell.live.plan.teleport_spawn)
+                        app.action.invoke()
+                        self.assertEqual(app.tab, 0)
+                        self.assertFalse(shell.live.active)
+                        continue
+
+                    x = 10 + round((slider.winfo_width() - 20) * 0.75)
+                    slider.event_generate("<ButtonPress-1>", x=50, y=13)
+                    slider.event_generate("<B1-Motion>", x=x, y=13)
+                    self.assertEqual(panel.percent["text"], "75%")
+                    self.assertEqual(shell.live.plan.lane_percent, 50)
+                    slider.event_generate("<ButtonRelease-1>", x=x, y=13)
+                    self.assertEqual(load_priorities(app.file)[0].lane_percent, 75)
+                    panel.steps[1].invoke()
+                    self.assertEqual(panel.percent["text"], "76%")
+                    panel.switches["walk-to-lane"].invoke()
+                    self.assertFalse(slider.enabled)
+                    panel.steps[0].invoke()
+                    self.assertEqual(panel.percent["text"], "76%")
+                    self.assertEqual(panel.switches["click-to-move"]["state"], "disabled")
+                    panel.switches["walk-to-lane"].invoke()
+                    panel.switches["click-to-move"].invoke()
+                    panel.switches["teleport-spawn"].invoke()
+                    with patch("aa_cli.gui.app.save_priorities", side_effect=OSError("disk full")):
+                        panel.steps[0].invoke()
+                        self.assertEqual(panel.percent["text"], "76%")
+                        self.assertIn("disk full", app.status["text"])
+                        app.execute("plan lane 25")
+                        self.assertEqual(shell.live.plan.lane_percent, 76)
+                    self.assertEqual(load_priorities(app.file)[0], shell.live.plan)
+                finally:
+                    app.close()
+                    shell.close()

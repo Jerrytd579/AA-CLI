@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.48.0rc1** is a release candidate. It adds a configurable track position and independent movement switches to run plans. See the [changelog](CHANGELOG.md).
+**0.48.0rc2** is a release candidate. It adds movement controls to a left column or a compact Settings tab, with a precise track target for each team. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -87,7 +87,7 @@ The catalog lists recognized routes. Unlocks, team strength, map layout, menu ch
 
 ## Team priorities
 
-Use **Priority** to enable slots, change placement order, cap copies, or reorder upgrades. Use **Profiles** to save and load named plans. A profile describes slot preferences. Equip the corresponding team in Roblox before starting. The GUI remembers the active plan locally. Terminal plans apply to the current session.
+Use **Priority** to enable slots, change placement order, cap copies, or reorder upgrades. Use **Profiles** to save and load named plans. A profile stores slot preferences, movement, Dungeon rooms and Summer card order. Equip the corresponding team in Roblox before starting. The GUI remembers the active plan locally. Terminal plans apply to the current session.
 
 ```text
 plan place 2:1 1 4 5
@@ -103,7 +103,11 @@ By default, AA-CLI tries to fill all detected slots before upgrading. With **Max
 
 ### Opening position
 
+Open **Settings** on the left of the player. On a narrow display it appears as a tab beside **Profiles**. Drag the slider or use **−** and **+** to adjust by one point. The arrow keys also work when the slider has focus.
+
 Use a whole number from **0% at the heart** to **100% at the enemy entrance**. The default is **50%**. A lower percentage keeps the character closer to the base. The percentage follows the length of the green track around bends.
+
+Changes save automatically for the next run. **Reset movement** restores the track target and the three switches while keeping unit, room and card choices. Save the team again under **Profiles** to update a named copy. Stop an active run before editing movement.
 
 | Command | Effect |
 | --- | --- |
