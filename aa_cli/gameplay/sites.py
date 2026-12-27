@@ -127,6 +127,26 @@ def prefer_spacing(run, slot, candidates):
     return candidates
 
 
+def preview_sites(run, slot, candidates):
+    """Filter clear gaps around the red circles using the same map and team rules.
+
+    The preview includes other players' circles. Keep support copies in
+    mutual range and prefer a gap that still leaves room for the rest of
+    the group. Damage units should stay near the lane. Farms can use free
+    ground farther away when the team already occupies that strip.
+    """
+    unit = run.units[slot]
+    if run.rotation_slot(slot):
+        candidates, group = group_sites(run, slot, unit, candidates)
+        if candidates and group:
+            candidates = prefer_spacing(run, slot, candidates)
+            first = closest_group(candidates, group)
+            return [first, *(p for p in candidates if p != first)]
+    elif run.coverage and slot not in currency_slots(run.units):
+        candidates = run.coverage.near_lane(candidates)
+    return candidates
+
+
 def closest_group(candidates, allies):
     """Minimize the distance to the farthest ally, then the total distance to all allies."""
 

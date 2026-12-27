@@ -17,6 +17,22 @@ def minimap_view(name):
 
 
 class LaneWalkTests(TestCase):
+    def test_mountain_temple_walk_uses_the_same_track_before_and_after(self):
+        from aa_cli.vision.minimap import approach, opening_approach
+
+        with (
+            gameplay_image(REPORTS / "route49-temple-start.png") as start,
+            gameplay_image(REPORTS / "route49-temple-finish.png") as finish,
+        ):
+            origin = opening_approach([start, start])
+            arrival = approach(finish, reference=origin)
+            self.assertAlmostEqual(origin.progress, 0.175, delta=0.01)
+            self.assertGreater(origin.distance, 20)
+            self.assertAlmostEqual(arrival.progress, 0.485, delta=0.01)
+            self.assertLess(arrival.distance, 4)
+            self.assertTrue(arrival.centered)
+            self.assertTrue(approach(finish).centered)
+
     def test_magic_town_marker_and_heart_overlap(self):
         from aa_cli.vision.minimap import opening_approach
 

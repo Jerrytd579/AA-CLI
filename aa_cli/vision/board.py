@@ -470,7 +470,11 @@ class LaneCoverage:
 
     def confirm(self, site):
         """Mark the estimated lane cells covered by a confirmed tower."""
-        self.covered.update(self.reach.get(site, ()))
+        # A preview can add a spot next to an occupied circle between
+        # terrain scans. Count its coverage just like any original site.
+        if site not in self.reach:
+            self.extend([site])
+        self.covered.update(self.reach[site])
 
     def near_lane(self, candidates):
         """Keep sites near reliable lane cells, broadening the search when none are left."""

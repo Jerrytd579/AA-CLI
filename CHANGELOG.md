@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.50.0
+
+- Skip redundant screen reads after a clean placement response. Keep the independent hover and fraction checks before another map click. Attribute late terrain and low-funds messages only to a recent press on the same slot and site.
+- Use visible gaps near a confirmed copy sooner, check support range and reserve room for remaining copies. Count new sites in lane coverage and remove verified positions from the list of misses.
+- Verify the Find Match label beside Replay on the three-button Summer victory row as well as the four-button row. One-shot runs still stop at results.
+- Use the measured arrow position for minimap walks. Reserve the brightness comparison for fallback walks where no marker was available. The live Mountain Temple test ended at 48.5% and 3.9 minimap pixels from the lane before voting.
+
 ## 0.49.0
 
 - Read the player arrow at more than one size and distinguish it from the exposed edge of the heart. Borrow the road from a matching pre-teleport view while requiring two fresh marker readings.

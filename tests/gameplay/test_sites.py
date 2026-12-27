@@ -6,12 +6,26 @@ from threading import Event
 from aa_cli.config.fixed import normalized
 from aa_cli.gameplay.commander import CommanderChain, WindsongChain, fits_cluster
 from aa_cli.gameplay.live import Run
-from aa_cli.gameplay.sites import closest_group, extend_around, near_towers, spaced_points
+from aa_cli.gameplay.sites import closest_group, extend_around, near_towers, preview_sites, spaced_points
 from aa_cli.gameplay.squad import Tower, Unit
 from aa_cli.vision.board import LaneCoverage
 
 
 class SiteSelection(unittest.TestCase):
+    def test_ring_candidates_follow_lane_and_leave_room_for_the_buff_group(self):
+        run = Run(None, "Summer Hunt", Event())
+        run.visual_mode = True
+        run.units = {1: Unit("Zombie"), 2: Unit("Windsong"), 3: Unit("C.E.O.")}
+        anchor, near, distant = [normalized((x, 345)) for x in (400, 435, 550)]
+        run.sites = [anchor, near, distant]
+        run.record_tower(2, anchor)
+        run.coverage = LaneCoverage({(52, y) for y in range(20, 60)}, (104, 78), [])
+        self.assertEqual(preview_sites(run, 1, [distant, near]), [near])
+        self.assertEqual(preview_sites(run, 3, [distant, near]), [distant, near])
+        other = [normalized((x, 345)) for x in (470, 504)]
+        self.assertEqual(preview_sites(run, 2, [distant, *other, near])[0], near)
+        self.assertEqual(preview_sites(run, 2, [distant]), [])
+
     def test_exact_distances_survive_the_trip_to_relative_coordinates(self):
         # These particular positions pick up a fraction of a pixel of
         # floating-point noise when converted to fractions and back.

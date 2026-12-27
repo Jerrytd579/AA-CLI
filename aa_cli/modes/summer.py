@@ -412,12 +412,18 @@ def replay_point(frame, reader):
     return None
 
 
-def find_point(frame, reader):
-    """Identify the public return control on the four-button Summer result row."""
-    if replay_point(frame, reader) != (312, 120):
-        return None
-    if read_key(reader, frame, (413, 100, 564, 141), 0.55) == "findmatch":
-        return (488, 120)
+def find_point(frame, reader, *, replay=None):
+    """Find Match is one button to the right of Replay on both result rows.
+
+    Victory can omit Save for Later and center the remaining three buttons.
+    Read the actual label, since other modes also show a centered Replay.
+    The caller may reuse a Replay reading from this very frame only.
+    """
+    replay = replay or replay_point(frame, reader)
+    if replay:
+        x, y = replay[0] + 176, replay[1]
+        if read_key(reader, frame, (x - 75, 100, x + 76, 141), 0.55) == "findmatch":
+            return (x, y)
     return None
 
 

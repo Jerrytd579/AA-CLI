@@ -704,11 +704,14 @@ class PositioningMixin:
             destination = "track interior" if distance <= 65 else "nearest edge"
             self.note(f"Lane | walking toward {destination} {point}")
             current = self.walk_to_road(start, point, distance)
-        self.note(
-            "Lane | "
-            + ("view changed" if moved(scene(start), current) else "movement unconfirmed")
-            + ". Rescanning"
-        )
+            # Only a field-only walk needs this coarse brightness check.
+            # Two different stretches of a dark road can look alike even
+            # after the live minimap has confirmed the entire walk.
+            self.note(
+                "Lane | "
+                + ("view changed" if moved(scene(start), current) else "movement unconfirmed")
+                + ". Rescanning"
+            )
         self.route_samples = []
         self.early_route = None
         self.frame = current

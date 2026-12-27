@@ -7,7 +7,7 @@ from PIL import Image
 from aa_cli.config.plan import Plan
 from aa_cli.modes.summer import offers, pick, prompt, settled
 from aa_cli.vision.reading import Reader
-from tests.support.files import FIXTURES, gameplay_image
+from tests.support.files import FIXTURES, REPORTS, gameplay_image
 
 
 class SummerCards(unittest.TestCase):
@@ -88,6 +88,16 @@ class SummerCards(unittest.TestCase):
         rows = offers(self.ballot("tiers"), self.reader)
         self.assertEqual([row[1] for row in rows], [30, 70, 30])
         self.assertEqual(pick(rows)[:3], ("health", 30, 222))
+
+    def test_live_three_button_victory(self):
+        from aa_cli.modes.summer import find_point, replay_point
+
+        with gameplay_image(REPORTS / "route49-victory.png") as window:
+            frame = window.crop((1, 31, 801, 631)).convert("RGB")
+        self.assertEqual(replay_point(frame, self.reader), (400, 120))
+        self.assertEqual(find_point(frame, self.reader), (576, 120))
+        frame.paste("black", (490, 96, 665, 144))
+        self.assertIsNone(find_point(frame, self.reader))
 
     def test_four_button_results(self):
         from aa_cli.modes.summer import find_point, replay_point

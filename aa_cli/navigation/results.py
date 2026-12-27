@@ -210,7 +210,7 @@ def replay_match(run):
                     popups += solve_popup(run, run.frame)
                     continue
                 if not clicks and point:
-                    target = find_point(run.frame, run.reader)
+                    target = find_point(run.frame, run.reader, replay=point)
                     if target and run.desktop.confirmed_click(
                         normalized(target), lambda f: find_point(f, run.reader) == target
                     ):

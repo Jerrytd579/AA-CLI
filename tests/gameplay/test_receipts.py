@@ -383,6 +383,7 @@ class FieldChecks(unittest.TestCase):
         r.reconcile_click(1, (1, 2))
         r.reconcile_click(1, (1, 2))
         self.assertEqual(r.placed[1], 1)
+        self.assertNotIn(SITE, r.unverified[1])
         self.assertEqual(r.next_site(1, {SITE}), NEAR)
 
     def test_early_equal_fraction_and_stale_funds_leave_receipt_open(self):
@@ -406,6 +407,42 @@ class FieldChecks(unittest.TestCase):
         self.assertEqual(r.next_site(4), FAR)
         self.assertEqual(r.next_site(4, {FAR}), NEAR)
         self.assertEqual(r.used, {SITE})
+
+    def test_clean_counter_attempt_reads_once_then_services_a_late_cash_notice(self):
+        r = run()
+        r._remember_press(2, NEAR, (1, 4))
+        plain = Hud(None, r.initial, "", False)
+        r.observe = MagicMock(return_value=plain)
+        r.confirm_attempt(2, r.initial[1], NEAR, r.frame, plain)
+        r.observe.assert_called_once_with()
+        self.assertIn(NEAR, r.unverified[2])
+        self.assertFalse(r.used)
+        self.assertTrue(r._await_feedback(Hud(None, r.initial, "funds", False), 2))
+        self.assertNotIn(NEAR, r.unverified[2])
+        self.assertEqual(r.unresolved_click, (2, NEAR, (1, 4)))
+        r.reconcile_click(2, (1, 4))
+        self.assertFalse(r.crowded_sites)
+        self.assertFalse(r.used)
+
+    def test_late_terrain_response_belongs_only_to_the_last_delivered_press(self):
+        r = run()
+        terrain = Hud(None, r.initial, "terrain", False)
+        r._remember_press(2, NEAR, (1, 4))
+        self.assertTrue(r._await_feedback(terrain, 1))
+        self.assertFalse(r.rejected[1])
+        self.assertFalse(r.rejected[2])
+        self.assertTrue(r._await_feedback(terrain, 2))
+        self.assertEqual(r.rejected[2], {NEAR})
+        self.assertIsNone(r.pending_attempt)
+        self.assertFalse(r.used)
+
+    def test_preview_added_tower_contributes_to_the_next_coverage_choice(self):
+        lane = {(x, 37) for x in range(30, 79)}
+        coverage = LaneCoverage(lane, (104, 78), [FAR])
+        coverage.confirm(SITE)
+        self.assertTrue(coverage.covered)
+        self.assertEqual(coverage.covered, coverage.reach[SITE])
+        self.assertEqual(coverage.best([SITE, FAR]), FAR)
 
     def test_panel_alone_is_not_a_tower(self):
         r = run()

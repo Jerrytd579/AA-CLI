@@ -151,7 +151,8 @@ class PlacementMixin:
         if slot in self.remaining_slots():
             # A two-turn search must not keep resetting the failure
             # count, or the wider terrain search can never be reached.
-            delay = 0 if continuous else 3 if self.placed[slot] > count else 12
+            waiting = self.funds_watch and self.funds_watch[0] == slot
+            delay = 0 if continuous else 3 if self.placed[slot] > count or waiting else 12
             self.postpone_placement(slot, delay, keep_search=True)
         if continuous and slot in self.placement_retries:
             self.wait(0.10)
@@ -244,7 +245,10 @@ class PlacementMixin:
             )
             if self.visual_mode:
                 self.last_detail = self.clock()
-                self.wait(0.45)
+                # A verified fraction vanishes with the preview. Only a
+                # floating limit message can linger over the next card.
+                if counter_limit is None:
+                    self.wait(0.45)
         elif feedback == "terrain":
             self.rejected[slot].add(site)
             restriction = terrain_restriction(self.words)
@@ -253,6 +257,12 @@ class PlacementMixin:
             self.note(f"Slot {slot} needs another site")
         elif feedback == "funds":
             # Waiting for cash says nothing about the selected terrain.
+            if self.unresolved_click and self.unresolved_click[:2] == (slot, site):
+                # A late toast may arrive after Q. Keep the receipt in case
+                # the server accepted the click, but release that patch of
+                # ground so an unchanged fraction cannot label it crowded.
+                if site in self.unverified[slot]:
+                    self.unverified[slot].remove(site)
             self.placement_stalls[slot] = max(0, self.placement_stalls[slot] - 1)
             self.funds_until = self.clock() + 2.4
             if self.visual_mode and getattr(self.frame, "size", None) == SIZE:
@@ -270,6 +280,9 @@ class PlacementMixin:
         count = selection_count(frame, self.reader, slot)
         if not count:
             return False
+        # Keep full readings too. Even a fraction that cannot yet prove a
+        # limit must prevent a world click until the next selection.
+        self.preview_count = (slot, count)
         if count[0] == count[1] and (not red or red_counter(before, slot)):
             # Red artwork can fill the unselected card. Require a new
             # fraction, then verify it again on the fresh capture below.
@@ -308,8 +321,6 @@ class PlacementMixin:
             )
             return True
         if count[0] != count[1]:
-            if self.preview_base is not None:
-                self.preview_count = (slot, count)
             # An early capture may still display the previous count. It
             # cannot discard the only outstanding location while the ghost
             # animates. Consume unchanged readings only at the next click.
@@ -493,7 +504,10 @@ class PlacementMixin:
                     and isinstance(early, Image.Image)
                     and (
                         farm
-                        or (self.placement_stalls[slot] >= 4 and self.level != "Heaven's Stadium Climb")
+                        or (
+                            self.level != "Heaven's Stadium Climb"
+                            and self.placement_stalls[slot] >= (2 if self.placed[slot] else 4)
+                        )
                     )
                 ):
                     from aa_cli.vision.preview import neighboring_sites
@@ -506,14 +520,8 @@ class PlacementMixin:
                         excluded | self.rejected[slot] | self.crowded_sites,
                         site,
                     )
-                    if clustered:
-                        # Red circles also expose free ground next to
-                        # teammates. Never spend a fourth buff unit outside
-                        # the range of any of its earlier copies.
-                        neighbors, _ = sites.group_sites(self, slot, self.units[slot], neighbors)
+                    neighbors = sites.preview_sites(self, slot, neighbors)
                     if neighbors:
-                        if self.coverage and not farm and not clustered:
-                            neighbors = self.coverage.near_lane(neighbors)
                         candidates.update(neighbors)
                         candidates.difference_update(self.used)
                         if neighbors[0] != site:
@@ -654,6 +662,10 @@ class PlacementMixin:
         # Only this confirmation step reserves the location. Adding a point when the mouse
         # went down would leave phantom towers after rejected placements.
         self.used.add(site)
+        # Confirmed copies already live in used. Counting them as misses
+        # would widen the search just because four placements succeeded.
+        if site in self.unverified[slot]:
+            self.unverified[slot].remove(site)
         if (
             self.visual_mode
             and self.coverage is None
@@ -726,15 +738,16 @@ class PlacementMixin:
             return
 
         if (
-            self.level == "Dungeon"
-            and self.visual_mode
+            self.visual_mode
             and self.click_count
             and self.unresolved_click
             and not response.panel
             and not response.placement_hint
             and response.cash is None
         ):
-            # The next selection must reconcile this press before another click.
+            # A clean response with a known baseline needs a counter,
+            # not another scan for effects and summons. The next turn
+            # handles late messages before selecting the same card.
             self.defer_site(slot, site)
             return
         previous = None
@@ -852,6 +865,20 @@ class PlacementMixin:
 
     def _await_feedback(self, obs, slot):
         """Wait out a stale notice or resolve a late response before selecting a new card."""
+        last = self.pending_attempt
+        if (
+            self.visual_mode
+            and obs.feedback in ("funds", "terrain")
+            and last
+            and last[0] == slot
+            and self.unresolved_click
+            and self.unresolved_click[:2] == last[:2]
+            and self.clock() - last[2] <= 5
+        ):
+            # Some notices arrive after the preview closes. Attribute them
+            # once to the actual map press, never to a newly hovered card.
+            self.refusal(slot, last[1], obs.feedback)
+            return True
         if self.visual_mode and self.clock() < self.funds_until:
             # Let a previous low-balance toast clear before a new press.
             self.wait(0.2)
@@ -867,7 +894,6 @@ class PlacementMixin:
         if obs.feedback and obs.feedback != "funds":
             # A server response can arrive after the final receipt scan.
             # Only the most recently attempted card can own that message.
-            last = self.pending_attempt
             if (
                 self.visual_mode
                 and obs.feedback == "cap"
@@ -972,11 +998,10 @@ class PlacementMixin:
         pointer. It must approve that image before the mouse button goes down.
         A delivered click alone does not count as a placed tower.
         """
-        count = selection_count(self.frame, self.reader, slot) if self.visual_mode else None
         # A Stadium horde arrow can cover the fraction during the final
-        # hover. Retain only this same selection's earlier visible count.
-        if not count and self.preview_count and self.preview_count[0] == slot:
-            count = self.preview_count[1]
+        # hover. Reuse the reading made by check_counter on this preview.
+        # _begin_attempt clears it even when the same slot is selected twice.
+        count = self.preview_count[1] if self.preview_count and self.preview_count[0] == slot else None
         if hasattr(type(self.desktop), "confirmed_click"):
             ballot_open = False
 
