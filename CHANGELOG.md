@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.47.0rc5
+
+- Keep the match running when the Roblox Movement Mode label loses letters. Verify the setting before each arrow press and check that Default keyboard is selected after Click to Move.
+- Retry an unreadable restoration once. If keyboard controls remain unconfirmed, skip further walks and retry restoration at the next opening vote. Discard a walk target if the starting ballot disappears while Settings is open.
+- Trace the road through short gaps covered by orange minimap circles. Require two visible strokes at the circle and keep the normal field fallback for unexplained gaps.
+
 ## 0.47.0rc4
 
 - Keep confirmed placement positions when Roblox briefly loses focus during deployment or upgrades. Wait for the same window and read the field again before acting.

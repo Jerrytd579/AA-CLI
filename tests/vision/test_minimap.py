@@ -69,6 +69,19 @@ class Minimap(unittest.TestCase):
         # Repairing the hidden section may shift the fitted line by a fraction of a pixel.
         self.assertLess(math.dist(recovered.target, baseline.target), 1 / 800)
 
+    def test_only_a_round_marker_can_explain_a_wide_break(self):
+        frame = field(chevron=False)
+        draw = ImageDraw.Draw(frame)
+        arrow(draw, (774, 513), 0)
+        original = approach(frame)
+        disk = (733, 493, 753, 513)
+        draw.ellipse(disk, fill="#182e4b")
+        self.assertIsNone(approach(frame))
+        draw.ellipse(disk, fill="#b45715")
+        restored = approach(frame)
+        self.assertAlmostEqual(restored.progress, original.progress, delta=0.02)
+        self.assertLess(math.dist(restored.target, original.target), 2 / 800)
+
     def test_middle_progress_still_requires_proximity_to_the_road(self):
         f = field(chevron=False)
         draw = ImageDraw.Draw(f)

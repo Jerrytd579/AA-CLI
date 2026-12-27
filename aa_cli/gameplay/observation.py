@@ -104,6 +104,18 @@ class ObservationMixin:
                 and not self.manager.towers
             ):
                 self.opening_scan_done = True
+                if self.keyboard_pending:
+                    from aa_cli.navigation.roblox_mode import restore_keyboard
+
+                    # A repeat can inherit a temporary setting from the last
+                    # room. Take new pictures after the menu closes.
+                    if not restore_keyboard(self):
+                        self.walk_checked = True
+                        return True
+                    frame = self.desktop.capture()
+                    if not pair(frame):
+                        self.walk_checked = True
+                        return True
                 self.route_samples = [frame]
                 self.early_route = green_route(frame)
                 for _ in range(9):

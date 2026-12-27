@@ -466,7 +466,7 @@ class PositioningMixin:
                 current = self.walk_to_road(current, step.target, None)
                 clicked = True
                 step = map_approach(current, reference=previous)
-                if not step or dist(previous.marker, step.marker) < 2:
+                if self.keyboard_pending or not step or dist(previous.marker, step.marker) < 2:
                     break
                 stalled = jumped = False
                 continue
@@ -539,66 +539,88 @@ class PositioningMixin:
 
     def walk_to_road(self, start, point, distance):
         """Use the temporary movement setting, check scene changes and restore controls."""
-        from aa_cli.navigation.roblox_mode import movement_mode
+        from aa_cli.navigation.roblox_mode import MovementUnavailable, movement_mode, restore_keyboard
+
+        opening = bool(pair(start))
+
+        def ready(frame):
+            """Do not carry a pre-vote target through a vote, scene or menu change."""
+            self.check_match_end(frame)
+            return not (
+                blackout(frame)
+                or panel_visible(frame)
+                or lobby_surface(frame)
+                or (opening and not pair(frame))
+            )
 
         try:
             movement_mode(self, True)
             self.wait(0.48)
             fresh = self.desktop.capture()
-            self.check_match_end(fresh)
-            if (
-                blackout(fresh)
-                or panel_visible(fresh)
-                or lobby_surface(fresh)
-                or (distance is None and not pair(fresh))
-            ):
-                self.note("Lane | waiting for the field to clear")
-                return fresh
-            self.desktop.walk_to(point)
-            self.wait(0.65)
-            # A minimap-derived target already lies on the projected
-            # path. Only a measured field edge uses the longer second step.
-            if distance is not None and not moved(scene(start), self.desktop.capture()):
-                self.note("Lane | retrying on the road")
-                x, y = point
-                scale = 1.0 if distance <= 65 else min(1.24, distance / max(1, distance - 44))
-                self.desktop.walk_to(
-                    (
-                        max(0.19, min(0.79, 0.5 + (x - 0.5) * scale)),
-                        max(0.2, min(0.74, 0.5 + (y - 0.5) * scale)),
-                    )
-                )
-            prior = start
-            stable = 0
-            for i in range(24):
-                self.wait(0.22)
-                current = self.desktop.capture()
-                changing = moved(scene(prior), current)
-                # Animated summons and votes can keep a still map visually busy.
-                if changing and i >= 6 and aligned(terrain_pose(prior, current)):
-                    changing = False
-                stable = 0 if changing else stable + 1
-                prior = current
-                if i >= 5 and stable >= 3:
-                    break
+            if ready(fresh):
+                self._click_road(start, point, distance, ready)
             else:
-                raise ValueError("Still moving. Placement withheld")
+                self.note("Lane | field changed while switching controls. Skipping the walk")
+        except MovementUnavailable as error:
+            self.note(f"Lane | {error}. Skipping Click to Move")
+            # A previous session can leave the client in Click to Move even
+            # when we never saw a readable setting in this session.
+            self.keyboard_pending = True
         finally:
-            if not self.cancel.is_set():
-                movement_mode(self, False)
+            if self.keyboard_pending:
+                restore_keyboard(self)
         self.wait(0.25)
         current = self.desktop.capture()
-        if distance is not None and not moved(scene(start), current):
+        if (
+            distance is not None
+            and not self.keyboard_pending
+            and ready(current)
+            and not moved(scene(start), current)
+        ):
             x, y = point
             keys = (("D" if x > 0.5 else "A") if abs(x - 0.5) > 0.065 else "") + (
                 ("S" if y > 0.5 else "W") if abs(y - 0.5) > 0.085 else ""
             )
-            if keys and not panel_visible(current) and not blackout(current):
+            if keys:
                 self.note(f"Lane | short keyboard approach {keys}")
-                self.desktop.walk(keys, 0.46)
+                self.desktop.walk(keys, 0.46, stop_when=lambda frame: opening and not pair(frame))
                 self.wait(0.35)
                 current = self.desktop.capture()
         return current
+
+    def _click_road(self, start, point, distance, ready):
+        """Walk to a verified field point and wait for the moving scenery to settle."""
+        self.desktop.walk_to(point)
+        self.wait(0.65)
+        # Only a measured field edge justifies a longer second step.
+        prior = self.desktop.capture()
+        if not ready(prior):
+            return
+        if distance is not None and not moved(scene(start), prior):
+            self.note("Lane | retrying on the road")
+            x, y = point
+            scale = 1.0 if distance <= 65 else min(1.24, distance / max(1, distance - 44))
+            self.desktop.walk_to(
+                (
+                    max(0.19, min(0.79, 0.5 + (x - 0.5) * scale)),
+                    max(0.2, min(0.74, 0.5 + (y - 0.5) * scale)),
+                )
+            )
+        stable = 0
+        for i in range(24):
+            self.wait(0.22)
+            current = self.desktop.capture()
+            changing = moved(scene(prior), current)
+            # Animated summons and votes can keep a still map visually busy.
+            if changing and i >= 6 and aligned(terrain_pose(prior, current)):
+                changing = False
+            stable = 0 if changing else stable + 1
+            prior = current
+            if i >= 5 and stable >= 3:
+                return
+        # The normal board scan requires several stable frames before
+        # placement. Give it a fresh look after closing the settings menu.
+        self.note("Lane | movement still unclear. Rechecking the field before placement")
 
     def approach_lane(self, road, *, before_vote=False, step=None):
         """Move toward a supported section of the road before any tower position is recorded."""
@@ -626,6 +648,7 @@ class PositioningMixin:
         )
         if (
             (self.walk_checked and not follow)
+            or self.keyboard_pending
             or self.used
             or any(self.placed.values())
             or self.manager.towers

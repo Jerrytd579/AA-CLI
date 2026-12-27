@@ -95,6 +95,9 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.window_events = []
         self.dock_link = None
         self.walk_monitor = WalkMonitor()
+        # Movement Mode belongs to the Roblox window and can outlive one
+        # match. Keep its pending restoration across repeat transitions.
+        self.keyboard_pending = False
         self.lobby_scan = LobbyScan()
         self.rescan = False
         self.reset_match()

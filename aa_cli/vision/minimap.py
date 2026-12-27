@@ -95,12 +95,11 @@ class Approach:
         return at_midpoint(self.progress, self.distance)
 
 
-def _marker_crossings(frame, green, marker):
-    """Bridge short breaks where a player icon covers a visible green line.
+def _coverings(frame, marker):
+    """Yield small icon regions that can hide a road, in minimap pixels.
 
-    The blue chevrons in a party and the white local arrow are drawn over
-    the road. Only join green strokes touching opposite sides of one small
-    icon group. Never let an icon create a new route endpoint.
+    Player arrows can overlap in a party. The larger orange circles on
+    some maps get a stricter test because their area can cover a turn.
     """
     red, middle, blue = np.moveaxis(np.asarray(frame.crop(BOX).convert("RGB"), dtype=np.int16), 2, 0)
     markers = (blue > 117) & (blue - red > 76) & (blue - middle > 27)
@@ -108,32 +107,55 @@ def _marker_crossings(frame, green, marker):
     x, y = (round(v) for v in marker)
     # The arrow's dark outline also hides the road when just its edge touches it.
     markers[max(0, y - 5) : y + 6, max(0, x - 5) : x + 6] = True
+    for ys, xs in _components(_dilate(markers, 3), 22, 260, 700):
+        if max(np.ptp(xs), np.ptp(ys)) <= 21:
+            yield ys, xs, markers, False
+
+    orange = (red > 135) & (red - middle > 48) & (middle - blue >= 25) & (2 * red > 3 * middle)
+    for ys, xs in _components(orange, 220, 490, 2800):
+        width, height = np.ptp(xs), np.ptp(ys)
+        if not (17 <= min(width, height) and max(width, height) <= 24 and abs(width - height) <= 4):
+            continue
+        # Only consider the outline of this particular circle. Adjacent
+        # dots must not combine to authorize a bridge across open space.
+        disk = np.zeros_like(orange)
+        disk[ys.astype(int), xs.astype(int)] = True
+        yield ys, xs, _dilate(disk, 7), True
+
+
+def _marker_crossings(frame, green, marker):
+    """Join existing green strokes separated by an icon, without inventing endpoints."""
     extra = np.zeros_like(green)
     # A tight bend can enter this small box twice. Label entire connected
     # strokes first so a marker can't create a shortcut across the bend.
     labels = np.zeros_like(green, dtype=np.int16)
     for label, (ys, xs) in enumerate(_components(green, 2, 2200, 2200), 1):
         labels[ys.astype(int), xs.astype(int)] = label
-    for ys, xs in _components(_dilate(markers, 3), 22, 260, 700):
-        if max(np.ptp(xs), np.ptp(ys)) > 21:
-            continue
-        x0, x1 = max(0, int(xs.min()) - 1), int(xs.max()) + 2
-        y0, y1 = max(0, int(ys.min()) - 1), int(ys.max()) + 2
+    for ys, xs, cover, circle in _coverings(frame, marker):
+        margin = 3 if circle else 1
+        x0, x1 = max(0, int(xs.min()) - margin), int(xs.max()) + margin + 1
+        y0, y1 = max(0, int(ys.min()) - margin), int(ys.max()) + margin + 1
         local = labels[y0:y1, x0:x1]
+        if circle:
+            # The yellow rim and antialiasing can hide up to three pixels.
+            local = local * cover[y0:y1, x0:x1]
         # Only fill short gaps between separate strokes. Connect the
         # nearest green ends through the icon, never fill its entire box.
         parts = [np.argwhere(local == label) for label in np.unique(local) if label]
         if not 2 <= len(parts) <= 3:
+            continue
+        if circle and (len(parts) != 2 or min(map(len, parts)) < 3):
             continue
         for index, a in enumerate(parts):
             for b in parts[index + 1 :]:
                 spans = ((a[:, None] - b) ** 2).sum(axis=2)
                 i, j = np.unravel_index(spans.argmin(), spans.shape)
                 length = int(np.max(np.abs(a[i] - b[j]))) + 1
-                if length > 15:
+                if length > (25 if circle else 15):
                     continue
                 yy, xx = np.rint(np.linspace(a[i], b[j], length)).astype(int).T
-                if not markers[y0 + yy, x0 + xx].any():
+                covered = cover[y0 + yy, x0 + xx]
+                if not (covered.all() if circle else covered.any()):
                     continue
                 extra[y0 + yy, x0 + xx] = True
     return extra & ~green
@@ -152,7 +174,7 @@ def _opening_trace(frame, early, arrow, green):
     if early is not None and early.shape == green.shape:
         if (early & green).sum() >= 0.85 * max(early.sum(), green.sum()):
             green = green | early
-    # Repair player-sized interruptions even near the far end. Previously
+    # Repair icon-sized interruptions even near the far end. Previously
     # a long first fragment could pass as a complete route on its own.
     bridges = _marker_crossings(frame, green, np.asarray(arrow[:2]) - OFFSET)
     return LaneTrace.from_mask(green, bridges, np.asarray(hearts[0]) - OFFSET)

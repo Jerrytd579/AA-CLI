@@ -17,6 +17,25 @@ def minimap_view(name):
 
 
 class LaneWalkTests(TestCase):
+    def test_opening_with_two_lane_gaps_under_orange_circles(self):
+        from aa_cli.vision.minimap import green_route, opening_approach
+
+        frame = minimap_view("inferno")
+        step = opening_approach([frame, frame])
+        road = step.trace.points
+        # On the saved map, the heart is on the right, halfway is on
+        # the upper left and the entrance is below the second circle.
+        self.assertIsNotNone(step.target)
+        self.assertLess(road[len(road) // 2, 0] + 15, 46)
+        self.assertGreater(road[-1, 1] + 15, 120)
+        visible = green_route(frame)
+        # Keep every green pixel so only the evidence for the gap changes.
+        for x in range(666, 695):
+            for y in range(456, 483):
+                if not visible[y - 455, x - 655]:
+                    frame.putpixel((x, y), (0, 0, 0))
+        self.assertIsNone(opening_approach([frame, frame]))
+
     def test_navy_bay_stable_route_across_a_break_near_the_entrance(self):
         from aa_cli.vision.minimap import approach
 
@@ -97,9 +116,12 @@ class LaneWalkTests(TestCase):
     def test_movement_mode_clipped_by_settings(self):
         from aa_cli.navigation.roblox_mode import read_mode
 
-        for name in ("ClickToMov", "Click to Move", "licktomove"):
+        for name in ("ClickToMov", "Click to Move", "licktomove", "lickomov"):
             self.assertEqual(read_mode(name), "clicktomove")
         self.assertNotEqual(read_mode("click"), "clicktomove")
+        self.assertNotEqual(read_mode("keyboard"), "defaultkeyboard")
+        self.assertEqual(read_mode("efault keyboar"), "defaultkeyboard")
+        self.assertEqual(read_mode("Keyboard + Mous"), "keyboardmouse")
 
     def test_spawn_at_end_walks_inward(self):
         lane = {(x, 39) for x in range(52, 83)}
@@ -160,7 +182,7 @@ class LaneWalkTests(TestCase):
         from aa_cli.vision.minimap import Approach
 
         clear = Image.new("RGB", (800, 600), "gray")
-        run = Mock(early_route=None)
+        run = Mock(early_route=None, keyboard_pending=False)
         run.clock.return_value = 0
         run.covered_view.return_value = False
         run.desktop.capture.return_value = clear
