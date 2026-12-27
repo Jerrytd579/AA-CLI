@@ -11,7 +11,7 @@ from aa_cli.config.fixed import normalized
 from aa_cli.vision.reading import read_key
 from aa_cli.vision.text import key
 
-from .rooms import green, room_depth
+from .rooms import green, panel_heading, room_depth
 
 
 def special(words):
@@ -59,7 +59,7 @@ def shrine(frame, reader):
     """Accept a well-supported chest benefit only when no recognized risky effect appears."""
     if (
         read_key(reader, frame, (170, 181, 344, 219), 0.65) != "shrine"
-        or read_key(reader, frame, (84, 122, 378, 184), 0.65) != "dungeonrun"
+        or panel_heading(frame, reader) != "dungeonrun"
     ):
         return None
     effects = [read_key(reader, frame, (416, y, 593, y + 16), 0.48) for y in (244, 255, 298, 309, 352, 364)]

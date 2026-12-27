@@ -20,6 +20,15 @@ def board(frame, reader):
     return read_key(reader, frame, (290, 182, 408, 201), 0.65) == "dungeondepth"
 
 
+def panel_heading(frame, reader):
+    """Read the upper-left heading shared by the Dungeon menus in an 800 × 600 view.
+
+    During the opening animation the panel can slide up far enough for
+    the Open Chests subtitle to occupy the same rectangle as Dungeon Run.
+    """
+    return read_key(reader, frame, (84, 122, 378, 184), 0.65)
+
+
 def green(frame, x, y):
     """Check the green fill of a likely action button near the given center."""
     r, g, b = np.asarray(frame.crop((x - 60, y - 10, x + 60, y + 10)).convert("RGB")).transpose(2, 0, 1)

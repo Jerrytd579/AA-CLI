@@ -15,7 +15,7 @@ from aa_cli.config.fixed import normalized, reference_pixel
 from aa_cli.vision.reading import read_key
 from aa_cli.vision.text import key
 
-from .rooms import green, room_depth
+from .rooms import green, panel_heading, room_depth
 
 # Each row is identified by its vertical center in the reference picture.
 OFFER_ROWS = (227, 281, 335)
@@ -134,7 +134,7 @@ def shop(frame, reader, skipped=(), note=None):
     """Rank readable affordable offers and propose the best remaining row or the exit."""
     if (
         read_key(reader, frame, (190, 175, 316, 216), 0.75) != "shop"
-        or read_key(reader, frame, (84, 122, 378, 184), 0.65) != "dungeonrun"
+        or panel_heading(frame, reader) != "dungeonrun"
     ):
         return None
     depth = room_depth(frame, reader)

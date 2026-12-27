@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.47.0rc5** is a release candidate. It follows the lane toward its midpoint, recovers from clipped Movement Mode labels and keeps upgrading while it retries missing placements. See the [changelog](CHANGELOG.md).
+**0.47.0rc6** is a release candidate. It recognizes Dungeon menus over completed battles and resumes reward collection after a restart. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 

@@ -12,7 +12,7 @@ from aa_cli.desktop.control import active_time
 from aa_cli.navigation.party import solo_vote
 from aa_cli.navigation.spawn import field_wave
 from aa_cli.vision.field import MatchOver, blackout
-from aa_cli.vision.reading import read_key
+from aa_cli.vision.reading import read_key, read_letters
 from aa_cli.vision.results import reward_prompt
 from aa_cli.vision.signals import confirmed_lobby
 from aa_cli.vision.text import key
@@ -23,6 +23,7 @@ from .rooms import (
     board_depth,
     green,
     is_room_card,
+    panel_heading,
     retry_allowed,
     room_choice,
     room_depth,
@@ -106,19 +107,38 @@ def entry_menu(frame, reader):
     if (
         green(frame, 400, 386)
         and read_key(reader, frame, (313, 370, 489, 406), 0.55) == "enterdungeon"
-        and read_key(reader, frame, (84, 122, 378, 184), 0.65) == "dungeonrun"
+        and panel_heading(frame, reader) == "dungeonrun"
     ):
         return "startdungeon", normalized((400, 386))
+
+
+def dungeon_reward(frame, reader):
+    """Check the normal reward caption and the lower positions during a Dungeon drop."""
+    # A large glowing chest can push the entire caption to the bottom of
+    # the 800 × 600 frame. The wave behind the animation is still readable.
+    return reward_prompt(frame, reader) or any(
+        read_letters(reader, frame, box, 0.60) == "clickanywheretocontinue"
+        for box in ((285, 511, 515, 544), (252, 569, 549, 600))
+    )
 
 
 def dismiss_reward(run):
     """Dismiss a reward only while it still covers the dungeon room choices."""
     return run.desktop.confirmed_click(
-        (0.42, 0.75), lambda fresh: reward_prompt(fresh, run.reader) and not board(fresh, run.reader)
+        (0.42, 0.75), lambda fresh: not board(fresh, run.reader) and dungeon_reward(fresh, run.reader)
     )
 
 
-def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER):
+def next_button(frame, reader):
+    """Identify the Dungeon result by both the Next button and its depth label."""
+    return (
+        green(frame, 320, 395)
+        and read_key(reader, frame, (267, 375, 374, 414), 0.65) == "next"
+        and "depth" in read_key(reader, frame, (201, 215, 444, 244), 0.55)
+    )
+
+
+def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER, *, on_board=None):
     """Recognize the current menu and return one action and point, or None to wait."""
     entry = entry_menu(frame, reader)
     if entry:
@@ -132,15 +152,13 @@ def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER):
     option = shop(frame, reader, skipped, note)
     if option:
         return option
-    if board(frame, reader):
+    if on_board is None:
+        on_board = board(frame, reader)
+    if on_board:
         return room_choice(frame, reader, order)
     if read_key(reader, frame, (405, 98, 574, 141), 0.68) == "opendungeon":
         return "opendungeon", normalized((552, 134))
-    if (
-        green(frame, 320, 395)
-        and read_key(reader, frame, (267, 375, 374, 414), 0.65) == "next"
-        and "depth" in read_key(reader, frame, (201, 215, 444, 244), 0.55)
-    ):
+    if next_button(frame, reader):
         return "next", normalized((362, 405))
     words = reader(frame)
     option = special(words) or decision(words, after_battle)
@@ -201,7 +219,11 @@ def enter_room(run, after_battle):
     finished = False
     awaiting_entry = False
     entered_at = None
+    field_candidate = False
     while active_time(run) < deadline:
+        # Require consecutive field views on attachment. A single frame
+        # between two reward flashes still has the old wave and room name.
+        previous_field, field_candidate = field_candidate, False
         frame = run.desktop.capture()
         if blackout(frame):
             run.wait(0.5)
@@ -209,8 +231,21 @@ def enter_room(run, after_battle):
         if launched and active_time(run) - entered_at < 3:
             run.wait(0.4)
             continue
+        on_board = board(frame, run.reader)
+        # Dungeon Run is drawn over the completed battle. Its shop,
+        # shrine, chest and Finish screens all leave Wave 15 visible.
+        # A fresh worker has no battle history, so use the foreground here.
+        can_attach = not (after_battle or awaiting_entry or on_board)
+        if can_attach:
+            heading = panel_heading(frame, run.reader)
+            if heading in ("openchests", "dungeonerun"):
+                # The popup is sliding. The reference button positions
+                # and small chest counts are not reliable yet.
+                run.wait(0.2)
+                continue
+            can_attach = heading != "dungeonrun"
         if (
-            not after_battle
+            can_attach
             and solo_vote(frame, run.reader)
             and read_key(run.reader, frame, (677, 348, 740, 361), 0.6) == "dungeon"
             and read_key(run.reader, frame, (673, 357, 741, 371), 0.6) == "inventory"
@@ -218,7 +253,7 @@ def enter_room(run, after_battle):
             run.frame, run.words = frame, run.reader(frame)
             run.prestart = True
             return
-        if not awaiting_entry and not board(frame, run.reader) and reward_prompt(frame, run.reader):
+        if not on_board and dungeon_reward(frame, run.reader):
             # Wave 15 remains on screen under animated reward flashes.
             # Once rewards start, never reattach to the completed field.
             after_battle = True
@@ -226,13 +261,16 @@ def enter_room(run, after_battle):
             run.wait(0.35)
             continue
         if (
-            not after_battle
-            and not board(frame, run.reader)
+            can_attach
             and field_wave(frame, run.reader)
             and "moneydungeon" not in read_key(run.reader, frame, (235, 397, 569, 437), 0.55)
             and read_key(run.reader, frame, (405, 98, 574, 141), 0.65) != "opendungeon"
             and not green(frame, 320, 395)
         ):
+            if not launched and not previous_field:
+                field_candidate = True
+                run.wait(0.25)
+                continue
             words = run.reader(frame)
             if launched or any("dungeon" in key(w.text) and w.y < 0.17 for w in words):
                 run.frame, run.words = frame, words
@@ -244,8 +282,6 @@ def enter_room(run, after_battle):
             # Ignore stale result controls while it animates into place.
             choice = entry_menu(frame, run.reader)
             if not choice:
-                if reward_prompt(frame, run.reader):
-                    dismiss_reward(run)
                 run.wait(0.25)
                 continue
             awaiting_entry = False
@@ -254,7 +290,7 @@ def enter_room(run, after_battle):
             if run.mode != "repeat" or run.dungeon_keys_used >= run.key_limit:
                 return "complete"
             run.note("Dungeon | starting next run directly from Finish")
-        elif after_battle and leave_prompt(frame, run.reader):
+        elif leave_prompt(frame, run.reader):
             # After a restart the dialog hides the counters. Cancel and reread.
             empty = finished and getattr(run, "chest_counts", None) == (0, 0)
             point = normalized((320 if empty else 480, 344))
@@ -266,7 +302,7 @@ def enter_room(run, after_battle):
                 run.wait(1.5)
             continue
         else:
-            choice = route(frame, run.reader, after_battle, skipped, run.note, order)
+            choice = route(frame, run.reader, after_battle, skipped, run.note, order, on_board=on_board)
         if choice and key_pending and choice[0] in KEY_ACTIONS:
             if active_time(run) - entered_at > 12:
                 raise ValueError("Dungeon key request unconfirmed. No second key requested.")
@@ -311,7 +347,7 @@ def enter_room(run, after_battle):
             and prior_depth
             and not retry_checked
             and action not in ("next", "opendungeon")
-            and board(frame, run.reader)
+            and on_board
             and retry_allowed(frame, run.reader, prior_depth)
         ):
             if getattr(run, "dungeon_retry_played", False):
@@ -327,7 +363,7 @@ def enter_room(run, after_battle):
                 run.dungeon_retry = False
                 run.dungeon_retry_played = False
                 run.note("Dungeon | previous run ended. Continuing within key budget")
-            if board(frame, run.reader) and not retry_checked:
+            if on_board and not retry_checked:
                 depth = run.dungeon_depth or board_depth(frame, run.reader)
                 if not retry_allowed(frame, run.reader, depth):
                     run.wait(0.35)
@@ -342,7 +378,7 @@ def enter_room(run, after_battle):
             ):
                 run.wait(0.35)
                 continue
-        elif board(frame, run.reader):
+        elif on_board:
             depth = board_depth(frame, run.reader)
             if depth:
                 run.dungeon_depth = depth
@@ -417,11 +453,7 @@ def wait_for_room_result(run):
         if blackout(frame):
             continue
         result = result_sheet(frame, run.reader)
-        if result or (
-            green(frame, 320, 395)
-            and read_key(run.reader, frame, (267, 375, 374, 414), 0.65) == "next"
-            and "depth" in read_key(run.reader, frame, (201, 215, 444, 244), 0.55)
-        ):
+        if result or next_button(frame, run.reader):
             run.frame = frame
             raise MatchOver(result or "Match results")
     raise ValueError("Dungeon results still unavailable after camera interruption")

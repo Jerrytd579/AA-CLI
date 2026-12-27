@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.47.0rc6
+
+- Check the Dungeon Run panel before acting on the previous room’s wave counter. Require a second field view when attaching to a running battle, keeping the start vote and normal room entry immediate.
+- Recognize two lower reward captions. If the macro starts on Leave Dungeon, cancel the prompt and read the inventory before deciding whether to finish.
+- Reuse the board and outcome checks during transitions, including recovery after a camera interruption.
+
 ## 0.47.0rc5
 
 - Keep the match running when the Roblox Movement Mode label loses letters. Verify the setting before each arrow press and check that Default keyboard is selected after Click to Move.
