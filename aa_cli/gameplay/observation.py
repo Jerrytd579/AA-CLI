@@ -135,9 +135,17 @@ class ObservationMixin:
                     )
                 except ValueError:
                     road = None
+
                 # Arrows can be between passes when Spawn finishes. Give
                 # them another sweep before relying on static terrain.
-                step = opening_approach(self.route_samples, self.early_route)
+                def walk_target():
+                    """The board scan still supplies placement sites when walking is disabled."""
+                    if self.plan.walk_to_lane:
+                        return opening_approach(
+                            self.route_samples, self.early_route, goal=self.plan.lane_percent / 100
+                        )
+
+                step = walk_target()
                 if step is None and not report.get("source", "").startswith(("Opening arrows", "Minimap")):
                     from aa_cli.vision.board import arrow_lane, rank_sites
 
@@ -148,7 +156,7 @@ class ObservationMixin:
                             self.walk_checked = True
                             return True
                         self.route_samples.append(fresh)
-                    step = opening_approach(self.route_samples, self.early_route)
+                    step = walk_target()
                     lane = arrow_lane(self.route_samples, fresh, (104, 78), (8, 8, 96, 63))
                     if lane:
                         small = fresh.convert("RGB").resize((104, 78), Image.Resampling.BOX)

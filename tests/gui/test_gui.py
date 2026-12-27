@@ -106,7 +106,7 @@ class GuiModelTest(unittest.TestCase):
             load_priorities(path)
 
     def test_rules_round_trip(self):
-        plan = Plan(((1, 2),), (3, 1), True, False, False)
+        plan = Plan(((1, 2),), (3, 1), True, False, False, lane_percent=71, click_to_move=False)
         self.assertEqual(Order.from_plan(plan).plan(plan), plan)
         self.assertEqual(Plan.from_commands(plan.commands()), plan)
 

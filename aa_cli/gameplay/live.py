@@ -672,7 +672,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.entering = False
         self.phase = "setup"
         try:
-            if self.prestart or (self.visual_mode and self.launched_match):
+            if self.plan.teleport_spawn and (self.prestart or (self.visual_mode and self.launched_match)):
                 # The gear may render a few frames after the Start dialog.
                 for _ in range(12):
                     if gear_visible(self.frame):

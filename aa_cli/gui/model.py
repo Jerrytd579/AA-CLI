@@ -5,7 +5,7 @@ Order and commits a fresh Plan when applied. Profiles persist the commands
 needed to rebuild that Plan, so GUI, terminal and saved teams share validation.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from aa_cli.config.commands import LOCAL_ONLY, SOLO_MODES
 from aa_cli.config.levels import AREAS
@@ -130,9 +130,13 @@ class Order:
         """
         if not self.enabled:
             raise ValueError("Enable at least one placement slot.")
-        plan = Plan(
-            rooms=previous.rooms,
-            cards=previous.cards,
+        # Rebuild just the hotbar choices. Keep the team's movement, room
+        # and card settings even when clearing a custom order.
+        plan = replace(
+            previous,
+            placement=(),
+            upgrades=(),
+            focus=False,
             economy_first=self.economy_first,
             supports_last=self.supports_last,
         )

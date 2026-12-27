@@ -46,6 +46,10 @@ HELP = """Level selection and live match placement (Windows)
   plan upgrade --focus 2 1           Prioritize one damage tower until Max or stalled
   plan economy-first on|off          Max CEO and Bulby before other upgrades
   plan supports-last on|off          Upgrade Commander and Windsong last
+  plan lane 50                       Target 0–100% along the track from the heart
+  plan walk-to-lane on|off           Walk before placement when the lane is visible
+  plan click-to-move on|off          Allow Roblox's movement setting as a fallback
+  plan teleport-spawn on|off         Use Teleport to Spawn on entry
   plan | plan reset                  View or clear this terminal's plan
   area mansion                       Teleport only (also challenges, raids, stadium)
   repeat daily challenge             Retry losses until cleared

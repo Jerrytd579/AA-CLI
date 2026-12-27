@@ -12,7 +12,7 @@ from math import dist
 import numpy as np
 from PIL import Image, ImageFilter
 
-from aa_cli.vision.lane_trace import LaneTrace, at_midpoint
+from aa_cli.vision.lane_trace import DEFAULT_GOAL, LaneTrace, at_goal
 from aa_cli.vision.reading import is_reference_frame
 
 # Normalized capture coordinates, excluding both outlines and the rounded corners.
@@ -88,11 +88,12 @@ class Approach:
     distance: float = 0.0  # shortest gap to the route in minimap pixels
     stride: float = 0.0  # straight-line distance to the next waypoint, in the same units
     trace: LaneTrace | None = field(default=None, compare=False, repr=False)
+    goal: float = DEFAULT_GOAL  # desired fraction of the whole route, independent of camera angle
 
     @property
     def centered(self):
-        """Only an observed arrow near the middle of the track counts as arrival."""
-        return at_midpoint(self.progress, self.distance)
+        """Only an observed arrow close to the selected track position counts as arrival."""
+        return at_goal(self.progress, self.distance, self.goal)
 
 
 def _coverings(frame, marker):
@@ -180,7 +181,7 @@ def _opening_trace(frame, early, arrow, green):
     return LaneTrace.from_mask(green, bridges, np.asarray(hearts[0]) - OFFSET)
 
 
-def approach(frame, early=None, *, reference=None):
+def approach(frame, early=None, *, reference=None, goal=DEFAULT_GOAL):
     """Read a live player on a fixed route. Never borrow an old player position."""
     green = green_route(frame)
     if green is None:
@@ -192,6 +193,9 @@ def approach(frame, early=None, *, reference=None):
     marker = (ax, ay)
     previous = None
     if isinstance(reference, Approach):
+        # A turn, a pause or a camera correction can change the next key
+        # press. Keep the original destination along the same fixed track.
+        goal = reference.goal
         trace = reference.trace
         previous = reference.progress, dist(marker, reference.marker)
     elif reference is not None:
@@ -209,10 +213,10 @@ def approach(frame, early=None, *, reference=None):
     player = np.asarray(marker) - OFFSET
     index, gap = trace.locate(player, previous)
     progress = index / (len(trace.points) - 1)
-    if at_midpoint(progress, gap) or gap > 25:
-        return Approach(progress, None, marker, gap, trace=trace)
+    if at_goal(progress, gap, goal) or gap > 25:
+        return Approach(progress, None, marker, gap, trace=trace, goal=goal)
 
-    dx, dy = trace.waypoint(index, gap) - player
+    dx, dy = trace.waypoint(index, gap, goal) - player
     stride = float(np.hypot(dx, dy))
     if stride < 1:
         return None
@@ -222,20 +226,20 @@ def approach(frame, early=None, *, reference=None):
     sx, sy = dx * co + dy * si, dy * co - dx * si
     scale = min(10.0, 198 / stride, 140 / max(1, abs(sy)))
     target = round(float(0.5 + sx * scale / 800), 4), round(float(0.5 + sy * scale / 600), 4)
-    return Approach(progress, target, marker, gap, stride, trace)
+    return Approach(progress, target, marker, gap, stride, trace, goal)
 
 
-def opening_approach(frames, early=None):
-    """Require two matching views before walking or accepting an initial midpoint."""
+def opening_approach(frames, early=None, *, goal=DEFAULT_GOAL):
+    """Require two matching views before walking or accepting an initial position."""
     if len(frames) < 2:
         return None
     fresh = frames[-1]
-    step = approach(fresh, early)
+    step = approach(fresh, early, goal=goal)
     if step is None:
         # The latest marker may cover the heart. Only reuse an earlier road
         # when the live minimap still agrees and shows its own white arrow.
         for frame in (frames[-2], frames[0]):
-            step = approach(fresh, early, reference=frame)
+            step = approach(fresh, early, reference=frame, goal=goal)
             if step:
                 break
     if not step or not (step.target or step.centered):

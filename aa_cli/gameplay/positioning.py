@@ -33,7 +33,6 @@ from aa_cli.navigation.spawn import (
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.board import LaneCoverage, detect_board, open_ground
 from aa_cli.vision.field import HudPending, blackout, loading_text
-from aa_cli.vision.lane_trace import MIDPOINT
 from aa_cli.vision.minimap import approach as map_approach
 from aa_cli.vision.minimap import green_route
 from aa_cli.vision.pose import aligned, close_view, terrain_pose
@@ -72,8 +71,11 @@ def _walk_summary(step):
     """Show measured progress even if the walk ended short of the goal."""
     if step is None:
         return "Minimap | marker lost. Rescanning terrain"
-    status = "midpoint reached" if step.centered else "short of target"
-    return f"Minimap | {step.progress:.1%} from heart | {step.distance:.1f} map px from lane | {status}"
+    status = "reached" if step.centered else "not reached"
+    return (
+        f"Minimap | {step.progress:.1%} from heart | {step.distance:.1f} map px from lane"
+        f" | target {step.goal:.0%} {status}"
+    )
 
 
 def _walk_open(frame):
@@ -86,7 +88,7 @@ class PositioningMixin:
 
     def prepare_view(self):
         """Try the Spawn action and wait for the settings panel to clear before tilting."""
-        if lobby_surface(self.frame, self.words):
+        if not self.plan.teleport_spawn or lobby_surface(self.frame, self.words):
             return
         try:
             self.note(
@@ -458,7 +460,7 @@ class PositioningMixin:
                 break
             previous = step
             if stalled and jumped:
-                if clicked:
+                if clicked or not self.plan.click_to_move:
                     break
                 # Give Roblox one chance to find a way around a wall. Make
                 # the next decision from the new marker, even after a detour.
@@ -474,7 +476,7 @@ class PositioningMixin:
                 self.desktop.jump()
                 jumped = True
             keys, stride, lead = _walk_command(step, speed)
-            self.lane_summary = f"Minimap | {step.progress:.1%} from heart → {MIDPOINT:.0%}"
+            self.lane_summary = f"Minimap | {step.progress:.1%} from heart → {step.goal:.0%}"
             self.note(f"{self.lane_summary} | {keys} for {stride:.2f}s")
 
             def stop_at_turn(frame):
@@ -504,7 +506,7 @@ class PositioningMixin:
                     len(obscured_steps) < 3
                     and step
                     and step.target
-                    and abs(step.progress - MIDPOINT) < abs(previous.progress - MIDPOINT) - 0.02
+                    and abs(step.progress - step.goal) < abs(previous.progress - step.goal) - 0.02
                     and index < 17
                     and self.clock() + 1.6 < deadline
                 ):
@@ -529,7 +531,7 @@ class PositioningMixin:
             stalled = travel < min(2.0, previous.stride * 0.35)
             if not stalled:
                 jumped = False
-                # A turn that passes halfway is corrected from the other
+                # A turn that passes the target is corrected from the other
                 # side. Never assume the intended key duration was achieved.
                 if travel >= 3:
                     speed = min(35.0, max(4.0, travel / stride))
@@ -626,6 +628,9 @@ class PositioningMixin:
         """Move toward a supported section of the road before any tower position is recorded."""
         from aa_cli.vision.board import lane_approach
 
+        if not self.plan.walk_to_lane:
+            self.walk_checked = True
+            return False
         distance, point = lane_approach(road[2], road[3]) if road else (None, None)
         if step is None and distance is None:
             return False
@@ -636,7 +641,7 @@ class PositioningMixin:
             if not self.lane_summary.startswith("Minimap"):
                 self.lane_summary = measured
             self.walk_distance = None
-        # Reaching the middle of the minimap and actually standing near
+        # Reaching the requested percentage and actually standing near
         # the lane are separate checks. If the first move came up short,
         # allow a single correction using fresh moving arrows or a road
         # seen in two placement previews. Never walk after a placement.
@@ -661,6 +666,11 @@ class PositioningMixin:
                 self.note(self.lane_summary)
                 return False
             point = step.target
+        elif not self.plan.click_to_move:
+            # Only the minimap gives us a heading for a keyboard walk.
+            # A field point alone would require changing Roblox settings.
+            self.note("Lane | no minimap walk available. Click to Move is off")
+            return False
         if point is None:
             if distance is None:
                 return False

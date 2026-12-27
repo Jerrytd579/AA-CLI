@@ -11,14 +11,16 @@ from math import hypot
 
 import numpy as np
 
-MIDPOINT = 0.50
+from aa_cli.config.plan import DEFAULT_LANE_PERCENT
+
+DEFAULT_GOAL = DEFAULT_LANE_PERCENT / 100
 MARGIN = 0.035
 NEAR_LANE = 5.0
 
 
-def at_midpoint(progress, gap):
+def at_goal(progress, gap, goal):
     """Allow for the arrow's width, but require both progress and proximity."""
-    return MIDPOINT - MARGIN <= progress <= MIDPOINT + MARGIN and gap <= NEAR_LANE
+    return goal - MARGIN <= progress <= goal + MARGIN and gap <= NEAR_LANE
 
 
 _NEIGHBORS = tuple((dx, dy, hypot(dx, dy)) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)
@@ -60,7 +62,7 @@ def _backbone(green, bridges, heart):
                 heappush(queue, (total, neighbor))
 
     # Small detached icons at the enemy entrance are common. A large
-    # disconnected piece would make a false halfway point on a partial road.
+    # disconnected piece would give a misleading length for the whole road.
     if len(road.intersection(parent)) < 0.82 * len(road):
         return None
     path = []
@@ -109,13 +111,15 @@ class LaneTrace:
                 nearest = local
         return nearest, float(gaps[nearest])
 
-    def waypoint(self, index, gap):
+    def waypoint(self, index, gap, goal=DEFAULT_GOAL):
         """Look ahead along the lane, shortening each stride before a sharp turn."""
-        middle = len(self.points) // 2
-        direction = 1 if index < middle else -1
+        # Equal spacing makes 75% mean three quarters of the distance
+        # around bends. Index zero is the heart, the last index is the entrance.
+        destination = round(goal * (len(self.points) - 1))
+        direction = 1 if index < destination else -1
         # Approach from either end. Off-road players join a nearby section
-        # first. A player already beside the middle heads directly to it.
-        reach = min(abs(middle - index), 8 if gap > 8 else 18)
+        # first. A player beside the selected point heads directly to it.
+        reach = min(abs(destination - index), 8 if gap > 8 else 18)
         stretch = self.points[index + direction * np.arange(reach + 1)]
         for count in range(reach, 3, -1):
             straight = np.linspace(stretch[0], stretch[count], count + 1)

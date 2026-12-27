@@ -1,9 +1,14 @@
-"""Per-terminal hotbar preferences, immutable during a match."""
+"""Shared run preferences for the GUI, terminal and saved recordings."""
 
 import re
 from dataclasses import dataclass, replace
 
 ROOM_ORDER = ("rarechest", "shop", "chest", "hoard", "shrine", "relic")
+DEFAULT_LANE_PERCENT = 50
+# The spelling here is also used for command completion. Each switch starts
+# on so recordings and team profiles from before these options behave as before.
+SWITCHES = ("economy-first", "supports-last", "walk-to-lane", "click-to-move", "teleport-spawn")
+PLAN_OPTIONS = ("place", "upgrade", "rooms", "cards", "lane", *SWITCHES)
 
 
 # Before "pearls" the user can force a pick. After it, order breaks bonus ties.
@@ -79,19 +84,26 @@ class Plan:
     supports_last: bool = True
     rooms: tuple = ROOM_ORDER
     cards: tuple = CARD_ORDER
+    lane_percent: int = DEFAULT_LANE_PERCENT
+    walk_to_lane: bool = True
+    click_to_move: bool = True
+    teleport_spawn: bool = True
 
     @classmethod
     def from_commands(cls, commands):
         """Rebuild a saved plan from a GUI profile or a recorded match."""
-        # commands() emits at most one entry each for placement, upgrades,
-        # two priority toggles, Dungeon rooms and Summer cards. Earlier
-        # recordings may only have the first two or no saved preferences.
-        if not isinstance(commands, list) or len(commands) > 6:
-            raise ValueError("Invalid saved plan. Expected up to six commands.")
+        # Each setting appears at most once. An absent option uses its
+        # original default, even on a team saved before the option existed.
+        if not isinstance(commands, list) or len(commands) > len(PLAN_OPTIONS):
+            raise ValueError("Invalid saved plan. Too many commands or no list.")
         plan = cls()
+        seen = set()
         for args in commands:
-            if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+            if not isinstance(args, list) or not args or not all(isinstance(arg, str) for arg in args):
                 raise ValueError("Invalid saved plan. Each command must be a list of words.")
+            if args[0] in seen:
+                raise ValueError("Invalid saved plan. Repeated setting.")
+            seen.add(args[0])
             plan = plan.edit(args)
         return plan
 
@@ -118,7 +130,15 @@ class Plan:
             if not tokens or len(set(tokens)) != len(tokens) or not set(tokens) <= set(ROOM_ORDER):
                 raise ValueError("List each room once using " + ", ".join(ROOM_ORDER))
             return replace(self, rooms=tuple(tokens) + tuple(v for v in ROOM_ORDER if v not in tokens))
-        if kind in ("economy-first", "supports-last") and tokens in (["on"], ["off"]):
+        if kind == "lane":
+            if len(tokens) != 1 or not re.fullmatch(r"[0-9]{1,3}", tokens[0]) or int(tokens[0]) > 100:
+                raise ValueError(
+                    "Use plan lane with a whole percentage from 0 (heart) to 100 (enemy entrance)."
+                )
+            return replace(self, lane_percent=int(tokens[0]))
+        if kind in SWITCHES:
+            if tokens not in (["on"], ["off"]):
+                raise ValueError(f"Use plan {kind} on or off.")
             return replace(self, **{kind.replace("-", "_"): tokens == ["on"]})
         focus = kind == "upgrade" and tokens[:1] == ["--focus"]
         if focus:
@@ -146,10 +166,11 @@ class Plan:
             commands.append(["place", *(f"{s}:{n}" if n else str(s) for s, n in self.placement)])
         if self.upgrades:
             commands.append(["upgrade", *(["--focus"] if self.focus else []), *map(str, self.upgrades)])
-        if not self.economy_first:
-            commands.append(["economy-first", "off"])
-        if not self.supports_last:
-            commands.append(["supports-last", "off"])
+        for name in SWITCHES:
+            if not getattr(self, name.replace("-", "_")):
+                commands.append([name, "off"])
+        if self.lane_percent != DEFAULT_LANE_PERCENT:
+            commands.append(["lane", str(self.lane_percent)])
         if self.rooms != ROOM_ORDER:
             commands.append(["rooms", *self.rooms])
         if self.cards != CARD_ORDER:
@@ -160,11 +181,14 @@ class Plan:
         """Explain the effective priorities in the terminal."""
         place = " ".join(self.commands()[0][1:]) if self.placement else ""
         order = " ".join(map(str, self.upgrades))
+        walk = f"walk to {self.lane_percent}% from heart" if self.walk_to_lane else "walking off"
         return (
             "Dungeon priority | "
             + " > ".join(self.rooms)
             + "\nSummer priority | "
             + " > ".join(self.cards)
+            + f"\nPosition | Spawn {'on' if self.teleport_spawn else 'off'}, {walk}"
+            + (", Click to Move fallback" if self.walk_to_lane and self.click_to_move else "")
             + "\n"
             + f"Place only | {place or 'all detected slots to game limits'}\n"
             "Upgrade each pass | "

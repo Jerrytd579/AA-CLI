@@ -52,6 +52,26 @@ class Minimap(unittest.TestCase):
         # equal lengths, so the bend itself is the halfway point.
         self.assertLess(math.dist(trace.points[len(trace.points) // 2], (50, 50)), 2)
         self.assertLess(math.dist(trace.waypoint(0, 0), (13, 13)), 1)
+        # Stop exactly at the end samples even when the next stride is longer.
+        for goal, index, tip in ((0, 3, 0), (1, len(trace.points) - 4, -1)):
+            np.testing.assert_equal(trace.waypoint(index, 1, goal), trace.points[tip])
+
+    def test_walk_uses_selected_goal_across_turns_and_checks_distance_to_lane(self):
+        def view(x, y):
+            frame = field(chevron=False)
+            arrow(ImageDraw.Draw(frame), (x, y), 0)
+            return frame
+
+        first, middle = view(749, 503), view(721, 526)
+        for goal in (0.0, 0.25, 0.75, 1.0):
+            with self.subTest(goal=goal):
+                origin = opening_approach([first, first], goal=goal)
+                current = approach(middle, reference=origin)
+                self.assertIs(current.trace, origin.trace)
+                self.assertEqual(current.goal, goal)
+                self.assertIsNotNone(current.target)
+                self.assertFalse(current.centered)
+        self.assertTrue(approach(middle).centered)
 
     def test_player_marker_can_cover_a_connected_road_but_empty_space_cannot(self):
         f = field(chevron=False)

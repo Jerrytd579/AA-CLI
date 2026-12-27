@@ -2,7 +2,7 @@
 
 import threading
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.overview import TITLE, Row, auto_state
@@ -116,6 +116,68 @@ class Order(unittest.TestCase):
 
     def test_expired_yes_not_clicked(self):
         self.opening(True)
+
+    def test_opening_obeys_the_target_and_still_votes_if_walking_is_disabled(self):
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                r = self.r
+                r.reset_match()
+                r.phase, r.entering, r.visual_mode = "opening", False, True
+                r.setup_times["Camera"] = 0
+                r.plan = r.plan.edit(["lane", "37"]).edit(["walk-to-lane", "on" if enabled else "off"])
+                r.desktop.reset_mock()
+                r.desktop.capture.return_value = prompt()
+                r.reader.wave = ""
+                r.approach_lane = MagicMock(return_value=False)
+                with (
+                    patch("aa_cli.gameplay.observation.detect_board", return_value=None),
+                    patch("aa_cli.gameplay.observation.opening_approach") as read,
+                ):
+                    self.assertTrue(r.handle_ballot(prompt()))
+                    if enabled:
+                        self.assertEqual(read.call_args.kwargs["goal"], 0.37)
+                        r.approach_lane.assert_called_once_with(
+                            None, before_vote=True, step=read.return_value
+                        )
+                    else:
+                        read.assert_not_called()
+                        r.approach_lane.assert_not_called()
+                    r.desktop.confirmed_click.assert_not_called()
+                    self.assertTrue(r.handle_ballot(prompt()))
+                    r.desktop.confirmed_click.assert_called_once()
+
+    def test_switches_cover_spawn_preview_walk_and_obstacle_fallback(self):
+        from aa_cli.vision.minimap import Approach
+
+        r = self.r
+        r.plan = r.plan.edit(["teleport-spawn", "off"]).edit(["click-to-move", "off"])
+        road = ([], [], {(73, y) for y in range(25, 53)}, (104, 78))
+        with patch("aa_cli.gameplay.positioning.position_at_spawn") as teleport:
+            r.prepare_view()
+            teleport.assert_not_called()
+        r.walk_to_road = MagicMock()
+        self.assertFalse(r.approach_lane(road))
+        r.desktop.capture.assert_not_called()
+        # With Click to Move off, a stuck arrow may still use keys and a
+        # jump. It must never open Roblox settings to escape the obstacle.
+        view = prompt()
+        r.desktop.capture.return_value = view
+        r.covered_view = MagicMock(return_value=False)
+        step = Approach(0.5, (0.5, 0.27), (133, 75), 2, 15, goal=0.72)
+        with patch("aa_cli.gameplay.positioning.map_approach", return_value=step):
+            r.follow_minimap(view, step)
+        self.assertEqual(r.desktop.walk.call_count, 2)
+        r.desktop.jump.assert_called_once()
+        r.walk_to_road.assert_not_called()
+        self.assertIn("target 72% not reached", r.lane_summary)
+
+        r.plan = r.plan.edit(["walk-to-lane", "off"]).edit(["click-to-move", "on"])
+        r.walk_checked = False
+        r.desktop.reset_mock()
+        self.assertFalse(r.approach_lane(road, step=step, before_vote=True))
+        self.assertFalse(r.approach_lane(road))
+        r.desktop.walk.assert_not_called()
+        r.walk_to_road.assert_not_called()
 
     def test_only_named_farms(self):
         self.assertEqual(

@@ -176,18 +176,22 @@ class ReplayTests(unittest.TestCase):
         self.assertIn("Difference at event 2", text)
 
     def test_replay_restores_every_priority_the_gui_can_save(self):
-        # A profile can change all six groups. A short recording still needs
+        # A profile can change all groups. A short recording still needs
         # the full plan to reproduce why the next unit or room was chosen.
         for args in (
             ["place", "3:1", "1"],
             ["upgrade", "--focus", "1", "3"],
             ["economy-first", "off"],
             ["supports-last", "off"],
+            ["lane", "71"],
+            ["walk-to-lane", "off"],
+            ["click-to-move", "off"],
+            ["teleport-spawn", "off"],
             ["rooms", "shop", "rarechest"],
             ["cards", "speed", "pearls"],
         ):
             self.run.plan = self.run.plan.edit(args)
-        self.assertEqual(len(self.run.plan.commands()), 6)
+        self.assertEqual(len(self.run.plan.commands()), 10)
         self.source.capture()
         path = self.tape.save("Stopped")
         with patch.object(Run, "run", autospec=True, return_value="Stopped") as start:

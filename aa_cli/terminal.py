@@ -10,6 +10,7 @@ from prompt_toolkit.key_binding import KeyBindings
 
 from aa_cli.config.commands import LOCAL_ONLY, SOLO_MODES, STANDALONE
 from aa_cli.config.levels import AREAS, RUN_MODES
+from aa_cli.config.plan import PLAN_OPTIONS, SWITCHES
 
 COMMANDS = (
     "modes",
@@ -64,9 +65,14 @@ class Menu(Completer):
                 if cmd.startswith(command.casefold()):
                     yield Completion(cmd, start_position=-len(command))
         elif command.lower() == "plan":
-            for name in ("place ", "upgrade ", "reset"):
-                if name.startswith(query):
+            for option in (*PLAN_OPTIONS, "reset"):
+                name = option if option == "reset" else option + " "
+                if name.startswith(query) and name != query:
                     yield Completion(name, start_position=-len(query))
+                elif option in SWITCHES and query.startswith(name):
+                    for value in ("on", "off"):
+                        if (name + value).startswith(query):
+                            yield Completion(name + value, start_position=-len(query))
         elif command.lower() == "area":
             for name in AREAS:
                 if name.startswith(query.casefold()):

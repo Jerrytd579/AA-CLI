@@ -49,6 +49,23 @@ class LaneWalkTests(TestCase):
         self.assertIsNotNone(live.target)
         self.assertLess(live.target[0], 0.5)
 
+    def test_navy_bay_live_marker_can_stop_or_reverse_for_a_custom_target(self):
+        from aa_cli.vision.minimap import approach, opening_approach
+
+        # The later recording is at 59.3% of the lane. The same two frames
+        # must yield different decisions when the destination changes.
+        start, stop = minimap_view("navy-open"), minimap_view("navy-stop")
+        for goal in (0.0, 0.5, 0.6, 0.75, 1.0):
+            with self.subTest(goal=goal):
+                origin = opening_approach([start, start], goal=goal)
+                live = approach(stop, reference=origin)
+                self.assertEqual(live.goal, goal)
+                self.assertEqual(live.centered, goal == 0.6)
+                if live.centered:
+                    self.assertIsNone(live.target)
+                else:
+                    self.assertEqual(live.target[0] > 0.5, goal > 0.6)
+
     def test_saved_openings_choose_the_middle_of_the_route(self):
         from aa_cli.vision.minimap import approach
 
@@ -255,7 +272,7 @@ class LaneWalkTests(TestCase):
         self.assertEqual(len(run.desktop.walk.call_args_list), 4)
         for call in run.desktop.walk.call_args_list:
             self.assertEqual(set(call.args[0]), {"A", "S"})
-        self.assertNotIn("midpoint reached", run.lane_summary)
+        self.assertIn("target 50% not reached", run.lane_summary)
 
     def test_fixed_edges_survive_summons_but_reject_camera_motion(self):
         from PIL import ImageChops

@@ -71,6 +71,37 @@ class CliTests(unittest.TestCase):
         self.cmd("plan reset")
         self.assertEqual(self.shell.live.plan.pending({2, 1, 5}, set(), {}), [1, 2, 5])
 
+    def test_lane_options_use_one_plan_and_validate_before_replacing_it(self):
+        from prompt_toolkit.document import Document
+
+        from aa_cli.terminal import Menu
+
+        menu = Menu(self.shell.levels)
+        options = menu.get_completions(Document("plan walk-to-lane "), None)
+        self.assertEqual([c.text for c in options], ["walk-to-lane on", "walk-to-lane off"])
+        for goal in (0, 100, 63):
+            self.assertIn(f"walk to {goal}% from heart", self.cmd(f"plan lane {goal}"))
+        self.cmd("plan click-to-move off")
+        self.cmd("plan teleport-spawn off")
+        self.assertIn("walking off", self.cmd("plan walk-to-lane off"))
+        plan = self.shell.live.plan
+        self.assertFalse(plan.click_to_move or plan.teleport_spawn or plan.walk_to_lane)
+        self.assertEqual(plan.lane_percent, 63)
+        for invalid in (
+            "lane -1",
+            "lane",
+            "lane 101",
+            "lane 50%",
+            "lane 2.1",
+            "lane 10 30",
+            "walk-to-lane 1",
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.cmd("plan " + invalid)
+        self.assertIs(self.shell.live.plan, plan)
+        self.assertIn("walk to 50% from heart", self.cmd("plan reset"))
+        self.assertEqual(self.shell.live.plan.commands(), [])
+
     def test_canonical_modes(self):
         from unittest.mock import patch
 

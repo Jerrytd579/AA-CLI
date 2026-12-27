@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.47.0rc10** is a release candidate. It reserves upgrade spending for CEO and Bulby until Max when economy priority is enabled. See the [changelog](CHANGELOG.md).
+**0.48.0rc1** is a release candidate. It adds a configurable track position and independent movement switches to run plans. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -101,9 +101,22 @@ This plan places one copy of slot 2 first, then fills slots 1, 4, and 5 up to th
 
 By default, AA-CLI tries to fill all detected slots before upgrading. With **Max CEO and Bulby first** on, every placed copy the macro has identified and located must reach Max before the team can spend on upgrades. This includes Dungeons and custom upgrade orders. If a farm is unaffordable or hard to select, the worker retries it while continuing to process abilities, votes, placement retries and results. Turn the rule off to allow team upgrades during those waits. **Commander and Windsong last** works independently. Use `plan reset` to clear the entire plan, including card and room preferences.
 
+### Opening position
+
+Use a whole number from **0% at the heart** to **100% at the enemy entrance**. The default is **50%**. A lower percentage keeps the character closer to the base. The percentage follows the length of the green track around bends.
+
+| Command | Effect |
+| --- | --- |
+| `plan lane 65` | Aim for 65% of the route from the heart. |
+| `plan walk-to-lane off` | Stay where the character lands. Keep scanning the path for placement. |
+| `plan click-to-move off` | Allow keyboard walking only. Skip field-only walks and the Roblox movement setting fallback. |
+| `plan teleport-spawn off` | Skip the initial Teleport to Spawn. Camera setup and lane walking remain independent. |
+
+All three switches start on. Replace `off` with `on` to re-enable one. `plan` displays the selections. `plan reset` clears movement settings along with all other plan choices.
+
 ### Placement, upgrades, and abilities
 
-1. The worker checks Spawn and positions the camera before voting. On a readable minimap, it follows the green track toward **50% of the distance along the lane**. The sidebar shows progress measured from the heart and the distance to the lane. A clear view within 3.5 percentage points of halfway and five minimap pixels of the road counts as arrival. If the map is unclear, the worker uses field evidence. It stops walking when the opening vote disappears or placement begins.
+1. The worker checks Spawn and positions the camera before voting. On a readable minimap, it follows the track toward the selected percentage. The sidebar shows progress from the heart and distance to the lane. Arrival requires a reading within 3.5 percentage points of the target and five minimap pixels of the road. With an unclear map, the fallback can only aim for nearby road. The opening walk stops if the vote disappears. The worker never walks after placing a unit.
 2. Placement uses the hotbar, placement preview, visible limits, and confirmation signals. Hill units need eligible terrain. On crowded maps the planner also considers spaces beside occupied circles.
 3. When a slot repeatedly fails, confirmed towers get an upgrade turn before another short placement search. After Max, unfinished slots rotate continuously until deployment is complete or the match ends. A new tower goes back into the upgrade queue. Votes, results and scheduled abilities still take priority.
 4. Upgrades revisit saved tower positions. If another app takes focus, the worker waits up to 90 seconds for the same Roblox window. When restarting mid-match, hotbar counters can reveal towers without saved positions. After the direct upgrades, a Unit Overview check can finish those copies even while a placement is outstanding. Only confirmed Max copies leave the rotation.

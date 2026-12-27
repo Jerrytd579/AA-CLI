@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.48.0rc1
+
+- Set `plan lane 0` through `plan lane 100` to walk toward a percentage of the traced path from the heart. Existing plans still target 50%. Keep the same destination after turns, jumps, detours and fresh camera readings.
+- Control walking, the Click to Move fallback and Teleport to Spawn separately. Skipping movement keeps placement scans and ready votes available.
+- Keep movement preferences in team profiles and recordings, including after a change to the priority order. Complete the new commands in the terminal.
+
 ## 0.47.0rc10
 
 - Apply Max CEO and Bulby first across game modes. Keep saving during retry waits, including in Dungeons, and apply the rule before custom slot order and single-unit focus.
