@@ -20,6 +20,44 @@ from .field import Card, placement_feedback
 FIELD = Word("Match HUD", 0.905, 0.865)
 
 
+def red_cross(frame, box):
+    """Find a white X with a red surround in a box of reference pixels. Return a relative point."""
+    if not is_reference_frame(frame):
+        return None
+    crop = np.asarray(frame.crop(box).convert("RGB"))
+    r, g, b = np.moveaxis(crop, 2, 0)
+    red = (r > 162) & (g < 125) & (b < 135)
+    if red.sum() < 100:
+        return None
+    white = crop.min(axis=2) > 175
+    y, x = np.nonzero(white[11:-11, 11:-11])
+    if not len(x):
+        return None
+    x, y = x + 11, y + 11
+    # Test each possible center independently. A red health bar elsewhere
+    # in the search box must neither move the target nor hide the button.
+    arms = np.array(
+        [
+            sum(white[y + dy * d, x + dx * d].astype(int) for d in (3, 4, 5, 6))
+            for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1))
+        ]
+    )
+    surround = sum(
+        red[y + dy * d, x + dx * d].astype(int)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+        for d in (9, 10, 11)
+    )
+    valid = (arms.min(axis=0) >= 2) & (arms.sum(axis=0) >= 13) & (surround >= 7)
+    if not valid.any() or np.ptp(x[valid]) > 9 or np.ptp(y[valid]) > 9:
+        return None
+    return normalized(
+        (
+            box[0] + round(float(np.median(x[valid]))),
+            box[1] + round(float(np.median(y[valid]))),
+        )
+    )
+
+
 def visible_cards(frame):
     """Use the level strip, name strip and portrait. Ignore the amount shown."""
     if not is_reference_frame(frame):

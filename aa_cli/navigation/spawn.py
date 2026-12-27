@@ -10,7 +10,7 @@ from aa_cli.config.fixed import SIZE, normalized, reference_pixel
 from aa_cli.vision.ballot import ballot
 from aa_cli.vision.reading import Word, is_reference_frame, supports_lines
 from aa_cli.vision.ryn import locate
-from aa_cli.vision.signals import FIELD, field_visible, lobby_surface
+from aa_cli.vision.signals import FIELD, field_visible, lobby_surface, red_cross
 from aa_cli.vision.text import letters
 
 GEAR = normalized((28, 574))
@@ -149,41 +149,8 @@ def same_spawn_action(before, fresh, y, reader):
 
 
 def close_point(frame):
-    """Match the four white arms and red surround locally, even near enemy bars."""
-    if not is_reference_frame(frame):
-        return None
-    crop = np.asarray(frame.crop((545, 106, 620, 188)).convert("RGB"))
-    r, g, b = np.moveaxis(crop, 2, 0)
-    red = (r > 162) & (g < 125) & (b < 135)
-    if red.sum() < 100:
-        return None
-    white = crop.min(axis=2) > 175
-    y, x = np.nonzero(white[11:-11, 11:-11])
-    if not len(x):
-        return None
-    x, y = x + 11, y + 11
-    # Test each possible center independently. A red health bar elsewhere
-    # in the search box must neither move the target nor hide the button.
-    arms = np.array(
-        [
-            sum(white[y + dy * d, x + dx * d].astype(int) for d in (3, 4, 5, 6))
-            for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1))
-        ]
-    )
-    surround = sum(
-        red[y + dy * d, x + dx * d].astype(int)
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
-        for d in (9, 10, 11)
-    )
-    valid = (arms.min(axis=0) >= 2) & (arms.sum(axis=0) >= 13) & (surround >= 7)
-    if not valid.any() or np.ptp(x[valid]) > 9 or np.ptp(y[valid]) > 9:
-        return None
-    return normalized(
-        (
-            545 + round(float(np.median(x[valid]))),
-            106 + round(float(np.median(y[valid]))),
-        )
-    )
+    """Look for the Settings X in its upper right corner, in reference pixels."""
+    return red_cross(frame, (545, 106, 620, 188))
 
 
 def panel_body(frame):

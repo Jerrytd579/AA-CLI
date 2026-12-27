@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.47.0rc9
+
+- The post-boss Enter Dungeon button remains over the finished field and cannot start a fresh run. Close the panel, use Return to Lobby and wait for the lobby sidebar before opening Dungeon again.
+- Check the lobby behind the green button both before and after aiming. Preserve the key limit and skip re-entry on a single run or an exhausted budget.
+- Correct the earlier repeat test. The recorded boss and lobby screens came from separate sessions, so a matching button alone did not establish that the transition worked.
+
 ## 0.47.0rc8
 
 - Keep the last battle depth separate from the next preview. Verify a filled heart on the selected room, including green checkpoints, and recheck it after moving the cursor. Ignore orange difficulty icons and the hearts shown during teleport.

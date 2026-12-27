@@ -4,6 +4,8 @@ from threading import Event
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
+from PIL import ImageDraw
+
 from aa_cli.config.commands import RunOptions
 from aa_cli.config.fixed import normalized, reference_pixel
 from aa_cli.gameplay.live import Run
@@ -64,13 +66,23 @@ class DungeonEntry(TestCase):
             (423, 180, 485, 200): f"{depth}/20",
         }.get(box, "")
 
-    def entry_screen(self):
-        """Show the green button that requests a new Dungeon Key."""
+    def entry_screen(self, *, lobby=True):
+        """The same Dungeon menu can sit over a finished room or the lobby."""
         frame = game()
         frame.paste("lime", (330, 372, 471, 403))
+        pen = ImageDraw.Draw(frame)
+        pen.rectangle((641, 123, 694, 166), fill="red")
+        pen.line((660, 139, 676, 155), fill="white", width=4)
+        pen.line((660, 155, 676, 139), fill="white", width=4)
+        if lobby:
+            frame.paste("cyan", (62, 278, 104, 320))
+            frame.paste("cyan", (741, 452, 790, 493))
+        self.run_aa.reader.return_value = []
         self.run_aa.reader.line.side_effect = lambda image, box, score: {
             (84, 122, 378, 184): "Dungeon Run",
             (313, 370, 489, 406): "Enter Dungeon",
+            (741, 478, 792, 501): "Areas",
+            (155, 15, 650, 50): "Dungeon Room (Depth 20)",
         }.get(box, "")
         return frame
 
@@ -184,16 +196,68 @@ class DungeonEntry(TestCase):
 
     def test_menu_wins_over_wave_and_key_limit_still_applies(self):
         run = self.run_aa
-        frame = self.entry_screen()
+        frame = self.entry_screen(lobby=False)
         run.desktop.capture.side_effect = [frame, frame]
         run.reader.return_value = [Word("Dungeon Room (Depth 20)", 0.5, 0.05)]
-        with (
-            patch.object(dungeon, "field_wave", return_value=True),
-            self.assertRaisesRegex(ValueError, "key limit"),
-        ):
-            dungeon.enter_room(run, False)
+        with patch.object(dungeon, "field_wave", return_value=True):
+            self.assertEqual(dungeon.enter_room(run, False), "complete")
         self.assertEqual(run.dungeon_keys_used, 0)
         run.desktop.confirmed_click.assert_not_called()
+
+    def test_post_boss_restart_must_observe_lobby_before_using_a_key(self):
+        run = self.run_aa
+        run.key_limit = 2
+        run.dungeon_keys_used = 1
+        finished = self.entry_screen(lobby=False)
+        opened = self.entry_screen()
+        lobby, results = opened.copy(), game()
+        lobby.paste("black", (330, 372, 471, 403))
+        labels = run.reader.line.side_effect
+
+        def read(image, box, score):
+            if box == (8, 415, 64, 433) and image is lobby:
+                return "Dungeon"
+            return labels(image, box, score)
+
+        run.reader.line.side_effect = read
+        run.reader.side_effect = lambda image: (
+            [Word("Return to Lobby", 311 / 800, 120 / 600)] if image is results else []
+        )
+        with self.assertRaises(StopIteration):
+            self.play_screens([finished, results, results, lobby, lobby, opened])
+        self.assertEqual(self.pressed, [(650, 148), (311, 120), (35, 403), (400, 386)])
+        self.assertEqual(run.dungeon_keys_used, 2)
+        # A stale lobby view cannot authorize the completed-room copy.
+        _, verify = run.desktop.confirmed_click.call_args.args
+        self.assertFalse(verify(finished))
+
+    def test_saved_boss_returns_via_results_and_reopens_dungeon_from_lobby(self):
+        run = self.run_aa
+        run.reader = Reader()
+        run.key_limit = 2
+        run.dungeon_keys_used = 1
+        # The boss and lobby were captured separately. Use a saved common
+        # result strip for the missing step, without assuming Enter worked.
+        screens = []
+        for name in (
+            "d38-1797999360313293100",  # both empty
+            "d38-1797999362244962500",  # Finish
+            "d38-1797999362244962500",  # old dialog still visible
+            "d38-1797999441279629600",  # broken menu
+            "challenge_after",  # shared Return to Lobby strip
+            "d38-1797999802175141900",  # arrival
+            "d38-1797999803748630100",  # Dungeon sidebar
+            "d38-1797999810204385400",  # fresh menu
+        ):
+            with gameplay_image(REPORTS / f"{name}.png") as image:
+                screens.append(image.copy())
+        with self.assertRaises(StopIteration):
+            self.play_screens(screens, after_battle=True)
+        self.assertEqual(
+            self.pressed,
+            [(553, 407), (320, 344), (650, 148), (224, 134), (35, 403), (400, 386)],
+        )
+        self.assertEqual((run.dungeon_clears, run.dungeon_keys_used), (1, 2))
 
     def test_navigation_retry_cannot_repeat_an_unconfirmed_key_request(self):
         run = self.run_aa

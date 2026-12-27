@@ -9,7 +9,7 @@ from aa_cli.modes import misty, stadium
 from aa_cli.modes.dungeon import keys as dungeon_keys
 from aa_cli.modes.dungeon import run as dungeon
 from aa_cli.vision.reading import Reader, Word
-from tests.support.files import FIXTURES, REPORTS, gameplay_image
+from tests.support.files import REPORTS, gameplay_image
 
 
 class RepeatRecovery(TestCase):
@@ -114,64 +114,3 @@ class RepeatRecovery(TestCase):
             self.assertEqual(select.call_count, 1 if busy else 2)
             self.assertFalse(tower.maxed)
             run.desktop.confirmed_click.assert_not_called()
-
-    def test_post_boss_uses_lobby_button_without_returning_to_lobby(self):
-        from types import SimpleNamespace
-
-        root = FIXTURES
-        reader = Reader()
-
-        def load(name):
-            with gameplay_image(root / f"repeat-{name}.png") as image:
-                return image.copy()
-
-        empty, finish, entry, lobby = map(load, ("empty", "finish", "entry", "lobby"))
-        expected = ("startdungeon", (0.5, 386 / 600))
-        self.assertEqual(dungeon.entry_menu(lobby, reader), expected)
-        self.assertEqual(dungeon.entry_menu(entry, reader), expected)
-
-        class NextBoard(Exception):
-            pass
-
-        for limit in (1, 2):
-            run = SimpleNamespace(
-                mode="repeat",
-                reader=reader,
-                desktop=Mock(),
-                clock=lambda: 1,
-                wait=Mock(),
-                note=Mock(),
-                dungeon_keys_used=1,
-                key_limit=limit,
-                dungeon_clears=0,
-                chest_counts=None,
-            )
-            frames = iter([empty, finish, finish, entry, entry])
-            pressed = []
-
-            def capture():
-                nonlocal frame
-                frame = next(frames, None)
-                if frame is None:
-                    raise NextBoard
-                return frame
-
-            frame = None
-
-            def click(point, check):
-                self.assertTrue(check(frame))
-                pressed.append(point)
-                return True
-
-            run.desktop.capture.side_effect = capture
-            run.desktop.confirmed_click.side_effect = click
-            if limit == 1:
-                self.assertEqual(dungeon.enter_room(run, True), "complete")
-            else:
-                with self.assertRaises(NextBoard):
-                    dungeon.enter_room(run, True)
-            self.assertEqual(
-                pressed, [(553 / 800, 407 / 600), (0.4, 344 / 600)] + [expected[1]] * (limit - 1)
-            )
-            self.assertEqual(run.dungeon_clears, 1)
-            self.assertEqual(run.dungeon_keys_used, limit)

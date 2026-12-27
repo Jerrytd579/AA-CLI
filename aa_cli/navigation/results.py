@@ -67,21 +67,31 @@ def advance_results(run, frame):
     return True
 
 
-def return_lobby(run):
-    """Process rewards and select the lobby action once, waiting for visible arrival."""
+def return_lobby(run, *, first=None, dismiss=None):
+    """Reach a confirmed lobby using the result controls, never a replay button.
+
+    A mode may pass the picture it just recognized and a function that
+    handles its own overlay before the shared controls become visible.
+    """
     run.phase = "replay"
     run.navigating = True
     deadline = active_time(run) + 150
     sent = False
     while active_time(run) < deadline:
-        run.wait(0.45)
-        run.frame = frame = capture(run)
+        if first is None:
+            run.wait(0.45)
+            frame = capture(run)
+        else:
+            frame, first = first, None
+        run.frame = frame
         if blackout(frame):
             continue
         if confirmed_lobby(frame, run.reader):
             run.note(f"{run.level} | lobby confirmed")
             return
         if sent:
+            continue
+        if dismiss and dismiss(run, frame):
             continue
         if advance_results(run, frame):
             continue

@@ -10,11 +10,12 @@ from aa_cli.config.fixed import normalized, reference_pixel
 from aa_cli.config.plan import ROOM_ORDER
 from aa_cli.desktop.control import active_time
 from aa_cli.navigation.party import solo_vote
+from aa_cli.navigation.results import return_lobby
 from aa_cli.navigation.spawn import field_wave
 from aa_cli.vision.field import MatchOver, blackout
 from aa_cli.vision.reading import read_key, read_letters
-from aa_cli.vision.results import reward_prompt
-from aa_cli.vision.signals import confirmed_lobby
+from aa_cli.vision.results import result_lobby, results_controls, reward_prompt
+from aa_cli.vision.signals import confirmed_lobby, minimap_frame, red_cross
 from aa_cli.vision.text import key
 
 from .rewards import chest_action_ready, chests, shrine, special
@@ -36,6 +37,7 @@ from .shop import SHOP_EXIT, Purchase, check_exit, is_purchase, shop
 
 # These labels describe the same key request in different entry dialogs.
 KEY_ACTIONS = frozenset({"startdungeon", "usekey", "usedungeonkey"})
+ENTRY_CROSS = (635, 118, 705, 176)
 
 
 def decision(words, after_battle=False):
@@ -106,13 +108,34 @@ def decision(words, after_battle=False):
 
 
 def entry_menu(frame, reader):
-    """Shared lobby and post-boss Enter Dungeon control."""
+    """The identical green button only starts a new run from the lobby."""
     if (
         green(frame, 400, 386)
         and read_key(reader, frame, (313, 370, 489, 406), 0.55) == "enterdungeon"
         and panel_heading(frame, reader) == "dungeonrun"
     ):
-        return "startdungeon", normalized((400, 386))
+        if confirmed_lobby(frame, reader):
+            return "startdungeon", normalized((400, 386))
+        # The field copy of the menu is broken. Aim left of the white
+        # cross so the pointer leaves its center visible for the recheck.
+        return "closeentry", normalized((650, 148))
+
+
+def dismiss_completed_menu(run, frame):
+    """Close only the post-boss menu, then let the ordinary results reader take over."""
+    choice = entry_menu(frame, run.reader)
+    if not choice or choice[0] != "closeentry":
+        return False
+
+    def still_open(fresh):
+        """A delayed lobby load or a changed panel cancels this close click."""
+        return bool(red_cross(fresh, ENTRY_CROSS) and entry_menu(fresh, run.reader) == choice)
+
+    if red_cross(frame, ENTRY_CROSS) and run.desktop.confirmed_click(choice[1], still_open):
+        run.note("Dungeon | closed the completed run. Looking for Return to Lobby")
+        run.wait(0.8)
+    # While covered, nothing behind the panel is safe to press.
+    return True
 
 
 def dungeon_reward(frame, reader):
@@ -168,6 +191,10 @@ def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER, 
     words = reader(frame)
     option = special(words) or decision(words, after_battle)
     if option:
+        # Text-only layouts must follow the same key policy as the
+        # green entry button, including during the hover recheck.
+        if option[0] in KEY_ACTIONS and not confirmed_lobby(frame, reader):
+            return None
         return option
     if confirmed_lobby(frame, reader):
         text = reader.line(frame, (8, 415, 64, 433), 0.6)
@@ -286,18 +313,20 @@ def enter_room(run, after_battle):
             if any("infinite" in key(w.text) and w.y < 0.17 for w in words):
                 raise ValueError("Infinite match active. Dungeon entry withheld.")
         if awaiting_entry:
-            # Finish returns directly to the same menu as the lobby button.
-            # Ignore stale result controls while it animates into place.
+            # A second copy of the Finish dialog can linger during the
+            # transition. Count the clear only when a new screen arrives.
             choice = entry_menu(frame, run.reader)
-            if not choice:
+            if (
+                not choice
+                and not confirmed_lobby(frame, run.reader)
+                and not (results_controls(frame, run.reader) and result_lobby(frame, run.reader))
+            ):
                 run.wait(0.25)
                 continue
             awaiting_entry = False
             run.dungeon_clears += 1
-            run.note(f"Dungeon | clear {run.dungeon_clears} confirmed at Enter Dungeon")
-            if run.mode != "repeat" or run.dungeon_keys_used >= run.key_limit:
-                return "complete"
-            run.note("Dungeon | starting next run directly from Finish")
+            run.note(f"Dungeon | clear {run.dungeon_clears} confirmed")
+            choice = ("returnafterfinish", None)
         elif leave_prompt(frame, run.reader):
             # After a restart the dialog hides the counters. Cancel and reread.
             empty = finished and getattr(run, "chest_counts", None) == (0, 0)
@@ -311,6 +340,33 @@ def enter_room(run, after_battle):
             continue
         else:
             choice = route(frame, run.reader, after_battle, skipped, run.note, order, on_board=on_board)
+        if choice and choice[0] in ("returnafterfinish", "closeentry"):
+            # A worker can also start on the broken menu. Require the
+            # completed field behind it before closing an unverified view.
+            if key_pending or (
+                choice[0] == "closeentry"
+                and not (room_depth(frame, run.reader) == 20 or minimap_frame(frame))
+            ):
+                run.wait(0.35)
+                continue
+            if (
+                run.mode != "repeat"
+                or getattr(run, "dungeon_resume_only", False)
+                or run.dungeon_keys_used >= run.key_limit
+            ):
+                return "complete"
+            run.note("Dungeon | returning to the lobby before requesting another key")
+            return_lobby(run, first=frame, dismiss=dismiss_completed_menu)
+            # Only the regular lobby route can open the next run. Keep
+            # the key count until its button has passed the hover check.
+            run.phase = "entry"
+            previous = None
+            after_battle = False
+            # A completed run may have spent the old deadline on its
+            # entire chest inventory. The lobby begins a fresh search.
+            hard_stop = active_time(run) + 300
+            deadline = active_time(run) + 100
+            continue
         if choice and key_pending and choice[0] in KEY_ACTIONS:
             if active_time(run) - entered_at > 12:
                 raise ValueError("Dungeon key request unconfirmed. No second key requested.")

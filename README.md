@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.47.0rc8** is a release candidate. It keeps Dungeon retries tied to the room you just played and recovers when Roblox misses a room selection. See the [changelog](CHANGELOG.md).
+**0.47.0rc9** is a release candidate. Dungeon Repeat returns to the lobby after a clear and opens a fresh Dungeon menu before using another key. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -154,6 +154,8 @@ repeat dungeon --keys 1
 Unlisted room types keep their relative order after your choices. `plan rooms reset` restores the defaults. Shop choices use readable item effects and available in-run currency. Each purchase requires a matching balance decrease. An unreadable shop with no confirmed purchases stays open for review.
 
 The macro saves chests at depths 5, 10 and 15. At depth 20 it opens rare chests first, then regular ones. Each press must account for one chest before another can be opened. Finish requires two empty counters.
+
+When another run is budgeted, Repeat closes the completed Dungeon panel and chooses **Return to Lobby** on the results screen. After the lobby loads, it opens **Dungeon** from the sidebar. Only the lobby’s **Enter Dungeon** button can request a new key.
 
 The default limit is one new key request. Use `repeat dungeon --keys 0` to resume an existing Dungeon without requesting a new key. The accepted range is 0–999. A key budget is separate from the number of rooms cleared.
 
