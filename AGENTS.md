@@ -3,6 +3,7 @@
 ## Keep each change easy to follow
 
 - Start with the [code walkthrough](docs/architecture.md). Keep shared decisions in the package that owns them. Both the GUI and terminal use the same command grammar and live worker.
+- Look for an existing helper or test fixture before adding another implementation. Keep the common path inexpensive. Reuse readings from the same frame and do extra work only when a change or a failed check calls for it.
 - Write for a Python reader who is new to game automation and image processing. Explain what each module and function receives, what it returns or changes, and why any non-obvious check is needed. Expand a new abbreviation on first use.
 - When working with images, say whether a point uses reference pixels, a fraction of the game window or a physical desktop position. Explain how the next screen confirms the intended action.
 - Keep tests in the corresponding folder under `tests/`. Share reusable screen builders, clocks and input doubles in `tests/support/`.

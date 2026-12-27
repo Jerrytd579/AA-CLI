@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.47.0rc2
+
+- Keep the match and tracked units when the mouse moves before a click. Wait for a quiet pointer and button release, recheck the window, and repeat the hover check before sending any input. Include mouse recoveries in live status and local diagnostics.
+
 ## 0.47.0rc1
 
 - Keep the Summer party setting visible when changing between Once, Repeat and Record. Show whether the first match uses Find Match.

@@ -98,6 +98,8 @@ class Live:
             line
             for line in (
                 f"{session.level} | {session.message}",
+                session.control.waiting if self.active else "",
+                f"Mouse recoveries | {session.control.recoveries}" if session.control.recoveries else "",
                 session.window_description(),
                 f"Replay file | {session.report_path}" if session.report_path else "",
                 "Lobby elapsed | "

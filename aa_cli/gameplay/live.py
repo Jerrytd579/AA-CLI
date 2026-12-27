@@ -18,6 +18,7 @@ from PIL import Image, ImageChops, ImageDraw
 from aa_cli.config.commands import RunOptions
 from aa_cli.config.fixed import SIZE
 from aa_cli.config.plan import Plan
+from aa_cli.desktop.control import InputControl
 from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.desktop.viewport import describe
 from aa_cli.gameplay.errors import LobbyReturn
@@ -66,6 +67,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.settings = settings
         self.level = level
         self.cancel = cancel
+        self.control = InputControl(cancel)
         self.mode = mode
         self.dungeon_keys_used = 0
         self.dungeon_clears = self.dungeon_purchases = self.dungeon_spent = 0
@@ -263,6 +265,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 "path": self.path_info,
                 "lobby_seconds": self.lobby_scan.times,
                 "window_events": self.window_events,
+                "pointer_recoveries": self.control.recoveries,
                 "walks": self.walk_monitor.events,
             },
         )
@@ -515,6 +518,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.desktop = Desktop(self.cancel) if offline is None else offline
         if offline is None:
             self.desktop.dock = self.dock_link
+            self.desktop.control = self.control
         if self.mode in ("play", "repeat"):
             self.desktop.camera_check = self.camera_screen
         if offline is None and self.mode in ("play", "repeat", "area", "checkplay", "checkwalk"):

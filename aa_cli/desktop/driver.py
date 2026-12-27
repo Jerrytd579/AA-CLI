@@ -13,6 +13,7 @@ import ctypes
 import logging
 import threading
 import time
+from contextlib import nullcontext
 from ctypes import wintypes as w
 from functools import wraps
 
@@ -22,6 +23,7 @@ from aa_cli.config.fixed import SIZE as CLIENT_SIZE
 from aa_cli.vision.field import blackout
 from aa_cli.vision.signals import lobby_surface
 
+from .control import PointerMoved
 from .viewport import (
     analysis_frame,
     choose_size,
@@ -78,28 +80,47 @@ def docked_action(action):
     def wrapped(self, *args, **kwargs):
         """Hold one lock across a complete action, including nested calls to capture or guard."""
         link = self.dock
-        if link is None or self._inside_action:
+        control = self.control
+        if self._inside_action or (link is None and control is None):
             return action(self, *args, **kwargs)
         started = time.monotonic()
+        retry = False
         while True:
-            with link.lock:
+            with link.lock if link else nullcontext():
                 if self.cancel.is_set():
                     raise InterruptedError("Stopped")
-                if self._aligned(link):
+                if link is None or self._aligned(link):
                     self._inside_action = True
                     self._input_sent = False
+                    self._retrying = retry
+                    retry = False
                     try:
                         return action(self, *args, **kwargs)
+                    except PointerMoved:
+                        # A move during the hover is reversible. Never
+                        # replay a click or a scroll that already went out.
+                        if control is None or self._input_sent:
+                            raise
+                        retry = True
                     except WindowChanged as change:
                         # Never repeat an input after a button down or wheel
                         # event. The action's finally block releases held keys.
-                        if self._input_sent or change.kind not in ("moved", "resized", "focus", "bounds"):
+                        if (
+                            link is None
+                            or self._input_sent
+                            or change.kind not in ("moved", "resized", "focus", "bounds")
+                        ):
                             raise
                         if change.kind == "focus" and self.user.GetForegroundWindow() != link.host:
                             raise
                     finally:
                         self._inside_action = False
-                link.pending = True
+                if not retry:
+                    link.pending = True
+            if retry:
+                control.wait_for_pointer(self)
+                started = time.monotonic()
+                continue
             if time.monotonic() - started >= 90:
                 raise WindowChanged("dock", "Restore the docked Roblox window and check the display size.")
             if self.cancel.wait(0.045):
@@ -163,6 +184,8 @@ class Desktop(WindowsCapture):
     # Live runs supply a phase-aware final check. A driver used on its own
     # still rejects dark frames and the lobby sidebar.
     camera_check = None
+    control = None
+    _retrying = False
     dock = None
     client_pixels = None
     _inside_action = False
@@ -499,7 +522,7 @@ class Desktop(WindowsCapture):
         if trace is not None:
             trace["screen_actual"] = actual
         if max(abs(a - b) for a, b in zip(actual, target)) > 1:
-            raise ValueError(
+            raise PointerMoved(
                 f"Cursor moved before the click. Expected screen pixel {target}, observed {actual}."
             )
         owner = self.user.GetAncestor(self.user.WindowFromPoint(w.POINT(*actual)), 2)
@@ -554,7 +577,11 @@ class Desktop(WindowsCapture):
         self.wait_input(settle)
         if before_capture:
             before_capture()
-        if not still_visible(self.capture()):
+        # A change of hover during a slow read can hide a tooltip. Confirm
+        # the pointer even on a negative result before trusting the image.
+        visible = still_visible(self.capture())
+        if not visible:
+            self.confirm_pointer(target)
             return False
         self.press(target)
         return True
@@ -588,6 +615,10 @@ class Desktop(WindowsCapture):
     @docked_action
     def continue_list(self, point, direction, verify):
         """Keep the pointer stationary between verified world-list ticks."""
+        if self._retrying:
+            # The last tick no longer owns the cursor. Re-enter the list
+            # exactly as on the first tick, including its menu check.
+            return self.menu_tick(point, direction, verify=verify)
         if direction not in (-1, 1):
             raise ValueError("Expected a single wheel tick")
         self.wait_input(0.105)
@@ -705,8 +736,9 @@ class Desktop(WindowsCapture):
     @docked_action
     def scroll(self, point, ticks):
         """Send wheel ticks at a specific client location. Windows uses 120 units per notch."""
-        self.aim(point)
-        self.user.mouse_event(0x0800, 0, 0, ticks * 120, 0)
+        target = self.aim(point)
+        self.confirm_pointer(target)
+        self.send_mouse(WHEEL, data=ticks * 120)
 
     def _zoom_steps(self, sign, count):
         """Send individual wheel steps with a stop and focus check between them."""

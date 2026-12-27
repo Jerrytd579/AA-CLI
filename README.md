@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.47.0rc1** is a release candidate. This build reorganizes the code by responsibility, improves multiplayer entry on scaled displays, and keeps the Summer party setting visible for every run type. See the [changelog](CHANGELOG.md).
+**0.47.0rc2** is a release candidate. It keeps live runs going when the mouse moves during a pending click. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -41,6 +41,8 @@ The GUI starts on the display containing the player. Drag the companion by its t
 The player remains a separate Windows window. The GUI measures the game area, borders, scaling, and usable space on the destination display. It fits an 800 × 600 client or a larger 4∶3 size when Roblox enforces a higher minimum. The screen readers work in 800 × 600 coordinates and map inputs back to physical pixels.
 
 During a move, the GUI waits for active input to finish. The worker checks the new client position before continuing. Let both windows settle. A second monitor does **not** give the macro an independent pointer or keyboard.
+
+If your mouse moves during a pending click, release its buttons and let it settle with Roblox in front. AA-CLI waits about a quarter second, aims again, and repeats the original screen checks. It keeps the current run and never repeats a press that already went out. A different application covering the destination still blocks input.
 
 Use **Detach** while idle to restore the original player position. **Dock player** links it again. For a separate control window from startup, run `.\Start-GUI.cmd --detached`. If both windows cannot fit, move the companion to a larger display or use detached mode.
 
