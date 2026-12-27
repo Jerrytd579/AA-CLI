@@ -2,9 +2,9 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.48.0rc2** is a release candidate. It adds movement controls to a left column or a compact Settings tab, with a precise track target for each team. See the [changelog](CHANGELOG.md).
+**0.48.0rc3** is a release candidate. It adds four saved color themes to Settings while keeping movement choices in each team profile. See the [changelog](CHANGELOG.md).
 
-[Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
+[Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
 ![AA-CLI running Summer Hunt on Navy Bay with Roblox docked beside live unit counts, Windsong timing, and Pause and Stop buttons](docs/images/summer-hunt-live.jpg)
 
@@ -101,9 +101,18 @@ This plan places one copy of slot 2 first, then fills slots 1, 4, and 5 up to th
 
 By default, AA-CLI tries to fill all detected slots before upgrading. With **Max CEO and Bulby first** on, every placed copy the macro has identified and located must reach Max before the team can spend on upgrades. This includes Dungeons and custom upgrade orders. If a farm is unaffordable or hard to select, the worker retries it while continuing to process abilities, votes, placement retries and results. Turn the rule off to allow team upgrades during those waits. **Commander and Windsong last** works independently. Use `plan reset` to clear the entire plan, including card and room preferences.
 
-### Opening position
+### Opening position and theme
 
 Open **Settings** on the left of the player. On a narrow display it appears as a tab beside **Profiles**. Drag the slider or use **−** and **+** to adjust by one point. The arrow keys also work when the slider has focus.
+
+Choose **Midnight** (the original), **Forest**, **Ember**, or **Rose** under **Theme**. Colors change immediately and persist across restarts. The theme belongs to the desktop app, so loading a different team keeps your colors.
+
+<details>
+<summary>See the wide layout in Ember</summary>
+
+![The left Settings column with a 65% track target, three movement controls and four themes beside the player area and the Run tab](docs/images/companion-settings.png)
+
+</details>
 
 Use a whole number from **0% at the heart** to **100% at the enemy entrance**. The default is **50%**. A lower percentage keeps the character closer to the base. The percentage follows the length of the green track around bends.
 

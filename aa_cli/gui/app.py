@@ -25,26 +25,8 @@ from aa_cli.desktop.dock import GA_ROOT, Dock, Native, layout, on_display, panel
 from aa_cli.gameplay.squad import confirmed_copies
 from aa_cli.terminal import Menu
 
-from .appearance import (
-    BG,
-    EDGE,
-    FIELD,
-    LILAC,
-    MINT,
-    MONO,
-    MUTED,
-    PANEL,
-    RED,
-    TEXT,
-    TINT,
-    button,
-    entry,
-    font,
-    label,
-    landscape,
-    logo,
-    setup,
-)
+from . import theme
+from .appearance import MONO, button, entry, font, label, landscape, logo, repaint, setup
 from .model import SLOTS, catalog, load_priorities, save_priorities
 from .priority import PriorityEditor
 from .profiles import Profiles
@@ -70,37 +52,38 @@ class Console(tk.Frame):
 
     def __init__(self, parent, shell, execute):
         """Build the read-only output, command field and keyboard bindings."""
-        super().__init__(parent, bg=PANEL)
+        colors = theme.current
+        super().__init__(parent, bg=colors.panel)
         self.menu = Menu(shell.levels)
         self.execute = execute
         self.history = []
         self.position = 0
         self.matches = []
         for i, cmd in enumerate(("help", "stats", "status", "team")):
-            button(self, cmd.capitalize(), lambda c=cmd: execute(c), FIELD, MUTED, 13).place(
+            button(self, cmd.capitalize(), lambda c=cmd: execute(c), colors.field, colors.muted, 13).place(
                 x=i * 81, y=4, width=75, height=30
             )
         self.output = tk.Text(
             self,
             wrap="word",
             font=(MONO, -13),
-            bg=BG,
-            fg=TEXT,
+            bg=colors.bg,
+            fg=colors.text,
             bd=0,
             highlightthickness=0,
             padx=9,
             pady=9,
             state="disabled",
-            selectbackground=TINT,
+            selectbackground=colors.tint,
             cursor="arrow",
         )
         self.output.place(x=0, y=44, width=303, height=373)
         scroll = ttk.Scrollbar(self, command=self.output.yview)
         scroll.place(x=303, y=44, width=15, height=373)
         self.output.configure(yscrollcommand=scroll.set)
-        for tag, color in (("command", MINT), ("error", RED), ("log", MUTED)):
+        for tag, color in (("command", colors.good), ("error", colors.error), ("log", colors.muted)):
             self.output.tag_configure(tag, foreground=color)
-        label(self, "Command    ·    Tab completes    ·    ↑ history", 12, MUTED).place(x=0, y=427)
+        label(self, "Command    ·    Tab completes    ·    ↑ history", 12, colors.muted).place(x=0, y=427)
         self.var = tk.StringVar(self)
         self.prompt = entry(self, self.var)
         self.prompt.place(x=0, y=451, width=318, height=42)
@@ -158,30 +141,36 @@ class LivePanel(tk.Frame):
 
     def __init__(self, parent):
         """Build the status view that occupies the form area during a match."""
-        super().__init__(parent, bg=PANEL)
-        self.level = label(self, "", 19, TEXT, True, wraplength=318, justify="left")
+        colors = theme.current
+        super().__init__(parent, bg=colors.panel)
+        self.level = label(self, "", 19, colors.text, True, wraplength=318, justify="left")
         self.level.place(x=20, y=12, width=318, height=54)
-        self.summary = label(self, "", 14, MINT, True)
+        self.summary = label(self, "", 14, colors.good, True)
         self.summary.place(x=20, y=69)
-        self.remaining = label(self, "", 12, LILAC, True)
+        self.remaining = label(self, "", 12, colors.accent, True)
         self.remaining.place(x=254, y=88, width=84)
         for text, x in (("HOTBAR", 20), ("PLACED", 223), ("MAX", 302)):
-            label(self, text, 11, MUTED, True).place(x=x, y=108)
+            label(self, text, 11, colors.muted, True).place(x=x, y=108)
         self.items = []
         for i in range(6):
-            row = tk.Frame(self, bg=FIELD)
+            row = tk.Frame(self, bg=colors.field)
             row.place(x=20, y=132 + i * 49, width=318, height=44)
             cells = []
-            for x, width, color in ((10, 20, LILAC), (35, 160, TEXT), (218, 40, TEXT), (289, 28, MINT)):
+            for x, width, color in (
+                (10, 20, colors.accent),
+                (35, 160, colors.text),
+                (218, 40, colors.text),
+                (289, 28, colors.good),
+            ):
                 cell = label(row, "", 14, color, True)
                 cell.place(x=x, y=10, width=width, height=23)
                 cells.append(cell)
             self.items.append(cells)
-        self.detail = label(self, "", 14, MUTED, wraplength=318, justify="left")
-        self.activity = label(self, "", 13, LILAC, True, wraplength=318, justify="left")
+        self.detail = label(self, "", 14, colors.muted, wraplength=318, justify="left")
+        self.activity = label(self, "", 13, colors.accent, True, wraplength=318, justify="left")
         self.activity.place(x=20, y=426, width=318, height=37)
         self.detail.place(x=20, y=465, width=318, height=51)
-        self.stats = label(self, "", 13, MINT, True)
+        self.stats = label(self, "", 13, colors.good, True)
         self.stats.place(x=20, y=521, width=318)
 
     def refresh(self, session):
@@ -242,6 +231,10 @@ class Companion:
         """Connect the shell to its forms, stop controls and periodic status updates."""
         self.root, self.shell = root, shell
         self.file = shell.settings.root / "gui-priorities.json"
+        self.theme_file = shell.settings.root / "gui-appearance.json"
+        self.theme_name = theme.preference(self.theme_file)
+        theme.select(self.theme_name)
+        colors = theme.current
         self.events = queue.SimpleQueue()
         self.log = LogFeed(self.events)
         logging.getLogger().addHandler(self.log)
@@ -261,7 +254,7 @@ class Companion:
         self.elapsed = 0
         root.withdraw()
         root.title("Anime Adventures   •   Macro")
-        root.configure(bg=BG)
+        root.configure(bg=colors.bg)
         root.resizable(False, False)
         setup(root)
         root.update_idletasks()
@@ -289,55 +282,56 @@ class Companion:
         y = max(0, (work[3] - height - 40) // 2)
         root.geometry(f"{width}x{height}+{x}+{y}")
         self.header(width, head, wide, gap)
+        self.scene_size = None
         if wide:
-            stage = tk.Frame(root, bg=PANEL, bd=0)
+            stage = tk.Frame(root, bg=colors.panel, bd=0)
             stage.place(x=gap, y=head, width=sw, height=sh)
-            self.idle = tk.Canvas(stage, bg=BG, bd=0, highlightthickness=0)
+            self.idle = tk.Canvas(stage, bg=colors.bg, bd=0, highlightthickness=0)
             self.idle.place(x=0, y=0, relheight=1, relwidth=1)
-            landscape(self.idle, sw, sh)
             self.idle_title = self.idle.create_text(
-                sw // 2, sh - 94, text="Waiting for Roblox", font=font(25, True), fill=TEXT
+                sw // 2, sh - 94, text="Waiting for Roblox", font=font(25, True), fill=colors.text
             )
             self.idle_note = self.idle.create_text(
                 sw // 2,
                 sh - 60,
                 text="Open the desktop player in windowed mode to dock it here.",
                 font=font(15),
-                fill="#d1d5ed",
+                fill=colors.caption,
             )
-        pane = tk.Frame(root, bg=PANEL)
+        pane = tk.Frame(root, bg=colors.panel)
         pane.place(x=width - gap - 358, y=head, width=358, height=sh)
         self.tabs = []
         for i, name in enumerate(("Run", "Priority", "Console", "Profiles", "Settings")):
-            b = button(pane, name, lambda n=i: self.show(n), PANEL, MUTED, 15)
+            b = button(pane, name, lambda n=i: self.show(n), colors.panel, colors.muted, 15)
             self.tabs.append(b)
-        tk.Frame(pane, bg=EDGE).place(x=0, y=47, width=358, height=1)
-        self.underline = tk.Frame(pane, bg=LILAC)
+        tk.Frame(pane, bg=colors.edge).place(x=0, y=47, width=358, height=1)
+        self.underline = tk.Frame(pane, bg=colors.accent)
         self.form = RunForm(pane, shell.levels, lambda: self.show(1))
         self.priority = PriorityEditor(pane, self.save_plan)
         self.console = Console(pane, shell, self.execute)
         self.profiles = Profiles(pane, self)
         # A child of the root can also be placed inside the command pane.
         # Both layouts edit exactly the same controls and preferences.
-        self.settings = SettingsPanel(root, self.save_movement)
+        self.settings = SettingsPanel(root, self.save_movement, self.change_theme)
+        self.settings.mark_theme(self.theme_name)
         self.pages = (self.form, self.priority, self.console, self.profiles, self.settings)
         self.live = LivePanel(pane)
-        self.action = button(pane, "▶    Start run", self.start, LILAC, BG, 16)
+        self.action = button(pane, "▶    Start run", self.start, colors.accent, colors.bg, 16)
         self.action.place(x=20, y=sh - 63, width=194, height=45)
-        self.stop_button = button(pane, "Stop   F8", self.stop, "#392233", RED, 15)
+        self.stop_button = button(pane, "Stop   F8", self.stop, colors.stop, colors.error, 15)
         self.stop_button.place(x=222, y=sh - 63, width=116, height=45)
         self.compact = compact
-        self.status = label(root, "", 14, TEXT)
-        self.timer = label(root, "00:00", 16, MINT, True)
+        self.status = label(root, "", 14, colors.text)
+        self.timer = label(root, "00:00", 16, colors.good, True)
         self.pane = pane
-        self.caption = label(root, "ACTIVITY", 11, LILAC, True)
-        self.small_status = label(pane, "", 12, MUTED)
+        self.caption = label(root, "ACTIVITY", 11, colors.accent, True)
+        self.small_status = label(pane, "", 12, colors.muted)
         self.small_status.bind("<ButtonPress-1>", self.begin_drag)
         self.small_status.bind("<B1-Motion>", self.drag)
         self.small_status.bind("<ButtonRelease-1>", self.end_drag)
-        self.small_close = button(pane, "×", self.close, FIELD, RED, 16)
+        self.small_close = button(pane, "×", self.close, colors.field, colors.error, 16)
         self.large_status = self.status
-        self.small_attach = button(pane, "Detach", self.toggle_dock, FIELD, LILAC, 12)
+        self.small_attach = button(pane, "Detach", self.toggle_dock, colors.field, colors.accent, 12)
         self.large_attach = self.attach
         self.stage = stage if wide else None
         self.layout_key = None
@@ -377,38 +371,71 @@ class Companion:
 
     def header(self, width, head, wide, gap):
         """Draw the window controls for the chosen width and title bar height."""
-        self.banner = header = tk.Frame(self.root, bg=BG)
+        colors = theme.current
+        self.banner = header = tk.Frame(self.root, bg=colors.bg)
         if head:
             header.place(x=0, y=0, width=width, height=head)
-        icon = tk.Canvas(header, bg=BG, width=45, height=36, highlightthickness=0)
+        icon = tk.Canvas(header, bg=colors.bg, width=45, height=36, highlightthickness=0)
         icon.place(x=gap + 1, y=(head - 36) // 2)
         logo(icon)
-        title = label(header, "Anime Adventures", 20, TEXT, True)
+        title = label(header, "Anime Adventures", 20, colors.text, True)
         title.place(x=gap + 57, y=head // 2 - 15)
         for widget in (header, icon, title):
             widget.bind("<ButtonPress-1>", self.begin_drag)
             widget.bind("<B1-Motion>", self.drag)
             widget.bind("<ButtonRelease-1>", self.end_drag)
         if wide:
-            label(header, f"v{__version__}", 13, MUTED, True).place(x=gap + 244, y=head // 2 - 9)
-        self.connection = label(header, "●   Standalone", 14, MUTED, True)
+            label(header, f"v{__version__}", 13, colors.muted, True).place(x=gap + 244, y=head // 2 - 9)
+        self.connection = label(header, "●   Standalone", 14, colors.muted, True)
         self.connection.config(anchor="e")
         if wide:
             self.connection.place(x=width - gap - 399, y=head // 2 - 12, width=281, height=24)
-        self.attach = button(header, "Detach", self.toggle_dock, FIELD, TEXT, 13)
+        self.attach = button(header, "Detach", self.toggle_dock, colors.field, colors.text, 13)
         if wide:
             self.attach.place(x=width - gap - 102, y=head // 2 - 16, width=102, height=32)
         elif head:
             self.connection.place(x=width - gap - 120, y=head // 2 - 12, width=120, height=24)
-        # Use the same mark on the taskbar and the standard Windows title bar.
+        self.draw_icon()
+
+    def draw_icon(self):
+        """Use the same mark on the taskbar and the standard Windows title bar."""
         from PIL import ImageDraw
 
-        img = Image.new("RGBA", (48, 48), BG)
+        img = Image.new("RGBA", (48, 48), theme.current.bg)
         pen = ImageDraw.Draw(img)
-        pen.polygon((2, 39, 18, 9, 23, 18, 12, 39), fill=LILAC)
-        pen.polygon((16, 39, 30, 9, 45, 39, 35, 39, 30, 27, 25, 39), fill=MINT)
+        pen.polygon((2, 39, 18, 9, 23, 18, 12, 39), fill=theme.current.accent)
+        pen.polygon((16, 39, 30, 9, 45, 39, 35, 39, 30, 27, 25, 39), fill=theme.current.good)
         self.icon = ImageTk.PhotoImage(img, master=self.root)
         self.root.iconphoto(True, self.icon)
+
+    def paint_idle(self, width, height):
+        """Refresh the landscape when its size or palette changes. Keep the dock message."""
+        self.scene_size = width, height
+        self.idle.delete("scene")
+        landscape(self.idle, width, height)
+        self.idle.tag_lower("scene")
+        self.idle.coords(self.idle_title, width // 2, height - 94)
+        self.idle.coords(self.idle_note, width // 2, height - 60)
+        self.idle.itemconfig(self.idle_title, fill=theme.current.text)
+        self.idle.itemconfig(self.idle_note, fill=theme.current.caption)
+
+    def change_theme(self, name):
+        """Change the whole companion in place, independently of the current team."""
+        if self.settings.locked or self.theme_name == name:
+            return
+        try:
+            theme.save(self.theme_file, name)
+        except (OSError, ValueError) as exc:
+            self.error(f"Theme was not saved. {exc}")
+            return
+        self.theme_name = name
+        repaint(self.root, theme.select(name), self.idle if self.stage else None)
+        self.settings.mark_theme(name)
+        self.settings.slider.draw()
+        self.draw_icon()
+        if self.scene_size:
+            self.paint_idle(*self.scene_size)
+        self.say(f"{name} theme saved.")
 
     def arrange(self, gap, head, foot, sw, sh, *, available):
         """Position the game area, command pane and status controls for a measured layout."""
@@ -426,6 +453,8 @@ class Companion:
         if self.stage:
             if sw:
                 self.stage.place(x=width - 2 * gap - 358 - sw, y=head, width=sw, height=sh)
+                if self.scene_size != (sw, sh):
+                    self.paint_idle(sw, sh)
             else:
                 self.stage.place_forget()
         self.pane.place(x=width - gap - 358, y=head, width=358, height=sh)
@@ -594,7 +623,8 @@ class Companion:
             width = 356 * (i + 1) // self.tab_count - left
             control.place(x=left, y=0, width=width, height=47)
             control.configure(
-                fg=LILAC if i == self.tab else MUTED, font=font(15 if self.tab_count == 4 else 13, True)
+                fg=theme.current.accent if i == self.tab else theme.current.muted,
+                font=font(15 if self.tab_count == 4 else 13, True),
             )
             if i == self.tab:
                 self.underline.place(x=left, y=46, width=width, height=3)
@@ -622,8 +652,9 @@ class Companion:
         else:
             self.root.focus_set()
 
-    def say(self, text, color=TEXT):
+    def say(self, text, color=None):
         """Fit a status message to the active layout and avoid redrawing unchanged text."""
+        color = color or theme.current.text
         if self.last_message == (text, color):
             return
         self.last_message = (text, color)
@@ -646,7 +677,7 @@ class Companion:
 
     def error(self, text):
         """Show a short error in the status bar and retain its full text in the console."""
-        self.say(text, RED)
+        self.say(text, theme.current.error)
         self.console.write(str(text), "error")
 
     def start(self):
@@ -673,7 +704,7 @@ class Companion:
     def stop(self):
         """Signal the same cancellation path as the keyboard stop control."""
         self.shell.stop()
-        self.say("Stop requested." if self.shell.live.active else "Stopped.", RED)
+        self.say("Stop requested." if self.shell.live.active else "Stopped.", theme.current.error)
 
     def execute(self, line):
         """Dispatch one command, leaving time-consuming work off the Tk event loop."""
@@ -784,7 +815,9 @@ class Companion:
         self.attach.config(
             text="Detach" if dock.enabled else "Dock player", state="disabled" if active else "normal"
         )
-        self.connection.config(text="●   " + dock.message, fg=MINT if dock.opening else MUTED)
+        self.connection.config(
+            text="●   " + dock.message, fg=theme.current.good if dock.opening else theme.current.muted
+        )
         self.idle.itemconfig(self.idle_title, text=dock.message)
         self.idle.itemconfig(
             self.idle_note,
@@ -820,6 +853,7 @@ class Companion:
 
     def refresh(self):
         """Drain queued messages, update elapsed time and follow pending window moves."""
+        colors = theme.current
         # Process messages in bounded batches. A busy log should not prevent Tk from
         # handling the Stop button, a drag or the next redraw.
         for _ in range(60):
@@ -847,7 +881,10 @@ class Companion:
             self.action.config(state="normal", command=self.start)
             self.show(self.tab)
             self.console.write(live.status())
-            self.say(live.session.message, RED if live.session.message.startswith("Blocked") else TEXT)
+            self.say(
+                live.session.message,
+                colors.error if live.session.message.startswith("Blocked") else colors.text,
+            )
         self.was_live = active
         if active:
             paused = live.session.control.paused
@@ -860,7 +897,7 @@ class Companion:
                     self.dock.return_focus = not paused
                     self.last_sync = 0
             self.live.refresh(live.session)
-            self.say(live.message, LILAC if paused else TEXT)
+            self.say(live.message, colors.accent if paused else colors.text)
             self.elapsed = int(now - self.started)
             seconds = self.elapsed
             if self.stop_at is not None:

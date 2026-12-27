@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.48.0rc3
+
+- Choose Midnight, Forest, Ember or Rose in Settings. Update the open companion, dropdowns, console, status panel, taskbar icon and landscape without rebuilding the form or detaching the player.
+- Keep the theme when switching profiles or resetting movement. A missing or invalid appearance file falls back to Midnight. A failed write keeps the current colors.
+- Check the theme picker, cached dropdown lists, preserved edits, display changes, restart and color contrast. Keep the selected name visible alongside the color swatches.
+
 ## 0.48.0rc2
 
 - Show Settings on the left when the display has room. On smaller displays, use the same controls in a fifth tab without shrinking the player.

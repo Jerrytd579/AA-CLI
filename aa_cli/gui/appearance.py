@@ -1,20 +1,14 @@
 """Shared colors, controls and the idle illustration for the desktop companion."""
 
+import colorsys
 import math
 import random
 import tkinter as tk
+from functools import cache
 from tkinter import ttk
 
-BG = "#0c0e18"
-PANEL = "#151827"
-FIELD = "#222638"
-EDGE = "#303649"
-TEXT = "#f1f3ff"
-MUTED = "#a4aec9"
-LILAC = "#b49aff"
-TINT = "#382f57"
-MINT = "#60e1c2"
-RED = "#ff8b9c"
+from . import theme
+
 MONO = "Consolas"
 
 
@@ -23,13 +17,13 @@ def font(px=14, bold=False):
     return ("Segoe UI Semibold" if bold else "Segoe UI", -px)
 
 
-def label(parent, text, size=14, color=TEXT, bold=False, **opts):
+def label(parent, text, size=14, color=None, bold=False, **opts):
     """Match a text label to its parent background."""
     return tk.Label(
         parent,
         text=text,
         bg=parent["bg"],
-        fg=color,
+        fg=color or theme.current.text,
         font=font(size, bold),
         anchor="w",
         padx=0,
@@ -39,8 +33,10 @@ def label(parent, text, size=14, color=TEXT, bold=False, **opts):
     )
 
 
-def button(parent, text, command, bg=FIELD, fg=TEXT, size=14):
+def button(parent, text, command, bg=None, fg=None, size=14):
     """Create a styled action button and bind its callback."""
+    colors = theme.current
+    bg, fg = bg or colors.field, fg or colors.text
     b = tk.Button(
         parent,
         text=text,
@@ -48,11 +44,11 @@ def button(parent, text, command, bg=FIELD, fg=TEXT, size=14):
         fg=fg,
         bg=bg,
         bd=0,
-        disabledforeground=MUTED,
+        disabledforeground=colors.muted,
         command=command,
         relief="flat",
         cursor="hand2",
-        activebackground=TINT if bg != LILAC else "#cebdff",
+        activebackground=colors.tint if bg != colors.accent else colors.hover,
         activeforeground=fg,
         highlightthickness=0,
         padx=0,
@@ -65,18 +61,19 @@ def button(parent, text, command, bg=FIELD, fg=TEXT, size=14):
 
 def entry(parent, var, **options):
     """Bind an editable field to its Tk variable."""
+    colors = theme.current
     return tk.Entry(
         parent,
         textvariable=var,
-        bg=FIELD,
-        fg=TEXT,
-        insertbackground=LILAC,
+        bg=colors.field,
+        fg=colors.text,
+        insertbackground=colors.accent,
         bd=0,
         highlightthickness=1,
-        highlightbackground=EDGE,
-        highlightcolor=LILAC,
-        selectbackground=TINT,
-        selectforeground=TEXT,
+        highlightbackground=colors.edge,
+        highlightcolor=colors.accent,
+        selectbackground=colors.tint,
+        selectforeground=colors.text,
         font=font(14),
         **options,
     )
@@ -84,57 +81,167 @@ def entry(parent, var, **options):
 
 def setup(root):
     """Apply colors to dropdowns and list boxes for this window."""
+    colors = theme.current
     style = ttk.Style(root)
-    style.theme_use("clam")
+    if style.theme_use() != "clam":
+        style.theme_use("clam")
     style.configure(
         "TCombobox",
         padding=(9, 5),
-        fieldbackground=FIELD,
-        background=FIELD,
-        foreground=TEXT,
-        arrowcolor=MUTED,
-        bordercolor=EDGE,
-        lightcolor=FIELD,
-        darkcolor=FIELD,
+        fieldbackground=colors.field,
+        background=colors.field,
+        foreground=colors.text,
+        arrowcolor=colors.muted,
+        bordercolor=colors.edge,
+        lightcolor=colors.field,
+        darkcolor=colors.field,
         arrowsize=14,
-        selectbackground=FIELD,
-        selectforeground=TEXT,
+        selectbackground=colors.field,
+        selectforeground=colors.text,
     )
     style.map(
         "TCombobox",
-        fieldbackground=[("readonly", FIELD)],
-        bordercolor=[("focus", LILAC), ("active", LILAC)],
-        foreground=[("readonly", TEXT)],
-        background=[("active", TINT)],
-        selectbackground=[("readonly", FIELD)],
-        selectforeground=[("readonly", TEXT)],
+        fieldbackground=[("readonly", colors.field)],
+        bordercolor=[("focus", colors.accent), ("active", colors.accent)],
+        foreground=[("readonly", colors.text)],
+        background=[("active", colors.tint)],
+        selectbackground=[("readonly", colors.field)],
+        selectforeground=[("readonly", colors.text)],
     )
     style.configure(
         "Vertical.TScrollbar",
-        background=EDGE,
-        troughcolor=BG,
-        arrowcolor=MUTED,
-        bordercolor=PANEL,
-        lightcolor=EDGE,
-        darkcolor=EDGE,
+        background=colors.edge,
+        troughcolor=colors.bg,
+        arrowcolor=colors.muted,
+        bordercolor=colors.panel,
+        lightcolor=colors.edge,
+        darkcolor=colors.edge,
         arrowsize=12,
     )
     for key, value in {
-        "background": FIELD,
-        "foreground": TEXT,
-        "selectBackground": TINT,
-        "selectForeground": TEXT,
+        "background": colors.field,
+        "foreground": colors.text,
+        "selectBackground": colors.tint,
+        "selectForeground": colors.text,
         "font": font(14),
         "borderWidth": 0,
     }.items():
         root.option_add("*TCombobox*Listbox." + key, value)
 
 
+# Classic Tk widgets store color values directly. Read only color options,
+# so user-entered text such as a hex code can never be mistaken for a style.
+_COLOR_OPTIONS = frozenset(
+    (
+        "background",
+        "foreground",
+        "activebackground",
+        "activeforeground",
+        "disabledforeground",
+        "highlightbackground",
+        "highlightcolor",
+        "selectbackground",
+        "selectforeground",
+        "insertbackground",
+    )
+)
+
+
+def _dropdown_colors(widget):
+    """Update the list Tk cached on first use, including on Windows.
+
+    The popup is created by Tcl, outside Tkinter's Python widget tree.
+    Walk just this combo's descendants to avoid assuming a fixed Tk path.
+    """
+    colors = theme.current
+    tkapp = widget.tk
+    pending = [str(widget)]
+    while pending:
+        parent = pending.pop()
+        for child in tkapp.splitlist(tkapp.call("winfo", "children", parent)):
+            if tkapp.call("winfo", "class", child) == "Listbox":
+                tkapp.call(
+                    child,
+                    "configure",
+                    "-background",
+                    colors.field,
+                    "-foreground",
+                    colors.text,
+                    "-selectbackground",
+                    colors.tint,
+                    "-selectforeground",
+                    colors.text,
+                )
+            else:
+                pending.append(child)
+
+
+def repaint(root, changes, idle=None):
+    """Apply a new palette without replacing controls, selections or the dock.
+
+    Only a deliberate theme change scans the widget tree. The idle illustration
+    has many gradient lines, so its owner redraws it separately in one pass.
+    """
+    setup(root)
+    pending = [root]
+    while pending:
+        widget = pending.pop()
+        pending.extend(widget.winfo_children())
+        if isinstance(widget, ttk.Combobox):
+            _dropdown_colors(widget)
+        if isinstance(widget, ttk.Widget):
+            continue
+        options = {
+            name: changes[previous]
+            for name in _COLOR_OPTIONS.intersection(widget.keys())
+            if (previous := str(widget[name])) in changes
+        }
+        if options:
+            widget.configure(**options)
+        if isinstance(widget, tk.Text):
+            for tag in widget.tag_names():
+                old = widget.tag_cget(tag, "foreground")
+                if old in changes:
+                    widget.tag_configure(tag, foreground=changes[old])
+        if isinstance(widget, tk.Canvas) and widget is not idle:
+            for item in widget.find_all():
+                if widget.type(item) in ("image", "bitmap", "window"):
+                    continue
+                previous = widget.itemcget(item, "fill")
+                if previous in changes:
+                    widget.itemconfig(item, fill=changes[previous])
+
+
+def _sky_color():
+    """Return a color mixer for one drawing of the idle landscape.
+
+    Rotate the original violet sky to the selected accent hue. Retain the
+    brightness of each star, tree and reflection and the warm lanterns.
+    """
+
+    def hls(hex_color):
+        """Convert RGB bytes to hue, lightness and saturation from zero to one."""
+        return colorsys.rgb_to_hls(*(v / 255 for v in bytes.fromhex(hex_color[1:])))
+
+    shift = hls(theme.current.accent)[0] - hls("#6563a6")[0]
+
+    @cache
+    def mix(color):
+        """Each repeated shade in the drawing needs at most one conversion."""
+        if theme.current is theme.PALETTES[theme.DEFAULT] or color == "#ffe4ac":
+            return color
+        hue, light, saturation = hls(color)
+        rgb = colorsys.hls_to_rgb((hue + shift) % 1, light, saturation)
+        return "#%02x%02x%02x" % tuple(round(value * 255) for value in rgb)
+
+    return mix
+
+
 def logo(canvas):
     """Draw the window emblem from filled polygons."""
     for points, color in [
-        ((0, 32, 16, 2, 21, 11, 10, 32), LILAC),
-        ((14, 32, 28, 2, 43, 32, 33, 32, 28, 20, 23, 32), MINT),
+        ((0, 32, 16, 2, 21, 11, 10, 32), theme.current.accent),
+        ((14, 32, 28, 2, 43, 32, 33, 32, 28, 20, 23, 32), theme.current.good),
     ]:
         canvas.create_polygon(*points, fill=color)
 
@@ -142,7 +249,18 @@ def logo(canvas):
 def landscape(c, w, h):
     """Draw once. No frame capture or animation while the game is in front."""
     rng = random.Random(29)
-    line, poly, oval = c.create_line, c.create_polygon, c.create_oval
+    color_for = _sky_color()
+
+    def paint(method):
+        """Tag the background so it can be refreshed without erasing the status text."""
+
+        def draw(*points, fill, **options):
+            """Draw one shape in the current palette at its original canvas coordinates."""
+            return method(*points, fill=color_for(fill), tags="scene", **options)
+
+        return draw
+
+    line, poly, oval = map(paint, (c.create_line, c.create_polygon, c.create_oval))
     horizon = int(h * 0.695)
 
     def gradient(top, bottom, a, b):

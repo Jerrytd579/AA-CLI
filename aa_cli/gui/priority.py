@@ -4,7 +4,8 @@ import tkinter as tk
 
 from aa_cli.config.plan import Plan
 
-from .appearance import BG, EDGE, FIELD, LILAC, MINT, MUTED, PANEL, RED, TEXT, TINT, button, entry, label
+from . import theme
+from .appearance import button, entry, label
 from .model import SLOTS, Order
 
 
@@ -13,7 +14,8 @@ class PriorityEditor(tk.Frame):
 
     def __init__(self, parent, commit):
         """Connect row labels and copy limits to the unsaved-change indicator."""
-        super().__init__(parent, bg=PANEL)
+        colors = theme.current
+        super().__init__(parent, bg=colors.panel)
         self.commit = commit
         self.placing = False
         self.dirty = False
@@ -26,9 +28,9 @@ class PriorityEditor(tk.Frame):
             b = button(self, name, lambda x=i: self.switch(bool(x)))
             b.place(x=i * 160, y=4, width=158, height=33)
             self.modes.append(b)
-        self.explanation = label(self, "", 13, MUTED, wraplength=316, justify="left")
+        self.explanation = label(self, "", 13, colors.muted, wraplength=316, justify="left")
         self.explanation.place(x=0, y=41, width=320, height=43)
-        self.rows = tk.Frame(self, bg=PANEL)
+        self.rows = tk.Frame(self, bg=colors.panel)
         self.rows.place(x=0, y=92, width=318, height=270)
         self.focus_button = button(self, "", self.toggle_focus)
         self.rules = {
@@ -41,11 +43,11 @@ class PriorityEditor(tk.Frame):
                 button(self, "", lambda: self.toggle_rule("supports_last"), size=13),
             ),
         }
-        self.note = label(self, "", 13, MUTED, wraplength=318, justify="left")
+        self.note = label(self, "", 13, colors.muted, wraplength=318, justify="left")
         self.note.place(x=0, y=402, width=318, height=47)
-        self.reset = button(self, "Reset order", self.defaults, FIELD, MUTED)
+        self.reset = button(self, "Reset order", self.defaults, colors.field, colors.muted)
         self.reset.place(x=0, y=459, width=120, height=35)
-        self.save = button(self, "Save priorities", self.apply, TINT, LILAC)
+        self.save = button(self, "Save priorities", self.apply, colors.tint, colors.accent)
         self.save.place(x=128, y=459, width=190, height=35)
         for s in SLOTS:
             self.labels[s].trace_add("write", lambda *_: self.change())
@@ -89,11 +91,15 @@ class PriorityEditor(tk.Frame):
 
     def switch(self, placing):
         """Choose whether rows control placement or upgrading."""
+        colors = theme.current
         self.placing = placing
         for i, b in enumerate(self.modes):
-            b.config(bg=TINT if i == placing else FIELD, fg=LILAC if i == placing else MUTED)
+            b.config(
+                bg=colors.tint if i == placing else colors.field,
+                fg=colors.accent if i == placing else colors.muted,
+            )
         self.explanation.config(
-            fg=MUTED,
+            fg=colors.muted,
             text=(
                 "Drag the grip to set placement order. Untick a slot to skip it. Blank cap uses the game limit."
                 if placing
@@ -107,7 +113,7 @@ class PriorityEditor(tk.Frame):
             self.note.place(x=0, width=318, y=368, height=76)
             self.note.config(
                 text="Caps are 1–99. Keep at least four copies for Commander and Windsong rotations. Names are reminders only.",
-                fg=MUTED,
+                fg=colors.muted,
             )
         else:
             self.note.place_forget()
@@ -124,6 +130,7 @@ class PriorityEditor(tk.Frame):
 
     def render(self):
         """Draw one row per slot in priority order while keeping its actual slot number."""
+        colors = theme.current
         for child in self.rows.winfo_children():
             child.destroy()
         order = self.order
@@ -131,26 +138,26 @@ class PriorityEditor(tk.Frame):
             text="✓  Focus one tower until Max or stalled"
             if order.focus
             else "○  Cycle through the order each pass",
-            fg=MINT if order.focus else TEXT,
+            fg=colors.good if order.focus else colors.text,
         )
         for rule, (title, control) in self.rules.items():
             active = getattr(order, rule)
             control.config(
                 text=title + ("   ·   ON" if active else "   ·   OFF"),
-                fg=MINT if active else MUTED,
-                bg=TINT if active else FIELD,
+                fg=colors.good if active else colors.muted,
+                bg=colors.tint if active else colors.field,
             )
         self.items = []
         self.names = {}
         for i, s in enumerate(order.placement if self.placing else order.upgrades):
-            row = tk.Frame(self.rows, bg=FIELD)
+            row = tk.Frame(self.rows, bg=colors.field)
             row.place(x=0, y=i * 45, height=40, width=318)
             self.items.append(row)
-            handle = tk.Canvas(row, bg=FIELD, bd=0, highlightthickness=0, cursor="fleur")
+            handle = tk.Canvas(row, bg=colors.field, bd=0, highlightthickness=0, cursor="fleur")
             handle.place(x=0, y=0, width=23, height=40)
             for x in (9, 14):
                 for y in (14, 20, 26):
-                    handle.create_oval(x - 1, y - 1, x + 1, y + 1, outline="", fill=MUTED)
+                    handle.create_oval(x - 1, y - 1, x + 1, y + 1, outline="", fill=colors.muted)
             handle.bind("<Button-1>", lambda event, s=s: self.begin(s))
             handle.bind("<B1-Motion>", self.hover)
             handle.bind("<ButtonRelease-1>", self.drop)
@@ -160,20 +167,22 @@ class PriorityEditor(tk.Frame):
                     row,
                     ("✓ " if active else "○ ") + str(s),
                     lambda s=s: self.toggle_slot(s),
-                    TINT if active else BG,
-                    LILAC if active else MUTED,
+                    colors.tint if active else colors.bg,
+                    colors.accent if active else colors.muted,
                 ).place(x=24, y=5, width=43, height=30)
             else:
-                badge = label(row, str(s), 15, LILAC if active else MUTED, True)
-                badge.config(anchor="center", bg=TINT if active else BG)
+                badge = label(row, str(s), 15, colors.accent if active else colors.muted, True)
+                badge.config(anchor="center", bg=colors.tint if active else colors.bg)
                 badge.place(x=25, y=6, width=29, height=28)
             x = 72 if self.placing else 61
             name = entry(row, self.labels[s])
-            name.config(highlightbackground=FIELD, fg=TEXT if active else MUTED)
+            name.config(highlightbackground=colors.field, fg=colors.text if active else colors.muted)
             name.place(x=x, y=4, width=105 if self.placing else 176, height=31)
             self.names[s] = name
             if not self.labels[s].get():
-                hint = label(row, self.suggestions.get(s, f"Slot {s}") if active else "Skipped", 14, MUTED)
+                hint = label(
+                    row, self.suggestions.get(s, f"Slot {s}") if active else "Skipped", 14, colors.muted
+                )
                 hint.config(cursor="xterm")
                 hint.place(x=x + 4, y=7, width=93 if self.placing else 162, height=26)
                 hint.bind("<Button-1>", lambda e, n=name: n.focus_set())
@@ -187,16 +196,18 @@ class PriorityEditor(tk.Frame):
                     ),
                 )
             if self.placing:
-                label(row, "Cap", 12, MUTED).place(x=181, y=10)
+                label(row, "Cap", 12, colors.muted).place(x=181, y=10)
                 cap = entry(row, self.caps[s], justify="center")
                 cap.place(x=205, y=6, width=36, height=28)
                 if not active:
-                    cap.config(state="disabled", disabledbackground=BG)
+                    cap.config(state="disabled", disabledbackground=colors.bg)
             for direction, text in ((-1, "↑"), (1, "↓")):
-                b = button(row, text, lambda s=s, n=i + direction: self.move(s, n), FIELD, TEXT, 18)
+                b = button(
+                    row, text, lambda s=s, n=i + direction: self.move(s, n), colors.field, colors.text, 18
+                )
                 b.place(x=247 if direction < 0 else 281, y=3, width=34, height=34)
                 if not 0 <= i + direction < 6:
-                    b.config(state="disabled", disabledforeground=EDGE)
+                    b.config(state="disabled", disabledforeground=colors.edge)
 
     def begin(self, slot):
         """Remember the selected slot across drag events."""
@@ -210,7 +221,7 @@ class PriorityEditor(tk.Frame):
         """Highlight the destination row without changing the order yet."""
         if self.drag:
             for i, row in enumerate(self.items):
-                row.config(bg=LILAC if i == self.index(event) else FIELD)
+                row.config(bg=theme.current.accent if i == self.index(event) else theme.current.field)
 
     def drop(self, event):
         """Complete a drag using the original slot and the final pointer location."""
@@ -248,7 +259,7 @@ class PriorityEditor(tk.Frame):
             plan = self.order.plan(self.previous)
             self.commit(plan, labels)
         except (ValueError, OSError) as exc:
-            (self.note if self.placing else self.explanation).config(text=str(exc), fg=RED)
+            (self.note if self.placing else self.explanation).config(text=str(exc), fg=theme.current.error)
             return False
         self.save.config(text="✓  Saved")
         return True

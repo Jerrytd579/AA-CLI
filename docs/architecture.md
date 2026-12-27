@@ -55,6 +55,8 @@ The GUI receives log and command messages through a `SimpleQueue`. `Companion.ti
 
 The [settings panel](../aa_cli/gui/settings_panel.py) previews a drag in the GUI and submits a single plan edit on release. It saves the last applied hotbar labels and updates the baseline for any in-progress slot edits. A failed write restores the previous plan. The dock reserves the entire measured player size before deciding if there is space for the left column. On a smaller display, the same widget moves to the Settings tab without changing the player's capture scale.
 
+[Theme colors](../aa_cli/gui/theme.py) belong to the companion, independent of the game. The [appearance helpers](../aa_cli/gui/appearance.py) use the current palette when drawing a new row. When the user selects a theme, they update existing color options in place and refresh dropdown styles. This keeps edits, the log, the dock window and its transparent opening intact. Only the idle illustration is redrawn. No theme work runs on captured gameplay.
+
 Before aiming, the driver compares the pointer with its last destination and checks for held mouse buttons. If the user moves it between actions or during a hover, the driver releases the dock lock and waits for a quiet mouse with Roblox in front. It then measures the client and verifies the hovered target again. A button press, wheel event or key press that already went out must never be sent a second time by this retry. The local search clock excludes time spent waiting for the operator. Roblox continues playing, so support timers and the configured Repeat stop time use elapsed real time.
 
 The sidebar reads the last sampled wave and the same unit records used by gameplay. On Summer Hunt the worker reads the wave from a small part of the field at most once every six seconds, away from support deadlines. A clearer unit title after a purchase or confirmed Max can fill a gap in the display. Only the original unit identity controls placement, upgrades and abilities.
@@ -140,6 +142,7 @@ The default user directory is `%LOCALAPPDATA%\AA-CLI`. The `--data-dir` option c
 | Location | Contents |
 | --- | --- |
 | `config.toml`, `gui-priorities.json` | Settings and the last saved GUI plan |
+| `gui-appearance.json` | Theme shared by all teams in this data directory |
 | `knowledge.sqlite3`, `matches.jsonl` | Local observations and one summary per recorded history entry |
 | `aa.log`, `captures/` | Log messages and diagnostic images with matching JSON details |
 | Project `reports/` | Local recordings and optional live-test previews when using the Windows launchers |

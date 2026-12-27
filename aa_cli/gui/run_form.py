@@ -5,7 +5,8 @@ from tkinter import ttk
 
 from aa_cli.config.commands import SOLO_MODES
 
-from .appearance import BG, FIELD, LILAC, MINT, MONO, MUTED, PANEL, TEXT, TINT, button, entry, font, label
+from . import theme
+from .appearance import MONO, button, entry, font, label
 from .model import ACTIONS, MODES, PARTIES, catalog, command
 
 
@@ -14,7 +15,8 @@ class RunForm(tk.Frame):
 
     def __init__(self, parent, levels, show_priority):
         """Initialize the mode defaults and bind widget changes to the command preview."""
-        super().__init__(parent, bg=PANEL)
+        colors = theme.current
+        super().__init__(parent, bg=colors.panel)
         self.levels = levels
         self.catalog = catalog(levels)
         self.mode = "infinite"
@@ -25,7 +27,7 @@ class RunForm(tk.Frame):
             **dict.fromkeys(("raid", "portal", "challenge", "daily", "mansion", "misty"), "Default"),
         }
         self.wave = tk.StringVar(self)
-        self.keys = tk.StringVar(self, "1")
+        self.key_limit = tk.StringVar(self, "1")
         self.hordes = False
         self.stages = {}
         self.mode_box = self.combo("Game mode", 0, 5, 318, self.change_mode)
@@ -33,17 +35,17 @@ class RunForm(tk.Frame):
         self.mode_box.current(0)
         self.stage = self.combo("Stage", 0, 77, 318, self.change_stage)
         self.act = self.combo("Act", 236, 77, 82, self.update_preview)
-        self.lobby = tk.Frame(self, bg=PANEL)
-        self.party_title = label(self.lobby, "Lobby", 13, MUTED, True)
+        self.lobby = tk.Frame(self, bg=colors.panel)
+        self.party_title = label(self.lobby, "Lobby", 13, colors.muted, True)
         self.party_title.place(x=0, y=0)
         self.party_buttons = {
             name: button(self.lobby, name, lambda n=name: self.change_party(n), size=12) for name in PARTIES
         }
-        self.extra = tk.Frame(self, bg=PANEL)
-        self.actions = tk.Frame(self, bg=PANEL)
-        label(self.actions, "Run type", 13, MUTED, True).place(x=0, y=0)
+        self.extra = tk.Frame(self, bg=colors.panel)
+        self.actions = tk.Frame(self, bg=colors.panel)
+        label(self.actions, "Run type", 13, colors.muted, True).place(x=0, y=0)
         self.minutes = tk.StringVar(self, "")
-        self.time_label = label(self.actions, "Stop after (min)", 12, MUTED)
+        self.time_label = label(self.actions, "Stop after (min)", 12, colors.muted)
         self.duration = entry(self.actions, self.minutes, justify="center")
         validate = self.duration.register(
             lambda v: not v or (v.isascii() and v.isdecimal() and len(v) <= 4)
@@ -54,26 +56,26 @@ class RunForm(tk.Frame):
             b = button(self.actions, name, lambda a=name: self.select_action(a))
             b.place(x=i * 107, y=25, width=103, height=36)
             self.action_buttons.append(b)
-        self.plan_button = button(self, "", show_priority, FIELD, TEXT, 13)
+        self.plan_button = button(self, "", show_priority, colors.field, colors.text, 13)
         self.plan_button.configure(anchor="w", padx=12)
         self.plan_button.place(x=0, y=305, width=318, height=40)
-        self.preview = tk.Frame(self, bg=BG)
+        self.preview = tk.Frame(self, bg=colors.bg)
         self.preview.place(x=0, y=362, width=318, height=77)
-        label(self.preview, "COMMAND", 11, MUTED, True).place(x=12, y=8)
-        self.line = label(self.preview, "", 14, MINT, wraplength=295, justify="left")
+        label(self.preview, "COMMAND", 11, colors.muted, True).place(x=12, y=8)
+        self.line = label(self.preview, "", 14, colors.good, wraplength=295, justify="left")
         self.line.config(font=(MONO, -14))
         self.line.place(x=12, y=27, width=295, height=42)
-        self.info = label(self, "", 13, MUTED, wraplength=316, justify="left")
+        self.info = label(self, "", 13, colors.muted, wraplength=316, justify="left")
         self.info.place(x=0, y=445, width=318, height=53)
-        for var in (self.wave, self.keys):
+        for var in (self.wave, self.key_limit):
             var.trace_add("write", self.update_preview)
         self.change_mode()
 
     def combo(self, text, x, y, w, fn):
         """Create a labeled dropdown with a single selection callback."""
-        holder = tk.Frame(self, bg=PANEL)
+        holder = tk.Frame(self, bg=theme.current.panel)
         holder.place(x=x, y=y, width=w, height=64)
-        lbl = label(holder, text, 13, MUTED, True)
+        lbl = label(holder, text, 13, theme.current.muted, True)
         lbl.place(x=0, y=0)
         cb = ttk.Combobox(holder, state="readonly", font=font(14), height=14)
         cb.place(x=0, y=24, relwidth=1, height=36)
@@ -83,6 +85,7 @@ class RunForm(tk.Frame):
 
     def select_action(self, action):
         """Switch between one run, repeat or recording and rebuild the preview."""
+        colors = theme.current
         self.action = action
         if action == "Repeat":
             self.time_label.place(x=145, y=0)
@@ -91,7 +94,10 @@ class RunForm(tk.Frame):
             self.time_label.place_forget()
             self.duration.place_forget()
         for b in self.action_buttons:
-            b.config(bg=TINT if b["text"] == action else FIELD, fg=LILAC if b["text"] == action else MUTED)
+            b.config(
+                bg=colors.tint if b["text"] == action else colors.field,
+                fg=colors.accent if b["text"] == action else colors.muted,
+            )
         self.update_preview()
 
     def change_mode(self):
@@ -128,6 +134,7 @@ class RunForm(tk.Frame):
 
     def options(self):
         """Rebuild the controls that belong to the current mode and party."""
+        colors = theme.current
         mode = self.mode
         self.lobby.place_forget()
         self.extra.place_forget()
@@ -155,7 +162,9 @@ class RunForm(tk.Frame):
                     if mode == "summer"
                     else name
                 )
-                widget.configure(bg=TINT if active else FIELD, fg=LILAC if active else MUTED)
+                widget.configure(
+                    bg=colors.tint if active else colors.field, fg=colors.accent if active else colors.muted
+                )
                 widget.place(x=x, y=24, width=w, height=36)
                 x += w + 4
         if wave or keys:
@@ -165,10 +174,10 @@ class RunForm(tk.Frame):
                 self.extra,
                 "Wave cutoff" if wave else "Key limit   ·   0 for current run only",
                 13,
-                MUTED,
+                colors.muted,
                 True,
             ).place(x=0, y=0)
-            var = self.wave if wave else self.keys
+            var = self.wave if wave else self.key_limit
             self.limit = entry(self.extra, var, justify="center")
             digits = 4 if wave else 3
             validate = self.limit.register(
@@ -182,7 +191,7 @@ class RunForm(tk.Frame):
                 self.extra,
                 ("✓  " if self.hordes else "○  ") + "Auto Hordes",
                 self.toggle_hordes,
-                TINT if self.hordes else FIELD,
+                colors.tint if self.hordes else colors.field,
                 size=11,
             ).place(x=0, y=24, width=92, height=36)
         if mode == "area":
@@ -205,7 +214,7 @@ class RunForm(tk.Frame):
         route = self.route()
         party = self.solo.get(self.mode, "Default")
         self.line.config(
-            text=command(route, self.action, party, self.wave.get(), self.keys.get(), self.hordes)
+            text=command(route, self.action, party, self.wave.get(), self.key_limit.get(), self.hordes)
         )
         message = {
             "infinite": "Leave the cutoff blank to play until defeat. A cutoff votes to lose after that wave.",

@@ -9,7 +9,8 @@ import tkinter as tk
 
 from aa_cli.config.plan import DEFAULT_LANE_PERCENT, Plan
 
-from .appearance import EDGE, FIELD, LILAC, MINT, MUTED, PANEL, TEXT, TINT, button, label
+from . import theme
+from .appearance import button, label
 
 MOVEMENT = (
     ("teleport-spawn", "Teleport to Spawn", "Use the map's starting point"),
@@ -25,12 +26,12 @@ class TrackSlider(tk.Canvas):
         """Keep percentage calculations in widget pixels, independent of the game window."""
         super().__init__(
             parent,
-            bg=PANEL,
+            bg=theme.current.panel,
             height=26,
             bd=0,
             highlightthickness=1,
-            highlightbackground=PANEL,
-            highlightcolor=LILAC,
+            highlightbackground=theme.current.panel,
+            highlightcolor=theme.current.accent,
             takefocus=True,
         )
         self.preview = preview
@@ -46,14 +47,15 @@ class TrackSlider(tk.Canvas):
 
     def draw(self):
         """Size the colored portion to the actual available width after a display change."""
+        colors = theme.current
         self.delete("all")
         y = self.winfo_height() // 2
         end = max(11, self.winfo_width() - 10)
         x = 10 + round((end - 10) * self.value / 100)
-        color = LILAC if self.enabled else MUTED
-        self.create_line(10, y, end, y, fill=EDGE, width=5, capstyle="round")
+        color = colors.accent if self.enabled else colors.muted
+        self.create_line(10, y, end, y, fill=colors.edge, width=5, capstyle="round")
         self.create_line(10, y, x, y, fill=color, width=5, capstyle="round")
-        self.create_oval(x - 7, y - 7, x + 7, y + 7, fill=color, outline=PANEL, width=2)
+        self.create_oval(x - 7, y - 7, x + 7, y + 7, fill=color, outline=colors.panel, width=2)
         self.config(cursor="hand2" if self.enabled else "", takefocus=self.enabled)
 
     def drag(self, event):
@@ -78,52 +80,72 @@ class TrackSlider(tk.Canvas):
 
 
 class SettingsPanel(tk.Frame):
-    """Edit movement choices without changing the priority editor's draft."""
+    """Edit movement choices and a separate app theme without touching hotbar drafts."""
 
-    def __init__(self, parent, commit):
+    def __init__(self, parent, commit, select_theme):
         """Build the controls once. Reflow only moves this frame."""
-        super().__init__(parent, bg=PANEL)
+        colors = theme.current
+        super().__init__(parent, bg=colors.panel)
         self.commit = commit
         self.plan = Plan()
         self.locked = False
-        self.heading = tk.Frame(self, bg=PANEL)
-        label(self.heading, "Settings", 16, TEXT, True).place(x=18, y=0, height=47)
-        tk.Frame(self.heading, bg=EDGE).place(x=0, y=47, relwidth=1, height=1)
-        body = self.body = tk.Frame(self, bg=PANEL)
-        label(body, "TRACK TARGET", 12, MUTED, True).place(x=0, y=0, height=32)
-        self.percent = label(body, "", 22, LILAC, True)
+        self.heading = tk.Frame(self, bg=colors.panel)
+        label(self.heading, "Settings", 16, colors.text, True).place(x=18, y=0, height=47)
+        tk.Frame(self.heading, bg=colors.edge).place(x=0, y=47, relwidth=1, height=1)
+        body = self.body = tk.Frame(self, bg=colors.panel)
+        label(body, "TRACK TARGET", 12, colors.muted, True).place(x=0, y=0, height=32)
+        self.percent = label(body, "", 22, colors.accent, True)
         self.percent.place(relx=1, x=0, y=0, height=32, anchor="ne")
         self.slider = TrackSlider(body, self.preview, self.set_goal)
         self.slider.place(x=32, y=39, relwidth=1, width=-64)
         self.steps = []
         for text, delta in (("−", -1), ("+", 1)):
-            control = button(body, text, lambda d=delta: self.slider.step(d), FIELD, TEXT, 17)
+            control = button(body, text, lambda d=delta: self.slider.step(d), colors.field, colors.text, 17)
             control.place(
                 relx=int(delta > 0), y=38, anchor="nw" if delta < 0 else "ne", width=29, height=29
             )
             self.steps.append(control)
-        label(body, "Heart", 12, MUTED).place(x=0, y=72)
-        label(body, "Enemy entrance", 12, MUTED).place(relx=1, y=72, anchor="ne")
-        tk.Frame(body, bg=EDGE).place(y=106, relwidth=1, height=1)
-        label(body, "MOVEMENT", 12, MUTED, True).place(x=0, y=122)
+        label(body, "Heart", 12, colors.muted).place(x=0, y=72)
+        label(body, "Enemy entrance", 12, colors.muted).place(relx=1, y=72, anchor="ne")
+        tk.Frame(body, bg=colors.edge).place(y=106, relwidth=1, height=1)
+        label(body, "MOVEMENT", 12, colors.muted, True).place(x=0, y=122)
         self.switches = {}
         for i, (key, title, hint) in enumerate(MOVEMENT):
             top = 151 + i * 59
-            label(body, title, 15, TEXT, True).place(x=0, y=top)
-            label(body, hint, 12, MUTED).place(x=0, y=top + 22)
+            label(body, title, 15, colors.text, True).place(x=0, y=top)
+            label(body, hint, 12, colors.muted).place(x=0, y=top + 22)
             toggle = button(body, "", lambda k=key: self.toggle(k), size=13)
             toggle.place(relx=1, y=top, width=48, height=30, anchor="ne")
             self.switches[key] = toggle
-        tk.Frame(body, bg=EDGE).place(y=331, relwidth=1, height=1)
-        self.reset = button(body, "Reset movement", self.defaults, FIELD, TEXT, 13)
+        tk.Frame(body, bg=colors.edge).place(y=331, relwidth=1, height=1)
+        self.themes = tk.Frame(body, bg=colors.panel)
+        label(self.themes, "THEME", 12, colors.muted, True).place(x=0, y=0)
+        self.selected = label(self.themes, "", 12, colors.accent, True)
+        self.selected.place(relx=1, y=0, anchor="ne")
+        self.choices = {}
+        for i, (name, palette) in enumerate(theme.PALETTES.items()):
+            # The preview belongs to its own choice, so its two colors stay
+            # constant even when every other widget changes color.
+            swatch = tk.PhotoImage(master=self, width=19, height=12)
+            swatch.put(palette.accent, to=(0, 0, 7, 12))
+            swatch.put(palette.good, to=(7, 0, 13, 12))
+            control = button(self.themes, name, lambda n=name: select_theme(n), size=13)
+            control.swatch = swatch
+            control.config(image=swatch, compound="left", highlightthickness=1)
+            control.place(
+                relx=0.5 * (i % 2), x=4 * (i % 2), y=23 + 36 * (i // 2), relwidth=0.5, width=-4, height=31
+            )
+            self.choices[name] = control
+        self.reset = button(body, "Reset movement", self.defaults, colors.field, colors.text, 13)
         self.reset.place(x=0, rely=1, y=-55, relwidth=1, height=32)
-        self.note = label(body, "", 12, MUTED)
+        self.note = label(body, "", 12, colors.muted)
         self.note.config(anchor="center")
         self.note.place(x=0, rely=1, y=-20, relwidth=1, height=20)
         self.load(self.plan)
 
     def layout(self, side):
         """Use the tab's existing caption and margins on smaller screens."""
+        self.themes.place(x=0, y=355 if side else 341, relwidth=1, height=92)
         if side:
             self.heading.place(x=0, y=0, relwidth=1, height=48)
             self.body.place(x=18, y=66, relwidth=1, width=-36, relheight=1, height=-84)
@@ -157,16 +179,32 @@ class SettingsPanel(tk.Frame):
     def lock(self, active):
         """Prevent changes to a live match and restore preferences when it finishes."""
         self.locked = active
+        for control in self.choices.values():
+            control.config(state="disabled" if active else "normal")
         self.load(self.plan)
+
+    def mark_theme(self, selected):
+        """Identify the choice in text so color alone never indicates selection."""
+        colors = theme.current
+        self.selected.config(text=f"✓  {selected}")
+        for name, control in self.choices.items():
+            active = selected == name
+            control.config(
+                bg=colors.tint if active else colors.field,
+                fg=colors.accent if active else colors.text,
+                highlightbackground=colors.accent if active else colors.field,
+                highlightcolor=colors.accent,
+            )
 
     def load(self, plan):
         """Reflect a saved profile, a console edit or a rollback after a failed write."""
+        colors = theme.current
         self.plan = plan
         self.preview(plan.lane_percent)
         self.slider.value = plan.lane_percent
         self.slider.enabled = not self.locked and plan.walk_to_lane
         self.slider.draw()
-        self.percent.config(fg=LILAC if plan.walk_to_lane else MUTED)
+        self.percent.config(fg=colors.accent if plan.walk_to_lane else colors.muted)
         for control in self.steps:
             control.config(state="normal" if self.slider.enabled else "disabled")
         for key, control in self.switches.items():
@@ -174,8 +212,8 @@ class SettingsPanel(tk.Frame):
             enabled = not self.locked and (key != "click-to-move" or plan.walk_to_lane)
             control.config(
                 text="On" if on else "Off",
-                fg=MINT if on else MUTED,
-                bg=TINT if on else FIELD,
+                fg=colors.good if on else colors.muted,
+                bg=colors.tint if on else colors.field,
                 state="normal" if enabled else "disabled",
             )
         self.reset.config(state="disabled" if self.locked else "normal")

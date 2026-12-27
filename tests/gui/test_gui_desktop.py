@@ -60,6 +60,18 @@ class DesktopTest(unittest.TestCase):
         app.show(1)
         editor = app.priority
         editor.labels[1].set("Elyssia")
+        from aa_cli.gui import theme
+
+        # A theme change must retain drafts and recolor widgets that were
+        # already on screen as well as ones built later by the editor.
+        scene_items = len(app.idle.find_all())
+        app.settings.choices["Forest"].invoke()
+        pump(0.04)
+        self.assertEqual(editor.items[0]["bg"], theme.current.field)
+        self.assertEqual(len(app.idle.find_all()), scene_items)
+        self.assertEqual(app.idle.itemcget(app.idle_note, "fill"), theme.current.caption)
+        self.assertEqual(app.settings.selected["text"], "✓  Forest")
+        self.assertEqual(editor.labels[1].get(), "Elyssia")
         # Changing the movement target on a wide screen must not silently
         # save or discard an unfinished hotbar edit.
         app.settings.set_goal(66)
@@ -74,6 +86,7 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(editor.order.upgrades[0], 4)
         editor.toggle_focus()
         editor.switch(True)
+        self.assertEqual(editor.items[0]["bg"], theme.PALETTES["Forest"].field)
         editor.caps[2].set("2")
         editor.toggle_slot(6)
         app.show(0)
@@ -114,6 +127,7 @@ class DesktopTest(unittest.TestCase):
         app.profiles.switch("rooms")
         app.profiles.name.set("Dungeon test")
         app.profiles.save()
+        app.settings.choices["Ember"].invoke()
         app.profiles.move(0, 1)
         self.assertEqual(shell.live.plan, plan)
         app.settings.reset.invoke()
@@ -121,6 +135,7 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(shell.live.plan.placement, plan.placement)
         app.profiles.load()
         self.assertEqual(app.settings.percent["text"], "66%")
+        self.assertEqual(app.theme_name, "Ember")
         self.assertEqual(shell.live.plan, plan.edit(["rooms", "shop"]))
         self.assertEqual(load_priorities(app.file), (shell.live.plan, labels))
         app.show(2)
@@ -208,6 +223,11 @@ class DesktopTest(unittest.TestCase):
                     )
                 self.assertTrue(app.settings.winfo_ismapped())
                 self.assertEqual(app.settings.percent["text"], "35%")
+                before_theme = (app.dock.opening, api.client_box(h))
+                app.settings.choices["Rose" if width < 1500 else "Midnight"].invoke()
+                pump(0.04)
+                self.assertEqual((app.dock.opening, api.client_box(h)), before_theme)
+                self.assertEqual(str(root.attributes("-transparentcolor")), app.dock.hole["bg"])
         with patch.object(api, "work", return_value=((*original[:2], 1920, 1032), monitor)):
             window.minsize(960, 600)
             pump(0.6)
@@ -270,6 +290,8 @@ class DesktopTest(unittest.TestCase):
             pump()
             self.assertTrue(shell.live.active)
             self.assertTrue(app.settings.locked)
+            app.settings.choices["Rose"].invoke()
+            self.assertEqual(app.theme_name, "Midnight")
             app.settings.steps[0].invoke()
             self.assertEqual(shell.live.session.plan.lane_percent, 35)
             activate.assert_called_once_with(h)
@@ -322,6 +344,7 @@ class DesktopTest(unittest.TestCase):
 
         from aa_cli.cli import Shell
         from aa_cli.config.settings import Settings
+        from aa_cli.gui import theme
         from aa_cli.gui.app import Companion
         from aa_cli.gui.model import load_priorities
 
@@ -337,6 +360,8 @@ class DesktopTest(unittest.TestCase):
                     slider = panel.slider
                     self.assertTrue(slider.winfo_ismapped())
                     if reopening:
+                        self.assertEqual(app.theme_name, "Forest")
+                        self.assertEqual(app.action["bg"], theme.PALETTES["Forest"].accent)
                         self.assertEqual(panel.percent["text"], "76%")
                         self.assertFalse(shell.live.plan.click_to_move)
                         self.assertFalse(shell.live.plan.teleport_spawn)
@@ -344,6 +369,32 @@ class DesktopTest(unittest.TestCase):
                         self.assertEqual(app.tab, 0)
                         self.assertFalse(shell.live.active)
                         continue
+
+                    from tkinter import ttk
+
+                    # Tk caches this list the first time a combobox opens.
+                    # Exercise that case without posting a real interactive menu.
+                    box = app.form.mode_box
+                    popup = root.tk.call("ttk::combobox::PopdownWindow", str(box))
+                    listing = f"{popup}.f.l"
+                    app.console.write("Keep this line.", "command")
+                    contents = app.console.output.get("1.0", "end")
+                    for name in ("Forest", "Ember", "Rose", "Midnight", "Forest"):
+                        panel.choices[name].invoke()
+                        root.update()
+                        colors = theme.PALETTES[name]
+                        self.assertEqual(app.theme_name, name)
+                        self.assertEqual(app.action["bg"], colors.accent)
+                        self.assertEqual(app.stop_button["bg"], colors.stop)
+                        self.assertEqual(panel["bg"], colors.panel)
+                        self.assertEqual(root.tk.call(listing, "cget", "-background"), colors.field)
+                        self.assertEqual(ttk.Style(root).lookup("TCombobox", "background"), colors.field)
+                        self.assertEqual(app.console.output.get("1.0", "end"), contents)
+                        self.assertEqual(app.console.output.tag_cget("error", "foreground"), colors.error)
+                    with patch("aa_cli.gui.theme.write_json", side_effect=OSError("disk full")):
+                        panel.choices["Rose"].invoke()
+                    self.assertEqual(theme.preference(app.theme_file), "Forest")
+                    self.assertEqual(app.theme_name, "Forest")
 
                     x = 10 + round((slider.winfo_width() - 20) * 0.75)
                     slider.event_generate("<ButtonPress-1>", x=50, y=13)
