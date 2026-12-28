@@ -512,10 +512,15 @@ class LaneCoverage:
         cutoff = max(scores.values()) * 0.95
 
         def preference(p):
-            """Favor nearby proven spots within fourteen reference pixels of a fresh candidate."""
+            """Prefer proven spots and demote repeated refusals only among comparable choices."""
             x, y = reference_pixel(p)
             weight = max(
-                (count for a, b, count in hints if (a - x) ** 2 + (b - y) ** 2 <= 14**2), default=0
+                (
+                    count
+                    for a, b, count in hints
+                    if (a - x) ** 2 + (b - y) ** 2 <= (14 if count > 0 else 10) ** 2
+                ),
+                default=0,
             )
             return weight, scores[p]
 

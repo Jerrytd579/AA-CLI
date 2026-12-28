@@ -716,6 +716,9 @@ class ObservationMixin:
         self.sites, self.hills = sites, hills
         self.used = set(map(shift, self.used))
         self.crowded_sites = set(map(shift, self.crowded_sites))
+        # Do not train negative preferences from a previous camera view.
+        self.terrain_checks.clear()
+        self.refused_sites.clear()
         if self.ritual_site:
             slot, site = self.ritual_site
             projected = shift(site)

@@ -9,11 +9,12 @@ before another click can accidentally spend currency twice.
 
 from PIL import Image
 
-from aa_cli.config.fixed import SIZE, hotbar_center, reference_distance
+from aa_cli.config.fixed import SIZE, hotbar_center, reference_distance, reference_pixel
 from aa_cli.desktop.driver import PressRejected, WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite, PlacementBlocked, PreviewInterrupted
 from aa_cli.gameplay.idle import JUMP_INTERVAL
 from aa_cli.navigation.spawn import panel_visible
+from aa_cli.storage.site_memory import MAX_REFUSALS, card_key
 from aa_cli.vision.ballot import pair
 from aa_cli.vision.board import LaneCoverage, open_ground
 from aa_cli.vision.field import HudPending, blackout, reported_limit
@@ -28,6 +29,7 @@ from aa_cli.vision.signals import (
     selection_count,
     tower_close_visible,
 )
+from aa_cli.vision.text import key
 
 from . import sites
 from .squad import Tower, Unit, confirmed_copies, currency_slots, terrain_restriction
@@ -214,7 +216,43 @@ class PlacementMixin:
 
         return sites.rank_site(self, slot, unit, candidates, use_hills=use_hills, group=group)
 
-    def refusal(self, slot, site, feedback, *, counter_limit=None):
+    def terrain_evidence(self, slot, site):
+        """Pair an explicit terrain banner with one delivered press and a known baseline."""
+        last = self.pending_attempt
+        click = self.unresolved_click
+        if (
+            not self.visual_mode
+            or not self.site_memory
+            or not self.site_memory.enabled
+            or not last
+            or last[:2] != (slot, site)
+            or not 0 <= self.clock() - last[2] <= 5
+            or not click
+            or click[:2] != last[:2]
+            or not click[2]
+            or len(self.refused_sites) >= MAX_REFUSALS
+        ):
+            return
+        card = card_key(self.units.get(slot))
+        if not card or self.units[slot].terrain not in ("hill", "ground", "hybrid"):
+            return
+        text = key(" ".join(w.text for w in self.words if 0.19 < w.x < 0.81 and 0.06 < w.y < 0.80))
+        if any(term in text for term in ("occupied", "tooclose", "notenough", "insufficient")):
+            return
+        if terrain_restriction(self.words) or any(
+            term in text
+            for term in (
+                "invalidterrain",
+                "cannotplaceonpath",
+                "cantplaceonpath",
+                "cannotplaceontheroad",
+                "cannotplaceonthepath",
+                "cantplaceonthepath",
+            )
+        ):
+            self.terrain_checks[slot] = (click, card)
+
+    def refusal(self, slot, site, feedback, *, counter_limit=None, delivered=False):
         """Distinguish a full slot, unsuitable ground and a temporary lack of currency."""
         if self.recording is not None:
             self.recording.remember(
@@ -223,6 +261,8 @@ class PlacementMixin:
                 point=site,
                 counter=self.card_counts.get(slot) if counter_limit else None,
             )
+        if delivered and feedback == "terrain":
+            self.terrain_evidence(slot, site)
         self.pending_attempt = None
         if feedback in ("funds", "terrain", "cap"):
             self.uncounted_slots.discard(slot)
@@ -378,6 +418,21 @@ class PlacementMixin:
         self.refusal(slot, site, "cap", counter_limit=count[1])
         return True
 
+    def stable_hills(self, before, pads):
+        """Allow a late highlight, but require matching pads on two consecutive fresh views."""
+        for _ in range(3):
+            self.wait(0.10)
+            frame = self.desktop.capture()
+            self.check_match_end(frame)
+            if blackout(frame) or invitation(frame) or panel_visible(frame) or tower_close_visible(frame):
+                return []
+            fresh = highlighted_sites(before, frame)
+            stable = [p for p in fresh if any(reference_distance(p, q) <= 16 for q in pads)]
+            if stable:
+                return stable
+            pads = fresh
+        return []
+
     def aim_preview(self, slot, card, site):
         """Rerank before committing. Never infer a cap, success or hill from tint."""
         before = self.frame
@@ -477,13 +532,7 @@ class PlacementMixin:
                 ):
                     pads = highlighted_sites(before, early)
                     if hill:
-                        self.wait(0.10)
-                        fresh = highlighted_sites(before, self.desktop.capture())
-                        if not pads and fresh:
-                            pads = fresh
-                            self.wait(0.09)
-                            fresh = highlighted_sites(before, self.desktop.capture())
-                        pads = [p for p in fresh if any(reference_distance(p, q) <= 16 for q in pads)]
+                        pads = self.stable_hills(before, pads)
                     if self.level == "Heaven's Stadium Climb":
                         pads = [p for p in pads if 175 <= p[0] * 800 <= 580 and 145 <= p[1] * 600 <= 435]
                     self.platforms[slot] = pads
@@ -736,6 +785,16 @@ class PlacementMixin:
         self.uncounted_sites.pop(slot, None)
         self.unresolved_click = None
         self.card_counts[slot] = count
+        check = self.terrain_checks.pop(slot, None)
+        if (
+            check
+            and check[0] == outstanding
+            and count == outstanding[2]
+            and card_key(self.units.get(slot)) == check[1]
+        ):
+            x, y = reference_pixel(outstanding[1])
+            if 0 <= x < SIZE[0] and 0 <= y < SIZE[1]:
+                self.refused_sites.add((check[1], x, y))
         if not outstanding or outstanding[0] != slot:
             return
         _, point, old = outstanding
@@ -769,7 +828,7 @@ class PlacementMixin:
             self.preview_base = None
         self.desktop.deselect()
         if response.feedback:
-            self.refusal(slot, site, response.feedback)
+            self.refusal(slot, site, response.feedback, delivered=True)
             self.wait(0.18)
             return
 
@@ -795,7 +854,7 @@ class PlacementMixin:
             else:
                 after = response
             if after.feedback:
-                self.refusal(slot, site, after.feedback)
+                self.refusal(slot, site, after.feedback, delivered=True)
                 self.wait(0.18)
                 return
             receipt = (
@@ -834,7 +893,7 @@ class PlacementMixin:
             raise ValueError("Placement outcome unclear. No additional world clicks sent.")
         feedback = self.detail_feedback()
         if feedback:
-            self.refusal(slot, site, feedback)
+            self.refusal(slot, site, feedback, delivered=True)
         else:
             self.defer_site(slot, site)
             self.note(f"Slot {slot} | no clear response. Trying another site")
@@ -913,7 +972,7 @@ class PlacementMixin:
         ):
             # Some notices arrive after the preview closes. Attribute them
             # once to the actual map press, never to a newly hovered card.
-            self.refusal(slot, last[1], obs.feedback)
+            self.refusal(slot, last[1], obs.feedback, delivered=True)
             return True
         if self.visual_mode and self.clock() < self.funds_until:
             # Let a previous low-balance toast clear before a new press.

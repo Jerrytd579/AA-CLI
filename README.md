@@ -246,7 +246,9 @@ With Click to Move disabled, an opening walk that stalls again after a jump can 
 
 Live Play, Repeat and queue tasks remember confirmed tower locations after a result. If at least 88% of the larger lane mask overlaps a previous layout for the same destination, AA-CLI checks for matching unit names and terrain. It can favor a fresh candidate within 14 reference pixels of a successful site when its lane score is within 5% of the best choice. Hill platforms, support spacing, previews and counters still govern placement.
 
-Type `sites` in the console for a summary. Memory starts on. Use `sites off` to pause learning and reuse, `sites on` to enable both, or `sites clear` to forget the saved placements. Make changes while idle. The local file `site-memory.json` holds up to 48 layouts and 96 sites per layout without screenshots. Recording, preview and offline replay ignore this file.
+When an explicit terrain message follows a press and the card count stays unchanged, the macro can remember that spot. Two completed matches with a refusal within ten reference pixels lower its priority among similar lane choices. A nearby success clears the warning. The spot remains available when it provides substantially better coverage or is the only legal choice. Low funds, crowding, preview colors and uncertain clicks cannot teach a refusal. Hill units still need a matching green platform on two consecutive views.
+
+Type `sites` in the console for a summary. Memory starts on. Use `sites off` to pause learning and reuse, `sites on` to enable both, or `sites clear` to forget the saved placements. Make changes while idle. The local file `site-memory.json` holds up to 48 layouts with 96 successful sites and 32 refused patches per layout without screenshots. Recording, preview and offline replay ignore this file.
 
 ### Recovering a match
 

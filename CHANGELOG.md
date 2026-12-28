@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.74.0
+
+- Use repeated terrain refusals as a preference among similarly useful lane positions. Require a delivered press, a matching banner and an unchanged counter in two completed matches. Clear the preference after a nearby success.
+- Give hill highlights up to three extra observations to settle. Still require two consecutive matching platforms before aiming at one.
+
 ## 0.73.0
 
 - Recover eligible Repeat tasks that reach the lobby or disconnect after a confirmed result. Keep the completed receipt and the existing retry limits. A lobby alone cannot restart public matchmaking.

@@ -207,7 +207,9 @@ def complete_match(run, result):
     if interrupted is not None:
         raise interrupted
     if getattr(run, "site_memory", None) is not None and run.visual_mode:
-        run.site_memory.remember(run.level, run.coverage, run.manager.towers, run.units)
+        run.site_memory.remember(
+            run.level, run.coverage, run.manager.towers, run.units, refusals=run.refused_sites
+        )
     # Summer gets its final earnings a screen later. The Daily also
     # ends automatically on success, so it needs only the end alert.
     if (

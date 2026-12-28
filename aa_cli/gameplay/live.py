@@ -247,6 +247,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.preview_count = None
         self.red_skips = Counter()
         self.rejected = defaultdict(set)
+        self.terrain_checks = {}
+        self.refused_sites = set()
         self.capped = set()
         self.planned_done = set()
         self.commander_targets = set()

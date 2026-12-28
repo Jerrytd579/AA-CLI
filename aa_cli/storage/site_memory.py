@@ -16,6 +16,14 @@ from .files import read_json, write_json
 logger = logging.getLogger(__name__)
 MAX_BOARDS = 48
 MAX_SITES = 96
+MAX_REFUSALS = 32
+
+
+def nearby(first, second):
+    """Group refusals of the same unit within ten reference pixels of one patch."""
+    card, x, y = first
+    other, a, b = second
+    return card == other and (x - a) ** 2 + (y - b) ** 2 <= 10**2
 
 
 def lane_mask(coverage):
@@ -64,7 +72,26 @@ def _board(row):
         ):
             raise ValueError("Invalid placement")
         counts[card, x, y] = weight
-    return row["level"], mask, counts
+    # Old files contain only positive sites. Keep the new rows separate
+    # on disk so older versions cannot mistake refusals for successes.
+    misses = row.get("refusals", [])
+    if not isinstance(misses, list) or len(misses) > MAX_REFUSALS:
+        raise ValueError("Invalid refusals")
+    failures = {}
+    for item in misses:
+        if not isinstance(item, list) or len(item) != 4:
+            raise ValueError("Invalid refusal")
+        card, x, y, times = item
+        if (
+            not isinstance(card, str)
+            or not 1 <= len(card) <= 70
+            or any(type(n) is not int for n in (x, y, times))
+            or not (0 <= x < 800 and 0 <= y < 600 and 1 <= times <= 3)
+            or (card, x, y) in failures
+        ):
+            raise ValueError("Invalid refusal")
+        failures[card, x, y] = times
+    return row["level"], mask, counts, failures
 
 
 class SiteMemory:
@@ -111,8 +138,9 @@ class SiteMemory:
                 "level": level,
                 "mask": format(mask, "x"),
                 "sites": [[*key, count] for key, count in counts.items()],
+                "refusals": [[*key, count] for key, count in failures.items()],
             }
-            for level, mask, counts in self.boards
+            for level, mask, counts, failures in self.boards
         ]
         write_json(self.path, {"version": 1, "enabled": self.enabled, "boards": boards})
 
@@ -136,16 +164,18 @@ class SiteMemory:
         return self._match
 
     def hints(self, level, coverage, unit):
-        """Return previously confirmed pixels for this same card and terrain only."""
+        """Use successes immediately, but require refusals in two separate completed fields."""
         card = card_key(unit)
         row = self.match(level, coverage) if card else None
         if not row:
             return []
-        return [(x, y, count) for (name, x, y), count in row[2].items() if name == card]
+        good = [(x, y, count) for (name, x, y), count in row[2].items() if name == card]
+        bad = [(x, y, -count) for (name, x, y), count in row[3].items() if name == card and count >= 2]
+        return good + bad
 
-    def remember(self, level, coverage, towers, units):
-        """After a result, count surviving verified placements once each, newest board first."""
-        if not self.enabled or not towers or not (mask := lane_mask(coverage)):
+    def remember(self, level, coverage, towers, units, *, refusals=()):
+        """Count each patch once per completed field. New success clears a nearby refusal."""
+        if not self.enabled or not (towers or refusals) or not (mask := lane_mask(coverage)):
             return
         latest = {}
         for tower in towers:
@@ -154,10 +184,11 @@ class SiteMemory:
                 x, y = reference_pixel(tower.point)
                 if 0 <= x < 800 and 0 <= y < 600:
                     latest[card, x, y] = 1
-        if not latest:
+        if not latest and not refusals:
             return
         row = self.match(level, coverage)
-        counts = Counter(latest)
+        counts = Counter(dict(list(latest.items())[:MAX_SITES]))
+        misses = {}
         if row:
             # Keep the original mask as an anchor so repeated small changes
             # cannot gradually transfer a preference to a different view.
@@ -167,7 +198,22 @@ class SiteMemory:
                 if len(counts) >= MAX_SITES and point not in counts:
                     continue
                 counts[point] = min(10, counts[point] + weight)
-        self.boards.insert(0, (level, mask, Counter(dict(counts.most_common(MAX_SITES)))))
+            misses = {p: n for p, n in row[3].items() if not any(nearby(p, key) for key in latest)}
+        recent = {}
+        for point in sorted(refusals):
+            if any(nearby(point, key) for key in latest) or any(nearby(point, key) for key in recent):
+                continue
+            anchor = next((key for key in misses if nearby(point, key)), point)
+            recent[anchor] = min(3, misses.pop(anchor, 0) + 1)
+            if len(recent) == MAX_REFUSALS:
+                break
+        failures = dict(list((recent | misses).items())[:MAX_REFUSALS])
+        for point, value in failures.items():
+            if value >= 2:
+                for key in list(counts):
+                    if nearby(key, point):
+                        del counts[key]
+        self.boards.insert(0, (level, mask, counts, failures))
         del self.boards[MAX_BOARDS:]
         self._current = self._match = None
         try:
@@ -187,9 +233,11 @@ def manage_sites(root, args):
         else:
             raise ValueError("Use sites, sites on, sites off or sites clear.")
         memory.save()
-    total = sum(len(counts) for _, _, counts in memory.boards)
+    total = sum(len(counts) for _, _, counts, _ in memory.boards)
+    avoided = sum(n >= 2 for _, _, _, failures in memory.boards for n in failures.values())
     boards = len(memory.boards)
     return (
         f"Placement memory {'on' if memory.enabled else 'off'} | "
         f"{boards} map{'s' if boards != 1 else ''} | {total} site{'s' if total != 1 else ''}"
+        f" | {avoided} repeatedly refused"
     )

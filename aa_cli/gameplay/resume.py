@@ -448,6 +448,8 @@ def recover_field(run, error, *, mapped):
     run.opening_road = run.early_route = run.before_spawn = None
     run.route_samples = []
     run.rejected.clear()
+    run.terrain_checks.clear()
+    run.refused_sites.clear()
     run.unverified.clear()
     run.crowded_sites.clear()
     run.extra_sites.clear()

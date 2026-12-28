@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from aa_cli.cli import Shell
 from aa_cli.config.fixed import normalized
@@ -15,6 +15,7 @@ from aa_cli.gameplay.squad import Tower, Unit
 from aa_cli.storage.site_memory import MAX_BOARDS, SiteMemory, lane_mask, manage_sites
 from aa_cli.vision.board import LaneCoverage
 from aa_cli.vision.field import MatchOver
+from tests.support.screens import game, word
 
 LEVEL = "Snowy Town Infinite"
 LEFT, RIGHT = (normalized((x, 300)) for x in (300, 500))
@@ -99,6 +100,93 @@ class PlacementHistory(unittest.TestCase):
         self.assertEqual(self.run.next_site(1), LEFT)
         self.run.platforms[1].append(RIGHT)
         self.assertEqual(self.run.next_site(1), RIGHT)
+
+    def reject(self, site=LEFT, *, text="Invalid terrain", count=(0, 4)):
+        """Send an attributed refusal through the live counter reconciliation path."""
+        run = self.run
+        run.words = [word(text, 0.5, 0.3)]
+        run._remember_press(1, site, (0, 4))
+        run.refusal(1, site, "terrain", delivered=True)
+        run.reconcile_click(1, count)
+
+    def next_game(self):
+        complete_match(self.run, MatchOver("Defeat"))
+        self.run.reset_match()
+        self.run.site_memory = self.memory = SiteMemory.load(self.root)
+        self.board()
+
+    def test_refusals_count_once_per_finished_field_and_a_success_clears_them(self):
+        self.reject()
+        self.reject(normalized((304, 300)))
+        self.assertFalse(self.memory.path.exists())
+        self.next_game()
+        self.assertEqual(self.run.next_site(1), LEFT)
+        self.reject(normalized((306, 300)))
+        self.next_game()
+        self.assertIn("1 repeatedly refused", manage_sites(self.root, []))
+        self.assertEqual(self.run.next_site(1), RIGHT)
+        self.assertEqual(self.run.next_site(1, {RIGHT}), LEFT)
+        self.run.units[1].name = "Fighter"
+        self.assertEqual(self.run.next_site(1), LEFT)
+        self.run.units[1].name = "Zombie"
+        self.run.record_tower(1, LEFT)
+        self.next_game()
+        self.assertEqual(self.run.next_site(1), LEFT)
+        self.assertIn("0 repeatedly refused", manage_sites(self.root, []))
+
+    def test_first_refusal_does_not_erase_a_verified_position(self):
+        self.remember()
+        self.reject(RIGHT)
+        self.next_game()
+        self.assertEqual(self.run.next_site(1), RIGHT)
+        self.reject(RIGHT)
+        self.next_game()
+        self.assertEqual(self.run.next_site(1), LEFT)
+
+    def test_counter_and_fresh_explicit_banner_required_together(self):
+        run = self.run
+        for text in ("Too close to another unit", "Already occupied", "Not enough funds", ""):
+            self.reject(text=text)
+        self.reject(count=None)
+        self.assertFalse(run.refused_sites)
+        run.reconcile_click(1, (1, 4))
+        self.assertEqual(run.placed[1], 1)
+        self.assertFalse(run.refused_sites)
+        run.words = [word("Invalid terrain", 0.5, 0.2)]
+        run._remember_press(1, RIGHT, (1, 4))
+        run.pending_attempt = (1, RIGHT, run.clock() - 6)
+        run.refusal(1, RIGHT, "terrain", delivered=True)
+        run.reconcile_click(1, (1, 4))
+        self.assertFalse(run.refused_sites)
+        run._remember_press(1, RIGHT, (1, 4))
+        run.refusal(1, RIGHT, "terrain")
+        run.reconcile_click(1, (1, 4))
+        self.assertFalse(run.refused_sites)
+
+    def test_refusal_does_not_override_substantially_better_coverage(self):
+        for _ in range(2):
+            self.reject()
+            self.next_game()
+        self.run.coverage.confirm(RIGHT)
+        self.assertEqual(self.run.next_site(1), LEFT)
+
+    def test_late_hill_highlight_must_persist_on_consecutive_frames(self):
+        run = self.run
+        run.wait = Mock()
+        run.desktop = Mock()
+        run.check_match_end = Mock()
+        before = game()
+        pad = game()
+        pad.paste("#00ff00", (288, 288, 313, 313))
+        run.desktop.capture.side_effect = [before, pad, pad]
+        self.assertEqual(run.stable_hills(before, []), [LEFT])
+        run.desktop.capture.side_effect = [before, pad, before]
+        self.assertEqual(run.stable_hills(before, [LEFT]), [])
+        run.check_match_end.side_effect = MatchOver("Defeat")
+        run.desktop.capture.side_effect = [pad]
+        with self.assertRaises(MatchOver):
+            run.stable_hills(before, [LEFT])
+        run.desktop.confirmed_click.assert_not_called()
 
     def test_no_training_from_ambiguous_interrupted_or_unreadable_placements(self):
         run = self.run
