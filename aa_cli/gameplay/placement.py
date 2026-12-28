@@ -226,6 +226,7 @@ class PlacementMixin:
         self.pending_attempt = None
         if feedback in ("funds", "terrain", "cap"):
             self.uncounted_slots.discard(slot)
+            self.uncounted_sites.pop(slot, None)
         if feedback == "cap":
             # A multiplayer limit message can arrive while our own fraction
             # is still low. Let other units play, then check this card again.
@@ -685,6 +686,7 @@ class PlacementMixin:
         self.pending_attempt = None
         self.unresolved_click = None
         self.uncounted_slots.discard(slot)
+        self.uncounted_sites.pop(slot, None)
         # Only this confirmation step reserves the location. Adding a point when the mouse
         # went down would leave phantom towers after rejected placements.
         self.used.add(site)
@@ -729,6 +731,7 @@ class PlacementMixin:
             return
         self.retry_receipts.discard(slot)
         self.uncounted_slots.discard(slot)
+        self.uncounted_sites.pop(slot, None)
         self.unresolved_click = None
         self.card_counts[slot] = count
         if not outstanding or outstanding[0] != slot:
@@ -1124,7 +1127,7 @@ class PlacementMixin:
                 raise PlacementBlocked(str(error)) from error
             except WindowChanged as change:
                 if change.press_sent:
-                    self._remember_press(slot, site, count)
+                    self._remember_press(slot, site, count, before_select)
                 else:
                     self._interrupt_placement(slot, prior_attempt)
                 raise
@@ -1140,10 +1143,10 @@ class PlacementMixin:
         else:
             self.desktop.click(site)
         if self.visual_mode:
-            self._remember_press(slot, site, count)
+            self._remember_press(slot, site, count, before_select)
         self.confirm_attempt(slot, card, site, before_select, selected)
 
-    def _remember_press(self, slot, site, count):
+    def _remember_press(self, slot, site, count, before=None):
         """Remember the pre-click counter while the server processes this placement."""
         # A horde marker may hide the fraction for the whole preview.
         # Carry a confirmed baseline across exactly one world press.
@@ -1156,6 +1159,16 @@ class PlacementMixin:
             known = self.card_counts.get(slot)
             if known and self.placed[slot] == known[0] < known[1]:
                 count = known
+        if not count:
+            # Preserve exactly one possible owner. Two blind purchases cannot
+            # be disambiguated later, even if the fraction eventually rises.
+            known = self.card_counts.get(slot)
+            if slot in self.uncounted_slots or self.unresolved_click or slot in self.held_clicks:
+                self.uncounted_sites.pop(slot, None)
+            elif known and known[0] == self.placed[slot] < known[1]:
+                self.uncounted_sites[slot] = (site, known, None)
+            elif not known and self.launched_match and before is not None:
+                self.uncounted_sites[slot] = (site, None, before)
         self.reconcile_click(slot, count)
         if self.ritual_site and self.ritual_site[0] == slot:
             self.ritual_site = None

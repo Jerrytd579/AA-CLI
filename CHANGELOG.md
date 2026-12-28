@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.66.0
+
+- Check for a complete disconnect dialog while waiting for recovery. In supported Repeat modes, confirm the dialog twice and on hover, send one reconnect request and require two lobby views before re-entry.
+- Keep one possible placement site when the counter was hidden. Inspect the card up to three times. Require two matching new counts and either a known baseline or a persistent new object on a fresh field. Keep ambiguous purchases on hold.
+- Preserve other pending placements, support schedules, goal progress and retry limits. Terminal Jump only still sends only Space.
+
 ## 0.65.0
 
 - Resume live Play, Repeat and queue tasks after a blocked walk or persistent placement failure. Check two fresh views of the original player before continuing. While waiting, check every 15 seconds and keep the ten-minute anti-idle jump.

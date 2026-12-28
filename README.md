@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.65.0** Live runs can resume farming after a blocked walk or placement failure. See [Automatic recovery](#automatic-recovery) and the [changelog](CHANGELOG.md).
+**0.66.0** Recovery can reconnect an eligible Repeat task and verify a delayed placement. See [Automatic recovery](#automatic-recovery) and the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -233,7 +233,8 @@ Recovery is on automatically for live **Play**, **Repeat** and queue tasks. A bl
 **Recovering** means the task is still active. After a short rescan, AA-CLI checks the screen every 15 seconds while waiting. It taps Space on a clear game view and then every ten minutes to help prevent an away-from-keyboard (AFK) disconnect. Keep the original Roblox player visible and in front. The worker waits for released controls and two agreeing views.
 
 - **Walking** can restart from a confirmed lobby. A stage selector that opened late lets the macro continue without walking again. A failed opening walk on the field leaves the avatar where it is and starts a fresh lane scan.
-- **Placement** can resume with the same hotbar. Existing towers and pending placement clicks also require the original camera view. The macro keeps their positions and ability schedules. If a placement may have gone through without a readable counter, it waits for results or an eligible lobby return.
+- **Placement** needs the same hotbar. Existing towers and pending clicks also require the original camera view. If one click had a hidden counter, the worker can inspect that card up to three times without pressing the map again. Two readings must agree on exactly one extra copy. Without a previous count, a new object must also persist at the original site in a match started by this run. Ambiguous clicks wait for results or an eligible lobby return.
+- **Disconnects during recovery** follow the same Repeat rules as normal play. Two views must show the complete dialog and the Reconnect button must still be there after hovering. The worker sends one request and waits for two lobby readings. It never launches a fresh match for Play or a terminal Jump only wait.
 - **Results** still count toward the original goals. The macro can retry up to three times during entry and three times on each field. After the field limit it keeps watching for results or a supported Repeat lobby return. Recovery alone never completes a queue task.
 
 ### Jump only

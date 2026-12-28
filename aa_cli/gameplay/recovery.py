@@ -195,17 +195,28 @@ def reconnect_target(words):
         return reconnect.x, reconnect.y
 
 
-def reconnect(run, point):
+def reconnect(run, point, *, recovering=False):
     """Send a single verified request and wait for the lobby before discarding the old field."""
+
+    generation = run.control.generation if recovering else None
 
     def verify(frame):
         """Re-read the dialog under the cursor and reject a moved control."""
         fresh = reconnect_target(run.reader(frame))
+        if recovering and (
+            run.control.generation != generation
+            or run.cancel.is_set()
+            or run.progress.finish_requested
+            or not run.desktop.controls_released()
+        ):
+            return False
         return fresh is not None and dist(fresh, point) < 0.018
 
     run.note("Disconnected. Checking Reconnect and Leave controls")
     try:
         if not run.desktop.confirmed_click(point, verify):
+            if recovering:
+                return False
             raise ValueError("Reconnect dialog changed. Click withheld.")
     except WindowChanged as change:
         if not change.press_sent:
@@ -225,5 +236,5 @@ def reconnect(run, point):
             continue
         confirmed = confirmed + 1 if confirmed_lobby(frame, run.reader) else 0
         if confirmed == 2:
-            return
+            return True
     raise ValueError("Reconnect sent once. Lobby not confirmed, old coordinates discarded.")

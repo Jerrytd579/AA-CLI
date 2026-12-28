@@ -173,6 +173,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.empty_passes = Counter()
         self.retry_receipts = set()
         self.uncounted_slots = set()
+        self.uncounted_sites = {}
         self.remapped_empty_field = False
         self.next_idle_jump = None
         self.direct_scan = False

@@ -687,6 +687,7 @@ class ObservationMixin:
         for attempt in (self.unresolved_click, self.pending_attempt, *self.held_clicks.values()):
             if attempt and attempt[1] is not None:
                 critical.add(attempt[1])
+        critical.update(point for point, _, _ in self.uncounted_sites.values())
         if not all(safe(shift(p)) for p in critical):
             return False
         sites, hills = candidates(self.sites), candidates(self.hills)
@@ -735,6 +736,12 @@ class ObservationMixin:
             self.pending_attempt = slot, shift(site), when
         for slot, site, count in list(self.held_clicks.values()):
             self.held_clicks[slot] = slot, shift(site), count
+        for slot, (point, count, _) in list(self.uncounted_sites.items()):
+            if count:
+                self.uncounted_sites[slot] = shift(point), count, None
+            else:
+                # A pre-click image from another camera cannot prove a new object.
+                del self.uncounted_sites[slot]
         if self.unresolved_click:
             slot, site, count = self.unresolved_click
             self.unresolved_click = slot, shift(site), count

@@ -23,7 +23,7 @@ def can_jump(frame):
 def keep_alive(run, *, probe=None):
     """Tap Space now and every ten minutes until stopped or a fresh probe succeeds.
 
-    A recoverable task supplies a read-only screen check. A terminal failure
+    A recoverable task supplies a guarded screen check. A terminal failure
     only jumps. Both use the original worker and player, with no focus changes.
     """
     blocked = run.message

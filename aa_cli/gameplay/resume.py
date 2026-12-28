@@ -13,7 +13,7 @@ from aa_cli.gameplay.errors import LobbyReturn
 from aa_cli.gameplay.handoff import lobby_ready
 from aa_cli.gameplay.idle import JUMP_INTERVAL, keep_alive
 from aa_cli.gameplay.overview import overview_visible
-from aa_cli.gameplay.recovery import MAX_REENTRIES, repeat_field
+from aa_cli.gameplay.recovery import MAX_REENTRIES, reconnect, reconnect_target, repeat_field
 from aa_cli.navigation.movement import WalkBlocked
 from aa_cli.navigation.selector import chooser, require_clear, room_menu
 from aa_cli.navigation.spawn import gear_visible, panel_visible
@@ -24,7 +24,9 @@ from aa_cli.vision.signals import (
     field_visible,
     invitation,
     lobby_surface,
+    persistent_unit,
     player_profile,
+    selection_count,
     tower_close_visible,
     visible_cards,
 )
@@ -42,6 +44,7 @@ def has_positions(run):
         or run.unresolved_click
         or run.held_clicks
         or run.pending_attempt
+        or run.uncounted_slots
     )
 
 
@@ -51,8 +54,8 @@ def allowed_views(run, attempts, *, entry, selector):
         return {"lobby", "selector"} if selector else {"lobby"}
     views = {"result"}
     if repeat_field(run) and run.lobby_retries < MAX_REENTRIES:
-        views.add("lobby")
-    if attempts < MAX_RETRIES and not run.uncounted_slots:
+        views.update(("lobby", "reconnect"))
+    if attempts < MAX_RETRIES and run.uncounted_slots <= run.uncounted_sites.keys():
         views.add("field")
         if run.phase == "opening" and not has_positions(run) and not run.saw_start:
             views.add("opening")
@@ -61,8 +64,11 @@ def allowed_views(run, attempts, *, entry, selector):
 
 def read_view(run, frame, allowed):
     """Describe a single screen without clicking, walking, changing menus or voting."""
-    if blackout(frame) or central_notice(frame):
+    if blackout(frame):
         return None
+    if central_notice(frame):
+        point = reconnect_target(run.reader(frame)) if "reconnect" in allowed else None
+        return ("reconnect", point) if point else None
     if "result" in allowed:
         try:
             run.check_match_end(frame)
@@ -86,7 +92,11 @@ def read_view(run, frame, allowed):
     if field_visible(frame, gear_visible(frame)):
         if "field" not in allowed or overview_visible(frame, run.reader):
             return None
-        require_clear(run.reader(frame))
+        words = run.reader(frame)
+        point = reconnect_target(words)
+        if point:
+            return ("reconnect", point) if "reconnect" in allowed else None
+        require_clear(words)
         slots = tuple(card.slot for card in visible_cards(frame))
         if not slots or (run.initial and slots != tuple(card.slot for card in run.initial)):
             return None
@@ -96,6 +106,9 @@ def read_view(run, frame, allowed):
     if "lobby" not in allowed:
         return None
     words = run.reader(frame)
+    point = reconnect_target(words)
+    if point:
+        return ("reconnect", point) if "reconnect" in allowed else None
     require_clear(words)
     if room_menu(words, frame):
         return ("selector", None) if "selector" in allowed else None
@@ -116,7 +129,7 @@ def stable_view(run, allowed, original_size):
         return None
     if not desktop.controls_released():
         return None
-    previous = None
+    previous = first = None
     for _ in range(2):
         if previous is not None:
             run.wait(0.4)
@@ -134,9 +147,89 @@ def stable_view(run, allowed, original_size):
             or run.cancel.is_set()
         ):
             return None
+        if first is None:
+            first = frame
         previous = current
     run.frame = frame
+    if current[0] == "field" and run.uncounted_slots:
+        slot = min(run.uncounted_slots)
+        site, known, before = run.uncounted_sites[slot]
+        if slot not in current[1] or site in run.used:
+            return None
+        if not known and not persistent_unit(before, first, frame, site):
+            return None
+        return "receipt", slot
     return current
+
+
+def inspect_receipt(run, slot):
+    """Reopen a card on a stable field. Never press a world point to test a purchase.
+
+    A previous fraction must advance exactly once with the same denominator.
+    Without a fraction, require a fresh match, a new persistent object at
+    the one possible location and two readings of the new personal count.
+    """
+    site, known, _ = run.uncounted_sites[slot]
+    card = next((card for card in run.initial if card.slot == slot), None)
+    desktop = run.desktop
+    window, box, generation = desktop.window, desktop.box, run.control.generation
+
+    def safe():
+        """Reject an observation spanning a pause, handoff, window change or stop."""
+        desktop.guard()
+        return (
+            desktop.window == window
+            and desktop.box == box
+            and run.control.generation == generation
+            and desktop.controls_released()
+            and not run.progress.finish_requested
+            and not run.cancel.is_set()
+        )
+
+    def visible(frame):
+        """Confirm the same unobstructed hotbar after hovering over its card."""
+        return safe() and read_view(run, frame, {"field"}) is not None and safe()
+
+    if not card or not safe() or not desktop.confirmed_click((card.x, card.y), visible):
+        return False
+    last = None
+    try:
+        for _ in range(2):
+            run.wait(0.18)
+            frame = desktop.capture()
+            run.check_match_end(frame)
+            if (
+                not safe()
+                or blackout(frame)
+                or central_notice(frame)
+                or panel_visible(frame)
+                or pair(frame)
+            ):
+                return False
+            if invitation(frame) or tower_close_visible(frame) or not run.preview_stable(run.frame, frame):
+                return False
+            count = selection_count(frame, run.reader, slot)
+            if not count or count[0] != run.placed[slot] + 1 or (known and count[1] != known[1]):
+                return False
+            if last and last != count:
+                return False
+            last = count
+    finally:
+        if safe():
+            desktop.deselect()
+    if not safe():
+        return False
+    # An outstanding press from another slot still owns its own evidence.
+    pending, unresolved = run.pending_attempt, run.unresolved_click
+    run.card_counts[slot] = last
+    run.record_tower(slot, site, proof=frame)
+    if pending and pending[0] != slot:
+        run.pending_attempt = pending
+    run.unresolved_click = unresolved
+    run.retry_receipts.discard(slot)
+    run.placement_retries.pop(slot, None)
+    run.note(f"Recovery | Slot {slot} placement confirmed twice at {last[0]}/{last[1]}")
+    return True
 
 
 def wait_for_view(run, error, attempts, *, entry=False, selector=False):
@@ -148,13 +241,31 @@ def wait_for_view(run, error, attempts, *, entry=False, selector=False):
     allowed = allowed_views(run, attempts, entry=entry, selector=selector)
     original = run.desktop.window
     original_size = run.desktop.box[2:]
+    inspections = {}
 
     def probe():
         """Discard transient read failures. A lost player or a stop ends this worker."""
         if run.desktop.window != original or run.desktop.window_pid(original.hwnd) != original.pid:
             raise InterruptedError("Original Roblox player closed")
         try:
-            return stable_view(run, allowed, original_size)
+            view = stable_view(run, allowed, original_size)
+            if view and view[0] == "receipt":
+                slot = view[1]
+                if inspections.get(slot, 0) >= MAX_RETRIES:
+                    allowed.discard("field")
+                    return None
+                inspections[slot] = inspections.get(slot, 0) + 1
+                if inspect_receipt(run, slot):
+                    if not run.uncounted_slots:
+                        run.wait(0.25)
+                        return stable_view(run, allowed, original_size)
+                elif inspections[slot] >= MAX_RETRIES:
+                    allowed.discard("field")
+                    run.note("Placement still unclear. Watching for results or a permitted lobby return")
+                # A hotbar selection changes the screen. Check the clean
+                # field again before handing control back to the worker.
+                return None
+            return view
         except InterruptedError:
             raise
         except WindowChanged as change:
@@ -175,20 +286,31 @@ def wait_for_view(run, error, attempts, *, entry=False, selector=False):
             run.note(f"Recovery | Rechecking the game | {error}")
             run.wait(1)
             view = probe()
-        if view is None:
-            reason = run.blocked_report(error)
-            if attempts >= MAX_RETRIES:
-                reason = f"Retry limit reached. Watching for results | {reason}"
-            elif not entry and "field" not in allowed:
-                reason = f"Unconfirmed placement. Watching for results | {reason}"
-            run.note(reason)
-            if run.alerts:
-                run.alerts.send(run, "Waiting for recovery", problem=True)
-            view = keep_alive(run, probe=probe)
+        waiting = False
+        while True:
             if view is None:
-                raise InterruptedError(run.message)
-            if run.alerts and run.alerts.options.events != "issues":
-                run.alerts.send(run, "Recovery confirmed")
+                if not waiting:
+                    reason = run.blocked_report(error)
+                    if attempts >= MAX_RETRIES:
+                        reason = f"Retry limit reached. Watching for results | {reason}"
+                    elif not entry and "field" not in allowed:
+                        reason = f"Unconfirmed placement. Watching for results | {reason}"
+                    run.note(reason)
+                    if run.alerts:
+                        run.alerts.send(run, "Waiting for recovery", problem=True)
+                    waiting = True
+                view = keep_alive(run, probe=probe)
+                if view is None:
+                    raise InterruptedError(run.message)
+            if view[0] != "reconnect":
+                break
+            if reconnect(run, view[1], recovering=True):
+                view = "lobby", None
+                break
+            # Hover changed before the button went down. No request went out.
+            view = None
+        if waiting and run.alerts and run.alerts.options.events != "issues":
+            run.alerts.send(run, "Recovery confirmed")
     finally:
         run.phase, run.navigating = phase, navigating
         run.jump_fallback = False

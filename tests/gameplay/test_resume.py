@@ -15,7 +15,7 @@ from aa_cli.gameplay.checkpoints import QueueCheckpoint
 from aa_cli.gameplay.errors import CameraMismatch, LobbyReturn, NoPlacementSite, PlacementBlocked
 from aa_cli.gameplay.idle import JUMP_INTERVAL, PROBE_INTERVAL, STALL_LIMIT
 from aa_cli.gameplay.recovery import complete_match
-from aa_cli.gameplay.resume import MAX_RETRIES, enter_with_recovery, recover_field
+from aa_cli.gameplay.resume import MAX_RETRIES, allowed_views, enter_with_recovery, recover_field
 from aa_cli.gameplay.session import Live
 from aa_cli.gameplay.squad import Tower, Unit
 from aa_cli.navigation.journey import enter_match
@@ -539,6 +539,141 @@ class Resume(unittest.TestCase):
         self.assertIn(1, run.placement_retries)
         self.assertEqual(run.field_retries, 0)
         self.jumps(1)
+
+    def disconnect(self):
+        """Give the player a central modal, with the usual Leave and Reconnect controls."""
+        modal = game()
+        modal.paste("#343434", (226, 205, 575, 400))
+        modal.paste("white", (311, 297, 386, 306))
+        self.run.reader.full.return_value = [
+            word("Disconnected", 0.5, 0.35),
+            word("Leave", 0.38, 0.64),
+            word("Reconnect", 0.62, 0.64),
+        ]
+        return modal
+
+    def test_disconnect_during_anti_idle_wait_requests_once_and_verifies_lobby(self):
+        run, m = self.run, self.m
+        run.mode = "repeat"
+        run.field_retries = MAX_RETRIES
+        modal = self.disconnect()
+        m.on_frame = lambda: modal if m.time > 12 else game()
+        with (
+            patch.object(m.d, "confirmed_click", side_effect=lambda point, verify: verify(modal)) as click,
+            patch(
+                "aa_cli.gameplay.recovery.confirmed_lobby", side_effect=[True, False, True, True]
+            ) as check,
+            self.assertRaises(LobbyReturn),
+        ):
+            recover_field(run, PlacementBlocked("lost lane"), mapped=True)
+        self.assertEqual(click.call_count, 1)
+        self.assertEqual(click.call_args.args[0], (0.62, 0.64))
+        self.assertEqual(check.call_count, 4)
+        self.assertEqual((run.completed, run.field_retries), (0, MAX_RETRIES))
+        self.assertEqual(run.phase, "placing")
+        self.jumps(1)
+
+    def test_transient_or_incomplete_disconnect_cannot_press(self):
+        run, m = self.run, self.m
+        run.mode = "repeat"
+        m.frame = self.disconnect()
+        run.reader.full.return_value.pop()
+        with patch.object(m.d, "confirmed_click") as click, self.assertRaises(InterruptedError):
+            recover_field(run, PlacementBlocked("interruption"), mapped=True)
+        click.assert_not_called()
+        self.jumps(0)
+
+    def test_dialog_changed_on_hover_waits_for_safe_field(self):
+        run, m = self.run, self.m
+        run.mode = "repeat"
+        m.frame = self.disconnect()
+
+        def hover(point, verify):
+            m.frame = self.field
+            run.reader.full.return_value = []
+            self.assertFalse(verify(self.field))
+            return False
+
+        with patch.object(m.d, "confirmed_click", side_effect=hover) as click:
+            self.assertFalse(recover_field(run, PlacementBlocked("interruption"), mapped=True))
+        self.assertEqual(click.call_count, 1)
+        self.assertEqual(run.lobby_retries, 0)
+        self.jumps(1)
+
+    def test_entry_play_and_exhausted_budget_never_reconnect(self):
+        def options(entry=False):
+            return allowed_views(self.run, 0, entry=entry, selector=False)
+
+        self.assertNotIn("reconnect", options())
+        self.run.mode = "repeat"
+        self.assertNotIn("reconnect", options(True))
+        self.assertIn("reconnect", options())
+        self.run.lobby_retries = 2
+        self.assertNotIn("reconnect", options())
+
+    def rehearse_receipt(self, readings):
+        """Supply new hotbar fractions and fail on any attempt to click the game world."""
+        run = self.run
+        card = run.initial[0]
+
+        def click(point, verify):
+            self.assertEqual(point, (card.x, card.y))
+            return verify(self.m.frame)
+
+        self.card_click = self.enterContext(patch.object(run.desktop, "confirmed_click", side_effect=click))
+        self.cancel_preview = self.enterContext(patch.object(run.desktop, "deselect"))
+        self.enterContext(patch("aa_cli.gameplay.resume.selection_count", side_effect=readings))
+
+    def test_audited_card_recovers_postponed_placement_without_a_map_click(self):
+        run = self.run
+        site = (0.42, 0.4)
+        run.card_counts[1] = (0, 3)
+        run._remember_press(1, site, None)
+        run.postpone_placement(1)
+        self.rehearse_receipt([(1, 3), (1, 3)])
+        self.assertTrue(recover_field(run, PlacementBlocked("lost count"), mapped=True))
+        self.assertEqual((run.placed[1], run.used, run.card_counts[1]), (1, {site}, (1, 3)))
+        self.assertFalse(run.uncounted_slots or run.uncounted_sites or run.placement_retries)
+        self.assertEqual([tower.point for tower in run.manager.towers], [site])
+        self.card_click.assert_called_once()
+        self.cancel_preview.assert_called_once()
+        self.jumps(0)
+
+    def test_first_copy_needs_persistent_change_and_two_fraction_readings(self):
+        run = self.run
+        run.launched_match = True
+        run._remember_press(1, (0.5, 0.5), None, self.field)
+        self.rehearse_receipt([(1, 4), (1, 4)])
+        with patch("aa_cli.gameplay.resume.persistent_unit", side_effect=[False, True]) as proof:
+            self.assertTrue(recover_field(run, PlacementBlocked("no count"), mapped=True))
+        self.assertEqual(proof.call_count, 2)
+        self.assertEqual(run.placed[1], 1)
+        self.card_click.assert_called_once()
+        self.jumps(1)
+
+    def test_ambiguous_counter_limits_rechecks_and_preserves_evidence(self):
+        run = self.run
+        run.card_counts[1] = (0, 3)
+        run._remember_press(1, (0.42, 0.4), None)
+        self.rehearse_receipt([(1, 3), (0, 3), (1, 4), (2, 3)])
+        with self.assertRaises(InterruptedError):
+            recover_field(run, PlacementBlocked("lost count"), mapped=True)
+        self.assertEqual(self.card_click.call_count, MAX_RETRIES)
+        self.assertEqual(self.cancel_preview.call_count, MAX_RETRIES)
+        self.assertEqual(run.placed[1], 0)
+        self.assertEqual(run.uncounted_slots, {1})
+        self.jumps(1)
+
+    def test_two_uncounted_presses_cannot_own_one_late_increase(self):
+        run = self.run
+        run.card_counts[1] = (0, 3)
+        run._remember_press(1, (0.42, 0.4), None)
+        run._remember_press(1, (0.52, 0.4), None)
+        self.assertNotIn("field", allowed_views(run, 0, entry=False, selector=False))
+        self.assertFalse(run.uncounted_sites)
+        self.assertTrue(run.uncounted_slots)
+        run.reset_match()
+        self.assertFalse(run.uncounted_slots)
 
     def test_late_counter_during_fresh_hover_credits_old_site_without_second_press(self):
         run = self.run
