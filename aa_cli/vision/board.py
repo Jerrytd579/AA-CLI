@@ -15,7 +15,7 @@ from statistics import median
 import numpy as np
 from PIL import Image, ImageChops, ImageFilter
 
-from aa_cli.config.fixed import SIZE, normalized
+from aa_cli.config.fixed import SIZE, normalized, reference_pixel
 from aa_cli.vision.reading import is_reference_frame, same_reference_size
 
 from .minimap import read_route, route_lane
@@ -496,13 +496,30 @@ class LaneCoverage:
         ]
         return near or [p for p in candidates if self.reach[p]] or candidates
 
-    def best(self, candidates):
+    def best(self, candidates, *, hints=()):
         """Favor useful total coverage plus extra weight for previously uncovered lane cells."""
         # Keep terrain rank as a prior: weak ledge candidates should only be
         # explored after the more convincing platform tops have been tried.
         shortlist = self.near_lane(candidates)[:8]
-        # Support clusters can add sites after the original lane scan.
-        return max(shortlist, key=lambda p: len(self.reach[p]) + 1.5 * len(self.reach[p] - self.covered))
+
+        def score(p):
+            """Reward both total reach and new lane cells."""
+            return len(self.reach[p]) + 1.5 * len(self.reach[p] - self.covered)
+
+        if not hints:
+            return max(shortlist, key=score)
+        scores = {p: score(p) for p in shortlist}
+        cutoff = max(scores.values()) * 0.95
+
+        def preference(p):
+            """Favor nearby proven spots within fourteen reference pixels of a fresh candidate."""
+            x, y = reference_pixel(p)
+            weight = max(
+                (count for a, b, count in hints if (a - x) ** 2 + (b - y) ** 2 <= 14**2), default=0
+            )
+            return weight, scores[p]
+
+        return max((p for p in shortlist if scores[p] >= cutoff), key=preference)
 
 
 def preview_road(before, preview, *, edges=False):

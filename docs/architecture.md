@@ -134,6 +134,8 @@ Moving the in-game camera changes the position of the terrain inside the image. 
 
 ## Follow one placement into upgrades
 
+[SiteMemory](../aa_cli/storage/site_memory.py) loads once per live task. A new lane object triggers an overlap check against saved grids for the destination. [Site selection](../aa_cli/gameplay/sites.py) passes matching hints to `LaneCoverage.best` after the terrain and spacing checks. Its choice is always a member of the current shortlist. Only a confirmed match result saves positions from the current tower list. Replay and recording never load these preferences.
+
 Suppose slot 2 already shows `1/4` and the worker tries to place a second copy. These objects answer different questions.
 
 | Object | What it describes | Lifetime |

@@ -135,6 +135,8 @@ def complete_match(run, result):
     run.task_complete = run.mode == "play"
     run.save_match(result)
     save_progress(run)
+    if getattr(run, "site_memory", None) is not None and run.visual_mode:
+        run.site_memory.remember(run.level, run.coverage, run.manager.towers, run.units)
     # Summer gets its final earnings a screen later. The Daily also
     # ends automatically on success, so it needs only the end alert.
     if (

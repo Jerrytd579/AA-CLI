@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.66.0** Recovery can reconnect an eligible Repeat task and verify a delayed placement. See [Automatic recovery](#automatic-recovery) and the [changelog](CHANGELOG.md).
+**0.67.0** Confirmed placements can guide the next match on the same lane. See [Placement memory](#placement-memory) and the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -217,6 +217,12 @@ All three switches start on. Replace `off` with `on` to re-enable one. `plan` di
 | Windsong | 0.00 s | 5.00 s | 32.01 s | 37.01 s |
 
 These are target offsets for enabling Auto, measured from the start of each sequence. Actual clicks depend on game response. The offsets are editable in [commander.py](aa_cli/gameplay/commander.py). Different unit modifiers can change buff coverage.
+
+### Placement memory
+
+Live Play, Repeat and queue tasks remember confirmed tower locations after a result. If at least 88% of the larger lane mask overlaps a previous layout for the same destination, AA-CLI checks for matching unit names and terrain. It can favor a fresh candidate within 14 reference pixels of a successful site when its lane score is within 5% of the best choice. Hill platforms, support spacing, previews and counters still govern placement.
+
+Type `sites` in the console for a summary. Memory starts on. Use `sites off` to pause learning and reuse, `sites on` to enable both, or `sites clear` to forget the saved placements. Make changes while idle. The local file `site-memory.json` holds up to 48 layouts and 96 sites per layout without screenshots. Recording, preview and offline replay ignore this file.
 
 ### Recovering a match
 

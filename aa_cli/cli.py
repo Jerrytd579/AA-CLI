@@ -118,6 +118,7 @@ Screenshot recognition, any platform
   stats                              Last ten local match summaries
   stats [session|today|7d|30d|all]   Local totals by destination
   stats export [PERIOD]              Save a CSV of the totals in your data folder
+  sites [on|off|clear]               Inspect or manage local placement memory
   paths | help | quit                 Show data directory, commands, or exit
 F7 pauses or resumes live play on Windows. F8 stops even while paused. Ctrl+C stops in the terminal.
 Quote paths or names containing spaces. Use status for the last live result or diagnostic path."""
@@ -177,6 +178,12 @@ class Shell:
         cmd = cmd.lower()
         if cmd == "finish" and not rest:
             return self.live.finish()
+        if cmd == "sites":
+            from aa_cli.storage.site_memory import manage_sites
+
+            if rest and self.live.active:
+                raise ValueError("Stop live play before changing placement memory.")
+            return manage_sites(self.settings.root, rest)
         if cmd == "queue":
             if rest == ["progress"]:
                 from aa_cli.gameplay.checkpoints import QueueCheckpoint

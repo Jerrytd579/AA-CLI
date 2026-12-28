@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.67.0
+
+- Remember confirmed tower positions at the end of a live match, grouped by destination, lane shape, recognized unit and terrain. Keep up to 48 layouts locally.
+- Prefer proven spots among similarly useful, currently legal candidates. Keep the normal hill, spacing, support, preview and counter checks. Ignore hints after repeated misses.
+- Inspect, disable, enable or clear local placement history with the sites command. Recordings and playback stay independent of this history.
+
 ## 0.66.0
 
 - Check for a complete disconnect dialog while waiting for recovery. In supported Repeat modes, confirm the dialog twice and on hover, send one reconnect request and require two lobby views before re-entry.

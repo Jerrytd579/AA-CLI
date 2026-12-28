@@ -48,7 +48,7 @@ def platform_site(run, slot, blocked, *, central_only=False):
 
         return defend_center(pads, run.manager.towers)
     if run.coverage:
-        return run.coverage.best(pads)
+        return lane_choice(run, slot, pads)
     return min(pads, key=lambda p: min((distance(p, q) for q in run.used), default=0))
 
 
@@ -146,7 +146,7 @@ def preview_sites(run, slot, candidates):
         candidates = run.coverage.near_lane(candidates)
         # Among clear gaps beside occupied rings, favor the bend or
         # uncovered lane cells, just as we do on the original grid.
-        first = run.coverage.best(candidates)
+        first = lane_choice(run, slot, candidates)
         return [first, *(p for p in candidates if p != first)]
     return candidates
 
@@ -204,6 +204,16 @@ def near_towers(candidates, towers, slot):
     return sorted((p for p in tied if scores[p][1] <= radius), key=lambda p: scores[p][1])
 
 
+def lane_choice(run, slot, candidates):
+    """Apply memory only to the current legal shortlist, before the normal preview checks."""
+    memory = getattr(run, "site_memory", None)
+    if memory and run.visual_mode and run.placement_stalls[slot] <= 1:
+        hints = memory.hints(run.level, run.coverage, run.units.get(slot))
+        if hints:
+            return run.coverage.best(candidates, hints=hints)
+    return run.coverage.best(candidates)
+
+
 def rank_site(run, slot, unit, candidates, *, use_hills, group):
     """Pick one eligible position, respecting support range before local preferences."""
     towers = run.manager.towers
@@ -243,7 +253,7 @@ def rank_site(run, slot, unit, candidates, *, use_hills, group):
         return closest_group(candidates, peers or [t.point for t in towers])
     if run.visual_mode and towers:
         candidates = near_towers(candidates, towers, slot)
-    return run.coverage.best(candidates) if run.coverage and not unit.support else candidates[0]
+    return lane_choice(run, slot, candidates) if run.coverage and not unit.support else candidates[0]
 
 
 def extend_around(points, center, *, radii, angle_step, gap):

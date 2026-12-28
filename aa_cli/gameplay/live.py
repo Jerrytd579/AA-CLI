@@ -92,6 +92,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.next_recovery_jump = 0
         self.summer_result = None
         self.alerts = None
+        self.site_memory = None
         self.key_limit = options.key_limit
         self.wave_goal = options.wave_goal
         self.solo = options.solo
@@ -675,6 +676,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             # Diagnostics and playback must still return their report and exit.
             if offline is None and self.standard_play:
                 self.control.watch_input(STALL_LIMIT)
+                if self.settings is not None:
+                    from aa_cli.storage.site_memory import SiteMemory
+
+                    self.site_memory = SiteMemory.load(self.settings.root)
             # These modes own the transitions between rounds. Returning here keeps the
             # ordinary replay loop below from also acting on the same result screen.
             if self.level == "Summer Hunt":
