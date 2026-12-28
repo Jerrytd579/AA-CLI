@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.60.0** Resume interrupted farming queues from the lobby with confirmed match counts and Summer pearl progress. See the [changelog](CHANGELOG.md).
+**0.61.0** Keep following the selected lane through brief marker overlaps and stop walking at a verified arrival. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -168,6 +168,12 @@ plan unit reset
 A new rule for the same name replaces its previous settings. Rank 1 comes first. Tied cards keep their slot order. A rule can reduce a slot's copy budget. Disabled slots stay disabled, and economy-first and supports-last still control upgrade groups. A terrain hint can be corrected by a placement message from the game.
 
 Rules match the recognized hotbar name, ignoring punctuation, case and cosmetic Shiny or Skin suffixes. Include evolution names. A label typed on a slot is for display only. Unreadable cards follow the slot plan. A four-card support sequence still requires four confirmed copies.
+
+### How the opening walk recovers
+
+The percentage measures distance along the bends from the heart toward the entrance. Arrival needs both a position within 3.5 percentage points of the target and a gap of at most five **minimap** pixels from the lane. This scale is independent of your display resolution.
+
+When the arrow disappears twice in a row, AA-CLI releases the keys and checks again without moving. A fresh arrow on the same road can continue the walk. If it stays hidden or the opening vote closes, AA-CLI stops following the minimap. A screen edge alone cannot trigger a second walk after the chosen position is confirmed.
 
 ### Opening position and theme
 

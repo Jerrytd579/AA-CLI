@@ -84,6 +84,26 @@ def _walk_open(frame):
     return bool(pair(frame)) and not panel_visible(frame) and not blackout(frame)
 
 
+def _read_marker(run, frame, reference, *, deadline=None):
+    """Recheck a missing arrow with the movement keys up and the vote still open.
+
+    A road can be reused across frames, but the little arrow that points
+    in the camera direction can change even when the avatar stands still.
+    Give a passing effect three more frames. A tree covering the center
+    needs a different response, so hand it back to the walk after one retry.
+    """
+    for attempt in range(4):
+        step = map_approach(frame, reference=reference)
+        covered = run.covered_view(frame)
+        if (step and not covered) or (covered and attempt) or attempt == 3:
+            break
+        if not _walk_open(frame) or (deadline is not None and run.clock() + 0.16 >= deadline):
+            break
+        run.wait(0.16)
+        frame = run.desktop.capture()
+    return frame, step
+
+
 class PositioningMixin:
     """Methods of Run that establish and verify the field coordinate system."""
 
@@ -461,6 +481,7 @@ class PositioningMixin:
             if not step or not step.target or not _walk_open(current) or self.clock() >= deadline:
                 break
             previous = step
+            self.lane_reading = step
             if stalled and jumped:
                 if clicked or not self.plan.click_to_move:
                     break
@@ -469,7 +490,7 @@ class PositioningMixin:
                 self.note("Minimap | marker stalled after jump. Trying Click to Move")
                 current = self.walk_to_road(current, step.target, None)
                 clicked = True
-                step = map_approach(current, reference=previous)
+                current, step = _read_marker(self, current, previous, deadline=deadline)
                 if self.keyboard_pending or not step or dist(previous.marker, step.marker) < 2:
                     break
                 stalled = jumped = False
@@ -480,26 +501,25 @@ class PositioningMixin:
             keys, stride, lead = _walk_command(step, speed)
             self.lane_summary = f"Minimap | {step.progress:.1%} from heart → {step.goal:.0%}"
             self.note(f"{self.lane_summary} | {keys} for {stride:.2f}s")
+            misses = 0
 
             def stop_at_turn(frame):
                 """The driver checks during a hold, too. Release early on a fast map."""
+                nonlocal misses
                 if not _walk_open(frame):
                     return True
                 live = map_approach(frame, reference=previous)
-                return bool(
-                    live and (live.centered or dist(previous.marker, live.marker) >= previous.stride)
-                )
+                if live is None:
+                    # Release before walking any farther with a hidden marker.
+                    # A single animation frame should not break a long stride.
+                    misses += 1
+                    return misses >= 2
+                misses = 0
+                return not live.target or dist(previous.marker, live.marker) >= previous.stride
 
             self.desktop.walk(keys, stride, lead=lead, stop_when=stop_at_turn)
             self.wait(0.18)
-            current = self.desktop.capture()
-            step = map_approach(current, reference=previous)
-            # Let a moving icon or tree clear before deciding that movement
-            # failed. A cached heart is fine, a cached player arrow is not.
-            if (not step or self.covered_view(current)) and _walk_open(current):
-                self.wait(0.16)
-                current = self.desktop.capture()
-                step = map_approach(current, reference=previous)
+            current, step = _read_marker(self, self.desktop.capture(), previous, deadline=deadline)
             if not _walk_open(current):
                 break
             if self.covered_view(current):
@@ -537,6 +557,7 @@ class PositioningMixin:
                 # side. Never assume the intended key duration was achieved.
                 if travel >= 3:
                     speed = min(35.0, max(4.0, travel / stride))
+        self.lane_reading = step
         self.lane_summary = _walk_summary(step)
         if not step or not step.centered:
             missed_walk(self.settings, start, current)
@@ -651,6 +672,9 @@ class PositioningMixin:
         # seen in two placement previews. Never walk after a placement.
         follow = (
             self.walk_steps == 1
+            # Screen distance to a weak field edge must not undo a verified
+            # arrival on the minimap, especially on heavily zoomed maps.
+            and not (self.lane_reading and self.lane_reading.centered)
             and distance is not None
             and distance > 115
             and (before_vote or previous_distance is not None)
@@ -665,6 +689,7 @@ class PositioningMixin:
             return False
         self.walk_checked = True
         if step is not None:
+            self.lane_reading = step
             if step.centered:
                 self.lane_summary = _walk_summary(step)
                 self.note(self.lane_summary)
@@ -691,8 +716,9 @@ class PositioningMixin:
         if step:
             # A manual camera turn or pause between scanning and walking
             # can change the direction of the very first key press.
-            step = map_approach(start, reference=step)
-            if not step or not step.target:
+            start, step = _read_marker(self, start, step)
+            self.lane_reading = step
+            if not step or not step.target or not _walk_open(start):
                 self.lane_summary = _walk_summary(step)
                 self.note(self.lane_summary)
                 return False
@@ -701,6 +727,7 @@ class PositioningMixin:
         if step:
             current = self.follow_minimap(start, step)
         else:
+            self.lane_reading = None
             destination = "track interior" if distance <= 65 else "nearest edge"
             self.note(f"Lane | walking toward {destination} {point}")
             current = self.walk_to_road(start, point, distance)

@@ -143,6 +143,12 @@ Suppose slot 2 already shows `1/4` and the worker tries to place a second copy. 
 
 `config/unit_rules.py` compares complete hotbar names and reserves requested positions in the slot order. `Run.remember_unit` applies the starting terrain when a card becomes known. Later feedback from the map can correct it. `Plan.for_team` builds a temporary view of the enabled slots. The original immutable plan remains available for replays and recordings. Selection counters and the final pre-click check share `Plan.copy_limit`, so a delayed receipt cannot bypass a smaller named budget. Upgrade grouping still runs before tower selection.
 
+### Following a road across opening frames
+
+`vision/minimap.py` separates the green road from white icons. A `LaneTrace` keeps the center of a fully identified heart beside evenly spaced samples of the road. When white icons touch, a stricter second pass can use that center to reject a leftover piece of the heart. This requires a current road matching the reference and one clear, current arrow. A partial heart cannot authorize the second pass.
+
+`gameplay/positioning.py` uses the arrow to steer. The desktop driver checks the frame during a key hold and releases the keys on lost visibility. `_read_marker` rechecks while stationary. It returns the frame with its own reading so a direction from an earlier view cannot drive the next stride. `Run.lane_reading` holds the latest measurement for the arrival check and resets with the field.
+
 ### How does the worker avoid clicking the same tower repeatedly?
 
 The [direct upgrade loop](../aa_cli/gameplay/direct.py) distinguishes a dim green Upgrade button from a Max label. It stores a small crop of the balance on the affected copy. Placement and upgrades share the same [digit comparison](../aa_cli/vision/scene.py), so the code never needs a price table. Unchanged balances can share one field read while the worker skips waiting copies. Any input invalidates that shared read. The [selection marker](../aa_cli/vision/signals.py) can veto a Max reading when the arrow clearly points to another saved copy. The marker alone never confirms an upgrade.

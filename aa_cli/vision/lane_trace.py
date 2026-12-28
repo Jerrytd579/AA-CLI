@@ -78,9 +78,12 @@ class LaneTrace:
 
     pixels: np.ndarray
     points: np.ndarray
+    # Center of an independently identified base, in the road mask coordinates.
+    # A partial heart can give a midpoint but cannot identify a later overlap.
+    heart: tuple[float, float] | None = None
 
     @classmethod
-    def from_mask(cls, green, bridges, heart):
+    def from_mask(cls, green, bridges, heart, *, full_heart=True):
         """Smooth pixel stair-steps and resample by distance traveled around bends."""
         path = _backbone(green, bridges, heart)
         if path is None:
@@ -91,7 +94,7 @@ class LaneTrace:
         # sample. This lets later frames project the player without re-tracing.
         positions = np.linspace(0, lengths[-1], 2 * round(lengths[-1] / 2) + 1)
         points = np.column_stack([np.interp(positions, lengths, axis) for axis in path.T])
-        return cls(green, points)
+        return cls(green, points, tuple(heart) if full_heart else None)
 
     def agrees(self, visible):
         """A matching live road is required even if an icon now hides the heart."""

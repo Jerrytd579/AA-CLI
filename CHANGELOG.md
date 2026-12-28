@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.61.0
+
+- Use the confirmed heart on the same road to distinguish a clear player arrow from the edge of the base. Require a fresh arrow and heading for every command.
+- Release movement keys after two consecutive unreadable samples and give the arrow up to three more frames to return before giving up. The opening vote and walking time limit still take precedence.
+- Keep a verified arrival from being overridden by a later distance estimate from the main view. Retain the correction for short walks.
+
 ## 0.60.0
 
 - Save local queue progress when a match or task finishes. Read it with queue progress and continue with queue resume or the Queue tab. Starting fresh remains a separate action.

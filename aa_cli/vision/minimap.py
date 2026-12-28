@@ -57,10 +57,12 @@ def _components(mask, lo=10, hi=30, limit=360):
             yield np.asarray(cells, dtype=float).T
 
 
-def _arrow(frame, box=BOX):
+def _arrow(frame, box=BOX, *, heart=None):
     """Fit a chevron in 32 directions, rejecting the solid heart and other dots."""
     intensity = np.min(np.asarray(frame.crop(box).convert("RGB")), axis=2)
-    white = intensity >= 172
+    # Bright edges can join two white icons. Only tighten the threshold on
+    # a second pass with a known base from an independently matched road.
+    white = intensity >= (200 if heart is not None else 172)
     hits = []
     angles = np.arange(32) * np.pi / 16
     co, si = np.cos(angles)[:, None], np.sin(angles)[:, None]
@@ -79,14 +81,29 @@ def _arrow(frame, box=BOX):
         idx = int(error.argmin())
         contrast = error[(idx + 16) % 32] - error[idx]
         if error[idx] <= 0.62 and contrast > 0.38:
-            hits.append(((float(x.mean()), float(y.mean()), float(angles[idx])), contrast))
+            hits.append(((float(x.mean()), float(y.mean()), float(angles[idx])), contrast, error[idx]))
+    if heart is not None:
+        # The leftover crescent of the heart can itself look directional.
+        # It must be at the established base, with just one much cleaner
+        # arrow next to it. Another player elsewhere keeps the reading ambiguous.
+        candidates = [
+            p
+            for p, strength, err in hits
+            if strength > 0.95 and err < 0.39 and 2.5 <= dist(p[:2], heart) <= 8
+        ]
+        if len(candidates) != 1 or len(hits) > 2:
+            return None
+        point = candidates[0]
+        if any(p != point and (dist(p[:2], heart) > 2.5 or err < 0.46) for p, _, err in hits):
+            return None
+        return point
     if len(hits) == 1:
         return hits[0][0]
     if len(hits) == 2:
         # At spawn a remaining sliver of the heart can look like a second
         # arrow. Only resolve a tight overlap with one clear directional
         # shape. Two separated or equally plausible markers remain ambiguous.
-        (best, strong), (other, weak) = sorted(hits, key=lambda h: -h[1])
+        (best, strong, _), (other, weak, _) = sorted(hits, key=lambda h: -h[1])
         if dist(best[:2], other[:2]) <= 9 and strong >= 1.0 and weak <= 0.7:
             return best
     return None
@@ -204,7 +221,7 @@ def _opening_trace(frame, early, arrow, green, *, overlap=False):
     # Repair icon-sized interruptions even near the far end. Previously
     # a long first fragment could pass as a complete route on its own.
     bridges = _marker_crossings(frame, green, np.asarray(arrow[:2]) - OFFSET)
-    trace = LaneTrace.from_mask(green, bridges, np.asarray(hearts[0]) - OFFSET)
+    trace = LaneTrace.from_mask(green, bridges, np.asarray(hearts[0]) - OFFSET, full_heart=not partial)
     if trace and partial:
         # A white speck halfway along a lane cannot define its start.
         # The traced line must account for almost the entire green road.
@@ -222,17 +239,14 @@ def approach(frame, early=None, *, reference=None, goal=DEFAULT_GOAL):
     if green is None:
         return None
     arrow = _arrow(frame, ICONS)
-    if arrow is None:
+    if arrow is None and reference is None:
         return None
-    ax, ay, heading = arrow
-    marker = (ax, ay)
     previous = None
     if isinstance(reference, Approach):
         # A turn, a pause or a camera correction can change the next key
         # press. Keep the original destination along the same fixed track.
         goal = reference.goal
         trace = reference.trace
-        previous = reference.progress, dist(marker, reference.marker)
     elif reference is not None:
         # A saved opening frame can supply a heart hidden under the live arrow.
         original = green_route(reference)
@@ -245,6 +259,14 @@ def approach(frame, early=None, *, reference=None, goal=DEFAULT_GOAL):
     if trace is None or not trace.agrees(green):
         return None
 
+    if arrow is None and trace.heart is not None:
+        arrow = _arrow(frame, ICONS, heart=np.asarray(trace.heart) + OFFSET)
+    if arrow is None:
+        return None
+    ax, ay, heading = arrow
+    marker = (ax, ay)
+    if isinstance(reference, Approach):
+        previous = reference.progress, dist(marker, reference.marker)
     player = np.asarray(marker) - OFFSET
     index, gap = trace.locate(player, previous)
     progress = index / (len(trace.points) - 1)

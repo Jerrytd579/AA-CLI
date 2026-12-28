@@ -215,6 +215,27 @@ class LaneWalkTests(TestCase):
         self.assertIsNotNone(bend.target)
         self.assertFalse(bend.centered)
 
+    def test_ant_kingdom_overlap_needs_a_matching_independent_base(self):
+        from aa_cli.vision.minimap import approach, opening_approach
+
+        # These are two different shapes in the same opening. One leaves
+        # a heart sliver resembling a second arrow, the other merges them.
+        with (
+            gameplay_image(REPORTS / "Ant-Kingdom-spawn.png") as base,
+            gameplay_image(REPORTS / "trial-Sand-Village.png") as other,
+        ):
+            for stamp, y in ((1798256708311906500, 46.5), (1798256899706689200, 51.5)):
+                with gameplay_image(REPORTS / f"ant47-{stamp}.png") as frame:
+                    self.assertIsNone(approach(frame))
+                    self.assertIsNone(approach(frame, reference=other))
+                    self.assertIsNone(opening_approach([frame, frame]))
+                    current = opening_approach([frame, frame], goal=0.65, before_spawn=base)
+                    self.assertEqual(current.marker, (133.5, y))
+                    self.assertEqual(current.goal, 0.65)
+                    self.assertEqual(current.progress, 0)
+                    self.assertLess(current.target[0], 0.5)
+                    self.assertGreater(current.target[1], 0.5)
+
     def test_ant_kingdom_dark_battle_does_not_trigger_camera_stop(self):
         from types import SimpleNamespace
 
@@ -230,6 +251,61 @@ class LaneWalkTests(TestCase):
             run = SimpleNamespace(visual_mode=True, level="Ant Kingdom Infinite", map_frame=opening)
             self.assertFalse(Run.field_shift(run, battle))
             self.assertTrue(Run.field_shift(run, ImageChops.offset(battle, 12, 0)))
+
+    def test_keys_release_on_two_misses_then_recheck_while_stationary(self):
+        from threading import Event
+        from unittest.mock import Mock, patch
+
+        from aa_cli.gameplay.live import Run
+        from aa_cli.vision.minimap import Approach
+        from tests.support.screens import prompt
+
+        run = Run(None, "Summer Hunt", Event())
+        run.desktop = Mock()
+        run.covered_view = Mock(return_value=False)
+        run.note = run.wait = Mock()
+        frame = prompt()
+        run.desktop.capture.return_value = frame
+        start = Approach(0.38, (0.35, 0.5), (85, 76), 3, 14)
+        arrived = Approach(0.51, None, (72, 76), 2)
+
+        def walk(*args, stop_when, **kwargs):
+            # A fresh reading in the middle cancels the first miss.
+            self.assertEqual([stop_when(frame) for _ in range(4)], [False, False, False, True])
+
+        run.desktop.walk.side_effect = walk
+        with patch(
+            "aa_cli.gameplay.positioning.map_approach",
+            side_effect=[None, start, None, None, None, None, None, arrived],
+        ):
+            run.follow_minimap(frame, start)
+        run.desktop.walk.assert_called_once()
+        self.assertIs(run.lane_reading, arrived)
+        self.assertEqual(run.desktop.capture.call_count, 4)
+        # A distant screen edge in a zoomed preview is weaker evidence.
+        run.walk_checked = True
+        run.walk_steps = 1
+        run.walk_distance = 150
+        road = ([], [], {(73, y) for y in range(25, 53)}, (104, 78))
+        self.assertFalse(run.approach_lane(road, before_vote=True))
+        self.assertEqual(run.desktop.capture.call_count, 4)
+
+    def test_missing_arrow_does_not_extend_walk_after_ballot_closes(self):
+        from unittest.mock import Mock, patch
+
+        from aa_cli.gameplay.positioning import _read_marker
+        from tests.support.screens import game, prompt
+
+        run = Mock()
+        run.covered_view.return_value = False
+        closed = game()
+        run.desktop.capture.return_value = closed
+        with patch("aa_cli.gameplay.positioning.map_approach", return_value=None):
+            frame, step = _read_marker(run, prompt(), None)
+        self.assertIs(frame, closed)
+        self.assertIsNone(step)
+        run.desktop.capture.assert_called_once()
+        run.desktop.walk.assert_not_called()
 
     def test_stationary_marker_after_jump_uses_click_to_move_once(self):
         from unittest.mock import Mock, patch

@@ -222,6 +222,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.used = set()
         self.opening_scan_done = False
         self.room_selection = self.lane_summary = ""
+        self.lane_reading = None
         self.opening_road = None
         self.walk_checked = False
         self.walk_steps = 0
