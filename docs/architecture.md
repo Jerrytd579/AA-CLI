@@ -165,6 +165,10 @@ A normal `complete_match` marks the result confirmed before `storage/history.py`
 
 `modes/summer_rewards.py` opens one receipt when a new Summer match ends. The tower counters and elapsed time are captured before Repeat clears the field. Once the result strip is visible, the reader checks the pink amount and icon under Wave in reference pixels, waits briefly and checks the same strip and amount again. Only agreeing readings update `FarmProgress`. The result handler checks the goal before another replay. Leaving the result flow flushes the single buffered history row even when F8 interrupts it. Starting on an old result never opens a receipt.
 
+## Optional alerts
+
+Only the live worker opens `gameplay/alerts.py` for ordinary gameplay. It shares one sender between queue tasks. Match events are published after `complete_match` or, for Summer, after the separate reward check. The final event is published once for the worker. The sender receives a short text snapshot, never the mutable run, reader or desktop. A slow endpoint can skip a progress event without holding the input thread. `config/alerts.py` saves only two choices. It reads the optional Discord destination from the local environment at delivery time.
+
 ## Follow a recording back through the code
 
 [RecordDesktop](../aa_cli/storage/recording.py) wraps the live driver. It remembers selected frames and the calls made between them. The frozen `RunOptions` stores the original party, wave goal, Stadium hordes and Dungeon key limit. The GUI and replay share `Plan.from_commands` to restore placement, upgrades, the two priority toggles, room order and card order. The recording retains a bounded opening and recent events plus selected evidence. It can have gaps. Saving builds a ZIP with `run.json` and lossless PNG images. [atomic_writer](../aa_cli/storage/files.py) publishes the complete file after the ZIP closes.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.59.0
+
+- Add Settings → Alerts and the alerts command. Start with all delivery off and offer issue-only, run-end or per-match events.
+- Keep sender work away from game input. Exclude offline playback, diagnostics, recordings and deliberate F8 stops.
+- Use an operator-provided environment variable for Discord. Keep addresses out of settings and logs and omit screenshots, custom labels and raw errors from outgoing summaries.
+
 ## 0.58.0
 
 - Add Repeat Summer Hunt pearl goals to the companion, terminal and queues. Observe only rewards from matches completed during the task. Confirm the same signed pink reward on two result frames before replay.

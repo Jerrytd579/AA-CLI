@@ -113,6 +113,7 @@ Screenshot recognition, any platform
   hotbar PNG N [8 pixel edges]        Select first/last portrait regions once
   portrait PNG SLOT "Unit Name"        Learn an icon for every calibrated slot
   inspect PNG                         Recognize regions on a separate screenshot
+  alerts [CHANNEL] [EVENTS]          off, sound, discord or both. Choose issues, finish or matches
   stats                              Last ten local match summaries
   stats [session|today|7d|30d|all]   Local totals by destination
   stats export [PERIOD]              Save a CSV of the totals in your data folder
@@ -184,6 +185,12 @@ class Shell:
                 self.prepare_live()
                 return self.live.start_queue(tasks)
             return self.tasks.edit(rest, self.live.plan)
+        if cmd == "alerts":
+            from aa_cli.config.alerts import configure
+
+            if rest and self.live.active:
+                raise ValueError("Stop live play before changing alerts.")
+            return configure(self.settings.root, rest)
         if cmd == "stats":
             from aa_cli.storage.statistics import stats_command
 

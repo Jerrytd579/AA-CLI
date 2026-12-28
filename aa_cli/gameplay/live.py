@@ -85,6 +85,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.session_id = uuid4().hex
         self.task_complete = False
         self.summer_result = None
+        self.alerts = None
         self.key_limit = options.key_limit
         self.wave_goal = options.wave_goal
         self.solo = options.solo
@@ -92,6 +93,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.hordes = options.hordes
         self.plan = Plan()
         self.placements_only = False
+        self.positions_from = None
         self.recording = None
         self.report_path = None
         self.message = "Preparing"

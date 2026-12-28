@@ -29,6 +29,7 @@ COMMANDS = (
     "levels",
     "status",
     "stats",
+    "alerts",
     "stop",
     "demo",
     "team",
@@ -66,6 +67,15 @@ class Menu(Completer):
             for cmd in COMMANDS:
                 if cmd.startswith(command.casefold()):
                     yield Completion(cmd, start_position=-len(command))
+        elif command.lower() == "alerts":
+            from aa_cli.config.alerts import CHANNELS, EVENTS
+
+            for item in (
+                "off",
+                *(f"{channel} {event}" for channel in CHANNELS if channel != "off" for event in EVENTS),
+            ):
+                if item.startswith(query):
+                    yield Completion(item, start_position=-len(query))
         elif command.lower() == "stats":
             from aa_cli.storage.statistics import PERIODS
 

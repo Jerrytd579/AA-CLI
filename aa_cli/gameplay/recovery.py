@@ -133,6 +133,14 @@ def complete_match(run, result):
             run.mode = "play"
     run.task_complete = run.mode == "play"
     run.save_match(result)
+    # Summer gets its final earnings a screen later. The Daily also
+    # ends automatically on success, so it needs only the end alert.
+    if (
+        getattr(run, "alerts", None)
+        and run.level != "Summer Hunt"
+        and (run.level != "Daily Challenge" or run.progress.loss_streak)
+    ):
+        run.alerts.match(run)
     return result
 
 

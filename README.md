@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.58.0** Farm Summer Hunt to a confirmed pearl target and compare recorded earnings per hour. See the [changelog](CHANGELOG.md).
+**0.59.0** Choose optional Windows sounds or Discord summaries for completed farming runs and issues. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -280,6 +280,22 @@ stats export 7d
 ```
 
 `stats` keeps the ten most recent records. A session includes the whole queue or one standalone command and its replays. Older logs work with calendar and all-time views. Calendar filters use local dates. CSV export writes one row per level for the selected period to `stats-7d.csv` or the corresponding period file in the data directory, replacing the previous export for that period. It excludes player identifiers, diagnostic text and screenshots.
+
+## Optional alerts
+
+Open **Settings → Alerts**, choose delivery and when to notify, then click **Save alerts**. Defaults are off. Choose **Local sound** for a Windows system sound. **Needs attention** covers blocked sessions, failed transitions and safety limits. **Run ends** adds a final report. **Each match** also includes progress during Repeat and a summary as each queue task finishes. F8 stops quietly. Recording and offline playback do not send alerts.
+
+```text
+alerts
+alerts sound issues
+alerts discord finish
+alerts both matches
+alerts off
+```
+
+For Discord, create a [Discord webhook](https://docs.discord.com/developers/resources/webhook#execute-webhook) in a channel you control. Set the Windows user environment variable `AA_CLI_DISCORD_WEBHOOK` to its URL and reopen AA-CLI. Treat the URL like a password and keep it out of commands, screenshots, profiles and the repository. Enable **Discord** or **Sound and Discord** explicitly. Saving preferences sends no test message.
+
+Shared summaries contain a built-in stage label, optional task position, result counts and confirmed Summer pearls. Custom stage names appear as “Custom level.” Screenshots, account names, raw errors and logs stay local. The sender ignores redirects, disables mentions and drops overlapping progress alerts. A delivery failure writes a generic warning and gameplay continues.
 
 ## Diagnostics and privacy
 

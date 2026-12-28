@@ -75,7 +75,7 @@ class Live:
             from aa_cli.storage.recording import Recording
 
             self.session.recording = Recording(self.session, record_folder)
-        self.thread = threading.Thread(target=self.session.worker, daemon=True)
+        self.thread = threading.Thread(target=self._worker, daemon=True)
         self.thread.start()
         if mode == "checkwalk":
             return "Testing W once in Regular Stages. Keep Roblox in front. Type status afterward for the result."
@@ -90,9 +90,29 @@ class Live:
         tasks = tuple(tasks)
         validate_queue(tasks)
         self.session = self._queued_run(tasks, 0, threading.Event())
-        self.thread = threading.Thread(target=self._run_queue, args=(tasks,), daemon=True)
+        self.thread = threading.Thread(target=self._worker, args=(tasks,), daemon=True)
         self.thread.start()
         return f"Queue started | {len(tasks)} tasks. F7 pauses or resumes. F8 stops the whole queue."
+
+    def _worker(self, tasks=()):
+        """Open alerts once for actual live play. Offline replay calls Run directly."""
+        from .alerts import AlertChannel
+
+        first = self.session
+        if (
+            first.mode in ("play", "repeat")
+            and first.recording is None
+            and not first.placements_only
+            and not first.positions_from
+        ):
+            first.alerts = AlertChannel.open(self.settings)
+        try:
+            finished = self._run_queue(tasks) if tasks else first.worker()
+            if first.alerts:
+                first.alerts.ended(self.session, finished)
+        finally:
+            if first.alerts:
+                first.alerts.close()
 
     def _queued_run(self, tasks, index, cancel):
         """Give each destination clean counters, tower positions and its saved priorities."""
@@ -115,9 +135,12 @@ class Live:
                 return
             if index + 1 == len(tasks):
                 current.note("Queue complete | " + current.message)
-                return
+                return True
+            if current.alerts and current.alerts.options.events == "matches":
+                current.alerts.send(current, "Task complete")
             following = self._queued_run(tasks, index + 1, current.cancel)
             following.session_id = current.session_id
+            following.alerts = current.alerts
             following.control = current.control
             following.desktop = current.desktop
             following.reader = current.reader

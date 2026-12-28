@@ -10,6 +10,7 @@ import tkinter as tk
 from aa_cli.config.plan import DEFAULT_LANE_PERCENT, Plan
 
 from . import theme
+from .alerts import AlertSettings
 from .appearance import button, label
 
 MOVEMENT = (
@@ -82,7 +83,7 @@ class TrackSlider(tk.Canvas):
 class SettingsPanel(tk.Frame):
     """Edit movement choices and a separate app theme without touching hotbar drafts."""
 
-    def __init__(self, parent, commit, select_theme):
+    def __init__(self, parent, commit, select_theme, shell):
         """Build the controls once. Reflow only moves this frame."""
         colors = theme.current
         super().__init__(parent, bg=colors.panel)
@@ -137,7 +138,10 @@ class SettingsPanel(tk.Frame):
             )
             self.choices[name] = control
         self.reset = button(body, "Reset movement", self.defaults, colors.field, colors.text, 13)
-        self.reset.place(x=0, rely=1, y=-55, relwidth=1, height=32)
+        self.reset.place(x=0, rely=1, y=-55, relwidth=0.61, width=-4, height=32)
+        self.alerts = AlertSettings(body, shell)
+        self.alert_button = button(body, "Alerts", self.alerts.open, size=13)
+        self.alert_button.place(relx=0.61, x=4, rely=1, y=-55, relwidth=0.39, width=-4, height=32)
         self.note = label(body, "", 12, colors.muted)
         self.note.config(anchor="center")
         self.note.place(x=0, rely=1, y=-20, relwidth=1, height=20)
@@ -179,6 +183,9 @@ class SettingsPanel(tk.Frame):
     def lock(self, active):
         """Prevent changes to a live match and restore preferences when it finishes."""
         self.locked = active
+        if active:
+            self.alerts.place_forget()
+        self.alert_button.configure(state="disabled" if active else "normal")
         for control in self.choices.values():
             control.config(state="disabled" if active else "normal")
         self.load(self.plan)

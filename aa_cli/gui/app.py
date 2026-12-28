@@ -351,7 +351,7 @@ class Companion:
         self.tasks = QueuePanel(pane, self)
         # A child of the root can also be placed inside the command pane.
         # Both layouts edit exactly the same controls and preferences.
-        self.settings = SettingsPanel(root, self.save_movement, self.change_theme)
+        self.settings = SettingsPanel(root, self.save_movement, self.change_theme, shell)
         self.settings.mark_theme(self.theme_name)
         self.pages = (self.form, self.priority, self.console, self.profiles, self.tasks, self.settings)
         self.live = LivePanel(pane, self.finish_match)

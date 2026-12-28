@@ -81,4 +81,6 @@ def check_reward(run, point):
             run.task_complete = progress.missing_rewards < 3
             run.mode = "play"
         return True
+    if getattr(run, "alerts", None):
+        run.alerts.match(run)
     return False
