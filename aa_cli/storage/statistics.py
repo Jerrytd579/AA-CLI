@@ -135,6 +135,20 @@ class Report:
     levels: dict = field(default_factory=dict)
     skipped: int = 0
 
+    @staticmethod
+    def parse(row):
+        """Validate the match outcome before advancing a session filter."""
+        if not isinstance(row["outcome"], str):
+            raise ValueError("Unreadable match outcome")
+        return classify(row)
+
+    def add(self, level, row, outcome):
+        """Include one result in both the selected level and the overall totals."""
+        self.total.record(row, outcome)
+        if level not in self.levels:
+            self.levels[level] = Totals()
+        self.levels[level].record(row, outcome)
+
     @property
     def names(self):
         """Sort the busiest destinations first. Tie breakers keep the order stable."""
@@ -207,8 +221,12 @@ def report(root, period="all", *, today=None):
     """Select by local calendar day. A queue counts as one session across all its tasks."""
     if period not in PERIODS:
         raise ValueError("Choose stats session, today, 7d, 30d or all.")
-    summary = Report(period)
-    path = root / "matches.jsonl"
+    return read_period(root / "matches.jsonl", period, Report, today=today)
+
+
+def read_period(path, period, report_type, *, today=None):
+    """Stream one local log, sharing the time and level filters across both dashboards."""
+    summary = report_type(period)
     if not path.exists():
         return summary
     today = today or date.today()
@@ -218,8 +236,9 @@ def report(root, period="all", *, today=None):
         for line in stream:
             try:
                 row = json.loads(line)
-                if not isinstance(row, dict) or not isinstance(row["outcome"], str):
+                if not isinstance(row, dict):
                     raise ValueError
+                outcome = report_type.parse(row)
                 level = row["level"]
                 if (
                     not isinstance(level, str)
@@ -240,15 +259,11 @@ def report(root, period="all", *, today=None):
                         continue
                     if current != session:
                         session = current
-                        summary = Report(period)
-                outcome = classify(row)
-            except (ValueError, KeyError, TypeError, OverflowError, OSError):
+                        summary = report_type(period)
+            except (ValueError, KeyError, TypeError, OverflowError, OSError, RecursionError):
                 summary.skipped += 1
                 continue
-            summary.total.record(row, outcome)
-            if level not in summary.levels:
-                summary.levels[level] = Totals()
-            summary.levels[level].record(row, outcome)
+            summary.add(level, row, outcome)
     return summary
 
 

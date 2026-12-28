@@ -35,6 +35,7 @@ from aa_cli.gameplay.recovery import (
     repeat_route,
     resume_field_window,
 )
+from aa_cli.gameplay.recovery_stats import RecoveryStats
 from aa_cli.gameplay.resume import recover_field
 from aa_cli.gameplay.roster import opening_unit, priority_unit
 from aa_cli.navigation.journey import enter_match
@@ -100,6 +101,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.alerts = None
         self.site_memory = None
         self.route_memory = None
+        self.recovery_stats = RecoveryStats()
         self.key_limit = options.key_limit
         self.wave_goal = options.wave_goal
         self.solo = options.solo
@@ -892,6 +894,11 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
     def manage_field(self):
         """Start or resume the existing deployment, upgrade and ability schedules."""
         self.phase = "placing"
+        # Mapping or a verified return to the original field resolves a walk
+        # or lost view. A placement failure needs evidence of deployment.
+        pending = self.recovery_stats.pending
+        if pending and pending.kind != "Placement":
+            self.recovery_stats.close(self, "Resumed")
         # Give every eligible slot a placement turn before starting ordinary upgrades. A
         # crowded slot may be retried by the upgrade loop and stays below its limit.
         while not self.placement_pass_done():
@@ -904,6 +911,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 self.wait(0.22)
             if not self.placement_pass_done():
                 self.wait(0.1)
+        if not self.placement_retries and not self.uncounted_slots and not self.unresolved_click:
+            self.recovery_stats.close(self, "Resumed")
         if self.placement_retries:
             self.mark_setup("Upgrading confirmed towers with placement retries pending")
         else:
@@ -959,6 +968,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
     def worker(self):
         """Convert completion, a stop or an error into one status and close any recording."""
         self.track_history = self.mode in ("play", "repeat")
+        if self.standard_play:
+            self.recovery_stats.connect(self)
         self.jump_fallback = False
         finished = False
         try:
@@ -978,7 +989,12 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         except Exception as exc:
             logger.exception("Live session halted")
             self.jump_fallback = self.can_wait()
+            if self.jump_fallback:
+                self.recovery_stats.begin(self, exc)
             result = self.blocked_report(exc)
+        if not self.jump_fallback:
+            stopped = self.cancel.is_set() or self.progress.finish_requested
+            self.recovery_stats.close(self, "Stopped" if stopped else "Blocked")
         self.control.watch_input(None)
         if self.recording is not None:
             self.note("Writing the local replay. Input stopped.")

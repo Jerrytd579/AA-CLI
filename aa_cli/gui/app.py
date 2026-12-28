@@ -243,6 +243,12 @@ class LivePanel(tk.Frame):
             self.stats.config(
                 text=f"Chests {rare} rare, {regular} regular  |  Spent {session.dungeon_spent}"
             )
+        colors = theme.current
+        tracker = getattr(session, "recovery_stats", None)
+        if tracker and tracker.pending:
+            self.stats.config(text=tracker.current(session), fg=colors.accent)
+        else:
+            self.stats.config(fg=colors.good)
         if session.phase == "recovering":
             activity = "Checking for recovery. F7 pauses checks and jumps. F8 stops."
         elif session.phase == "jump only":

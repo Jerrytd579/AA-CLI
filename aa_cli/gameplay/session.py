@@ -126,7 +126,10 @@ class Live:
         # Save diagnostics and deliver the usual problem alert immediately.
         # A blocked queue stays on the failed task, even after a long wait.
         if self.session.jump_fallback:
-            keep_alive(self.session)
+            try:
+                keep_alive(self.session)
+            finally:
+                self.session.recovery_stats.close(self.session, "Blocked")
 
     def _queued_run(self, tasks, index, cancel):
         """Give each destination clean counters, tower positions and its saved priorities."""
@@ -154,6 +157,7 @@ class Live:
                 current.alerts.send(current, "Task complete")
             following = self._queued_run(tasks, index + 1, current.cancel)
             following.session_id = current.session_id
+            following.recovery_stats = current.recovery_stats
             following.checkpoint = current.checkpoint
             following.alerts = current.alerts
             following.control = current.control
@@ -227,6 +231,7 @@ class Live:
                 if session.queue_position
                 else "",
                 self.message if self.message != session.message else "",
+                session.recovery_stats.status(session),
                 f"Mouse recoveries | {session.control.recoveries}" if session.control.recoveries else "",
                 session.window_description(),
                 f"Replay file | {session.report_path}" if session.report_path else "",

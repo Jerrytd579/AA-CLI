@@ -198,6 +198,12 @@ A normal `complete_match` marks the result confirmed before `storage/history.py`
 
 `storage/statistics.py` scans the local log on demand. It groups each eligible record once for the overview and once for its destination, retaining only the last twenty outcomes per group. The companion filters these totals in memory. The CSV and console use the same groups and the same title classifier as farming goals. Nothing reads the history file while deciding where to click.
 
+### Recovery statistics
+
+[RecoveryStats](../aa_cli/gameplay/recovery_stats.py) follows one open incident across rechecks, alternate walks, remapping, reconnects and lobby entry. `reset_match` leaves it intact. Success requires a return to field management or verified deployment progress. A match that ends during recovery closes the incident as Result. A terminal error remains open through jump-only mode, then closes as Blocked. The live panel reads the pending counter in memory. The worker shares session totals across queue tasks.
+
+[Recovery history](../aa_cli/storage/recoveries.py) appends a marker at live session start and one bounded record for each closed incident. It uses the same period reader as match statistics but a separate file and outcome rules. A fresh session with zero incidents cannot inherit an older session's failures. Only Resumed and Blocked enter the recovery rate.
+
 ### Summer rewards arrive after the match result
 
 `modes/summer_rewards.py` opens one receipt when a new Summer match ends. The tower counters and elapsed time are captured before Repeat clears the field. Once the result strip is visible, the reader checks the pink amount and icon under Wave in reference pixels, waits briefly and checks the same strip and amount again. Only agreeing readings update `FarmProgress`. The result handler checks the goal before another replay. Leaving the result flow flushes the single buffered history row even when F8 interrupts it. Starting on an old result never opens a receipt.
@@ -219,6 +225,7 @@ The default user directory is `%LOCALAPPDATA%\AA-CLI`. The `--data-dir` option c
 | `config.toml`, `gui-priorities.json` | Settings and the last saved GUI plan |
 | `gui-appearance.json` | Theme shared by all teams in this data directory |
 | `knowledge.sqlite3`, `matches.jsonl` | Local observations and one summary per recorded history entry |
+| `site-memory.json`, `route-memory.json`, `recovery.jsonl` | Local placement preferences, verified hall walks and recovery outcomes |
 | `aa.log`, `captures/` | Log messages and diagnostic images with matching JSON details |
 | Project `reports/` | Local recordings and optional live-test previews when using the Windows launchers |
 

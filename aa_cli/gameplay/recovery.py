@@ -125,6 +125,8 @@ def handle_disconnect(run, words):
 
 def complete_match(run, result):
     """Record one actual result and choose the existing Play exit when a goal is met."""
+    if getattr(run, "recovery_stats", None) is not None:
+        run.recovery_stats.close(run, "Result")
     # Next and XP Progress can be legible before the title is read. Check
     # the header of this same confirmed result, even outside Dungeons.
     if (
@@ -168,9 +170,11 @@ def prepare_reentry(run, interruption):
     from aa_cli.navigation.lobby import LobbyScan
 
     run.save_match(interruption)
+    run.recovery_stats.begin(run, interruption)
     if run.mode != "repeat" or run.progress.finish_requested or run.lobby_retries >= MAX_REENTRIES:
         raise interruption
     run.lobby_retries += 1
+    run.recovery_stats.retry()
     run.note(f"Lobby confirmed twice. Re-entering {run.level} ({run.lobby_retries}/{MAX_REENTRIES})")
     run.reset_match()
     run.frame = None
@@ -215,6 +219,7 @@ def reconnect_target(words):
 def reconnect(run, point, *, recovering=False):
     """Send a single verified request and wait for the lobby before discarding the old field."""
 
+    run.recovery_stats.begin(run, disconnect=True)
     generation = run.control.generation if recovering else None
 
     def verify(frame):

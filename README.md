@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.69.0** More Repeat modes can recover from a verified lobby return. See [Recovering a match](#recovering-a-match) and the [changelog](CHANGELOG.md).
+**0.70.0** See why a run stalled and whether it recovered in [Console → Stats → Recovery](#recovery-dashboard). See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -325,6 +325,23 @@ stats export 7d
 ```
 
 `stats` keeps the ten most recent records. A session includes the whole queue or one standalone command and its replays. Older logs work with calendar and all-time views. Calendar filters use local dates. CSV export writes one row per level for the selected period to `stats-7d.csv` or the corresponding period file in the data directory, replacing the previous export for that period. It excludes player identifiers, diagnostic text and screenshots.
+
+### Recovery dashboard
+
+Open **Console → Stats → Recovery** when idle. Select a period and a level to see failures, retries, active downtime and why the worker stopped. The last 20 incidents appear in order, newest on the right. Green means resumed, red means blocked, gray means stopped and the accent color means the match ended while recovery was pending.
+
+During a recovery the live panel and `status` show the original problem, the number of retries and the running downtime. Each new field attempt or entry attempt counts as a retry. Screen checks and jumps do not count. Several failed retries before progress count as one incident. Deployment must resume, a placement must be confirmed or the placement plan must be complete before the worker counts a recovery. The rate is resumed divided by resumed plus blocked. Stops and results affect neither side. A terminal jump-only wait counts as blocked when the worker exits. Completed F7 pauses and pointer handoffs are excluded from downtime.
+
+```text
+recovery
+recovery session
+recovery today
+recovery 7d
+recovery 30d
+recovery export all
+```
+
+The local `recovery.jsonl` stores a session marker and closed incidents, including the level, cause category, outcome, retries and duration. It contains no screenshots or error text. Exports such as `recovery-7d.csv` include only totals by level. Recovery statistics begin with v0.70.0.
 
 ## Optional alerts
 

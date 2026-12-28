@@ -146,6 +146,33 @@ class DesktopTest(unittest.TestCase):
         self.assertEqual(shell.live.plan, plan.edit(["rooms", "shop"]))
         self.assertEqual(load_priorities(app.file), (shell.live.plan, labels))
         app.show(2)
+        from aa_cli.storage.recoveries import append_recovery
+
+        append_recovery(
+            Path(tmp.name),
+            "sample",
+            "Walled City Act 4",
+            kind="Movement",
+            outcome="Resumed",
+            retries=2,
+            seconds=67,
+        )
+        stats = app.console.dashboard
+        stats.open()
+        stats.views["Recovery"].invoke()
+        pump(0.08)
+        self.assertEqual([item["text"] for item in stats.chips], ["1", "1", "0", "2"])
+        self.assertIn("100.0%", stats.rate["text"])
+        self.assertIn("1m 07s", stats.rate["text"])
+        self.assertEqual(stats.metrics[3][0]["text"], "Movement")
+        self.assertEqual(len(stats.bar.find_all()), 20)
+        self.assertLessEqual(stats.rate.winfo_reqwidth(), stats.rate.winfo_width())
+        stats.export.invoke()
+        self.assertTrue((Path(tmp.name) / "recovery-all.csv").exists())
+        stats.views["Farming"].invoke()
+        self.assertEqual(stats.titles[0]["text"], "Results")
+        self.assertEqual(stats.chips[0]["text"], "0")
+        stats.place_forget()
         app.execute("plan lane 35")
         self.assertEqual(app.settings.percent["text"], "35%")
         app.execute("plan upgrade --focus 1 2")
@@ -336,11 +363,17 @@ class DesktopTest(unittest.TestCase):
             self.assertEqual(app.live.items[1][1]["text"], "Zombie")
             self.assertIn("Wave 7", app.live.summary["text"])
             shell.live.session.phase = "recovering"
+            from aa_cli.gameplay.errors import PlacementBlocked
+
+            shell.live.session.recovery_stats.begin(shell.live.session, PlacementBlocked("stuck"))
+            shell.live.session.recovery_stats.retry()
             shell.live.session.note("Anti-AFK | Checking every 15s | Placement failed")
             pump(0.18)
             self.assertIn("Recovering", app.live.summary["text"])
             self.assertIn("F7 pauses checks and jumps", app.live.activity["text"])
             self.assertIn("Anti-AFK", app.live.detail["text"])
+            self.assertIn("Placement", app.live.stats["text"])
+            self.assertIn("Retries 1", app.live.stats["text"])
             shell.live.session.phase = "jump only"
             shell.live.session.note("Jump only | Blocked | Placement failed")
             pump(0.18)

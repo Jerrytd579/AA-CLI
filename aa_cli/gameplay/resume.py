@@ -236,6 +236,7 @@ def wait_for_view(run, error, attempts, *, entry=False, selector=False):
     """Try a short rescan once. If blocked, keep jumping while watching for a safe transition."""
     if not run.can_wait():
         raise error
+    run.recovery_stats.begin(run, error)
     phase, navigating = run.phase, run.navigating
     limit = run.control.stall_limit
     allowed = allowed_views(run, attempts, entry=entry, selector=selector)
@@ -343,6 +344,7 @@ def recover_field(run, error, *, mapped):
     ):
         raise error
     wait_for_view(run, error, run.field_retries)
+    run.recovery_stats.retry()
     run.field_retries += 1
     run.navigating = False
     run.next_idle_jump = run.clock() + JUMP_INTERVAL
@@ -383,6 +385,7 @@ def enter_with_recovery(run, enter, *, selector=False):
             if attempts >= MAX_RETRIES or run.launched_match:
                 raise
             wait_for_view(run, error, attempts, entry=True, selector=selector)
+            run.recovery_stats.retry()
             attempts += 1
             run.lobby_scan = LobbyScan(walk_retry=attempts)
             run.desktop.last_lobby_click = None

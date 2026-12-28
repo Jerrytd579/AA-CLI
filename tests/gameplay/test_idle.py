@@ -87,6 +87,11 @@ class JumpFallback(unittest.TestCase):
         with self.assertLogs(level="ERROR"):
             self.live._worker()
         run.walk_monitor.report.assert_called_once_with(run, "Blocked | No motion")
+        stats = run.recovery_stats.total
+        self.assertEqual(stats.outcomes, {"Blocked": 1})
+        self.assertEqual(stats.causes, {"Movement": 1})
+        self.assertEqual(stats.retries, 0)
+        self.assertGreaterEqual(stats.seconds, 2 * JUMP_INTERVAL)
         self.entry.assert_called_once()
         self.assertIsNone(run.next_idle_jump)
         self.assert_jumps(2)

@@ -118,6 +118,7 @@ Screenshot recognition, any platform
   stats                              Last ten local match summaries
   stats [session|today|7d|30d|all]   Local totals by destination
   stats export [PERIOD]              Save a CSV of the totals in your data folder
+  recovery [export] [PERIOD]         Recovery rate, retries and active downtime
   sites [on|off|clear]               Inspect or manage local placement memory
   routes [on|off|clear]              Inspect or manage local movement preferences
   paths | help | quit                 Show data directory, commands, or exit
@@ -210,6 +211,15 @@ class Shell:
             if rest and self.live.active:
                 raise ValueError("Stop live play before changing alerts.")
             return configure(self.settings.root, rest)
+        if cmd == "recovery":
+            from aa_cli.storage.recoveries import recovery_command
+
+            report = recovery_command(self.settings.root, rest)
+            if not rest and self.live.active and self.live.session:
+                run = self.live.session
+                if current := run.recovery_stats.current(run):
+                    return f"Current | {current}\n{report}"
+            return report
         if cmd == "stats":
             from aa_cli.storage.statistics import stats_command
 

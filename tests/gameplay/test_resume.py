@@ -96,14 +96,20 @@ class Resume(unittest.TestCase):
         run.rejected[1].add((0.4, 0.4))
         run._yield_placement = Mock(return_value=False)
         original = run.place
+        bounds = []
 
         def deploy():
             if not run.field_retries:
-                return original()
+                try:
+                    return original()
+                except PlacementBlocked:
+                    bounds.append(m.time)
+                    raise
             self.assertFalse(run.rejected[1])
             self.assertFalse(run.placement_retries)
             self.assertEqual(run.control.stall_limit, STALL_LIMIT)
             self.assertFalse(run.jump_fallback)
+            bounds.append(m.time)
             run.record_tower(1, (0.42, 0.48))
             run.capped.add(1)
 
@@ -119,6 +125,12 @@ class Resume(unittest.TestCase):
         self.replay.assert_called_once_with(run)
         self.saved.assert_called_once()
         self.assertEqual((run.completed, run.progress.wins, run.placed[1]), (1, 1, 1))
+        stats = run.recovery_stats.total
+        self.assertEqual((stats.incidents, stats.retries, stats.rate), (1, 1, "100.0%"))
+        self.assertEqual(stats.causes["Placement"], 1)
+        self.assertEqual(len(bounds), 2)
+        self.assertAlmostEqual(stats.seconds, bounds[1] - bounds[0], delta=0.051)
+        self.assertGreater(stats.seconds, PROBE_INTERVAL)
         self.assertTrue(run.task_complete)
         self.alerts.ended.assert_called_once_with(run, True)
         self.assertEqual(
@@ -220,6 +232,8 @@ class Resume(unittest.TestCase):
         self.jumps(2)
         self.assertAlmostEqual(jumps[1] - jumps[0], JUMP_INTERVAL + 0.075)
         self.assertEqual((run.completed, run.progress.wins, run.progress.losses), (2, 1, 1))
+        self.assertEqual(run.recovery_stats.total.outcomes, {"Result": 1})
+        self.assertEqual(run.recovery_stats.total.rate, "—")
         self.assertEqual(run.progress.reason, "Run limit reached (2)")
         self.assertEqual(self.saved.call_count, 2)
         self.assertEqual(self.replay.call_count, 2)
@@ -401,6 +415,8 @@ class Resume(unittest.TestCase):
             self.live._worker(tasks)
         self.assertEqual(set(positions), {1})
         self.assertEqual(self.live.session.queue_position, (2, 2))
+        self.assertIs(self.live.session.recovery_stats, run.recovery_stats)
+        self.assertEqual(run.recovery_stats.total.incidents, 1)
         self.assertFalse(run.checkpoint.path.exists())
         leave.assert_called_once_with(run, dismiss=None)
         next_task.assert_called_once()

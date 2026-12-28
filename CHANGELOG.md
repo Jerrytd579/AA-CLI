@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.70.0
+
+- Add a live cause, retry count and downtime display. Group recovery episodes by destination and period in Console → Stats → Recovery or the `recovery` command.
+- Track resumed gameplay, terminal blocks, manual stops and results separately. Export local aggregates with `recovery export 7d`. Match counts and win rates stay independent of recovery events.
+
 ## 0.69.0
 
 - Restore the selected Story or Legend act, Stadium Climb, Infinity Mansion or eligible Raid after two lobby readings during Repeat, including while waiting in anti-AFK mode.

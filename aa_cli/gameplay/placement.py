@@ -713,6 +713,8 @@ class PlacementMixin:
         self.placement_stalls[slot] = 0
         self.slot_retry_at.pop(slot, None)
         self.manager.towers.append(Tower(slot, site))
+        if not self.jump_fallback and not self.uncounted_slots:
+            self.recovery_stats.close(self, "Resumed")
         self.note(f"Slot {slot} | confirmed tower position {site}")
         if self.rotation_slot(slot):
             if self.placed[slot] == 1:
