@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.72.0
+
+- Check field progress independently of delivered input. Repeated clicks and the ten-minute anti-idle jump cannot hide unfinished work indefinitely.
+- Recover after a frozen field, persistent unconfirmed upgrades or an unchanged Infinite wave. Keep normal income waits, long boss battles, pending purchases and the operator's pause time separate.
+
 ## 0.71.0
 
 - Add one optional resource goal to Repeat. Choose Gems or Gold for supported result sheets, all chests or rare chests for Dungeon, or the existing Pearls target for Summer.

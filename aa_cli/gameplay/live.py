@@ -38,6 +38,7 @@ from aa_cli.gameplay.recovery import (
 from aa_cli.gameplay.recovery_stats import RecoveryStats
 from aa_cli.gameplay.resume import recover_field
 from aa_cli.gameplay.roster import opening_unit, priority_unit
+from aa_cli.gameplay.watchdog import FieldWatch
 from aa_cli.navigation.journey import enter_match
 from aa_cli.navigation.lobby import LobbyScan, check_walk, click_play
 from aa_cli.navigation.movement import WalkBlocked, WalkMonitor
@@ -181,6 +182,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.next_field_sample = 0
         self.camera_recoveries = 0
         self.field_retries = 0
+        self.field_watch = FieldWatch()
         self.empty_passes = Counter()
         self.retry_receipts = set()
         self.uncounted_slots = set()
@@ -898,7 +900,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         # Mapping or a verified return to the original field resolves a walk
         # or lost view. A placement failure needs evidence of deployment.
         pending = self.recovery_stats.pending
-        if pending and pending.kind != "Placement":
+        if pending and pending.kind != "Placement" and not self.field_watch.awaiting:
             self.recovery_stats.close(self, "Resumed")
         # Give every eligible slot a placement turn before starting ordinary upgrades. A
         # crowded slot may be retried by the upgrade loop and stays below its limit.
@@ -912,7 +914,12 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 self.wait(0.22)
             if not self.placement_pass_done():
                 self.wait(0.1)
-        if not self.placement_retries and not self.uncounted_slots and not self.unresolved_click:
+        if (
+            not self.field_watch.awaiting
+            and not self.placement_retries
+            and not self.uncounted_slots
+            and not self.unresolved_click
+        ):
             self.recovery_stats.close(self, "Resumed")
         if self.placement_retries:
             self.mark_setup("Upgrading confirmed towers with placement retries pending")

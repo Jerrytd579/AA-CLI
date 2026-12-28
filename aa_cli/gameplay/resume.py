@@ -14,6 +14,7 @@ from aa_cli.gameplay.handoff import lobby_ready
 from aa_cli.gameplay.idle import JUMP_INTERVAL, keep_alive
 from aa_cli.gameplay.overview import overview_visible
 from aa_cli.gameplay.recovery import MAX_REENTRIES, reconnect, reconnect_target, repeat_field
+from aa_cli.gameplay.watchdog import fingerprint
 from aa_cli.navigation.movement import WalkBlocked
 from aa_cli.navigation.selector import chooser, require_clear, room_menu
 from aa_cli.navigation.spawn import gear_visible, panel_visible
@@ -101,6 +102,10 @@ def read_view(run, frame, allowed):
         if not slots or (run.initial and slots != tuple(card.slot for card in run.initial)):
             return None
         if has_positions(run) and (run.map_frame is None or run.field_shift(frame)):
+            return None
+        # Rescanning the same frozen picture proves nothing. Keep watching
+        # for a new field view, result or eligible lobby return instead.
+        if run.field_watch.frozen and fingerprint(frame) == run.field_watch.picture:
             return None
         return "field", slots
     if "lobby" not in allowed:
@@ -346,6 +351,9 @@ def recover_field(run, error, *, mapped):
     wait_for_view(run, error, run.field_retries)
     run.recovery_stats.retry()
     run.field_retries += 1
+    run.field_watch.reset_timers()
+    run.last_wave_read = None
+    run.wave_probe_at = 0
     run.navigating = False
     run.next_idle_jump = run.clock() + JUMP_INTERVAL
     run.preview_base = run.preview_count = None

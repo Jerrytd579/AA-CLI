@@ -817,7 +817,7 @@ class ObservationMixin:
             or self.phase not in ("placing", "abilities")
             or self.preview_base is not None
             or self.last_hud.panel
-            or not (summer or self.level.endswith(" Infinite"))
+            or not (summer or self.level.endswith(" Infinite") or self.field_watch.active(self))
             or not supports_lines(self.reader)
             or self.clock() < self.wave_probe_at
             or self.manager.schedule.upcoming(self, 1.5)
@@ -830,13 +830,14 @@ class ObservationMixin:
         number = wave(self.frame, self.reader)
         if number is None:
             return
-        if summer:
+        if not self.level.endswith(" Infinite"):
             # The sidebar and match history share this reading. Summer
             # bosses can take a long time, so keep Infinite's timeout
             # and optional wave cutoff separate.
             self.last_wave_number = number
             return
         # A gap in readable HUD samples cannot establish a continuous stall.
+        now = active_time(self, now)
         previous = self.last_wave_read
         self.last_wave_read = now
         if number != self.last_wave_number or previous is None or now - previous > 90:
@@ -844,6 +845,8 @@ class ObservationMixin:
             self.last_wave_number = number
         elif now - self.last_wave_change >= 480:
             if wave(self.frame, self.reader, True) == number:
+                if self.field_watch.active(self):
+                    self.field_watch.stalled(f"Wave {number} has not advanced in eight active minutes.")
                 raise ValueError(f"Wave {number} has not advanced in eight minutes. Input stopped.")
 
     def remember_field(self):
@@ -952,6 +955,7 @@ class ObservationMixin:
                     raise
                 self.wait(0.15)
         self.check_progress()
+        self.field_watch.observe(self)
         # Results can cover the entire playfield. Recognize them before
         # comparing camera geometry against the saved tower positions.
         wave = next(

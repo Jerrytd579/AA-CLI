@@ -262,6 +262,12 @@ The same rules apply while waiting in anti-AFK mode. A disconnect dialog must sh
 
 Recovery is on automatically for live **Play**, **Repeat** and queue tasks. A blocked step or rejected site still gets its usual short retries. If the walk fails, placement runs through three full passes without confirming a tower, or the field becomes unreadable, AA-CLI checks for a safe way to continue. A field loop with no input for 12 active minutes also triggers a check. Time spent paused or waiting for the mouse does not count.
 
+The macro also checks what the game confirms. A jump or a repeated click cannot reset these checks.
+
+- When deployment or upgrades are unfinished, twelve active minutes without another wave, placement, cap or Max trigger recovery.
+- Three active minutes of identical field and balance samples trigger a wait for a changed view. Long boss fights can continue after Max while the field is moving. Infinite keeps its separate eight-minute check on the same readable wave.
+- At least twelve upgrade visits over two active minutes without Max evidence or a disabled upgrade button trigger a rescan. A confirmed wait for income clears this count.
+
 **Recovering** means the task is still active. After a short rescan, AA-CLI checks the screen every 15 seconds while waiting. It taps Space on a clear game view and then every ten minutes to help prevent an away-from-keyboard (AFK) disconnect. Keep the original Roblox player visible and in front. The worker waits for released controls and two agreeing views.
 
 - **Walking** can restart from a confirmed lobby. A stage selector that opened late lets the macro continue without walking again. A failed opening walk on the field leaves the avatar where it is and starts a fresh lane scan.

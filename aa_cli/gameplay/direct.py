@@ -27,6 +27,7 @@ from .commander import auto_state, enable, switch_offset, switch_state
 from .errors import PlacementBlocked
 from .recovery import resume_field_window
 from .squad import DANGEROUS, Tower, Unit, confirmed_copies, currency_slots, is_income_unit
+from .watchdog import FieldWatch
 
 UPGRADE = normalized((210, 382))
 CLOSE = normalized((283, 226))
@@ -769,6 +770,8 @@ def direct_cycle(run, audit_done):
                 before = (tower.maxed, tower.automatic, tower.upgrades, tower.max_probe)
                 if upgrade(run, tower):
                     deferred.append(tower)
+                if isinstance(getattr(run, "field_watch", None), FieldWatch):
+                    run.field_watch.upgrade_visit(run, tower, before[3])
                 retry_ready = True
                 # Several copies can share the same slot. Track stalls by object identity
                 # so an obscured copy cannot delay every other copy.
