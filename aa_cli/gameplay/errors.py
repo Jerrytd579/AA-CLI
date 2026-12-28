@@ -11,6 +11,10 @@ class LobbyReturn(ValueError):
     """A verified lobby replaced an active field."""
 
 
+class ReplayReturn(LobbyReturn):
+    """A completed match already has a receipt and its next field never started."""
+
+
 class PreviewInterrupted(HudPending):
     """A verified dialog replaced a preview. Recheck the slot without rejecting its site."""
 

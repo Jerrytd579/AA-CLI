@@ -258,6 +258,10 @@ Small camera shifts can move the saved positions together once the same terrain 
 
 The same rules apply while waiting in anti-AFK mode. A disconnect dialog must show **Leave** and **Reconnect** before the worker can press **Reconnect**. The interrupted match adds no win, loss or run. Confirmed goals and the queue position carry over, and the next map gets fresh placement coordinates. A completed match resets the limit of two consecutive re-entries. **Play** and **Finish** never start another match through this recovery path.
 
+If the lobby replaces Replay after a completed standard stage or Summer Hunt, Repeat checks it twice before re-entering the same destination. Public matchmaking can show the lobby while searching, so a lobby alone cannot restart that search. A disconnect still needs the complete dialog. A missing Summer payout counts as one unreadable reward. The match keeps its original result.
+
+After a verified Replay or Summer Find Match request times out, the recovery wait looks for two fresh Start votes, a disconnect or an eligible lobby. It never presses Replay from the wait. A wave number left behind the results cannot confirm a new field.
+
 ### Automatic recovery
 
 Recovery is on automatically for live **Play**, **Repeat** and queue tasks. A blocked step or rejected site still gets its usual short retries. If the walk fails, placement runs through three full passes without confirming a tower, or the field becomes unreadable, AA-CLI checks for a safe way to continue. A field loop with no input for 12 active minutes also triggers a check. Time spent paused or waiting for the mouse does not count.

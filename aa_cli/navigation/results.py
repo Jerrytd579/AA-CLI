@@ -152,8 +152,16 @@ def claim_items(run):
             run.desktop.confirmed_click((0.33, 0.825), clear)
 
 
+def continuing(run):
+    """Check Finish both before replay selection and in the final hover check."""
+    return getattr(getattr(run, "progress", None), "finish_requested", False) is not True
+
+
 def replay_match(run):
     """Collect drops in both modes. Only Repeat can send a Replay click."""
+    from aa_cli.gameplay.errors import PlacementBlocked
+    from aa_cli.gameplay.resume import replay_eligible, replay_interrupted, wait_for_view
+
     repeat = getattr(run, "mode", None) == "repeat"
     portal = getattr(run, "level", None) in PORTALS
     stadium = getattr(run, "level", None) == "Heaven's Stadium Climb"
@@ -161,8 +169,19 @@ def replay_match(run):
     clicks = 0
     rewards = 0
     popups = 0
+    submitted = False
     while active_time(run, time.monotonic()) < deadline:
-        words = run.read(scan=lambda f: [FIELD]) if stadium else run.read()
+        try:
+            words = run.read(scan=lambda f: [FIELD]) if stadium else run.read()
+        except PlacementBlocked as error:
+            if submitted and replay_eligible(run):
+                return wait_for_view(run, error, 0, replay=True)
+            raise
+        if repeat and not continuing(run):
+            raise InterruptedError("Finished before the next replay")
+        if repeat and replay_interrupted(run, run.frame):
+            run.wait(0.35)
+            continue
         if getattr(run, "level", None) == "Infinity Castle":
             from aa_cli.modes.mansion import advance
             from aa_cli.modes.mansion import result as mansion_result
@@ -217,9 +236,11 @@ def replay_match(run):
                 if not clicks and point:
                     target = find_point(run.frame, run.reader, replay=point)
                     if target and run.desktop.confirmed_click(
-                        normalized(target), lambda f: find_point(f, run.reader) == target
+                        normalized(target),
+                        lambda f: continuing(run) and find_point(f, run.reader) == target,
                     ):
                         clicks = 1
+                        submitted = True
                         # Matchmaking can take as long as a first join.
                         deadline = active_time(run, time.monotonic()) + 600
                         run.note("Summer | Find Match selected. Waiting for the start vote")
@@ -235,10 +256,15 @@ def replay_match(run):
                     and solo_replay(run.frame, run.reader)
                     and run.desktop.confirmed_click(
                         normalized(point),
-                        lambda f: replay_point(f, run.reader) == point and solo_replay(f, run.reader),
+                        lambda f: (
+                            continuing(run)
+                            and replay_point(f, run.reader) == point
+                            and solo_replay(f, run.reader)
+                        ),
                     )
                 ):
                     clicks += 1
+                    submitted = True
                     run.note(f"Summer | requested solo replay ({clicks}/4)")
                     run.desktop.aim((0.51, 0.32))
                     run.wait(2)
@@ -256,11 +282,13 @@ def replay_match(run):
             if clicks < 4 and run.desktop.confirmed_click(
                 normalized((456, 120)),
                 lambda f: (
-                    (replay_colors(f) or replay_strip(f, run.reader))
+                    continuing(run)
+                    and (replay_colors(f) or replay_strip(f, run.reader))
                     and (not solo or solo_replay(f, run.reader))
                 ),
             ):
                 clicks += 1
+                submitted = True
                 run.note(f"Replay selected, awaiting new match ({clicks}/4)")
                 run.desktop.aim((0.51, 0.32))
             run.wait(2)
@@ -318,5 +346,7 @@ def replay_match(run):
             clicks += 1
         run.wait(0.22 if clicks else 0.60)
     if repeat:
+        if submitted and replay_eligible(run):
+            return wait_for_view(run, PlacementBlocked("Replay loading timed out."), 0, replay=True)
         raise ValueError("Replay did not reach a fresh wave.")
     run.note("Match ended. Reward dismissal unconfirmed. Replay withheld.")

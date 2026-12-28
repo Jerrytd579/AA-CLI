@@ -7,7 +7,7 @@ from aa_cli.config.levels import run_catalog
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.checkpoints import save_progress
-from aa_cli.gameplay.errors import LobbyReturn, PreviewInterrupted
+from aa_cli.gameplay.errors import LobbyReturn, PreviewInterrupted, ReplayReturn
 from aa_cli.gameplay.goals import FarmProgress
 from aa_cli.navigation.spawn import close_settings, fast_panel, has_settings
 from aa_cli.vision.field import MatchOver
@@ -223,8 +223,11 @@ def prepare_reentry(run, interruption):
     """Forget field evidence after two confirmed lobby views. Keep the selected route."""
     from aa_cli.navigation.lobby import LobbyScan
 
-    run.save_match(interruption)
+    if not isinstance(interruption, ReplayReturn):
+        run.save_match(interruption)
     run.recovery_stats.begin(run, interruption)
+    if run.cancel.is_set() is True:
+        raise InterruptedError("Stopped before re-entry")
     if run.mode != "repeat" or run.progress.finish_requested or run.lobby_retries >= MAX_REENTRIES:
         raise interruption
     run.lobby_retries += 1

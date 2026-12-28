@@ -22,7 +22,7 @@ from aa_cli.config.plan import Plan
 from aa_cli.desktop.control import InputControl, InputStalled, active_time
 from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.desktop.viewport import describe, proportional
-from aa_cli.gameplay.errors import CameraMismatch, LobbyReturn, PlacementBlocked
+from aa_cli.gameplay.errors import CameraMismatch, LobbyReturn, PlacementBlocked, ReplayReturn
 from aa_cli.gameplay.goals import FarmProgress
 from aa_cli.gameplay.idle import STALL_LIMIT
 from aa_cli.gameplay.observation import ObservationMixin
@@ -757,7 +757,15 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 self.note(f"Match {self.completed}: {result}. Waiting for Replay.")
                 self.reset_match()
                 self.phase = "replay"
-                replay_match(self)
+                try:
+                    replay_match(self)
+                except ReplayReturn as interruption:
+                    if self.level not in STANDARD_REENTRY:
+                        raise
+                    prepare_reentry(self, interruption)
+                    enter_match(self)
+                    self.entering = self.navigating = False
+                    continue
                 self.launched_match = True
                 self.phase = "entry"
                 self.entering = False

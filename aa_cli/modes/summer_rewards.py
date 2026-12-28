@@ -61,7 +61,9 @@ def check_reward(run, point):
     if not isinstance(receipt, Receipt) or receipt.checked:
         return False
     receipt.checked = True
-    amount = pearl_value(run.frame, run.reader)
+    # None means a verified lobby appeared before the result strip.
+    # Never search the lobby for something resembling a payout.
+    amount = pearl_value(run.frame, run.reader) if point is not None else None
     # A counter that is still animating or belongs to a changing result is
     # unknown. Reading twice adds no per-frame work during an actual match.
     if amount is not None:

@@ -96,6 +96,22 @@ class PearlGoals(unittest.TestCase):
             other.progress.reward(None)
         self.assertFalse(other.progress.reason)
 
+    def test_lost_result_strip_counts_as_one_miss_and_honors_third_miss_guard(self):
+        from aa_cli.gameplay.errors import ReplayReturn
+        from aa_cli.gameplay.resume import replay_lobby
+
+        run = self.run_session
+        with patch("aa_cli.modes.summer_rewards.pearl_value") as read:
+            for count in (1, 2, 3):
+                with collecting(run):
+                    with self.assertRaises(ReplayReturn if count < 3 else InterruptedError):
+                        replay_lobby(run)
+                    self.assertEqual(run.progress.missing_rewards, count)
+                    self.assertFalse(check_reward(run, (400, 120)))
+            read.assert_not_called()
+        self.assertFalse(run.task_complete)
+        self.assertEqual(run.mode, "play")
+
     def test_history_survives_a_stop_during_result_handling(self):
         r = self.run_session
         with self.assertRaises(InterruptedError), collecting(r):

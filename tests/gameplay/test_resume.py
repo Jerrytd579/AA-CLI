@@ -12,15 +12,30 @@ from aa_cli.config.settings import Settings
 from aa_cli.config.tasks import Task
 from aa_cli.desktop.driver import LEFT_DOWN, LEFT_UP, PressRejected
 from aa_cli.gameplay.checkpoints import QueueCheckpoint
-from aa_cli.gameplay.errors import CameraMismatch, LobbyReturn, NoPlacementSite, PlacementBlocked
+from aa_cli.gameplay.errors import (
+    CameraMismatch,
+    LobbyReturn,
+    NoPlacementSite,
+    PlacementBlocked,
+    ReplayReturn,
+)
 from aa_cli.gameplay.idle import JUMP_INTERVAL, PROBE_INTERVAL, STALL_LIMIT
 from aa_cli.gameplay.recovery import complete_match
-from aa_cli.gameplay.resume import MAX_RETRIES, allowed_views, enter_with_recovery, recover_field
+from aa_cli.gameplay.resume import (
+    MAX_RETRIES,
+    allowed_views,
+    enter_with_recovery,
+    recover_field,
+    replay_eligible,
+    replay_interrupted,
+    wait_for_view,
+)
 from aa_cli.gameplay.session import Live
 from aa_cli.gameplay.squad import Tower, Unit
 from aa_cli.navigation.journey import enter_match
 from aa_cli.navigation.lobby import LobbyScan, fixed_hall
 from aa_cli.navigation.movement import WalkBlocked, checked_walk
+from aa_cli.navigation.results import replay_match
 from aa_cli.vision.field import Card, Hud, MatchOver
 from aa_cli.vision.ryn import STORY_WALKS
 from aa_cli.vision.scene import scene
@@ -629,6 +644,135 @@ class Resume(unittest.TestCase):
         self.assertEqual(click.call_count, 1)
         self.assertEqual(run.lobby_retries, 0)
         self.jumps(1)
+
+    def test_repeat_returns_to_same_stage_after_lobby_between_two_results(self):
+        self.worker()
+        run, m = self.run, self.m
+        run.mode = "repeat"
+        run.progress.options = RunOptions(runs=2)
+        run.play_field = Mock(side_effect=[MatchOver("Defeat"), MatchOver("Victory")])
+        m.frame = self.lobby()
+        run.read = Mock(return_value=[word("Play", 0.1, 0.5)])
+
+        def result(worker):
+            if worker.mode == "repeat":
+                worker.frame = m.frame
+                replay_match(worker)
+
+        self.replay.side_effect = result
+        self.live._worker()
+        self.assertEqual(run.progress.reason, "Run limit reached (2)")
+        self.assertEqual((run.completed, run.progress.losses, run.progress.wins), (2, 1, 1))
+        self.assertEqual(self.entry.call_count, 2)
+        self.assertEqual(self.saved.call_count, 2)
+        self.assertEqual(run.recovery_stats.total.retries, 1)
+        self.jumps(0)
+
+    def test_lobby_during_replay_rejects_transient_frame_and_open_selectors(self):
+        run, m = self.run, self.m
+        run.mode, run.phase, run.completed = "repeat", "replay", 1
+        lobby = self.lobby()
+        m.on_frame = Mock(side_effect=[lobby, game()])
+        self.assertTrue(replay_interrupted(run, lobby))
+        run.reader.full.return_value = [word("Select a World", 0.5, 0.2)]
+        m.on_frame = lambda: lobby
+        self.assertTrue(replay_interrupted(run, lobby))
+        self.assertEqual(run.lobby_retries, 0)
+        self.jumps(0)
+
+    def test_public_wait_and_unverified_or_protected_replays_never_restart_from_lobby(self):
+        run = self.run
+        run.mode, run.phase, run.completed = "repeat", "replay", 1
+        lobby = self.lobby()
+        run.multiplayer = True
+        self.assertFalse(replay_interrupted(run, lobby))
+        run.multiplayer = False
+        for key, value in (
+            ("mode", "play"),
+            ("phase", "entry"),
+            ("completed", 0),
+            ("recording", Mock()),
+            ("level", "Dungeon"),
+            ("level", "Puppet Portal"),
+            ("level", "My Infinite"),
+            ("lobby_retries", 2),
+        ):
+            with self.subTest(key=key), patch.object(run, key, value):
+                self.assertFalse(replay_eligible(run))
+                self.assertFalse(replay_interrupted(run, lobby))
+        run.progress.finish_requested = True
+        self.assertFalse(replay_eligible(run))
+        self.jumps(0)
+
+    def test_replay_disconnect_checks_two_dialogs_hover_and_lobby_before_return(self):
+        run, m = self.run, self.m
+        run.mode, run.phase, run.completed = "repeat", "replay", 1
+        modal = m.frame = self.disconnect()
+        with (
+            patch.object(m.d, "confirmed_click", side_effect=lambda point, verify: verify(modal)) as click,
+            patch(
+                "aa_cli.gameplay.recovery.confirmed_lobby", side_effect=[True, False, True, True]
+            ) as check,
+            self.assertRaises(ReplayReturn),
+        ):
+            replay_interrupted(run, modal)
+        self.assertEqual(click.call_count, 1)
+        self.assertEqual(check.call_count, 4)
+        self.assertEqual(run.completed, 1)
+        run.reader.full.return_value.pop()
+        with patch.object(m.d, "confirmed_click") as click:
+            self.assertTrue(replay_interrupted(run, modal))
+            click.assert_not_called()
+
+    def test_submitted_replay_can_wait_out_blackout_without_another_press(self):
+        run, m = self.run, self.m
+        run.mode, run.phase, run.completed = "repeat", "replay", 1
+        run.read = Mock(side_effect=[[], PlacementBlocked("Still loading")])
+        m.on_frame = lambda: prompt() if m.time > 9 else game()
+        with (
+            patch.object(m.d, "confirmed_click", return_value=True) as click,
+            patch.object(m.d, "aim"),
+            patch("aa_cli.navigation.results.replay_strip", return_value=True),
+        ):
+            replay_match(run)
+        click.assert_called_once()
+        self.assertTrue(run.prestart and run.launched_match)
+        self.assertEqual(run.completed, 1)
+        self.assertEqual(run.phase, "replay")
+        self.jumps(1)
+
+    def test_late_replay_cannot_inherit_an_old_wave_or_launch_without_a_press(self):
+        run = self.run
+        run.mode, run.phase, run.completed = "repeat", "replay", 1
+        error = PlacementBlocked("Still loading")
+        run.read = Mock(side_effect=error)
+        with self.assertRaises(PlacementBlocked):
+            replay_match(run)
+        with self.assertRaises(InterruptedError):
+            wait_for_view(run, error, 0, replay=True)
+        self.assertFalse(run.launched_match)
+        self.assertFalse(run.prestart)
+        self.assertEqual(run.completed, 1)
+
+    def test_finish_at_replay_hover_withholds_new_match(self):
+        run, m = self.run, self.m
+        run.mode, run.phase, run.completed = "repeat", "replay", 1
+        run.read = Mock(return_value=[])
+
+        def hover(point, verify):
+            run.progress.finish_requested = True
+            self.assertFalse(verify(run.frame))
+            return False
+
+        with (
+            patch.object(m.d, "confirmed_click", side_effect=hover) as click,
+            patch("aa_cli.navigation.results.replay_strip", return_value=True),
+            self.assertRaises(InterruptedError),
+        ):
+            replay_match(run)
+        click.assert_called_once()
+        self.assertEqual(run.completed, 1)
+        self.jumps(0)
 
     def test_entry_play_and_exhausted_budget_never_reconnect(self):
         def options(entry=False):

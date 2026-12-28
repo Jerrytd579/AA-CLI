@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.0
+
+- Recover eligible Repeat tasks that reach the lobby or disconnect after a confirmed result. Keep the completed receipt and the existing retry limits. A lobby alone cannot restart public matchmaking.
+- After a verified Replay request times out, watch for two fresh Start votes or a permitted return. Do not resend the request from recovery. Treat a lost Summer payout strip as unreadable and keep the three-miss guard.
+
 ## 0.72.0
 
 - Check field progress independently of delivered input. Repeated clicks and the ten-minute anti-idle jump cannot hide unfinished work indefinitely.

@@ -7,13 +7,20 @@ while it checks the screen. Results go back to the mode that owns the match.
 
 import logging
 
+from aa_cli.desktop.control import InputControl
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.desktop.viewport import proportional
-from aa_cli.gameplay.errors import LobbyReturn
+from aa_cli.gameplay.errors import LobbyReturn, ReplayReturn
 from aa_cli.gameplay.handoff import lobby_ready
 from aa_cli.gameplay.idle import JUMP_INTERVAL, keep_alive
 from aa_cli.gameplay.overview import overview_visible
-from aa_cli.gameplay.recovery import MAX_REENTRIES, reconnect, reconnect_target, repeat_field
+from aa_cli.gameplay.recovery import (
+    MAX_REENTRIES,
+    STANDARD_REENTRY,
+    reconnect,
+    reconnect_target,
+    repeat_field,
+)
 from aa_cli.gameplay.watchdog import fingerprint
 from aa_cli.navigation.movement import WalkBlocked
 from aa_cli.navigation.selector import chooser, require_clear, room_menu
@@ -22,6 +29,7 @@ from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import MatchOver, blackout
 from aa_cli.vision.signals import (
     central_notice,
+    confirmed_lobby,
     field_visible,
     invitation,
     lobby_surface,
@@ -237,14 +245,74 @@ def inspect_receipt(run, slot):
     return True
 
 
-def wait_for_view(run, error, attempts, *, entry=False, selector=False):
+def replay_eligible(run):
+    """Only watch a new, completed live Repeat, never an old result or an inventory route."""
+    return (
+        isinstance(getattr(run, "control", None), InputControl)
+        and run.control.stall_limit is not None
+        and run.mode == "repeat"
+        and run.phase == "replay"
+        and run.standard_play
+        and run.completed > 0
+        and run.lobby_retries < MAX_REENTRIES
+        and (run.level in STANDARD_REENTRY or run.level == "Summer Hunt")
+        and run.can_wait()
+    )
+
+
+def replay_lobby(run):
+    """Leave replay once. Preserve a missing Summer payout as unreadable before re-entry."""
+    if run.level == "Summer Hunt":
+        from aa_cli.modes.summer_rewards import check_reward
+
+        if check_reward(run, None):
+            raise InterruptedError(run.progress.reason)
+    raise ReplayReturn("Lobby confirmed between matches")
+
+
+def replay_interrupted(run, frame):
+    """Give a possible lobby or disconnect two fresh checks before any continuation click.
+
+    A transient view consumes this iteration only. Never use an old result
+    button after a new capture. Public matchmaking can leave the lobby
+    visible while searching, so an ordinary lobby cannot relaunch it.
+    """
+    if not replay_eligible(run):
+        return False
+    if central_notice(frame):
+        words = run.reader(frame)
+        if reconnect_target(words):
+            allowed = {"reconnect"}
+        else:
+            # Withhold the previous buttons even on a partially loaded disconnect.
+            return any(w.text.strip().casefold() == "disconnected" for w in words)
+    elif not run.multiplayer and confirmed_lobby(frame, run.reader):
+        allowed = {"lobby"}
+    else:
+        return False
+    view = stable_view(run, allowed, run.desktop.box[2:])
+    if view and replay_eligible(run):
+        if view[0] == "lobby" or reconnect(run, view[1], recovering=True):
+            replay_lobby(run)
+    return True
+
+
+def wait_for_view(run, error, attempts, *, entry=False, selector=False, replay=False):
     """Try a short rescan once. If blocked, keep jumping while watching for a safe transition."""
     if not run.can_wait():
         raise error
-    run.recovery_stats.begin(run, error)
     phase, navigating = run.phase, run.navigating
     limit = run.control.stall_limit
     allowed = allowed_views(run, attempts, entry=entry, selector=selector)
+    if replay:
+        if not replay_eligible(run):
+            raise error
+        # The old wave may still be visible behind results. Only a fresh
+        # opening ballot or a verified trip back through the lobby is safe.
+        allowed = {"opening", "reconnect"}
+        if not run.multiplayer:
+            allowed.add("lobby")
+    run.recovery_stats.begin(run, error)
     original = run.desktop.window
     original_size = run.desktop.box[2:]
     inspections = {}
@@ -297,7 +365,9 @@ def wait_for_view(run, error, attempts, *, entry=False, selector=False):
             if view is None:
                 if not waiting:
                     reason = run.blocked_report(error)
-                    if attempts >= MAX_RETRIES:
+                    if replay:
+                        reason = f"Watching for a new opening after Replay | {reason}"
+                    elif attempts >= MAX_RETRIES:
                         reason = f"Retry limit reached. Watching for results | {reason}"
                     elif not entry and "field" not in allowed:
                         reason = f"Unconfirmed placement. Watching for results | {reason}"
@@ -327,6 +397,13 @@ def wait_for_view(run, error, attempts, *, entry=False, selector=False):
     run.words = []
     run.rescan = True
     kind, detail = view
+    if replay:
+        if kind == "lobby":
+            replay_lobby(run)
+        run.prestart = run.launched_match = True
+        run.recovery_stats.retry()
+        run.note("Replay | fresh opening confirmed twice")
+        return
     if kind == "result":
         raise MatchOver(detail)
     if not entry and kind == "lobby":
