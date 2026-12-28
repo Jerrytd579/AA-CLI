@@ -335,6 +335,12 @@ class DesktopTest(unittest.TestCase):
             self.assertEqual(app.live.items[0][1]["text"], "Elyssia (Abyssal)")
             self.assertEqual(app.live.items[1][1]["text"], "Zombie")
             self.assertIn("Wave 7", app.live.summary["text"])
+            shell.live.session.phase = "jump only"
+            shell.live.session.note("Jump only | Blocked | Placement failed")
+            pump(0.18)
+            self.assertIn("Jump Only", app.live.summary["text"])
+            self.assertIn("F7 pauses jumps", app.live.activity["text"])
+            self.assertIn("Placement failed", app.live.detail["text"])
             worker = shell.live.thread
             for expected in ("Resume", "Pause", "Resume"):
                 app.action.invoke()

@@ -144,7 +144,7 @@ class RepeatGuards(unittest.TestCase):
         self.assertTrue(replay_colors(frame))
 
     def test_repeat_jump_waits_for_clear_input(self):
-        run = Mock(mode="repeat", next_repeat_jump=600, pending_attempt=None, unresolved_click=None)
+        run = Mock(mode="repeat", next_idle_jump=600, pending_attempt=None, unresolved_click=None)
         run.clock.return_value = 605
         obs = SimpleNamespace(panel=False, placement_hint=False, feedback=False)
         run.manager.schedule.upcoming.return_value = True

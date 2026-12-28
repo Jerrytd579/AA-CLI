@@ -50,9 +50,27 @@ class InputControl:
         self.waiting = ""
         self.recoveries = 0
         self.idle = 0.0
+        # A live game can watch for a loop that only reads frames. Count
+        # actual presses, excluding time handed back to the operator.
+        self.stall_limit = None
+        self.last_press = 0.0
         # Only the worker writes this. A change between two actions
         # belongs to the operator, even before the next hover begins.
         self.pointer = None
+
+    def watch_input(self, seconds):
+        """Start the no-input timer for this game, or disable it with None at worker exit."""
+        self.stall_limit = seconds
+        self.record_press()
+
+    def record_press(self):
+        """Start a fresh interval after a delivered key, mouse button or wheel tick."""
+        self.last_press = time.monotonic() - self.idle
+
+    def check_stall(self):
+        """Unwind a read-only loop between actions, never while an input is held."""
+        if self.stall_limit and time.monotonic() - self.idle - self.last_press >= self.stall_limit:
+            raise RuntimeError(f"No gameplay input for {self.stall_limit // 60} minutes.")
 
     def pause(self, value=None):
         """Set, clear or toggle pause from either interface without touching Windows input."""

@@ -24,6 +24,7 @@ from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.desktop.viewport import describe, proportional
 from aa_cli.gameplay.errors import LobbyReturn
 from aa_cli.gameplay.goals import FarmProgress
+from aa_cli.gameplay.idle import STALL_LIMIT
 from aa_cli.gameplay.observation import ObservationMixin
 from aa_cli.gameplay.placement import PlacementMixin
 from aa_cli.gameplay.positioning import PositioningMixin
@@ -86,6 +87,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         # This local identifier groups replays and queue tasks without recording a player name.
         self.session_id = uuid4().hex
         self.task_complete = False
+        self.jump_fallback = False
         self.summer_result = None
         self.alerts = None
         self.key_limit = options.key_limit
@@ -118,6 +120,16 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
     def clock(self):
         """Measure elapsed seconds and deadlines independently of changes to local time."""
         return time.monotonic()
+
+    @property
+    def standard_play(self):
+        """Distinguish ordinary Play and Repeat commands from one-shot diagnostic runs."""
+        return (
+            self.mode in ("play", "repeat")
+            and self.recording is None
+            and not self.placements_only
+            and not self.positions_from
+        )
 
     def save_match(self, result):
         """Write one history row per completed match, tolerating a failed local log write."""
@@ -156,7 +168,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.next_field_sample = 0
         self.camera_recoveries = 0
         self.remapped_empty_field = False
-        self.next_repeat_jump = None
+        self.next_idle_jump = None
         self.direct_scan = False
         self.entering = self.mode in ("play", "repeat")
         self.phase = "entry"
@@ -248,8 +260,12 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             raise InterruptedError("Stopped")
         # An ability deadline can be awaited inside a hover check. The
         # driver must unwind that action before waiting for the operator.
-        if self.control.paused and not getattr(getattr(self, "desktop", None), "_inside_action", False):
-            self.control.checkpoint()
+        if getattr(getattr(self, "desktop", None), "_inside_action", False):
+            return
+        self.control.checkpoint()
+        # Repeated unreadable frames can keep a retry loop alive forever
+        # without reaching the usual clear-field jump. Unwind before moving.
+        self.control.check_stall()
 
     def note(self, message):
         """Send the same progress message to the worker log and the status display."""
@@ -645,6 +661,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             self.desktop.click(target)
             return "Clicked the visible world name."
         if self.mode in ("play", "repeat"):
+            # Only arm after binding the player and validating queue entry.
+            # Diagnostics and playback must still return their report and exit.
+            if offline is None and self.standard_play:
+                self.control.watch_input(STALL_LIMIT)
             # These modes own the transitions between rounds. Returning here keeps the
             # ordinary replay loop below from also acting on the same result screen.
             if self.level == "Summer Hunt":
@@ -864,6 +884,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
     def worker(self):
         """Convert completion, a stop or an error into one status and close any recording."""
         self.track_history = self.mode in ("play", "repeat")
+        self.jump_fallback = False
         finished = False
         try:
             result = self.run()
@@ -882,14 +903,22 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         except Exception as exc:
             logger.exception("Live session halted")
             result = f"Blocked | {exc}"
+            self.jump_fallback = (
+                self.control.stall_limit is not None
+                and not self.task_complete
+                and not self.progress.reason
+                and not self.progress.finish_requested
+                and not self.cancel.is_set()
+            )
             if self.frame is not None:
                 try:
                     if isinstance(exc, WalkBlocked):
                         result = self.walk_monitor.report(self, result)
                     else:
                         result = self.click_report(result)
-                except OSError:
+                except Exception:
                     logger.exception("Could not save diagnostic")
+        self.control.watch_input(None)
         if self.recording is not None:
             self.note("Writing the local replay. Input stopped.")
             try:

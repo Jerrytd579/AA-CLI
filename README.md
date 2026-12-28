@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.63.0** Place defenders around uncovered lane segments and retry Shadow Sorcerer on proven ground. See the [changelog](CHANGELOG.md).
+**0.64.0** A blocked live run can keep jumping to help prevent an idle disconnect. See [Jump only](#jump-only) and the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -226,6 +226,14 @@ Small camera shifts can move the saved positions together once the same terrain 
 
 **Repeat** can re-enter Summer Hunt, Misty Village, Challenge, Daily Challenge and Infinite after two consecutive lobby readings. If a disconnect dialog appears, both **Leave** and **Reconnect** must be visible before the worker can press **Reconnect**. Dungeon recovery can resume only the existing run. A completed match resets the limit of two consecutive re-entries. **Play** never starts another match through this recovery path.
 
+### Jump only
+
+During **Play** and **Repeat**, AA-CLI looks for a quiet moment to jump every ten minutes. A rejected placement or blocked step still gets its usual recovery attempts. If a live task fails after setup, or the worker spends 12 active minutes reading or waiting without sending input, the status changes to **Jump only**. Pauses and mouse handoffs do not count toward those 12 minutes.
+
+AA-CLI keeps the failure report and stops gameplay and queue progression. It tries Space immediately and then every ten minutes to help prevent an away-from-keyboard (AFK) disconnect. Keep the original Roblox player visible and in front. The worker waits for a recognizable lobby or field, skips loading screens and detected dialogs, and exits if that player closes. It cannot keep a frozen app or disconnected player online.
+
+**F7** pauses and resumes jumps. **F8**, **Stop**, `finish`, or the Repeat timer ends the fallback. Use `status` to read the original error, then stop the fallback before restarting play. Normal completion, deliberate stops, recordings, diagnostic runs and offline replay never start this fallback.
+
 ## Summer Hunt
 
 Choose **Run → Summer Event → Summer Hunt**. Use `summer` for one solo run or `repeat summer` for solo replays. `repeat summer --multiplayer` uses Find Match for entry and rejoining. At the end of a match it checks for the Find Match label beside Replay on both three- and four-button result screens.
@@ -338,7 +346,7 @@ The default data directory is `%LOCALAPPDATA%\AA-CLI`. It contains configuration
 | The dock is misaligned after a display change | Let the resize finish. If it persists, press F8, detach, move the GUI to the intended display, and dock again. |
 | F8 is unavailable | Close other instances of the macro or applications that already registered that shortcut. |
 | A unit cannot be placed | Check the slot plan, terrain type, game placement cap, available money, and whether a panel covers the field. |
-| A run is blocked | Read the last status and inspect the saved capture. Clear unexpected dialogs or reconnect in Roblox before starting again. |
+| A run is blocked | Read `status` and inspect the saved capture. If [Jump only](#jump-only) is active, press F8 before clearing dialogs or starting again. |
 | An event or stage cannot be found | Check `levels`, unlocks, available inventory, language, and whether the event is still active. |
 
 ## Development

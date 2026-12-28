@@ -100,6 +100,8 @@ def docked_action(action):
             with link.lock if link else nullcontext():
                 if self.cancel.is_set():
                     raise InterruptedError("Stopped")
+                if control:
+                    control.check_stall()
                 if link is None or self._aligned(link):
                     self._inside_action = True
                     self._input_sent = False
@@ -129,6 +131,8 @@ def docked_action(action):
                         if change.kind == "focus" and self.user.GetForegroundWindow() != link.host:
                             raise
                     finally:
+                        if self._input_sent and control:
+                            control.record_press()
                         self._inside_action = False
                 if not retry:
                     link.pending = True
@@ -784,14 +788,26 @@ class Desktop(WindowsCapture):
             self.send_walk_key("Q", 0x10, release=True, mode="scan")
 
     @docked_action
-    def jump(self):
-        """Tap the space bar in the focused player."""
+    def jump(self, *, verify=None):
+        """Tap Space in the focused player, optionally checking the view under the action lock."""
+        if verify is not None:
+            if not verify(self.capture()):
+                return False
+            # Do not turn a fallback jump into a Windows shortcut, release
+            # the operator's Space key or interrupt a drag.
+            keys = (0x10, 0x11, 0x12, 0x20, 0x5B, 0x5C)  # Shift, Ctrl, Alt, Space, Windows
+            if not buttons_up(self.user) or any(self.user.GetAsyncKeyState(k) & 0x8000 for k in keys):
+                return False
         self.guard()
         self.send_walk_key(" ", 0x39, release=False, mode="scan")
         try:
             self.wait_input(0.075, releasing=True)
+        except WindowChanged as change:
+            change.press_sent = True
+            raise
         finally:
-            self.send_walk_key(" ", 0x39, release=True, mode="scan")
+            self.release_walk_key(" ", 0x39, "scan")
+        return True
 
     @docked_action
     def scroll(self, point, ticks):
@@ -927,6 +943,13 @@ class Desktop(WindowsCapture):
         if not release:
             self._input_sent = True
 
+    def release_walk_key(self, key, scan, mode):
+        """Retry a rejected key release once, even if a walk or jump was cancelled."""
+        try:
+            self.send_walk_key(key, scan, release=True, mode=mode)
+        except OSError:
+            self.send_walk_key(key, scan, release=True, mode=mode)
+
     @docked_action
     def walk(self, keys, seconds, stop_when=None, mode="scan", lead=0.0):
         """Hold the first key throughout, optionally adding a second after lead seconds."""
@@ -1006,15 +1029,12 @@ class Desktop(WindowsCapture):
             # Even if one release fails, still release the other key in a diagonal.
             failures = []
             for key in reversed(held):
-                for attempt in range(2):
-                    try:
-                        self.send_walk_key(key, scans[key], release=True, mode=mode)
-                    except OSError as exc:
-                        if attempt:
-                            failures.append(exc)
-                    else:
-                        trace["released"].append(key)
-                        break
+                try:
+                    self.release_walk_key(key, scans[key], mode)
+                except OSError as exc:
+                    failures.append(exc)
+                else:
+                    trace["released"].append(key)
             if failures:
                 raise failures[0]
 
@@ -1023,4 +1043,5 @@ class Desktop(WindowsCapture):
         """Tap the R shortcut for the currently selected unit."""
         self.guard()
         self.user.keybd_event(ord("R"), 0, 0, 0)
+        self._input_sent = True
         self.user.keybd_event(ord("R"), 0, 2, 0)

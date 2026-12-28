@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.64.0
+
+- Switch a blocked live Play, Repeat or queue task to Space only after normal recovery fails. Preserve the original error, diagnostics, alerts and queue position.
+- Reuse the ten-minute jump during placement, upgrades and post-upgrade waiting in both Play and Repeat. Detect loops with no input for 12 active minutes, excluding pauses and mouse handoffs.
+- Check the original player and a fresh game view before each fallback jump. Keep F7, F8, Finish and the Repeat timer available. Leave completed runs, recordings, diagnostics and offline replay alone.
+
 ## 0.63.0
 
 - Use the consumed caster's previous spot as a one-press preference after two vacancy readings. Keep preview, camera, cap and counter checks, including a fresh search if the spot fails.

@@ -243,7 +243,9 @@ class LivePanel(tk.Frame):
             self.stats.config(
                 text=f"Chests {rare} rare, {regular} regular  |  Spent {session.dungeon_spent}"
             )
-        if session.phase == "entry":
+        if session.phase == "jump only":
+            activity = "Gameplay stopped. F7 pauses jumps. F8 stops."
+        elif session.phase == "entry":
             activity = getattr(session, "room_selection", "")
         elif active:
             activity = " / ".join(

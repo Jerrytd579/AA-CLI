@@ -677,7 +677,7 @@ def direct_cycle(run, audit_done):
     farms, supports = upgrade_groups(run.units, plan)
     towers = run.manager.towers
     if not towers and not (run.visual_mode is True and confirmed_copies(run)):
-        return "No confirmed map positions in this run. Direct upgrades withheld."
+        raise ValueError("No confirmed map positions in this run. Direct upgrades withheld.")
     run.phase = "abilities"
     run.direct_scan = True
     chain = run.manager.schedule
@@ -743,7 +743,7 @@ def direct_cycle(run, audit_done):
                 continue
             if not obs.placement_hint and chain.service(run):
                 continue
-            if getattr(run, "mode", None) == "repeat" and run.jump_due(obs):
+            if getattr(run, "mode", None) in ("play", "repeat") and run.jump_due(obs):
                 continue
             if not obs.placement_hint and not obs.feedback:
                 # Give upgrades the first turn and at least one visit
@@ -845,7 +845,6 @@ def direct_cycle(run, audit_done):
 def watch_match(run, abilities, *, recheck=False):
     """Keep checking results and outstanding work after ordinary upgrade clicks stop."""
     retry_at = run.clock() + 20 if recheck else None
-    next_jump = run.clock() + 600
     while True:
         if run.visual_mode is True and not abilities:
             run.direct_scan = run.manager.schedule.upcoming(run, 2.5)
@@ -859,15 +858,7 @@ def watch_match(run, abilities, *, recheck=False):
             continue
         if not obs.panel and not obs.placement_hint and run.manager.schedule.service(run):
             continue
-        if getattr(run, "mode", None) == "repeat":
-            if run.jump_due(obs):
-                continue
-        elif not obs.panel and not obs.placement_hint and not obs.feedback and run.clock() >= next_jump:
-            run.desktop.jump()
-            next_jump = run.clock() + 600
-            run.note("Idle prevention – tapped Space")
-            # Wait for landing before checking the saved camera or using abilities.
-            run.wait(1.5)
+        if getattr(run, "mode", None) in ("play", "repeat") and run.jump_due(obs):
             continue
         if (
             retry_at is not None

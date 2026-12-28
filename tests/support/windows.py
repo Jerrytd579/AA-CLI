@@ -87,7 +87,7 @@ class Machine:
 
     def map_key(self, key, kind):
         """Translate between a physical movement key number and its letter."""
-        codes = {0x11: ord("W"), 0x1E: ord("A"), 0x1F: ord("S"), 0x20: ord("D")}
+        codes = {0x11: ord("W"), 0x1E: ord("A"), 0x1F: ord("S"), 0x20: ord("D"), 0x39: ord(" ")}
         if kind == 3:
             return codes[key]
         return {v: k for k, v in codes.items()}[key]

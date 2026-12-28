@@ -23,6 +23,7 @@ def navigation_clock(monotonic):
             "navigation.lobby",
             "navigation.party",
             "navigation.results",
+            "desktop.control",
             "desktop.driver",
         ):
             stack.enter_context(patch(f"aa_cli.{module}.time", clock))

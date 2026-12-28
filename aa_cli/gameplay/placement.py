@@ -12,6 +12,7 @@ from PIL import Image
 from aa_cli.config.fixed import SIZE, hotbar_center, reference_distance
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite, PreviewInterrupted
+from aa_cli.gameplay.idle import JUMP_INTERVAL
 from aa_cli.navigation.spawn import panel_visible
 from aa_cli.vision.ballot import pair
 from aa_cli.vision.board import LaneCoverage, open_ground
@@ -828,11 +829,11 @@ class PlacementMixin:
         self.wait(0.22)
 
     def jump_due(self, obs):
-        """Use a quiet gap in repeat play only when no pending input needs the cursor."""
+        """Use a quiet gap in Play or Repeat, preserving receipts and ability deadlines."""
         if (
-            self.mode != "repeat"
-            or self.next_repeat_jump is None
-            or self.clock() < self.next_repeat_jump
+            self.mode not in ("play", "repeat")
+            or self.next_idle_jump is None
+            or self.clock() < self.next_idle_jump
             or obs.panel
             or obs.placement_hint
             or obs.feedback
@@ -842,8 +843,8 @@ class PlacementMixin:
         ):
             return False
         self.desktop.jump()
-        self.next_repeat_jump = self.clock() + 600
-        self.note("Repeat idle prevention - waiting for landing")
+        self.next_idle_jump = self.clock() + JUMP_INTERVAL
+        self.note("Idle prevention | waiting for landing")
         self.wait(1.5)
         return True
 

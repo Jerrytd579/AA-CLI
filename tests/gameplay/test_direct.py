@@ -1,5 +1,6 @@
 """Exercise per-copy upgrade retries when animations or nearby units hide the selected panel."""
 
+import threading
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -7,6 +8,7 @@ from PIL import Image, ImageDraw
 
 from aa_cli.gameplay.commander import CommanderChain
 from aa_cli.gameplay.direct import CLOSE, UPGRADE, manage, upgrade, watch_match
+from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.squad import Tower, Unit
 from tests.support.files import REPORTS, gameplay_image
 
@@ -463,11 +465,15 @@ class Direct(unittest.TestCase):
                 self.assertEqual(visits, expected)
 
     def test_idle_jump_waits_for_clear_field_and_rearms(self):
-        run = MagicMock()
-        run.manager.schedule = CommanderChain()
+        run = Run(None, "Snowy Town Infinite", threading.Event())
+        run.desktop = MagicMock()
+        run.observe = MagicMock()
+        run.wait = MagicMock()
+        run.next_idle_jump = 600
         clear = MagicMock(panel=False, placement_hint=False, feedback="")
         run.observe.side_effect = [clear, MagicMock(panel=True), clear, clear, clear, InterruptedError]
-        run.clock.side_effect = [0, 599, 601, 601, 1200, 1201, 1201]
+        run.clock = MagicMock(side_effect=[599, 601, 601, 601, 1200, 1201, 1201])
+        run.manager.tick = MagicMock()
         with self.assertRaises(InterruptedError):
             watch_match(run, False)
         self.assertEqual(run.desktop.jump.call_count, 2)

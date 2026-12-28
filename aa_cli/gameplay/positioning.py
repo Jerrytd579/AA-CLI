@@ -16,6 +16,7 @@ from PIL import ImageStat
 from aa_cli.config.fixed import normalized
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
+from aa_cli.gameplay.idle import JUMP_INTERVAL
 from aa_cli.navigation.spawn import (
     close_settings,
     countdown,
@@ -453,7 +454,7 @@ class PositioningMixin:
         self.map_frame = self.frame.copy()
         self.field_backup = self.verified_field = None
         self.next_field_sample = 0
-        self.next_repeat_jump = self.clock() + 600
+        self.next_idle_jump = self.clock() + JUMP_INTERVAL
         self.lane_overlay = (lane, (w, h))
         self.neutral = (0.77, 0.28)
         if lane:
