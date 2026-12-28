@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.62.0
+
+- Group small payouts after repeated visits to the same dim upgrade button. Keep the first payout responsive and retain the five-second retry limit, earlier wave checks and economy priority.
+- Check the selection marker before spending, remembering a disabled button or toggling a coordinated support. Keep the existing title and Max checks, deadlines and one-shot reset.
+- Exercise the selected Elyssia and Windsong copies on saved gameplay frames and test per-copy waits, new waves and paid-tier resets.
+
 ## 0.61.0
 
 - Use the confirmed heart on the same road to distinguish a clear player arrow from the edge of the base. Require a fresh arrow and heading for every command.

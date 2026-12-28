@@ -34,6 +34,33 @@ def panel(state):
 
 class Commander(unittest.TestCase):
     @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel")
+    def test_same_windsong_title_over_the_wrong_copy_does_not_toggle_or_reset(self, select, close):
+        from aa_cli.config.fixed import normalized
+
+        r = self.run_game
+        r.units[6] = printed_unit("Windsong")
+        self.chain = r.manager.windsong
+        r.reader.line.return_value = "Windsong"
+        self.place_four()
+        with gameplay_image(REPORTS / "temple51-max-4.png") as frame:
+            # The marker is above the fourth copy even though the name
+            # matches every member of the chain.
+            for tower, p in zip(self.chain.group, ((342, 365), (324, 380), (342, 397), (372, 380))):
+                tower.point = normalized(p)
+            select.return_value = frame
+            self.assertTrue(self.chain.service(r))
+            self.assertIsNone(self.chain.started)
+            self.assertEqual(self.chain.index, 0)
+            self.assertEqual(self.chain.group[0].ability_probe, 1)
+            self.chain.begin_reset("partial")
+            self.assertTrue(self.chain.service(r))
+            self.assertEqual(self.chain.reset_index, 0)
+            self.assertEqual(self.chain.group[0].ability_probe, 2)
+            r.desktop.confirmed_click.assert_not_called()
+            self.assertEqual(close.call_count, 2)
+
+    @patch("aa_cli.gameplay.direct.close_selected")
     @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
     def test_windsong_late_and_unconfirmed_dungeon(self, select, close):
         r = self.run_game

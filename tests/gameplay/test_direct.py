@@ -70,6 +70,62 @@ class Direct(unittest.TestCase):
             self.assertFalse(maximum(frame, Reader()))
             self.assertTrue(selected_neighbor(frame, normalized((342, 335)), [normalized((358, 304))]))
 
+    def test_do_not_pin_or_spend_on_the_adjacent_elyssia(self):
+        from aa_cli.config.fixed import normalized
+        from aa_cli.gameplay.direct import UPGRADE_PROBES
+
+        run = MagicMock(phase="abilities", recording=None, level="Dungeon")
+        run.reader.line.return_value = "Elyssia"
+        run.units = {2: Unit("Elyssia")}
+        run.manager.schedule = CommanderChain()
+        first, second = [Tower(2, normalized(p)) for p in ((342, 335), (358, 304))]
+        run.manager.towers = [first, second]
+        with (
+            gameplay_image(REPORTS / "route49-elyssia.png") as window,
+            patch("aa_cli.gameplay.direct.close_selected") as close,
+        ):
+            frame = window.crop((1, 31, 801, 631)).convert("RGB")
+            run.desktop.capture.return_value = frame
+            upgrade(run, first)
+            self.assertEqual(first.selected_probe, UPGRADE_PROBES[0])
+            self.assertEqual(first.upgrade_probe, 1)
+            self.assertIsNone(first.income_wait)
+            with patch("aa_cli.gameplay.direct.upgrade_ready", return_value=True):
+                upgrade(run, first)
+            self.assertEqual(close.call_count, 2)
+            self.assertEqual(first.upgrade_probe, 2)
+            self.assertEqual(first.upgrades + second.upgrades, 0)
+            run.desktop.confirmed_click.assert_not_called()
+
+    def test_tiny_payouts_do_not_reopen_the_same_disabled_copy_continuously(self):
+        from aa_cli.gameplay.direct import awaiting_income, wait_for_income
+
+        run = MagicMock(last_wave_number=7)
+        before = Image.new("RGB", (800, 600))
+        before.paste("gold", (380, 492, 397, 506))
+        run.frame = before.copy()
+        run.frame.paste("gold", (400, 492, 416, 506))
+        unit = Tower(2, (0.43, 0.48))
+        farm = Tower(5, (0.55, 0.48))
+        for i in range(5):
+            run.clock.return_value = i * 5
+            for tower in (unit, farm):
+                wait_for_income(run, tower, before, bought=False, farm=tower is farm)
+                self.assertEqual(awaiting_income(run, tower), i > 0)
+        run.clock.return_value = 21.25
+        self.assertFalse(awaiting_income(run, farm))
+        self.assertTrue(awaiting_income(run, unit))
+        run.last_wave_number = 8
+        self.assertFalse(awaiting_income(run, unit))
+        # A paid tier or corrected position gets an immediate check again.
+        wait_for_income(run, unit, before, bought=True, farm=False)
+        self.assertFalse(awaiting_income(run, unit))
+        self.assertEqual(unit.dim_streak, 0)
+        wait_for_income(run, unit, before, bought=False, farm=False)
+        unit.clear_max()
+        self.assertIsNone(unit.income_wait)
+        self.assertEqual(unit.dim_streak, 0)
+
     def test_dim_button_keeps_the_useful_point_and_rechecks_on_income(self):
         from aa_cli.gameplay.direct import UPGRADE_PROBES, awaiting_income, dim_upgrade
         from aa_cli.vision.scene import BALANCE_BOX

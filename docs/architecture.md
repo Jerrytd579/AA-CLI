@@ -151,7 +151,9 @@ Suppose slot 2 already shows `1/4` and the worker tries to place a second copy. 
 
 ### How does the worker avoid clicking the same tower repeatedly?
 
-The [direct upgrade loop](../aa_cli/gameplay/direct.py) distinguishes a dim green Upgrade button from a Max label. It stores a small crop of the balance on the affected copy. Placement and upgrades share the same [digit comparison](../aa_cli/vision/scene.py), so the code never needs a price table. Unchanged balances can share one field read while the worker skips waiting copies. Any input invalidates that shared read. The [selection marker](../aa_cli/vision/signals.py) can veto a Max reading when the arrow clearly points to another saved copy. The marker alone never confirms an upgrade.
+The [direct upgrade loop](../aa_cli/gameplay/direct.py) distinguishes a dim green Upgrade button from a Max label. It stores a small crop of the balance on the affected copy. Placement and upgrades share the same [digit comparison](../aa_cli/vision/scene.py), so the code never needs a price table. Unchanged balances can share one field read while the worker skips waiting copies. Any input invalidates that shared read. The [selection marker](../aa_cli/vision/signals.py) can veto spending, a Max reading or a support switch when the arrow clearly points to another saved copy. The marker alone never confirms an upgrade.
+
+A disabled button with zero clicks increments that copy's `dim_streak`. `INCOME_CHECKS` defines the minimum interval before another balance change can reopen it. The first miss has no delay. CEO and Bulby stop at 1.25 seconds, other units at 3.5 seconds. The existing wave reader can release a wait without extra text recognition. A click burst or correction resets the streak. `awaiting_income` returns control immediately so the worker can still service cards, supports and other eligible towers.
 
 ### What can interrupt a click?
 

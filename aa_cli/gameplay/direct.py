@@ -30,6 +30,12 @@ from .squad import DANGEROUS, Tower, Unit, confirmed_copies, currency_slots, is_
 UPGRADE = normalized((210, 382))
 CLOSE = normalized((283, 226))
 
+# Gold digits also change on tiny payouts. Once this same copy has shown
+# a disabled button repeatedly, briefly group those changes together.
+# The first reading and the first check after buying a tier have no delay.
+INCOME_CHECKS = (0.0, 0.0, 1.25, 2.5, 3.5)
+INCOME_TIMEOUT = 5.0
+
 
 def restore(run, path):
     """Only reuse the user's own complete placement tape for this camera."""
@@ -123,17 +129,28 @@ def dim_upgrade(frame):
     return bool(dark[:5].mean() > 0.70 and dark.mean() > 0.46)
 
 
+def wait_for_income(run, tower, frame, *, bought, farm):
+    """Remember one dim panel without blocking other copies, buffs or card votes."""
+    streak = 0 if bought else min(tower.dim_streak + 1, 2 if farm else len(INCOME_CHECKS) - 1)
+    tower.clear_max()
+    tower.dim_streak = streak
+    tower.income_wave = getattr(run, "last_wave_number", None)
+    tower.income_wait = run.clock() + INCOME_TIMEOUT, frame.crop(BALANCE_BOX)
+
+
 def awaiting_income(run, tower):
-    """Use this turn's field image to release one copy on payout or timeout."""
+    """Recheck on a new wave, a changed balance after a short wait, or timeout."""
     if tower.income_wait is None:
         return False
     until, previous = tower.income_wait
-    if (
-        run.clock() < until
-        and getattr(run.frame, "size", None) == SIZE
-        and not balance_changed(previous, run.frame.crop(BALANCE_BOX))
-    ):
-        return True
+    now = run.clock()
+    wave = getattr(run, "last_wave_number", None)
+    next_wave = tower.income_wave is not None and wave is not None and wave != tower.income_wave
+    if now < until and not next_wave and getattr(run.frame, "size", None) == SIZE:
+        if now < until - INCOME_TIMEOUT + INCOME_CHECKS[tower.dim_streak]:
+            return True
+        if not balance_changed(previous, run.frame.crop(BALANCE_BOX)):
+            return True
     tower.income_wait = None
     return False
 
@@ -367,6 +384,17 @@ def read_identity(reader, frame, expected):
     return title
 
 
+def peer_points(run, tower):
+    """Copies in the same slot have the same title. Their selection markers differ."""
+    return [t.point for t in run.manager.towers if t is not tower and t.slot == tower.slot]
+
+
+def wrong_copy(run, tower, frame):
+    """Reject positive evidence that a nearby copy owns the opened panel."""
+    peers = peer_points(run, tower)
+    return bool(peers) and selected_neighbor(frame, tower.point, peers)
+
+
 def accept_max(run, tower, frame, name, expected):
     """Record Max evidence for one copy. A foreign panel must be closed.
 
@@ -379,7 +407,7 @@ def accept_max(run, tower, frame, name, expected):
         tower.clear_max()
         run.note(f"Slot {slot} | identity changed before Max. Retrying")
         return False
-    peers = [t.point for t in run.manager.towers if t is not tower and t.slot == slot]
+    peers = peer_points(run, tower)
     if peers and selected_neighbor(frame, tower.point, peers):
         tower.clear_max()
         run.note(f"Slot {slot} | Max belongs to a neighboring copy. Trying another point")
@@ -472,6 +500,13 @@ def upgrade(run, tower, *, retry_summon=True):
                     close_selected(run, f)
                     return
                 break
+    # A neighbor with the same title can be selected through a crowd. Do
+    # not spend on it, or save its dim button as evidence about this copy.
+    if (ready or dim or f is not initial) and wrong_copy(run, tower, f):
+        tower.clear_max()
+        run.note(f"Slot {slot} | selected a neighboring copy. Trying another point")
+        close_selected(run, f)
+        return
     if ready:
         # The Summer timer can appear while a tower panel remains clickable.
         # Keep the hover predicate free of OCR and mouse input.
@@ -524,11 +559,12 @@ def upgrade(run, tower, *, retry_summon=True):
             close_selected(run, f)
             return
     else:
-        tower.clear_max()
         # A dim upgrade still confirms a useful click point. Keep it for
         # the next payout. A subsequent Max check will use a second point.
         if dim:
-            tower.income_wait = run.clock() + 5.0, f.crop(BALANCE_BOX)
+            wait_for_income(run, tower, f, bought=bool(sent), farm=slot in income)
+        else:
+            tower.clear_max()
         if (sent or dim) and tower.selected_probe in UPGRADE_PROBES:
             tower.upgrade_probe = UPGRADE_PROBES.index(tower.selected_probe)
     deferred = False

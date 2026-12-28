@@ -169,10 +169,13 @@ def switch_state(run, frame):
     return state
 
 
-def support_matches(run, frame, family):
-    """Confirm the selected panel belongs to the requested support family."""
+def support_matches(run, frame, family, tower=None):
+    """Check the support family and reject a marker over a different copy."""
+    from .direct import wrong_copy
     from .squad import Unit
 
+    if tower is not None and wrong_copy(run, tower, frame):
+        return False
     for box, confidence in (
         ((10, 228, 139, 249), 0.72),
         ((10, 226, 130, 250), 0.60),
@@ -224,7 +227,7 @@ def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
         if not panel(fresh):
             return False
         if family:
-            if not support_matches(run, fresh, family) or auto_state(fresh, offset) == "on":
+            if not support_matches(run, fresh, family, tower) or auto_state(fresh, offset) == "on":
                 return False
         elif (
             switch_offset(run, fresh) != offset
@@ -253,7 +256,7 @@ def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
         if not panel(fresh):
             break
         if switch_state(run, fresh) == "on":
-            if (family and not support_matches(run, fresh, family)) or not identity_ok(fresh):
+            if (family and not support_matches(run, fresh, family, tower)) or not identity_ok(fresh):
                 # Another panel could have opened during a delayed server response.
                 continue
             tower.automatic = True
@@ -320,7 +323,7 @@ class SupportChain:
                 panel(f)
                 and switch_offset(run, f) == offset
                 and switch_state(run, f) == "on"
-                and support_matches(run, f, self.family)
+                and support_matches(run, f, self.family, tower)
             )
 
         if switch_state(run, frame) is None:
@@ -339,7 +342,7 @@ class SupportChain:
             if delay:
                 run.wait(delay)
                 frame = run.desktop.capture()
-            if not panel(frame) or not support_matches(run, frame, self.family):
+            if not panel(frame) or not support_matches(run, frame, self.family, tower):
                 state = "panel changed"
                 break
             state = switch_state(run, frame)
@@ -403,7 +406,7 @@ class SupportChain:
                 run.desktop.nudge()
                 run.wait(0.14)
                 frame = run.desktop.capture()
-            if not support_matches(run, frame, self.family):
+            if not support_matches(run, frame, self.family, tower):
                 # The same pixel can select a neighboring damage unit.
                 # Keep a successful probe, advance only after a mismatch.
                 tower.ability_probe = getattr(tower, "ability_probe", 0) + 1
@@ -418,7 +421,7 @@ class SupportChain:
                     self.ready_at = run.clock() + 5
                     run.note(f"{self.name} | first title unclear. Continuing deployment")
                     return True
-                self.retry(run, f"{self.name} title unconfirmed")
+                self.retry(run, f"{self.name} selection unconfirmed")
                 return True
             if self.reset_index is not None:
                 self.reset_switch(run, frame, tower)
