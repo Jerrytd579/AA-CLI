@@ -2,6 +2,7 @@
 
 from math import dist
 
+from aa_cli.config.commands import CURRENCY_LEVELS, RESOURCES
 from aa_cli.config.levels import run_catalog
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
@@ -123,6 +124,44 @@ def handle_disconnect(run, words):
     raise LobbyReturn("Reconnected to lobby")
 
 
+def read_currencies(run):
+    """Compare two result panels without changing the pointer or clicking through rewards."""
+    from aa_cli.vision.rewards import agreed_gains, sheet_gains
+
+    if not run.visual_mode or not is_reference_frame(run.frame) or not supports_lines(run.reader):
+        return {}
+    try:
+        first = sheet_gains(run.frame, run.reader)
+        if not first[1]:
+            return {}
+        run.wait(0.2)
+        return agreed_gains(first, sheet_gains(run.desktop.capture(), run.reader))
+    except InterruptedError:
+        raise
+    except (OSError, ValueError, RuntimeError):
+        # A failed read cannot invent credit or erase an already verified result.
+        return {}
+
+
+def credit_currencies(run):
+    """Keep one receipt per newly finished field, even if its title is read again."""
+    progress = run.progress
+    target = progress.options.resource
+    if (
+        run.level not in CURRENCY_LEVELS
+        or getattr(run, "currency_gains", None) is not None
+        or not getattr(run, "standard_play", False)
+        or not (target in ("gems", "gold") or getattr(run, "track_history", False))
+    ):
+        return
+    gains = run.currency_gains = read_currencies(run)
+    progress.currencies(gains)
+    if gains:
+        run.note("Confirmed rewards | " + " | ".join(f"+{n:,} {name}" for name, n in gains.items()))
+    if target in ("gems", "gold") and target not in gains and not progress.reason:
+        run.note(f"{RESOURCES[target]} reward unreadable ({progress.missing_rewards}/3). No credit added")
+
+
 def complete_match(run, result):
     """Record one actual result and choose the existing Play exit when a goal is met."""
     if getattr(run, "recovery_stats", None) is not None:
@@ -139,19 +178,34 @@ def complete_match(run, result):
             result = MatchOver("Defeat")
         elif "victory" in title:
             result = MatchOver("Victory")
+    interrupted = None
     run.result_confirmed = True
     run.completed += 1
     run.lobby_retries = 0
     if isinstance(getattr(run, "progress", None), FarmProgress):
         run.progress.record(result, run.completed)
+        try:
+            credit_currencies(run)
+        except InterruptedError as exc:
+            # F8 during the second read still leaves one genuine match.
+            # Save its counters without awarding an unverified amount.
+            interrupted = exc
         if run.progress.reason:
             run.note(run.progress.reason)
             # Every route already knows how to finish one Play command.
             # Reuse that cleanup and leave the immutable start options intact.
             run.mode = "play"
     run.task_complete = run.mode == "play"
+    if (
+        isinstance(getattr(run, "progress", None), FarmProgress)
+        and run.progress.options.resource in ("gems", "gold")
+        and run.progress.missing_rewards >= 3
+    ):
+        run.task_complete = False
     run.save_match(result)
     save_progress(run)
+    if interrupted is not None:
+        raise interrupted
     if getattr(run, "site_memory", None) is not None and run.visual_mode:
         run.site_memory.remember(run.level, run.coverage, run.manager.towers, run.units)
     # Summer gets its final earnings a screen later. The Daily also

@@ -10,20 +10,34 @@ import re
 import shlex
 from dataclasses import dataclass
 
-from .levels import RUN_MODES
+from .levels import RUN_MODES, run_catalog
 
 # A bare mode may be a complete command or the start of a longer route.
 STANDALONE = {"challenge", "mansion", "dungeon", "misty", "summer"}
 SOLO_MODES = {"story", "legend", "infinite", "stadium"}
 LOCAL_ONLY = {"area", "dungeon"}
 # This order also controls the Repeat fields in the desktop form.
-GOALS = {"runs": "Runs", "wins": "Wins", "loss_streak": "Loss streak", "pearls": "Pearls"}
+CURRENCY_MODES = {"story", "legend", "infinite", "raid", "mansion", "stadium"}
+CURRENCY_LEVELS = frozenset(
+    level for command, level in run_catalog().items() if command.split()[0] in CURRENCY_MODES
+)
+RESOURCES = {"pearls": "Pearls", "gems": "Gems", "gold": "Gold", "chests": "Chests", "rare_chests": "Rare"}
+GOALS = {"runs": "Runs", "wins": "Wins", "loss_streak": "Loss streak", **RESOURCES}
 GOAL_FLAGS = {"--" + name.replace("_", "-"): name for name in GOALS}
 
 
+def resource_choices(mode):
+    """List the resource controls available for one command family."""
+    if mode in CURRENCY_MODES:
+        return ("gems", "gold")
+    if mode == "dungeon":
+        return ("chests", "rare_chests")
+    return ("pearls",) if mode == "summer" else ()
+
+
 def goal_maximum(name):
-    """A pearl total needs more digits than a match count."""
-    return 99_999_999 if name == "pearls" else 9999
+    """Currency totals need more digits than match or chest counts."""
+    return 99_999_999 if name in ("pearls", "gems", "gold") else 9999
 
 
 @dataclass(frozen=True)
@@ -39,6 +53,15 @@ class RunOptions:
     wins: int | None = None
     loss_streak: int | None = None
     pearls: int | None = None
+    gems: int | None = None
+    gold: int | None = None
+    chests: int | None = None
+    rare_chests: int | None = None
+
+    @property
+    def resource(self):
+        """Return the selected resource name, if any, alongside ordinary run limits."""
+        return next((name for name in RESOURCES if getattr(self, name) is not None), None)
 
     @classmethod
     def from_recording(cls, data):
@@ -61,6 +84,14 @@ class RunOptions:
                     raise ValueError(f"Use {flag} with a whole number from 1 to {goal_maximum(name)}.")
         if self.pearls and level != "Summer Hunt":
             raise ValueError("--pearls is only available for Repeat Summer Hunt.")
+        if sum(getattr(self, name) is not None for name in RESOURCES) > 1:
+            raise ValueError("Choose one resource goal per task.")
+        if (self.gems or self.gold) and level not in CURRENCY_LEVELS:
+            raise ValueError(
+                "Gem and Gold goals require Story, Legend, Infinite, Raid, Mansion or Stadium."
+            )
+        if (self.chests or self.rare_chests) and level != "Dungeon":
+            raise ValueError("Chest goals require Repeat Dungeon.")
         if self.wins and level.endswith(" Infinite"):
             raise ValueError("Infinite ends in defeat. Use --runs with an optional --wave cutoff.")
         if not all(isinstance(flag, bool) for flag in (self.solo, self.multiplayer, self.hordes)):

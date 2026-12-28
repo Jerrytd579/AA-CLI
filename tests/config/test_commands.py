@@ -64,6 +64,26 @@ class CommandFlow(unittest.TestCase):
                 if chosen == "--solo":
                     self.assertIn("--wave", hints)
 
+    def test_repeat_suggestions_match_the_selected_resource_and_route(self):
+        from pathlib import Path
+
+        with TemporaryDirectory() as folder:
+            menu = Menu(Levels(Path(folder)))
+            resources = {"--gems", "--gold", "--pearls", "--chests", "--rare-chests"}
+            for stage, expected in (
+                ("story Walled City 2", {"--gems", "--gold"}),
+                ("infinite Navy Bay --gems 200", set()),
+                ("summer", {"--pearls"}),
+                ("dungeon --keys 0", {"--chests", "--rare-chests"}),
+                ("dungeon keys", set()),
+                ("portal Puppet", set()),
+                ("challenge", set()),
+            ):
+                hints = {c.text.strip() for c in menu.get_completions(Document(f"repeat {stage} "), None)}
+                self.assertEqual(hints & resources, expected, stage)
+            for line, expected in (("sites ", "clear"), ("routes ", "off"), ("recovery ", "export 7d")):
+                self.assertIn(expected, {c.text for c in menu.get_completions(Document(line), None)})
+
     def test_incompatible_flags_still_fail_when_typed_manually(self):
         with self.assertRaisesRegex(ValueError, "--multiplayer"):
             parse_run("repeat", ["infinite Snowy Town", "--solo", "--multiplayer"])

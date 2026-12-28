@@ -166,6 +166,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         """
         self.match_started = time.monotonic()
         self.match_saved = False
+        self.currency_gains = None
         self.result_confirmed = False
         self.ritual_sent = False
         self.ritual_site = None

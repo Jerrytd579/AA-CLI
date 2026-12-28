@@ -187,11 +187,7 @@ class LivePanel(tk.Frame):
         self.level.config(text=session.level.replace("Infinity Castle", "Infinity Mansion"))
         progress = getattr(session, "progress", None)
         self.goal.config(text=progress.summary(session.completed, include_pearls=False) if progress else "")
-        reward = ""
-        if session.level == "Summer Hunt" and progress:
-            goal = progress.options.pearls
-            reward = f"Pearls    {progress.pearls:,}" + (f" / {goal:,}" if goal else "")
-        self.earned.configure(text=reward)
+        self.earned.configure(text=progress.earnings(session.level) if progress else "")
         position = getattr(session, "queue_position", None)
         if (session.mode == "repeat" or position) and session.level != "Dungeon Keys" and progress:
             self.level.place_configure(width=215)

@@ -46,10 +46,7 @@ class Live:
         multiplayer=False,
         hordes=False,
         key_limit=1,
-        runs=None,
-        wins=None,
-        loss_streak=None,
-        pearls=None,
+        **goals,
     ):
         """Validate combinations and finish attaching options before the worker can read them."""
         if self.active:
@@ -60,10 +57,7 @@ class Live:
             hordes=hordes,
             wave_goal=wave_goal,
             key_limit=key_limit,
-            runs=runs,
-            wins=wins,
-            loss_streak=loss_streak,
-            pearls=pearls,
+            **goals,
         )
         options.validate_party(level)
         self.session = Run(self.settings, level, threading.Event(), mode, options=options)
@@ -252,6 +246,7 @@ class Live:
                 session.walk_monitor.summary() if session.navigating and self.active else "",
                 f"Completed matches: {session.completed}" if session.mode == "repeat" else "",
                 session.progress.summary(session.completed),
+                session.progress.earnings(session.level) if not session.progress.options.resource else "",
                 units,
                 "Last card counts | "
                 + " | ".join(f"slot {s} {n}/{limit}" for s, (n, limit) in list(session.card_counts.items()))

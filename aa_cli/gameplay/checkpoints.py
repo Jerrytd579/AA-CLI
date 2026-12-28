@@ -7,6 +7,7 @@ The saved snapshot is compared with the current list before using its counts.
 
 from dataclasses import asdict, dataclass
 
+from aa_cli.config.commands import CURRENCY_LEVELS
 from aa_cli.config.levels import PORTALS
 from aa_cli.config.tasks import TaskBook, validate_queue
 from aa_cli.storage.files import read_json, write_json
@@ -30,6 +31,8 @@ class Position:
     pearls: int = 0
     missing_rewards: int = 0
     hold: str = ""
+    gems: int = 0
+    gold: int = 0
 
     def validate(self, tasks):
         """Check arithmetic as well as field types before consulting the player."""
@@ -41,9 +44,15 @@ class Position:
         if (
             self.wins + self.losses > self.runs
             or self.loss_streak > self.losses
-            or self.pearls > self.runs * 999999
+            or max(self.pearls, self.gems, self.gold) > self.runs * 999999
             or self.missing_rewards > self.runs
-            or (task.level != "Summer Hunt" and (self.pearls or self.missing_rewards))
+            or (task.level != "Summer Hunt" and self.pearls)
+            or (task.level not in CURRENCY_LEVELS and (self.gems or self.gold))
+            or (
+                self.missing_rewards
+                and task.level != "Summer Hunt"
+                and task.options.resource not in ("gems", "gold")
+            )
             or (self.runs and task.mode != "repeat" and not self.hold)
             or (protected(task) and self.runs and not self.hold)
         ):
@@ -59,20 +68,20 @@ class Position:
         """Evaluate ordinary stop targets separately from guards and Finish requests."""
         return any(
             (limit := getattr(task.options, key)) and getattr(self, key) >= limit
-            for key in ("runs", "wins", "pearls")
+            for key in ("runs", "wins", "pearls", "gems", "gold")
         )
 
     def safety_limit(self, task):
         """A streak or unreadable reward guard must never silently re-arm after a restart."""
         o = task.options
         return (o.loss_streak and self.loss_streak >= o.loss_streak) or (
-            o.pearls and self.missing_rewards >= 3
+            o.resource in ("pearls", "gems", "gold") and self.missing_rewards >= 3
         )
 
     def restore(self, run):
         """Apply only totals. New gameplay starts with blank towers and a fresh camera."""
         run.completed = self.runs
-        for name in ("wins", "losses", "loss_streak", "pearls", "missing_rewards"):
+        for name in ("wins", "losses", "loss_streak", "pearls", "missing_rewards", "gems", "gold"):
             setattr(run.progress, name, getattr(self, name))
 
     def describe(self, tasks):
@@ -85,6 +94,9 @@ class Position:
             details.append(f"{self.wins}/{task.options.wins} wins")
         if task.options.pearls:
             details.append(f"{self.pearls:,} pearls")
+        for name in ("gems", "gold"):
+            if target := getattr(task.options, name):
+                details.append(f"{getattr(self, name):,}/{target:,} {name}")
         return " · ".join(details)
 
 
@@ -116,7 +128,18 @@ class QueueCheckpoint:
         if data["tasks"] != self.snapshot:
             raise ValueError("Saved progress belongs to a different queue. Restore that routine to resume.")
         raw = data["position"]
-        if not isinstance(raw, dict) or set(raw) != set(asdict(Position())):
+        fields = set(asdict(Position()))
+        # Older snapshots predate currency goals. Accept their exact field
+        # set only when the current task cannot need missing currency totals.
+        if (
+            isinstance(raw, dict)
+            and set(raw) == fields - {"gems", "gold"}
+            and type(raw["task"]) is int
+            and 1 <= raw["task"] <= len(self.tasks)
+            and self.tasks[raw["task"] - 1].options.resource not in ("gems", "gold")
+        ):
+            raw = dict(raw, gems=0, gold=0)
+        if not isinstance(raw, dict) or set(raw) != fields:
             raise ValueError("Invalid queue progress fields.")
         position = Position(**raw)
         position.validate(self.tasks)
@@ -149,7 +172,15 @@ class QueueCheckpoint:
         task = self.tasks[current - 1]
         p = run.progress
         here = Position(
-            current, run.completed, p.wins, p.losses, p.loss_streak, p.pearls, p.missing_rewards
+            current,
+            run.completed,
+            p.wins,
+            p.losses,
+            p.loss_streak,
+            p.pearls,
+            p.missing_rewards,
+            gems=p.gems,
+            gold=p.gold,
         )
         if here.safety_limit(task):
             self.write(Position(current, hold="guard"))

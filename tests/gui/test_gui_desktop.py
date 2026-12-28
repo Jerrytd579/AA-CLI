@@ -172,6 +172,34 @@ class DesktopTest(unittest.TestCase):
         stats.views["Farming"].invoke()
         self.assertEqual(stats.titles[0]["text"], "Results")
         self.assertEqual(stats.chips[0]["text"], "0")
+        from aa_cli.storage.history import append_match
+
+        append_match(
+            Path(tmp.name),
+            {
+                "level": "Walled City Act 4",
+                "complete": True,
+                "outcome": "Victory",
+                "gems": 1234,
+                "gold": 50,
+            },
+        )
+        append_match(Path(tmp.name), {"level": "Dungeon", "type": "chest", "chest": "rare"})
+        stats.views["Rewards"].invoke()
+        pump(0.08)
+        self.assertEqual([item["text"] for item in stats.chips], ["1234", "50", "—", "1"])
+        self.assertEqual(stats.metrics[0][1]["text"], "1,234")
+        self.assertEqual(stats.metrics[5][0]["text"], "Rare chests opened")
+        self.assertEqual(str(stats.metrics[5][1]["text"]), "1")
+        for tab in stats.views.values():
+            self.assertLessEqual(tab.winfo_reqwidth(), tab.winfo_width())
+        stats.level.set("Dungeon")
+        stats.draw()
+        self.assertEqual(stats.chips[0]["text"], "—")
+        self.assertEqual(stats.chips[3]["text"], "1")
+        stats.views["Recovery"].invoke()
+        self.assertEqual(stats.level.get(), "All levels")
+        self.assertIn("100.0%", stats.rate["text"])
         stats.place_forget()
         app.execute("plan lane 35")
         self.assertEqual(app.settings.percent["text"], "35%")
@@ -194,6 +222,27 @@ class DesktopTest(unittest.TestCase):
         app.form.wave.set("50")
         app.form.select_action("Repeat")
         self.assertEqual(app.form.line["text"], "repeat infinite Planet Greenie --solo --wave 50")
+        form = app.form
+        form.targets["gems"].set("1500")
+        self.assertTrue(form.line["text"].endswith("--gems 1500"))
+        form.resource_picker.current(1)
+        form.change_resource()
+        form.targets["gold"].set("2300")
+        self.assertIn("--gold 2300", form.line["text"])
+        self.assertNotIn("--gems", form.line["text"])
+        self.assertFalse(form.fields["gems"].winfo_manager())
+        self.assertEqual(form.fields["gold"].winfo_manager(), "place")
+        form.mode_box.current(list(MODES).index("dungeon"))
+        form.change_mode()
+        self.assertNotIn("--gold", form.line["text"])
+        form.resource_picker.current(1)
+        form.change_resource()
+        form.targets["rare_chests"].set("4")
+        self.assertTrue(form.line["text"].endswith("--rare-chests 4"))
+        for name in ("rare_chests", "gold", "gems"):
+            form.targets[name].set("")
+        form.mode_box.current(0)
+        form.change_mode()
         app.form.party_buttons["Multiplayer"].invoke()
         self.assertEqual(app.form.line["text"], "repeat infinite Planet Greenie --multiplayer")
         self.assertFalse(app.form.extra.winfo_manager())

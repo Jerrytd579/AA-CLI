@@ -13,6 +13,8 @@ from datetime import date, datetime
 from io import StringIO
 from math import isfinite
 
+from aa_cli.config.commands import CURRENCY_LEVELS
+
 from .files import write_bytes
 from .history import outcome_kind
 
@@ -63,6 +65,13 @@ class Totals:
     pearl_receipts: int = 0
     pearl_seconds: float = 0
     timed_pearls: int = 0
+    gems: int = 0
+    gold: int = 0
+    gem_receipts: int = 0
+    gold_receipts: int = 0
+    regular_chests: int = 0
+    rare_chests: int = 0
+    recent_rewards: deque = field(default_factory=lambda: deque(maxlen=20))
     recent: deque = field(default_factory=lambda: deque(maxlen=20))
 
     @property
@@ -82,6 +91,12 @@ class Totals:
 
     def record(self, row, outcome):
         """Aggregate a sanitized row. The same rule is used for overall and per-level totals."""
+        if outcome == "Chest":
+            rare = row["chest"] == "rare"
+            self.rare_chests += int(rare)
+            self.regular_chests += int(not rare)
+            self.recent_rewards.append("Rare" if rare else "Regular")
+            return
         if outcome == "Interrupted":
             self.interrupted += 1
             return
@@ -97,10 +112,18 @@ class Totals:
             and 0 < row["pearls"] < 1_000_000
         ):
             self.pearls += row["pearls"]
+            self.recent_rewards.append("Pearls")
             self.pearl_receipts += 1
             if seconds:
                 self.pearl_seconds += seconds
                 self.timed_pearls += row["pearls"]
+        if row.get("level") in CURRENCY_LEVELS or row.get("level") == "Infinity Mansion":
+            for key, receipts in (("gems", "gem_receipts"), ("gold", "gold_receipts")):
+                value = row.get(key)
+                if type(value) is int and 0 < value < 1_000_000:
+                    setattr(self, key, getattr(self, key) + value)
+                    setattr(self, receipts, getattr(self, receipts) + 1)
+                    self.recent_rewards.append(key.title())
         self.wave = max(self.wave, int(number(row, "wave")))
         for name in ("placements", "attempts", "maxed", "tracked"):
             setattr(self, name, getattr(self, name) + int(number(row, name)))
@@ -113,6 +136,13 @@ class Totals:
             f"| Max {self.maxed}/{self.tracked} | Placed {self.placements}/{self.attempts} | Best wave {self.wave or '—'}"
             + (f" | {self.pearls:,} pearls in {self.pearl_receipts} rewards" if self.pearl_receipts else "")
             + (f" | {self.pearls_per_hour:,} pearls/h" if self.pearls_per_hour else "")
+            + (f" | {self.gems:,} gems" if self.gem_receipts else "")
+            + (f" | {self.gold:,} gold" if self.gold_receipts else "")
+            + (
+                f" | Chests opened {self.rare_chests} rare, {self.regular_chests} regular"
+                if self.rare_chests or self.regular_chests
+                else ""
+            )
         )
 
 
@@ -138,6 +168,10 @@ class Report:
     @staticmethod
     def parse(row):
         """Validate the match outcome before advancing a session filter."""
+        if row.get("type") == "chest":
+            if row["level"] != "Dungeon" or row["chest"] not in ("rare", "regular"):
+                raise ValueError("Invalid chest record")
+            return "Chest"
         if not isinstance(row["outcome"], str):
             raise ValueError("Unreadable match outcome")
         return classify(row)
@@ -187,6 +221,12 @@ class Report:
                 "Confirmed pearls",
                 "Readable rewards",
                 "Pearls per hour",
+                "Confirmed gems",
+                "Gem rewards",
+                "Confirmed gold",
+                "Gold rewards",
+                "Rare chests opened",
+                "Regular chests opened",
             ]
         )
         for name in self.names:
@@ -210,6 +250,12 @@ class Report:
                     t.pearls if t.pearl_receipts else "",
                     t.pearl_receipts or "",
                     t.pearls_per_hour or "",
+                    t.gems if t.gem_receipts else "",
+                    t.gem_receipts or "",
+                    t.gold if t.gold_receipts else "",
+                    t.gold_receipts or "",
+                    t.rare_chests or "",
+                    t.regular_chests or "",
                 ]
             )
         path = root / f"stats-{self.period}.csv"

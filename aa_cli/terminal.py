@@ -8,7 +8,14 @@ from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.key_binding import KeyBindings
 
-from aa_cli.config.commands import GOAL_FLAGS, LOCAL_ONLY, SOLO_MODES, STANDALONE
+from aa_cli.config.commands import (
+    GOAL_FLAGS,
+    LOCAL_ONLY,
+    RESOURCES,
+    SOLO_MODES,
+    STANDALONE,
+    resource_choices,
+)
 from aa_cli.config.levels import AREAS, RUN_MODES
 from aa_cli.config.plan import PLAN_OPTIONS, SWITCHES
 
@@ -29,6 +36,9 @@ COMMANDS = (
     "levels",
     "status",
     "stats",
+    "recovery",
+    "sites",
+    "routes",
     "alerts",
     "stop",
     "demo",
@@ -76,7 +86,11 @@ class Menu(Completer):
             ):
                 if item.startswith(query):
                     yield Completion(item, start_position=-len(query))
-        elif command.lower() == "stats":
+        elif command.lower() in ("sites", "routes"):
+            for item in ("on", "off", "clear"):
+                if item.startswith(query):
+                    yield Completion(item, start_position=-len(query))
+        elif command.lower() in ("stats", "recovery"):
             from aa_cli.storage.statistics import PERIODS
 
             for item in (*PERIODS, "export ", *("export " + span for span in PERIODS)):
@@ -122,12 +136,13 @@ class Menu(Completer):
             if mode == "repeat" and query.endswith(" "):
                 stage = query.split(" --", 1)[0].strip().casefold()
                 if stage != "dungeon keys" and any(stage == k.casefold() for k in self.levels.routes()):
-                    for flag in GOAL_FLAGS:
-                        if flag == "--pearls" and stage != "summer":
+                    flags = query.split()
+                    choices = resource_choices(stage.partition(" ")[0])
+                    selected = any(GOAL_FLAGS.get(flag) in RESOURCES for flag in flags)
+                    for flag, name in GOAL_FLAGS.items():
+                        if name in RESOURCES and (name not in choices or selected):
                             continue
-                        if flag not in query.split() and not (
-                            flag == "--wins" and stage.startswith("infinite ")
-                        ):
+                        if flag not in flags and not (flag == "--wins" and stage.startswith("infinite ")):
                             yield Completion(flag + " ", display_meta="Repeat limit")
             if mode == "levels":
                 for route in self.levels.routes():

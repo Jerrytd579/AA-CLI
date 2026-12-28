@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.70.0** See why a run stalled and whether it recovered in [Console → Stats → Recovery](#recovery-dashboard). See the [changelog](CHANGELOG.md).
+**0.71.0** Track confirmed earnings and set [resource goals](#resource-goals) for Repeat. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -97,6 +97,24 @@ repeat infinite Ant Kingdom --solo --wave 50 --runs 4
 
 The Summer example stops at three confirmed wins or eight matches, whichever comes first. A result without a readable title counts as a run and breaks a losing streak. A disconnect never counts. Infinite supports runs and loss streaks, including a successful Vote to Lose. Dungeon counts combat rooms. Free key checks have no match result. Normal completion rules such as a cleared Daily or a Dungeon key budget can stop a run sooner.
 
+### Resource goals
+
+In **Run → Repeat**, select a resource beside **Loss streak** and enter a target. Each task accepts one resource goal alongside its other limits. Leave the resource amount blank to track earnings without a target. Amounts count new rewards earned during the task.
+
+| Goal | Example | When the macro stops |
+| --- | --- | --- |
+| Gems | `repeat infinite Navy Bay --gems 500 --runs 8` | 500 confirmed Gems or eight results |
+| Gold | `repeat story Walled City 2 --gold 1000` | 1,000 confirmed Gold |
+| Pearls | `repeat summer --pearls 50000` | 50,000 confirmed Summer pearls |
+| All chests | `repeat dungeon --keys 2 --chests 10` | Finish the boss inventory after ten verified openings, including rare chests |
+| Rare chests | `repeat dungeon --keys 1 --rare-chests 2` | Finish the boss inventory after two verified rare openings |
+
+**Gems and Gold are experimental.** Story, Legend, Infinite, Raid, Mansion and Stadium use the 800 × 600 result sheet. Two readings must show the same labeled gain, such as `+150 Gems` or `Gold +275`, in the same place. A wallet total, an icon alone or a changing number gives no credit. These readers have been tested on generated results. The live game may display different labels or use icons alone. Three consecutive unreadable rewards for the selected currency stop Repeat and hold the queue for review.
+
+**Dungeon** counts one opening only after the inventory confirms the decrease. A chest goal can be exceeded while the macro finishes the remaining boss inventory. Meeting it prevents the next key request. The key limit always applies. If the budget runs out first, the task stays incomplete and the queue stops.
+
+Open **Console → Stats → Rewards** to filter confirmed gains and chest openings by destination and date. The farming CSV includes the same totals. Each chest has its own history entry and adds no extra match. Older history cannot supply missing earnings.
+
 ### Farming queue
 
 Choose a destination and goals on **Run**, apply your priorities and use **Queue → Add run**. Repeat for each task. **Replace selected** copies the current Run preview and priorities over one row. The saved list survives a restart. Start in the lobby with **Start queue**. The terminal uses the same list.
@@ -111,17 +129,17 @@ queue start
 
 This example checks the Daily once, plays two Infinite matches and then farms Summer Hunt. Use `queue move 2 1`, `queue replace 1 challenge`, `queue remove 1` or `queue clear` to edit the list. Each task restores its own plan for the equipped hotbar. The game keeps your equipped units.
 
-Put continuous farming and Dungeon Keys last. For an intermediate Dungeon, use `repeat dungeon --keys 1` to finish a full Dungeon. Room goals can leave the board open. A Daily can finish when already cleared. Use a Runs or Wins limit for other intermediate Repeats. The minutes timer applies only to the Run tab.
+Put continuous farming and Dungeon Keys last. For an intermediate Dungeon, use `repeat dungeon --keys 1` to finish a full Dungeon, optionally with a chest goal. Room goals can leave the board open. A Daily can finish when already cleared. Use a Runs, Wins or resource target for other intermediate Repeats. The minutes timer applies only to the Run tab.
 
 Between tasks the macro returns to the lobby and confirms the landing before starting the next destination. A failed transition, a blocked task or a loss streak limit stops the queue. **Finish queue** waits for the current match. **F7** pauses and **F8** stops immediately. Starting again begins at the first task.
 
 ### Resume an interrupted queue
 
-Return to the lobby, close any open game menu and open **Queue**. Review the saved task and choose **Resume**. The equivalent terminal commands are `queue progress` and `queue resume`. Resume checks two lobby frames and starts a fresh field at the unfinished task. Only confirmed results, wins, loss streaks and pearl earnings carry over. A battle that never showed a result does not count.
+Return to the lobby, close any open game menu and open **Queue**. Review the saved task and choose **Resume**. The equivalent terminal commands are `queue progress` and `queue resume`. Resume checks two lobby frames and starts a fresh field at the unfinished task. Confirmed results, wins, loss streaks, currency earnings and consecutive unreadable reward counts carry over. A battle that never showed a result does not count.
 
 The saved progress belongs to the exact list of destinations, commands and plans. If the list changes, load the original routine to restore the match. **Start queue** or `queue start` starts from task 1 and replaces the previous checkpoint. Completing the last task removes it.
 
-A failed transition keeps the next task ready for the lobby. An interrupted Dungeon, Portal or Raid may already have used a resource. Review the remaining budget and start a new queue for those cases. A loss guard or three unreadable targeted Summer rewards also requires review. A saved checkpoint never starts play by itself.
+A failed transition keeps the next task ready for the lobby. An interrupted Dungeon, Portal or Raid may already have used a resource. Review the remaining budget and start a new queue for those cases. A loss guard or three unreadable targeted currency rewards also requires review. A saved checkpoint never starts play by itself.
 
 ### Named routines and team plans
 
@@ -357,7 +375,7 @@ alerts off
 
 For Discord, create a [Discord webhook](https://docs.discord.com/developers/resources/webhook#execute-webhook) in a channel you control. Set the Windows user environment variable `AA_CLI_DISCORD_WEBHOOK` to its URL and reopen AA-CLI. Treat the URL like a password and keep it out of commands, screenshots, profiles and the repository. Enable **Discord** or **Sound and Discord** explicitly. Saving preferences sends no test message.
 
-Shared summaries contain a built-in stage label, optional task position, result counts and confirmed Summer pearls. Custom stage names appear as “Custom level.” Screenshots, account names, raw errors and logs stay local. The sender ignores redirects, disables mentions and drops overlapping progress alerts. A delivery failure writes a generic warning and gameplay continues.
+Shared summaries contain a built-in stage label, optional task position, result counts and confirmed earnings or resource goal progress. Custom stage names appear as “Custom level.” Screenshots, account names, raw errors and logs stay local. The sender ignores redirects, disables mentions and drops overlapping progress alerts. A delivery failure writes a generic warning and gameplay continues.
 
 ## Diagnostics and privacy
 

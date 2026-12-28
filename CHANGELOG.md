@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.71.0
+
+- Add one optional resource goal to Repeat. Choose Gems or Gold for supported result sheets, all chests or rare chests for Dungeon, or the existing Pearls target for Summer.
+- Require two matching labeled currency gains. Pause the queue for review after three consecutive unreadable target rewards. Restore confirmed earnings and unreadable counts on eligible queue resumes.
+- Count each verified Dungeon chest opening once. Finish the boss inventory before stopping at a chest goal. Preserve the original key limit and hold the queue when the limit prevents reaching the goal.
+- Show confirmed earnings in the live panel, alerts, Console → Stats → Rewards and CSV exports. Chest openings do not affect wins or match totals.
+
 ## 0.70.0
 
 - Add a live cause, retry count and downtime display. Group recovery episodes by destination and period in Console → Stats → Recovery or the `recovery` command.

@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from aa_cli.config.commands import GOALS, SOLO_MODES, goal_maximum
+from aa_cli.config.commands import GOALS, RESOURCES, SOLO_MODES, goal_maximum, resource_choices
 
 from . import theme
 from .appearance import MONO, button, entry, font, label
@@ -55,6 +55,9 @@ class RunForm(tk.Frame):
         self.targets = {}
         self.fields = {}
         self.goal_labels = {}
+        self.selected_resource = None
+        self.resource_picker = ttk.Combobox(self.goals, state="readonly", font=font(11), height=3)
+        self.resource_picker.bind("<<ComboboxSelected>>", self.change_resource)
         for name, title in GOALS.items():
             self.goal_labels[name] = label(self.goals, title, 12, colors.muted, True)
             self.targets[name] = tk.StringVar(self)
@@ -97,6 +100,13 @@ class RunForm(tk.Frame):
         cb.bind("<<ComboboxSelected>>", lambda e: fn())
         return cb
 
+    def change_resource(self, event=None):
+        """Select one goal while keeping the other field out of the command preview."""
+        choices = resource_choices(self.mode)
+        if self.resource_picker.current() in range(len(choices)):
+            self.selected_resource = choices[self.resource_picker.current()]
+            self.select_action(self.action)
+
     def select_action(self, action):
         """Switch between one run, repeat or recording and rebuild the preview."""
         colors = theme.current
@@ -104,16 +114,25 @@ class RunForm(tk.Frame):
         limited = action == "Repeat" and self.mode != "area" and self.route() != "dungeon keys"
         if limited:
             self.goals.place(x=0, y=289, width=318, height=47)
-            # Only Summer can earn pearls. Keep the existing wider layout for other modes.
-            summer = self.mode == "summer"
-            for i, name in enumerate(GOALS):
-                if name == "pearls" and not summer:
-                    self.goal_labels[name].place_forget()
-                    self.fields[name].place_forget()
-                    continue
-                step = 81 if summer else 108
+            choices = resource_choices(self.mode)
+            self.resource_picker.place_forget()
+            for name in RESOURCES:
+                self.goal_labels[name].place_forget()
+                self.fields[name].place_forget()
+            if self.selected_resource not in choices:
+                self.selected_resource = choices[0] if choices else None
+            step = 78 if choices else 108
+            for i, name in enumerate(("runs", "wins", "loss_streak")):
                 self.goal_labels[name].place(x=step * i, y=0)
-                self.fields[name].place(x=step * i, y=19, width=step - 6, height=27)
+                self.fields[name].place(x=step * i, y=20, width=step - 6, height=26)
+            if choices:
+                if len(choices) == 1:
+                    self.goal_labels[self.selected_resource].place(x=234, y=0)
+                else:
+                    self.resource_picker.configure(values=[RESOURCES[key] for key in choices])
+                    self.resource_picker.current(choices.index(self.selected_resource))
+                    self.resource_picker.place(x=234, y=0, width=84, height=19)
+                self.fields[self.selected_resource].place(x=234, y=20, width=84, height=26)
             self.fields["wins"].config(
                 state="disabled" if self.mode == "infinite" else "normal",
                 disabledbackground=colors.bg,
@@ -257,7 +276,11 @@ class RunForm(tk.Frame):
             self.wave.get(),
             self.key_limit.get(),
             self.hordes,
-            goals={k: v.get() for k, v in self.targets.items()},
+            goals={
+                k: v.get()
+                for k, v in self.targets.items()
+                if k not in RESOURCES or k == self.selected_resource
+            },
         )
         self.line.config(text=preview, font=(MONO, -11 if len(preview) > 64 else -14))
         message = {
@@ -298,6 +321,16 @@ class RunForm(tk.Frame):
                 else "First limit reached ends Repeat. Blank limits are ignored."
             )
             message += " Minutes stop immediately."
+        if (
+            self.action == "Repeat"
+            and route != "dungeon keys"
+            and self.selected_resource
+            and self.targets[self.selected_resource].get()
+        ):
+            if self.selected_resource in ("gems", "gold"):
+                message = "Counts labeled +amounts on results. Three unreadable rewards stop the run."
+            elif self.selected_resource in ("chests", "rare_chests"):
+                message = "Choose all chests or rare only. The current boss inventory finishes within the key limit."
         self.info.config(text=message)
 
     def set_plan(self, plan):

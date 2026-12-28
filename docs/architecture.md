@@ -204,6 +204,12 @@ A normal `complete_match` marks the result confirmed before `storage/history.py`
 
 [Recovery history](../aa_cli/storage/recoveries.py) appends a marker at live session start and one bounded record for each closed incident. It uses the same period reader as match statistics but a separate file and outcome rules. A fresh session with zero incidents cannot inherit an older session's failures. Only Resumed and Blocked enter the recovery rate.
 
+### Resource receipts
+
+The Repeat form and [command grammar](../aa_cli/config/commands.py) accept one resource per task. [Currency recognition](../aa_cli/vision/rewards.py) runs only on newly completed standard stages. The result sheet must be recognizable on two captures. Inside the payout crop in 800 × 600 reference pixels, the label and signed amount must share a line. The crop-relative centers, amounts and result titles must agree. A fresh field resets the receipt. The worker saves confirmed currency totals and the consecutive miss count before the next replay. Earlier queue files can omit the two new totals when no currency goal depends on them.
+
+The [Dungeon worker](../aa_cli/modes/dungeon/run.py) credits a chest only after [the inventory check](../aa_cli/modes/dungeon/rewards.py) verifies a pending Open action. A separate chest record in `matches.jsonl` contributes only to reward counts. The current inventory still has to finish. The goal check prevents a new key request, while an unmet target at the key limit leaves the task incomplete. The existing protection against resuming a partially spent Dungeon remains in place.
+
 ### Summer rewards arrive after the match result
 
 `modes/summer_rewards.py` opens one receipt when a new Summer match ends. The tower counters and elapsed time are captured before Repeat clears the field. Once the result strip is visible, the reader checks the pink amount and icon under Wave in reference pixels, waits briefly and checks the same strip and amount again. Only agreeing readings update `FarmProgress`. The result handler checks the goal before another replay. Leaving the result flow flushes the single buffered history row even when F8 interrupts it. Starting on an old result never opens a receipt.

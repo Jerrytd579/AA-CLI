@@ -6,13 +6,17 @@ rechecks it after moving the pointer. An active room returns control to
 the same Run.play_field() used by other game modes.
 """
 
+import logging
+
 from aa_cli.config.fixed import normalized, reference_pixel
 from aa_cli.config.plan import ROOM_ORDER
 from aa_cli.desktop.control import active_time
+from aa_cli.gameplay.goals import FarmProgress
 from aa_cli.gameplay.recovery import complete_match, prepare_reentry
 from aa_cli.navigation.party import solo_vote
 from aa_cli.navigation.results import return_lobby
 from aa_cli.navigation.spawn import field_wave
+from aa_cli.storage.history import save_chest
 from aa_cli.vision.field import MatchOver, blackout
 from aa_cli.vision.reading import read_key, read_letters
 from aa_cli.vision.results import result_lobby, results_controls, reward_prompt
@@ -232,6 +236,27 @@ def preview_room(run, choice, order):
     return False
 
 
+def record_chest(run, action):
+    """Count only one Open action whose inventory debit has just been verified."""
+    progress = getattr(run, "progress", None)
+    if not isinstance(progress, FarmProgress):
+        return
+    rare = action.startswith("open-rare-")
+    progress.chests += 1
+    progress.rare_chests += int(rare)
+    if getattr(run, "track_history", False) and run.settings is not None:
+        try:
+            save_chest(run, rare)
+        except (OSError, TypeError, ValueError):
+            logging.getLogger(__name__).warning("Could not save chest history. Continuing in memory.")
+
+
+def chest_target(run):
+    """Keep the normal Finish flow but prevent a fresh key after the selected goal."""
+    progress = getattr(run, "progress", None)
+    return isinstance(progress, FarmProgress) and progress.chest_goal_met
+
+
 def enter_room(run, after_battle):
     """Advance through non-combat screens until the next playable room or a confirmed finish."""
     order = getattr(getattr(run, "plan", None), "rooms", ROOM_ORDER)
@@ -353,6 +378,7 @@ def enter_room(run, after_battle):
             if (
                 run.mode != "repeat"
                 or getattr(run, "dungeon_resume_only", False)
+                or chest_target(run)
                 or run.dungeon_keys_used >= run.key_limit
             ):
                 return "complete"
@@ -395,6 +421,7 @@ def enter_room(run, after_battle):
                 run.wait(0.4)
                 continue
             if pending_chest:
+                record_chest(run, pending_chest)
                 run.note(f"Dungeon chest verified | {pending_chest} -> {choice[0]}")
                 pending_chest = None
         if choice == SHOP_EXIT:
@@ -425,6 +452,10 @@ def enter_room(run, after_battle):
             if on_board:
                 run.note(f"Dungeon | {action} still visible. Rechecking before another click")
         use_key = action in KEY_ACTIONS
+        if use_key and chest_target(run):
+            if finished and run.chest_counts == (0, 0):
+                return "complete"
+            raise ValueError("Chest target met. Finish unconfirmed. New key withheld.")
         retry = getattr(run, "dungeon_retry", False)
         if on_board:
             # A generic Next button can hide a defeat. The same depth
@@ -556,6 +587,16 @@ def farm(run):
         run.navigating = True
         status = enter_room(run, run.completed > 0 and not getattr(run, "dungeon_resume_only", False))
         if status == "complete":
+            progress = getattr(run, "progress", None)
+            if isinstance(progress, FarmProgress) and progress.options.resource in (
+                "chests",
+                "rare_chests",
+            ):
+                run.task_complete = progress.chest_goal_met
+                if run.task_complete:
+                    progress.reason = "Chest goal reached"
+                    return progress.earnings(run.level)
+                return f"Dungeon key limit reached before chest goal | {progress.earnings(run.level)}"
             run.task_complete = True
             return "Dungeon complete. Key budget reached."
         if status == "defeat":

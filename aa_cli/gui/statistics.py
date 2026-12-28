@@ -20,9 +20,9 @@ class StatsPanel(tk.Frame):
         self.summary = None
         self.view = "Farming"
         self.views = {}
-        for i, name in enumerate(("Farming", "Recovery")):
+        for i, name in enumerate(("Farming", "Recovery", "Rewards")):
             tab = button(self, name, lambda key=name: self.switch(key), size=12)
-            tab.place(x=i * 122, y=3, width=116, height=29)
+            tab.place(x=i * 83, y=3, width=78, height=29)
             self.views[name] = tab
         button(self, "Close", self.place_forget, size=12).place(x=251, y=3, width=67, height=29)
         self.period = ttk.Combobox(self, font=font(12), values=list(PERIODS.values()), state="readonly")
@@ -86,11 +86,16 @@ class StatsPanel(tk.Frame):
             tab.configure(
                 bg=colors.tint if active else colors.field, fg=colors.accent if active else colors.muted
             )
-        captions = (
-            ("Failures", "Resumed", "Blocked", "Retries")
-            if view == "Recovery"
-            else ("Results", "Wins", "Losses", "Unknown")
-        )
+        captions = {
+            "Farming": ("Results", "Wins", "Losses", "Unknown"),
+            "Recovery": ("Failures", "Resumed", "Blocked", "Retries"),
+            "Rewards": ("Gems", "Gold", "Pearls", "Chests"),
+        }[view]
+        for chip, ink in zip(
+            self.chips,
+            (colors.text, colors.good, colors.accent if view == "Rewards" else colors.error, colors.muted),
+        ):
+            chip.configure(fg=ink)
         for widget, text in zip(self.titles, captions):
             widget.configure(text=text)
         self.refresh()
@@ -131,6 +136,9 @@ class StatsPanel(tk.Frame):
         total = self.summary.levels.get(self.level.get(), self.summary.total)
         if self.view == "Recovery":
             self.draw_recovery(total)
+            return
+        if self.view == "Rewards":
+            self.draw_rewards(total)
             return
         for chip, count in zip(self.chips, (total.completed, total.wins, total.defeats, total.unknown)):
             chip.configure(text=str(count))
@@ -217,6 +225,46 @@ class StatsPanel(tk.Frame):
             message = f"Skipped {self.summary.skipped} unreadable recovery records."
         elif not total.incidents:
             message = "No recovery incidents recorded in this period."
+        self.status.configure(text=message, fg=colors.muted)
+
+    def draw_rewards(self, total):
+        """Show exact amounts and counts below compact totals for each resource."""
+        colors = theme.current
+        chests = total.rare_chests + total.regular_chests
+        for chip, amount in zip(self.chips, (total.gems, total.gold, total.pearls, chests)):
+            text = (
+                f"{amount / 1_000_000:.2g}M"
+                if amount >= 1_000_000
+                else f"{amount // 1000}k"
+                if amount >= 10_000
+                else str(amount)
+            )
+            chip.configure(text=text if amount else "—")
+        receipts = total.gem_receipts + total.gold_receipts + total.pearl_receipts
+        self.rate.configure(text=f"{receipts} currency rewards    ·    {chests} chests opened")
+        palette = {
+            "Gems": colors.text,
+            "Gold": colors.good,
+            "Pearls": colors.accent,
+            "Rare": colors.muted,
+            "Regular": colors.muted,
+        }
+        self.draw_recent(total.recent_rewards, palette, "rewards")
+        metrics = [
+            ("Confirmed gems", f"{total.gems:,}" if total.gem_receipts else "—"),
+            ("Confirmed gold", f"{total.gold:,}" if total.gold_receipts else "—"),
+            ("Confirmed pearls", f"{total.pearls:,}" if total.pearl_receipts else "—"),
+            ("Gem / gold payouts", f"{total.gem_receipts} / {total.gold_receipts}"),
+            ("Pearl payouts", total.pearl_receipts),
+            ("Rare chests opened", total.rare_chests),
+            ("Regular chests opened", total.regular_chests),
+        ]
+        for (title, value), (name, number) in zip(self.metrics, metrics):
+            title.configure(text=name)
+            value.configure(text=number)
+        message = "Only confirmed gains and openings count. A dash means no verified amount."
+        if self.summary.skipped:
+            message = f"Skipped {self.summary.skipped} unreadable local records."
         self.status.configure(text=message, fg=colors.muted)
 
     def save(self):

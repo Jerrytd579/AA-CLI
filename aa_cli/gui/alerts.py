@@ -70,7 +70,9 @@ class AlertSettings(tk.Frame):
             text=info[options.events] if enabled else "Alerts are off. No sound or external delivery."
         )
         if options.discord:
-            text = "Shares stage, task number, match counts and pearls. No pictures, names or error logs."
+            text = (
+                "Shares stage, task number, match counts and reward progress. Pictures and logs stay local."
+            )
             hint = (
                 "Webhook available"
                 if webhook_path()

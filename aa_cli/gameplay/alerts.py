@@ -61,6 +61,10 @@ def summary(run, title):
     ]
     if run.level == "Summer Hunt":
         parts.append(f"{progress.pearls:,} confirmed pearls")
+    elif callable(getattr(progress, "earnings", None)):
+        earnings = progress.earnings(run.level)
+        if isinstance(earnings, str) and earnings:
+            parts.append(earnings)
     return "\n".join(parts)
 
 
@@ -110,13 +114,20 @@ class AlertChannel:
             title = "Loss streak limit reached"
         elif p.options.pearls and p.missing_rewards >= 3 and not run.task_complete:
             title = "Pearl rewards unreadable"
+        elif p.options.resource in ("gems", "gold") and p.missing_rewards >= 3 and not run.task_complete:
+            title = "Currency rewards unreadable"
         elif p.finish_requested:
             title = "Finished on request"
         elif not finished or not run.task_complete:
             title = "Needs attention"
         else:
             title = "Queue complete" if run.queue_position else "Run complete"
-        problem = title in ("Loss streak limit reached", "Needs attention", "Pearl rewards unreadable")
+        problem = title in (
+            "Loss streak limit reached",
+            "Needs attention",
+            "Pearl rewards unreadable",
+            "Currency rewards unreadable",
+        )
         if problem or self.options.events != "issues":
             self.send(run, title, problem=problem, final=True)
 

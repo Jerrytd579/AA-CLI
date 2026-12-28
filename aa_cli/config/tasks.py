@@ -54,7 +54,7 @@ class Task:
         elif (
             self.mode == "repeat"
             and self.level != "Daily Challenge"
-            and not (self.options.runs or self.options.wins or self.options.pearls)
+            and not (self.options.runs or self.options.wins or self.options.resource)
         ):
             raise ValueError("Give this Repeat a match or reward goal, or move it to the end.")
 

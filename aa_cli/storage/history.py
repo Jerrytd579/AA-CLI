@@ -47,6 +47,9 @@ def match_record(run, result):
         approach=getattr(run, "lane_summary", ""),
         camera_recoveries=run.camera_recoveries,
     )
+    gains = getattr(run, "currency_gains", None)
+    if entry["complete"] and isinstance(gains, dict):
+        entry.update({name: gains[name] for name in ("gems", "gold") if name in gains})
     schedule = getattr(run.manager, "schedule", None)
     if schedule and isinstance(schedule.chains, tuple):
         entry["supports"] = {c.name: c.activations for c in schedule.chains if c.activations}
@@ -73,6 +76,20 @@ def append_match(root, entry):
         stream.write(json.dumps(entry) + "\n")
 
 
+def save_chest(run, rare):
+    """Store a verified opening on its own timeline row after the last battle was saved."""
+    append_match(
+        run.settings.root,
+        {
+            "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "session": run.session_id,
+            "level": "Dungeon",
+            "type": "chest",
+            "chest": "rare" if rare else "regular",
+        },
+    )
+
+
 def recent(root):
     """Format the last ten records, tolerating missing fields in older entries."""
     path = root / "matches.jsonl"
@@ -84,6 +101,10 @@ def recent(root):
             try:
                 row = json.loads(raw)
                 if not isinstance(row, dict):
+                    continue
+                if row.get("type") == "chest":
+                    if row.get("level") == "Dungeon" and row.get("chest") in ("rare", "regular"):
+                        lines.append(f"{row['time']} | Dungeon | Opened one {row['chest']} chest")
                     continue
                 row["wave"] = row.get("wave") or "?"
                 row.setdefault("camera_recoveries", 0)
@@ -109,6 +130,9 @@ def recent(root):
                             detail += " after reset"
                 if type(row.get("pearls")) is int:
                     detail += f" | +{row['pearls']:,} pearls"
+                for name in ("gems", "gold"):
+                    if type(row.get(name)) is int:
+                        detail += f" | +{row[name]:,} {name}"
                 dungeon = row.get("dungeon")
                 if isinstance(dungeon, dict):
                     detail += (

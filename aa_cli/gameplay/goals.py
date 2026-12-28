@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from aa_cli.config.commands import GOALS, RunOptions
+from aa_cli.config.commands import GOALS, RESOURCES, RunOptions
 from aa_cli.storage.history import outcome_kind
 
 
@@ -18,10 +18,14 @@ class FarmProgress:
     missing_rewards: int = 0
     finish_requested: bool = False
     reason: str = ""
+    gems: int = 0
+    gold: int = 0
+    chests: int = 0
+    rare_chests: int = 0
 
     def counts(self, runs):
         """Use the same ordered counts for the GUI, terminal and stop decision."""
-        return {"runs": runs, "wins": self.wins, "loss_streak": self.loss_streak, "pearls": self.pearls}
+        return {"runs": runs, **{name: getattr(self, name) for name in GOALS if name != "runs"}}
 
     def summary(self, runs, *, include_pearls=True):
         """Fit the requested limits into the single progress line in the live panel."""
@@ -30,7 +34,45 @@ class FarmProgress:
         return "   ·   ".join(
             f"{GOALS[key]} {count}/{limit}"
             for key, count in self.counts(runs).items()
-            if (key != "pearls" or include_pearls) and (limit := getattr(self.options, key)) is not None
+            if (key not in RESOURCES or include_pearls)
+            and (limit := getattr(self.options, key)) is not None
+        )
+
+    def earnings(self, level):
+        """Fit the selected target or the confirmed resource totals on one live line."""
+        target = self.options.resource
+        if target:
+            label = "Rare chests" if target == "rare_chests" else RESOURCES[target]
+            return f"{label}    {getattr(self, target):,} / {getattr(self.options, target):,}"
+        if level == "Summer Hunt":
+            return f"Pearls    {self.pearls:,}"
+        if level == "Dungeon" and self.chests:
+            return f"Opened {self.chests:,} chests   ·   {self.rare_chests:,} rare"
+        return "   ·   ".join(
+            f"{RESOURCES[name]} {getattr(self, name):,}" for name in ("gems", "gold") if getattr(self, name)
+        )
+
+    def currencies(self, amounts):
+        """Apply one new result sheet and guard against endless unreadable goals."""
+        self.gems += amounts.get("gems", 0)
+        self.gold += amounts.get("gold", 0)
+        target = self.options.resource
+        if target not in ("gems", "gold") or self.reason:
+            return
+        self.missing_rewards = 0 if target in amounts else self.missing_rewards + 1
+        if self.finish_requested:
+            self.reason = "Finished on request"
+        elif getattr(self, target) >= getattr(self.options, target):
+            self.reason = f"{RESOURCES[target]} goal reached ({getattr(self, target):,})"
+        elif self.missing_rewards >= 3:
+            self.reason = f"Stopped after three unreadable {target} rewards"
+
+    @property
+    def chest_goal_met(self):
+        """Stop only before another Dungeon, after the entire boss inventory is handled."""
+        target = self.options.resource
+        return target in ("chests", "rare_chests") and getattr(self, target) >= getattr(
+            self.options, target
         )
 
     def reward(self, amount):

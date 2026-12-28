@@ -7,7 +7,7 @@ needed to rebuild that Plan, so GUI, terminal and saved teams share validation.
 
 from dataclasses import dataclass, replace
 
-from aa_cli.config.commands import GOAL_FLAGS, LOCAL_ONLY, SOLO_MODES
+from aa_cli.config.commands import GOAL_FLAGS, LOCAL_ONLY, RESOURCES, SOLO_MODES, resource_choices
 from aa_cli.config.levels import AREAS
 
 # Retain the original imports for older scripts that use the GUI model.
@@ -82,7 +82,9 @@ def command(route, action="Once", party="Default", wave="", keys="", hordes=Fals
         args.extend(("--keys", keys.strip()))
     if action == "Repeat" and goals and route != "dungeon keys":
         for flag, name in GOAL_FLAGS.items():
-            if (name == "wins" and mode == "infinite") or (name == "pearls" and mode != "summer"):
+            if (name == "wins" and mode == "infinite") or (
+                name in RESOURCES and name not in resource_choices(mode)
+            ):
                 continue
             value = str(goals.get(name, "")).strip()
             if value:
