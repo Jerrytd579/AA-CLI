@@ -352,6 +352,20 @@ class Resume(unittest.TestCase):
         self.assertFalse(run.jump_fallback)
         self.jumps(1)
 
+    def test_legend_can_leave_anti_idle_for_a_verified_lobby_without_counting_a_win(self):
+        run, m = self.run, self.m
+        run.level = "Magic Hills (Legend) Act 2"
+        run.mode = "repeat"
+        run.progress.options = RunOptions(wins=1)
+        lobby = self.lobby()
+        m.on_frame = lambda: game() if m.time < 8 else lobby
+        with self.assertRaises(LobbyReturn):
+            recover_field(run, CameraMismatch("changed view"), mapped=True)
+        self.assertGreater(m.time, PROBE_INTERVAL)
+        self.assertEqual((run.completed, run.progress.wins), (0, 0))
+        self.assertFalse(run.jump_fallback)
+        self.jumps(1)
+
     def test_recovered_queue_advances_only_after_a_real_result(self):
         self.worker()
         run, m = self.run, self.m

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.69.0
+
+- Restore the selected Story or Legend act, Stadium Climb, Infinity Mansion or eligible Raid after two lobby readings during Repeat, including while waiting in anti-AFK mode.
+- Match exact catalog destinations. Require the reference layout and two Unlimited checks before relaunching a Raid. Withhold re-entry after Finish, preserve goals and keep the existing limit of two consecutive returns.
+
 ## 0.68.0
 
 - Rank the three built-in Regular Stages walks using the last 12 verified outcomes. A retry still returns through Play before another attempt. Inspect and reset preferences with `routes`.

@@ -2,6 +2,7 @@
 
 from math import dist
 
+from aa_cli.config.levels import run_catalog
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.checkpoints import save_progress
@@ -74,6 +75,24 @@ def close_field_settings(run, frame):
 # An unexpected lobby is different from a normal results page. Only
 # restart modes that have a known entry route and an explicit Repeat.
 MAX_REENTRIES = 2
+# Expand each supported command once. A custom level ending in "Infinite"
+# or "Act 1" must never inherit another level's launch permissions.
+STANDARD_REENTRY = frozenset(
+    level
+    for command, level in run_catalog().items()
+    if command.split()[0] in {"story", "legend", "infinite", "raid", "stadium", "mansion"}
+)
+EVENT_REENTRY = frozenset(
+    {
+        "Dungeon",
+        "Summer Hunt",
+        "Challenge",
+        "Daily Challenge",
+        "Misty Village",
+        "Misty Village Day Stage",
+        "Misty Village Night Stage",
+    }
+)
 
 
 def repeat_field(run):
@@ -82,11 +101,7 @@ def repeat_field(run):
         run.mode == "repeat"
         and run.visual_mode
         and run.phase in ("placing", "abilities")
-        and (
-            run.level in ("Dungeon", "Summer Hunt", "Challenge", "Daily Challenge")
-            or run.level.endswith(" Infinite")
-            or run.level.startswith("Misty Village")
-        )
+        and (run.level in STANDARD_REENTRY or run.level in EVENT_REENTRY)
     )
 
 
@@ -97,7 +112,7 @@ def handle_disconnect(run, words):
         for w in words
     ):
         return
-    if not repeat_field(run):
+    if not repeat_field(run) or run.progress.finish_requested:
         raise ValueError("Disconnected. This command does not automatically re-enter the match.")
     if run.lobby_retries >= MAX_REENTRIES:
         raise ValueError("Disconnected. Re-entry limit reached.")
@@ -153,7 +168,7 @@ def prepare_reentry(run, interruption):
     from aa_cli.navigation.lobby import LobbyScan
 
     run.save_match(interruption)
-    if run.mode != "repeat" or run.lobby_retries >= MAX_REENTRIES:
+    if run.mode != "repeat" or run.progress.finish_requested or run.lobby_retries >= MAX_REENTRIES:
         raise interruption
     run.lobby_retries += 1
     run.note(f"Lobby confirmed twice. Re-entering {run.level} ({run.lobby_retries}/{MAX_REENTRIES})")
@@ -205,12 +220,9 @@ def reconnect(run, point, *, recovering=False):
     def verify(frame):
         """Re-read the dialog under the cursor and reject a moved control."""
         fresh = reconnect_target(run.reader(frame))
-        if recovering and (
-            run.control.generation != generation
-            or run.cancel.is_set()
-            or run.progress.finish_requested
-            or not run.desktop.controls_released()
-        ):
+        if run.cancel.is_set() or run.progress.finish_requested:
+            return False
+        if recovering and (run.control.generation != generation or not run.desktop.controls_released()):
             return False
         return fresh is not None and dist(fresh, point) < 0.018
 

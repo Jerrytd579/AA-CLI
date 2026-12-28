@@ -188,6 +188,11 @@ def _enter_match(run):
 
         approach(run)
         return choose(run, target)
+    if target.mode == "Raid" and getattr(run, "lobby_retries", 0) and run.mode == "repeat":
+        # Generic navigation cannot read Unlimited twice before Select.
+        raise ValueError(
+            "Raid re-entry needs the 800 x 600 selector to verify Unlimited. Attempt withheld."
+        )
     return StageEntry(run, target, multiplayer).enter()
 
 

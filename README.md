@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.68.0** Regular Stages remembers which walks reach the selector. See [Movement preferences](#movement-preferences) and the [changelog](CHANGELOG.md).
+**0.69.0** More Repeat modes can recover from a verified lobby return. See [Recovering a match](#recovering-a-match) and the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -236,7 +236,9 @@ If Roblox moves or changes size while the macro is placing or upgrading units, k
 
 Small camera shifts can move the saved positions together once the same terrain agrees across separate frames. A stray in-game Settings panel can close automatically. Use **F7** before changing game settings yourself and **F8** to stop.
 
-**Repeat** can re-enter Summer Hunt, Misty Village, Challenge, Daily Challenge and Infinite after two consecutive lobby readings. If a disconnect dialog appears, both **Leave** and **Reconnect** must be visible before the worker can press **Reconnect**. Dungeon recovery can resume only the existing run. A completed match resets the limit of two consecutive re-entries. **Play** never starts another match through this recovery path.
+**Repeat** can re-enter the same Story or Legend act, Infinite, Heaven's Stadium Climb, Infinity Mansion, Summer Hunt, Misty Village, Challenge and Daily Challenge after two consecutive lobby readings. Stadium and Mansion use the floor or room confirmed by the game. Raid re-entry requires the 800 × 600 layout and **Unlimited** availability checked twice. Portals, free key claims and custom levels stay excluded. Dungeon recovery can resume only the existing run.
+
+The same rules apply while waiting in anti-AFK mode. A disconnect dialog must show **Leave** and **Reconnect** before the worker can press **Reconnect**. The interrupted match adds no win, loss or run. Confirmed goals and the queue position carry over, and the next map gets fresh placement coordinates. A completed match resets the limit of two consecutive re-entries. **Play** and **Finish** never start another match through this recovery path.
 
 ### Automatic recovery
 

@@ -22,6 +22,7 @@ class RepeatRecovery(TestCase):
             frame=None,
             recording=None,
             lobby_retries=0,
+            progress=Mock(finish_requested=False),
             dungeon_keys_used=1,
             dungeon_resume_only=False,
         )

@@ -7,10 +7,19 @@ from unittest.mock import Mock, patch
 from PIL import ImageDraw
 
 from aa_cli.config.commands import RunOptions
+from aa_cli.config.levels import run_catalog
 from aa_cli.gameplay.errors import LobbyReturn, PreviewInterrupted
 from aa_cli.gameplay.live import Run
-from aa_cli.gameplay.recovery import complete_match, handle_disconnect, repeat_route
+from aa_cli.gameplay.recovery import (
+    complete_match,
+    handle_disconnect,
+    prepare_reentry,
+    repeat_field,
+    repeat_route,
+)
+from aa_cli.gameplay.resume import allowed_views
 from aa_cli.gameplay.squad import Tower
+from aa_cli.navigation.journey import enter_match
 from aa_cli.navigation.spawn import close_point, has_settings, settings_words
 from aa_cli.vision.field import Hud, MatchOver
 from aa_cli.vision.reading import Reader
@@ -163,6 +172,11 @@ class Reentry(TestCase):
             ("Challenge", "aa_cli.modes.challenge.enter"),
             ("Daily Challenge", "aa_cli.modes.challenge.enter"),
             ("Magic Town Infinite", "aa_cli.gameplay.live.enter_match"),
+            ("Walled City Act 6", "aa_cli.gameplay.live.enter_match"),
+            ("Magic Hills (Legend) Act 3", "aa_cli.gameplay.live.enter_match"),
+            ("Sand Village (Raid) Act 2", "aa_cli.gameplay.live.enter_match"),
+            ("Infinity Castle", "aa_cli.modes.mansion.enter"),
+            ("Heaven's Stadium Climb", "aa_cli.modes.stadium.climb"),
         )
         for level, path in cases:
             with self.subTest(level=level):
@@ -182,6 +196,108 @@ class Reentry(TestCase):
                 self.assertTrue(run.multiplayer)
                 self.assertFalse(run.solo)
                 device.click.assert_not_called()
+
+    def test_catalog_and_recovery_wait_use_the_same_eligibility(self):
+        run = active_field()
+        catalog = run_catalog(["Fake Infinite", "Misty Village Extra", "Fake Act 1"])
+        for command, level in catalog.items():
+            run.level = level
+            supported = command.split()[0] not in {"portal", "other"} and command != "dungeon keys"
+            self.assertEqual(repeat_field(run), supported, command)
+            views = allowed_views(run, 0, entry=False, selector=False)
+            self.assertEqual("reconnect" in views, supported, command)
+            self.assertEqual("lobby" in views, supported, command)
+        for name in ("Walled City Act 7", "Magic Hills (Legend) Act 4", "Raid (Raid) Act 1"):
+            run.level = name
+            self.assertFalse(repeat_field(run))
+        run.level = "Walled City Act 1"
+        run.phase = "opening"
+        self.assertFalse(repeat_field(run))
+        run.phase = "placing"
+        run.mode = "play"
+        self.assertFalse(repeat_field(run))
+
+    def test_story_preserves_act_party_and_goals_until_a_real_result(self):
+        options = RunOptions(solo=True, wins=3)
+        run = Run(None, "Walled City Act 4", threading.Event(), "repeat", options=options)
+        run.completed = run.progress.wins = 2
+        run.solo = False
+        run.queue_position = (2, 3)
+        run.placed[3] = 1
+        run.unresolved_click = (3, (0.2, 0.6))
+        prepare_reentry(run, LobbyReturn("lobby"))
+        self.assertTrue(run.solo)
+        self.assertEqual((run.level, run.queue_position), ("Walled City Act 4", (2, 3)))
+        self.assertEqual((run.completed, run.progress.wins), (2, 2))
+        self.assertFalse(run.placed)
+        self.assertIsNone(run.unresolved_click)
+        self.assertFalse(run.progress.reason)
+        complete_match(run, MatchOver("Victory"))
+        self.assertEqual((run.completed, run.progress.wins, run.lobby_retries), (3, 3, 0))
+        self.assertEqual(run.mode, "play")
+
+    def test_finish_withholds_reconnect_and_reentry(self):
+        run = active_field("Magic Hills (Legend) Act 3")
+        run.progress.finish_requested = True
+        with self.assertRaisesRegex(ValueError, "does not automatically"):
+            handle_disconnect(run, self.dialog)
+        with self.assertRaises(LobbyReturn):
+            prepare_reentry(run, LobbyReturn("lobby"))
+        self.assertEqual(run.lobby_retries, 0)
+        run.desktop.confirmed_click.assert_not_called()
+
+    def test_finish_while_hovering_reconnect_withholds_the_press(self):
+        run = active_field("Walled City Act 6")
+        run.reader.full.return_value = self.dialog
+
+        def hover(point, verify):
+            run.progress.finish_requested = True
+            self.assertFalse(verify(game()))
+            return False
+
+        run.desktop.confirmed_click.side_effect = hover
+        with self.assertRaisesRegex(ValueError, "withheld"):
+            handle_disconnect(run, self.dialog)
+        self.assertEqual(run.lobby_retries, 0)
+        run.desktop.capture.assert_not_called()
+
+    def test_raid_reentry_rejects_generic_navigation_and_limited_attempts(self):
+        run = active_field("Sand Village (Raid) Act 2")
+        run.lobby_retries = 1
+        run.desktop.capture.return_value = game().resize((640, 480))
+        with self.assertRaisesRegex(ValueError, "Unlimited"):
+            enter_match(run)
+        run.desktop.confirmed_click.assert_not_called()
+        run.desktop.capture.return_value = game()
+        run.desktop.confirmed_click.side_effect = lambda point, verify: verify(game())
+        reads = []
+
+        def read(reader, frame, box, threshold):
+            if box[0] == 351:
+                return reads.pop(0)
+            return {232: "sandvillage", 345: "select", 358: "raid"}[box[0]]
+
+        with (
+            patch("aa_cli.modes.raids.approach"),
+            patch("aa_cli.modes.raids.selector", return_value=True),
+            patch("aa_cli.modes.raids.act_rows", return_value=[240, 275]),
+            patch("aa_cli.modes.raids.selected", return_value=True),
+            patch("aa_cli.modes.raids.read_key", side_effect=read),
+            patch("aa_cli.navigation.party.restrict_room"),
+            patch("aa_cli.navigation.party.friends_only", return_value=True),
+            patch("aa_cli.modes.mansion.launch") as launch,
+        ):
+            reads.append("raidsavailable1")
+            with self.assertRaisesRegex(ValueError, "Unlimited"):
+                enter_match(run)
+            reads.extend(["raidsavailableunlimited", "raidsavailable1"])
+            with self.assertRaisesRegex(ValueError, "Raid changed"):
+                enter_match(run)
+            launch.assert_not_called()
+            reads.extend(["raidsavailableunlimited"] * 2)
+            enter_match(run)
+            launch.assert_called_once_with(run)
+        self.assertEqual(reads, [])
 
     def test_reentry_budget_requires_an_actual_result_to_reset(self):
         run = active_field("Summer Hunt")

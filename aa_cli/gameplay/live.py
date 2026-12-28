@@ -28,7 +28,13 @@ from aa_cli.gameplay.idle import STALL_LIMIT
 from aa_cli.gameplay.observation import ObservationMixin
 from aa_cli.gameplay.placement import PlacementMixin
 from aa_cli.gameplay.positioning import PositioningMixin
-from aa_cli.gameplay.recovery import complete_match, prepare_reentry, repeat_route, resume_field_window
+from aa_cli.gameplay.recovery import (
+    STANDARD_REENTRY,
+    complete_match,
+    prepare_reentry,
+    repeat_route,
+    resume_field_window,
+)
 from aa_cli.gameplay.resume import recover_field
 from aa_cli.gameplay.roster import opening_unit, priority_unit
 from aa_cli.navigation.journey import enter_match
@@ -728,7 +734,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             try:
                 return self.play_field()
             except LobbyReturn as exc:
-                if not self.level.endswith(" Infinite"):
+                if self.level not in STANDARD_REENTRY:
                     raise
                 prepare_reentry(self, exc)
                 enter_match(self)
