@@ -93,6 +93,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.summer_result = None
         self.alerts = None
         self.site_memory = None
+        self.route_memory = None
         self.key_limit = options.key_limit
         self.wave_goal = options.wave_goal
         self.solo = options.solo
@@ -677,8 +678,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             if offline is None and self.standard_play:
                 self.control.watch_input(STALL_LIMIT)
                 if self.settings is not None:
+                    from aa_cli.storage.route_memory import RouteMemory
                     from aa_cli.storage.site_memory import SiteMemory
 
+                    self.route_memory = RouteMemory.load(self.settings.root)
                     self.site_memory = SiteMemory.load(self.settings.root)
             # These modes own the transitions between rounds. Returning here keeps the
             # ordinary replay loop below from also acting on the same result screen.

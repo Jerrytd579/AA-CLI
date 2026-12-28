@@ -27,6 +27,7 @@ from aa_cli.navigation.selector import (
     selector_scan,
     selector_title,
 )
+from aa_cli.storage.route_memory import ROUTES, RouteMemory
 from aa_cli.vision.field import blackout
 from aa_cli.vision.reading import (
     Word,
@@ -606,22 +607,61 @@ def wait_for_selector(run):
     return words
 
 
+def measured_walk(run, route, index, memory):
+    """Learn only from fresh confirmed key holds with a visible hall or destination."""
+    if not isinstance(memory, RouteMemory) or not memory.enabled:
+        return walk_to_room(run, route, index)
+    previous = tuple(run.walk_monitor.events)
+    resumes = run.window_resumes
+    memory.last_attempt = index
+
+    def observed(words):
+        """Reject incomplete, interrupted or ambiguous evidence from any leg of the walk."""
+        events = [e for e in run.walk_monitor.events if not any(e is old for old in previous)]
+        if (
+            not events
+            or resumes != run.window_resumes
+            or any(
+                not e.get("all_down") or e.get("outcome") not in ("still", "changed", "selector")
+                for e in events
+            )
+        ):
+            return
+        reached = room_menu(words, run.frame)
+        # A pause or switching to the companion can end a hold early.
+        # Without a selector, that is no evidence against the route.
+        if not reached and any(e.get("hold_ms", 0) + 75 < e.get("requested_ms", 0) for e in events):
+            return
+        if reached or room_count(words):
+            memory.observe(index, bool(reached))
+
+    try:
+        words = walk_to_room(run, route, index)
+    except WalkBlocked as exc:
+        if exc.__cause__ is None:
+            observed(run.words)
+        raise
+    observed(words)
+    return words
+
+
 def fixed_hall(run, first_words):
-    """Port Ryn's two room walks, with the previous right/forward route as backup."""
+    """Choose among three known walks, resetting at the hall before each alternate."""
     words = first_words
     routes = (*STORY_WALKS, (("D", 1.65), ("W", 2.94)))
     # A failed hold may have covered only part of the route. Start the
     # next walk at a verified landing, trying a different direction first.
     scan = getattr(run, "lobby_scan", None)
     retries = scan.walk_retry if isinstance(scan, LobbyScan) else 0
-    offset = retries % len(routes)
-    routes = routes[offset:] + routes[:offset]
-    for index, route in enumerate(routes, 1):
+    memory = getattr(run, "route_memory", None)
+    offset = retries % len(ROUTES)
+    order = memory.order(retries) if isinstance(memory, RouteMemory) else ROUTES[offset:] + ROUTES[:offset]
+    for attempt_number, index in enumerate(order):
         require_clear(words)
         if room_menu(words, run.frame):
             return
         # Re-enter through Play to reset position before each alternate route.
-        direct = index == 1 and not retries
+        direct = attempt_number == 0 and not retries
         if not direct or not room_count(words):
             opened = chooser(words)
             if not opened:
@@ -645,7 +685,7 @@ def fixed_hall(run, first_words):
             run.desktop.last_lobby_click = None
             if room_menu(words, run.frame):
                 return
-        words = walk_to_room(run, route, index)
+        words = measured_walk(run, routes[index - 1], index, memory)
         if room_menu(words, run.frame):
             return
     raise WalkBlocked("The scripted room routes did not reach the stage selector.")

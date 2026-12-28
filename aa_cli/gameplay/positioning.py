@@ -34,6 +34,7 @@ from aa_cli.navigation.spawn import (
     wave_number,
 )
 from aa_cli.storage.diagnostics import missed_walk
+from aa_cli.storage.route_memory import RouteMemory
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.board import LaneCoverage, detect_board, open_ground
 from aa_cli.vision.field import HudPending, blackout, loading_text
@@ -480,15 +481,27 @@ class PositioningMixin:
         # Navy Bay covered about 12 map pixels per second. Only the first
         # stride uses that estimate. Smaller/larger maps supply their own scale.
         speed = 12.0
-        stalled = jumped = clicked = False
+        stalled = jumped = clicked = sidestepped = False
+        memory = getattr(self, "route_memory", None)
         obscured_steps = []
         for index in range(18):
             if not step or not step.target or not _walk_open(current) or self.clock() >= deadline:
                 break
             previous = step
             self.lane_reading = step
-            if stalled and jumped:
-                if clicked or not self.plan.click_to_move:
+            detour = stalled and jumped and not self.plan.click_to_move
+            if detour:
+                if (
+                    sidestepped
+                    or not isinstance(memory, RouteMemory)
+                    or not memory.enabled
+                    or step.stride < 6
+                    or self.clock() + 1 >= deadline
+                ):
+                    break
+                sidestepped = True
+            elif stalled and jumped:
+                if clicked:
                     break
                 # Give Roblox one chance to find a way around a wall. Make
                 # the next decision from the new marker, even after a detour.
@@ -500,10 +513,16 @@ class PositioningMixin:
                     break
                 stalled = jumped = False
                 continue
-            if stalled:
+            if stalled and not detour:
                 self.desktop.jump()
                 jumped = True
             keys, stride, lead = _walk_command(step, speed)
+            if detour:
+                # Try the minor axis of a diagonal, or one short perpendicular
+                # step. The next movement must come from a newly read arrow.
+                keys = keys[1:] or {"W": "D", "D": "S", "S": "A", "A": "W"}[keys]
+                stride, lead = min(0.32, stride), 0.0
+                self.note("Minimap | marker stalled after jump. Trying one keyboard sidestep")
             self.lane_summary = f"Minimap | {step.progress:.1%} from heart → {step.goal:.0%}"
             self.note(f"{self.lane_summary} | {keys} for {stride:.2f}s")
             misses = 0

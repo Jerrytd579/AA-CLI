@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.68.0
+
+- Rank the three built-in Regular Stages walks using the last 12 verified outcomes. A retry still returns through Play before another attempt. Inspect and reset preferences with `routes`.
+- Try one short keyboard sidestep after an opening walk and a jump both stall when Click to Move is disabled. Read the arrow again before continuing and keep the existing vote and time limits.
+
 ## 0.67.0
 
 - Remember confirmed tower positions at the end of a live match, grouped by destination, lane shape, recognized unit and terrain. Keep up to 48 layouts locally.

@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.67.0** Confirmed placements can guide the next match on the same lane. See [Placement memory](#placement-memory) and the [changelog](CHANGELOG.md).
+**0.68.0** Regular Stages remembers which walks reach the selector. See [Movement preferences](#movement-preferences) and the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -217,6 +217,12 @@ All three switches start on. Replace `off` with `on` to re-enable one. `plan` di
 | Windsong | 0.00 s | 5.00 s | 32.01 s | 37.01 s |
 
 These are target offsets for enabling Auto, measured from the start of each sequence. Actual clicks depend on game response. The offsets are editable in [commander.py](aa_cli/gameplay/commander.py). Different unit modifiers can change buff coverage.
+
+### Movement preferences
+
+For live Play, Repeat and queue runs, `routes` shows the next Regular Stages route order and how often the last 12 verified walks reached the selector. The routes share the same hall across worlds. A recent success gets more weight and a failed route moves to the back on the next try. AA-CLI still returns through Play before taking a different route. Interrupted walks, unconfirmed key holds and unclear views do not update `route-memory.json`.
+
+With Click to Move disabled, an opening walk that stalls again after a jump can try one keyboard sidestep of up to 0.32 seconds. The vote must still be open and the minimap arrow visible. Type `routes off` to disable learning, learned ordering and the sidestep. Type `routes on` to enable them again or `routes clear` to forget saved walks. Make changes while idle.
 
 ### Placement memory
 
