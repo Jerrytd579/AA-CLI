@@ -338,6 +338,8 @@ def replace_ritual(run, tower):
         run.audited_max.pop(slot, None)
     run.placed[slot] -= 1
     run.used.discard(tower.point)
+    run.ritual_site = (slot, tower.point)
+    run.rebuild_coverage()
     run.capped.discard(slot)
     run.planned_done.discard(slot)
     run.card_counts[slot] = count

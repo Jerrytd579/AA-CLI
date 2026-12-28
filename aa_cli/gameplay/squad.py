@@ -70,6 +70,11 @@ class Unit:
         return self.panel_name or self.name
 
     @property
+    def covers_lane(self):
+        """Count defenders toward lane coverage. Farms and buffers only occupy space."""
+        return not self.support and not is_income_unit(self.name)
+
+    @property
     def support(self):
         """Identify units that strengthen allies, ignoring cosmetic suffixes."""
         name = re.sub(r"\s*\((?:shiny|skin)\)$", "", self.name.strip().casefold())

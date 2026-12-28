@@ -63,14 +63,13 @@ class PlacementMixin:
             # Start the buff clock while the rest of the team deploys.
             # Keep the current slot until its last click has a receipt.
             active = self.unresolved_click[0] if self.unresolved_click else None
-            # Establish coverage before committing to four support placements.
-            income = currency_slots(self.units)
 
+            # Establish coverage before committing to four support placements.
             def priority(s):
                 """Keep a pending click with its slot and favor initial damage coverage in
                 Stadium.
                 """
-                first = not self.placed[s] and s not in income and not self.units.get(s, Unit()).support
+                first = not self.placed[s] and self.units.get(s, Unit()).covers_lane
                 return (s != active, not first, not self.rotation_slot(s))
 
             pending.sort(key=priority)
@@ -168,6 +167,13 @@ class PlacementMixin:
         # defenders can still use other sites if the central pads are full.
         if self.visual_mode and unit.terrain == "hill":
             return sites.platform_site(self, slot, blocked)
+        # A confirmed Ritual vacancy is a better first guess than a new
+        # patch. This is only a candidate. Preview and receipt checks still
+        # apply, and one failed press sends us back to normal ranking.
+        if self.ritual_site and self.ritual_site[0] == slot:
+            point = self.ritual_site[1]
+            if point not in self.crowded_sites and sites.available(self, slot, [point], blocked):
+                return point
         if self.level == "Heaven's Stadium Climb" and not unit.support:
             pad = sites.platform_site(self, slot, blocked, central_only=True)
             if pad is not None:
@@ -370,6 +376,9 @@ class PlacementMixin:
         """Rerank before committing. Never infer a cap, success or hill from tint."""
         before = self.frame
         candidates = set(self.sites + self.hills) - self.used - self.rejected[slot]
+        # A replacement can reuse a gap found in an earlier preview which
+        # never belonged to the original terrain grid. Test it for red too.
+        candidates.add(site)
         excluded = set(self.unverified[slot])
         neighbors = []
 
@@ -647,6 +656,18 @@ class PlacementMixin:
             return
         self.record_tower(slot, site)
 
+    def rebuild_coverage(self):
+        """Recount the lane when a caster disappears or a late title changes a role.
+
+        The reachable cells of two defenders can overlap. Removing one
+        defender must not erase cells that another one still protects.
+        """
+        if self.coverage is not None:
+            self.coverage.covered.clear()
+            for tower in self.manager.towers:
+                if self.units.get(tower.slot, Unit()).covers_lane:
+                    self.coverage.confirm(tower.point)
+
     def record_tower(self, slot, site, *, proof=None):
         """Commit one confirmed copy and share its position with upgrade and ability logic."""
         if self.recording is not None:
@@ -661,6 +682,9 @@ class PlacementMixin:
         # Only this confirmation step reserves the location. Adding a point when the mouse
         # went down would leave phantom towers after rejected placements.
         self.used.add(site)
+        self.crowded_sites.discard(site)
+        if self.ritual_site and self.ritual_site[0] == slot:
+            self.ritual_site = None
         # Confirmed copies already live in used. Counting them as misses
         # would widen the search just because four placements succeeded.
         if site in self.unverified[slot]:
@@ -675,7 +699,7 @@ class PlacementMixin:
             added = sites.extend_around(self.sites, site, radii=(38,), angle_step=45, gap=18)
             self.hills.extend(added)
         self.mark_setup("First placement")
-        if self.coverage and not self.units.get(slot, Unit()).support:
+        if self.coverage and self.units.get(slot, Unit()).covers_lane:
             self.coverage.confirm(site)
         self.placed[slot] += 1
         self.placement_stalls[slot] = 0
@@ -1108,6 +1132,8 @@ class PlacementMixin:
             if known and self.placed[slot] == known[0] < known[1]:
                 count = known
         self.reconcile_click(slot, count)
+        if self.ritual_site and self.ritual_site[0] == slot:
+            self.ritual_site = None
         # Only a delivered world press can own a future increase.
         # An old funds toast or interrupted receipt scan must not
         # erase the baseline before the next selection is readable.

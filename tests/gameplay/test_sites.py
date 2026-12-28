@@ -12,6 +12,47 @@ from aa_cli.vision.board import LaneCoverage
 
 
 class SiteSelection(unittest.TestCase):
+    def test_farms_occupy_ground_without_defending_a_lane(self):
+        run = Run(None, "Summer Hunt", Event())
+        run.visual_mode = True
+        run.units = {1: Unit("C.E.O."), 2: Unit("Bulby"), 3: Unit("Zombie"), 4: Unit()}
+        points = run.sites = [normalized((x, 300)) for x in (220, 260, 430, 470)]
+        run.coverage = LaneCoverage({(x, 39) for x in range(26, 75)}, (104, 78), points)
+        run.record_tower(1, points[0])
+        run.record_tower(2, points[1])
+        self.assertEqual(run.used, set(points[:2]))
+        self.assertFalse(run.coverage.covered)
+        run.record_tower(3, points[2])
+        run.record_tower(4, points[3])
+        self.assertGreater(len(run.coverage.covered), len(run.coverage.reach[points[2]]))
+        run.remember_unit(4, Unit("Commander"))
+        self.assertEqual(run.coverage.covered, run.coverage.reach[points[2]])
+        self.assertEqual(run.used, set(points))
+        # An occupied red ring can offer two equally clear locations.
+        # Keep the next defender on the unprotected side of the road.
+        left, right = normalized((300, 325)), normalized((450, 325))
+        self.assertEqual(preview_sites(run, 3, [right, left])[0], left)
+
+    def test_both_supports_start_near_damage_with_a_feasible_four_copy_cluster(self):
+        for name in ("Windsong", "Commander"):
+            with self.subTest(name=name):
+                run = Run(None, "Summer Hunt", Event())
+                run.visual_mode = True
+                run.units = {1: Unit("CEO"), 2: Unit("Elyssia"), 3: Unit(name)}
+                run.record_tower(1, normalized((190, 345)))
+                run.record_tower(2, normalized((500, 345)))
+                near_farm = [normalized((x, 345)) for x in (225, 255, 285, 315)]
+                near_damage = [normalized((x, y)) for x in (468, 532) for y in (315, 375)]
+                run.sites = [*near_farm, *near_damage]
+                first = run.next_site(3)
+                self.assertIn(first, near_damage)
+                run.record_tower(3, first)
+                for _ in range(3):
+                    run.record_tower(3, run.next_site(3))
+                points = [t.point for t in run.manager.towers if t.slot == 3]
+                self.assertEqual(len(set(points)), 4)
+                self.assertTrue(all(fits_cluster(a, b) for a in points for b in points if a != b))
+
     def test_ring_candidates_follow_lane_and_leave_room_for_the_buff_group(self):
         run = Run(None, "Summer Hunt", Event())
         run.visual_mode = True

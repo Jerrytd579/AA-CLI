@@ -144,6 +144,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.match_saved = False
         self.result_confirmed = False
         self.ritual_sent = False
+        self.ritual_site = None
         self.adapt_check = 0.0
         self.goal_next = self.goal_attempts = 0
         self.loss_sent = self.loss_yes = self.loss_confirmed = False
@@ -455,7 +456,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
 
     def remember_unit(self, slot, unit):
         """Apply terrain once per new reading. Later placement feedback may correct it."""
+        previous = self.units.get(slot)
         self.units[slot] = unit
+        if self.placed[slot] and (previous is None or previous.covers_lane != unit.covers_lane):
+            self.rebuild_coverage()
         if self.plan.unit_rules and (rule := self.plan.rule(unit)):
             if rule.terrain != "auto":
                 unit.terrain = rule.terrain

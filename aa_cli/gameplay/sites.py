@@ -109,9 +109,9 @@ def group_sites(run, slot, unit, candidates=None):
 
 def prefer_spacing(run, slot, candidates):
     """Prefer uncrowded sites and leave space for later support copies."""
-    if run.visual_mode and run.used:
-        spaced = spaced_points(candidates, run.used, MIN_TOWER_GAP)
-        candidates = spaced or candidates
+    if run.visual_mode:
+        if run.used:
+            candidates = spaced_points(candidates, run.used, MIN_TOWER_GAP) or candidates
         candidates = [p for p in candidates if p not in run.crowded_sites] or candidates
         if run.placement_stalls[slot] >= 2 and run.crowded_sites:
             # A neighboring grid cell may still lie on the same blocked footprint.
@@ -142,8 +142,12 @@ def preview_sites(run, slot, candidates):
             candidates = prefer_spacing(run, slot, candidates)
             first = closest_group(candidates, group)
             return [first, *(p for p in candidates if p != first)]
-    elif run.coverage and slot not in currency_slots(run.units):
+    elif run.coverage and unit.covers_lane and candidates:
         candidates = run.coverage.near_lane(candidates)
+        # Among clear gaps beside occupied rings, favor the bend or
+        # uncovered lane cells, just as we do on the original grid.
+        first = run.coverage.best(candidates)
+        return [first, *(p for p in candidates if p != first)]
     return candidates
 
 
@@ -158,12 +162,13 @@ def closest_group(candidates, allies):
     return min(candidates, key=score)
 
 
-def magic_anchor(run, candidates):
-    """Place the first Windsong near damage towers even if a distant pad is highlighted."""
-    income = currency_slots(run.units)
-    damage = [t.point for t in run.manager.towers if t.slot not in income and not run.units[t.slot].support]
+def support_anchor(run, candidates):
+    """Favor defenders when starting a Commander or Windsong group."""
+    damage = [t.point for t in run.manager.towers if run.units[t.slot].covers_lane]
     if not damage:
-        return None
+        # The team may place its farms before its first damage unit.
+        # Keep the future buff cluster near the lane in that case.
+        return run.coverage.best(candidates) if run.coverage else None
 
     def score(p):
         """Cap each contribution at the buff span so a distant outlier has limited influence."""
@@ -212,8 +217,8 @@ def rank_site(run, slot, unit, candidates, *, use_hills, group):
             candidates = clear or candidates
     if group:
         return closest_group(candidates, group)
-    if unit.rotation == "magic" and towers:
-        anchor = magic_anchor(run, candidates)
+    if unit.rotation:
+        anchor = support_anchor(run, candidates)
         if anchor is not None:
             return anchor
     if unit.support and towers:

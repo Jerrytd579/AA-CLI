@@ -715,6 +715,10 @@ class ObservationMixin:
         self.sites, self.hills = sites, hills
         self.used = set(map(shift, self.used))
         self.crowded_sites = set(map(shift, self.crowded_sites))
+        if self.ritual_site:
+            slot, site = self.ritual_site
+            projected = shift(site)
+            self.ritual_site = (slot, projected) if safe(projected) else None
         for slot, points in self.rejected.items():
             self.rejected[slot] = set(map(shift, points))
         for collection in (self.extra_sites, self.platforms, self.unverified):
@@ -1048,6 +1052,7 @@ class ObservationMixin:
                 self.rejected.clear()
                 self.unverified.clear()
                 self.crowded_sites.clear()
+                self.ritual_site = None
                 self.extra_sites.clear()
                 self.platforms.clear()
                 raise HudPending("New terrain verified. Restarting placement")

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.63.0
+
+- Use the consumed caster's previous spot as a one-press preference after two vacancy readings. Keep preview, camera, cap and counter checks, including a fresh search if the spot fails.
+- Separate occupied ground from defensive coverage. Rebuild overlapping coverage after a consumption or corrected card identity, and consider exposed bends when choosing gaps around placement circles.
+- Favor damage units over farms for the first Commander or Windsong when the group has room. Avoid a known crowded patch even before the first placement.
+
 ## 0.62.0
 
 - Group small payouts after repeated visits to the same dim upgrade button. Keep the first payout responsive and retain the five-second retry limit, earlier wave checks and economy priority.
