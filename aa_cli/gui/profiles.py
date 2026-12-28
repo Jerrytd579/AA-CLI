@@ -4,10 +4,11 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from aa_cli.config.plan import CARD_NAMES, CARD_ORDER, ROOM_ORDER
+from aa_cli.config.profiles import PROFILE_FILE, profiles, save_profile
 
 from . import theme
 from .appearance import button, font, label
-from .model import SLOTS, profiles, save_profile
+from .model import SLOTS
 
 
 class Profiles(tk.Frame):
@@ -18,7 +19,7 @@ class Profiles(tk.Frame):
         colors = theme.current
         super().__init__(parent, bg=colors.panel)
         self.app = app
-        self.path = app.file.with_name("team-profiles.json")
+        self.path = app.file.with_name(PROFILE_FILE)
         label(self, "Team profiles", 16, colors.text, True).place(x=0, y=4)
         self.name = ttk.Combobox(self, font=font(14), height=8)
         self.name.place(x=0, y=35, width=318, height=34)

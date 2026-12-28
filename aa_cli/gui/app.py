@@ -708,7 +708,10 @@ class Companion:
     def start(self):
         """Submit the active form or console line and arm a requested repeat time limit."""
         if self.tab == 4:
-            self.execute("queue start")
+            if self.tasks.library.winfo_manager():
+                self.tasks.close_library()
+            else:
+                self.execute("queue start")
         elif self.tab in (1, 3, 5):
             self.show(0)
         elif self.tab == 2:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.55.0
+
+- Save, preview, update and restore named queues in Routines or the terminal. Loading always returns to the editor.
+- Assign a saved team profile to one task without changing its destination or other tasks. Capture the plan when assigned, so later profile edits cannot change saved runs.
+- Validate the entire routine before replacing the current list. Keep the original queue and team profile formats readable.
+
 ## 0.54.0
 
 - Add a Queue editor and matching terminal commands. Each task keeps its own run options and priority settings across restarts.

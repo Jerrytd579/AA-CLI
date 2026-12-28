@@ -78,6 +78,10 @@ HELP = """Level selection and live match placement (Windows)
   queue add repeat summer --runs 4   Save the current plan and a destination
   queue | queue start                Review tasks or run them in order
   queue move 3 1 | queue remove 2    Reorder or remove saved tasks
+  queue profile 2 [NAME]             Copy a named or active plan into task 2
+  queue list | queue load NAME       Browse or restore a saved routine
+  queue save NAME | update NAME      Save or explicitly replace a routine
+  queue delete NAME                  Delete a routine without clearing tasks
   plan cards health speed pearls     Force top picks, then maximize pearls
   plan rooms shop rarechest chest    Rank rooms, plan rooms reset restores defaults
   mansion                            Current Infinity Mansion room on Normal

@@ -1,12 +1,19 @@
 """Edit saved runs without creating a second source of gameplay commands."""
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
+from aa_cli.config.profiles import profiles, saved_name
 from aa_cli.config.tasks import validate_queue
 
 from . import theme
 from .appearance import button, font, label
+
+
+def plan_summary(task):
+    """Describe the snapshot in both the queue and the routine preview."""
+    walk = f"Walk {task.plan.lane_percent}%" if task.plan.walk_to_lane else "Walk off"
+    return f"{task.profile or 'Saved plan'}   ·   {walk}"
 
 
 class QueuePanel(tk.Frame):
@@ -27,6 +34,7 @@ class QueuePanel(tk.Frame):
         self.replace.place(x=160, y=88, width=158, height=32)
         self.heading = label(self, "SAVED TASKS", 12, colors.accent, True)
         self.heading.place(x=0, y=136)
+        button(self, "Routines…", self.open_library, size=12).place(x=216, y=129, width=102, height=27)
         self.listing = tk.Listbox(
             self,
             font=font(13),
@@ -41,22 +49,46 @@ class QueuePanel(tk.Frame):
         )
         scroll = ttk.Scrollbar(self, orient="vertical", command=self.listing.yview)
         self.listing.configure(yscrollcommand=scroll.set)
-        self.listing.place(x=0, y=162, width=301, height=149)
-        scroll.place(x=301, y=162, width=17, height=149)
+        self.listing.place(x=0, y=162, width=301, height=119)
+        scroll.place(x=301, y=162, width=17, height=119)
         self.listing.bind("<<ListboxSelect>>", self.detail)
         self.actions = []
         for i, (text, verb) in enumerate((("↑  Up", "up"), ("↓  Down", "down"), ("Remove", "remove"))):
             action = button(self, text, lambda v=verb: self.edit(v), size=13)
-            action.place(x=108 * i, y=319, width=102, height=30)
+            action.place(x=108 * i, y=289, width=102, height=30)
             self.actions.append(action)
         self.info = label(self, "", 12, colors.muted, wraplength=313, justify="left")
-        self.info.place(x=0, y=356, width=318, height=74)
+        self.info.place(x=0, y=323, width=318, height=63)
+        self.team = ttk.Combobox(self, font=font(12), state="readonly", height=7)
+        self.team.place(x=0, y=391, width=201, height=31)
+        self.assign = button(self, "Set task plan", lambda: self.edit("profile"), size=12)
+        self.assign.place(x=207, y=391, width=111, height=31)
         self.status = label(self, "", 13, wraplength=313, justify="left")
-        self.status.place(x=0, y=433, width=318, height=64)
+        self.status.place(x=0, y=427, width=318, height=70)
+        self.library = RoutineLibrary(self)
+
+    def open_library(self):
+        """Cover the task controls with a preview. Starting remains a separate action."""
+        self.library.place(x=0, y=0, width=318, height=500)
+        self.library.tkraise()
+        self.library.refresh()
+        self.app.action.configure(text="Back to queue")
+
+    def close_library(self):
+        """Restore the normal action even when the user leaves through another tab."""
+        self.library.place_forget()
+        self.app.action.configure(text="▶    Start queue")
 
     def refresh(self, index=0):
         """Read the saved list only on entry or edit, never on each gameplay frame."""
+        self.close_library()
         self.preview.configure(text=self.app.form.line["text"])
+        self.teams = []
+        try:
+            self.teams = sorted(profiles(self.app.shell.tasks.teams), key=str.casefold)
+        except (OSError, ValueError) as exc:
+            self.app.error(f"Team profiles unavailable. {exc}")
+        self.team.configure(values=["Use current plan", *(f"Profile · {n}" for n in self.teams)])
         self.listing.delete(0, "end")
         self.rows = []
         try:
@@ -87,8 +119,11 @@ class QueuePanel(tk.Frame):
         index = selected[0] if selected else -1
         if selected:
             task = self.rows[index]
-            walk = f"Walk {task.plan.lane_percent}%" if task.plan.walk_to_lane else "Walk off"
-            text = f"{task.line}\n{walk}   ·   {len(task.plan.commands())} custom plan settings"
+            text = f"{task.line}\n{plan_summary(task)}"
+        self.team.current(
+            self.teams.index(task.profile) + 1 if selected and task.profile in self.teams else 0
+        )
+        self.assign.configure(state="normal" if selected else "disabled")
         self.info.configure(text=text)
         for control, enabled in zip(
             (*self.actions, self.replace), (index > 0, 0 <= index < len(self.rows) - 1, selected, selected)
@@ -111,6 +146,8 @@ class QueuePanel(tk.Frame):
                 args = [verb]
                 index = len(self.rows)
             args.append(form.line["text"])
+        elif verb == "profile" and self.team.current() > 0:
+            args.append(self.teams[self.team.current() - 1])
         elif verb in ("up", "down"):
             index += 1 if verb == "down" else -1
             args = ["move", args[1], str(index + 1)]
@@ -119,3 +156,105 @@ class QueuePanel(tk.Frame):
             self.refresh(index)
         except (OSError, ValueError) as exc:
             self.app.error(str(exc))
+
+
+class RoutineLibrary(tk.Frame):
+    """Save and inspect complete queues from the existing companion without a second window."""
+
+    def __init__(self, panel):
+        colors = theme.current
+        super().__init__(panel, bg=colors.panel)
+        self.panel = panel
+        self.saved = {}
+        label(self, "Farming routines", 17, colors.text, True).place(x=0, y=0)
+        label(self, "Name a new routine or select one to preview.", 13, colors.muted).place(x=0, y=33)
+        self.name = ttk.Combobox(self, font=font(14), height=8)
+        self.name.place(x=0, y=61, width=318, height=33)
+        self.name.bind("<<ComboboxSelected>>", self.preview)
+        self.name.bind("<KeyRelease>", self.preview)
+        button(self, "Save current queue", lambda: self.edit("save"), colors.tint, colors.accent, 13).place(
+            x=0, y=103, width=171, height=32
+        )
+        button(self, "Delete routine", lambda: self.edit("delete"), size=13).place(
+            x=178, y=103, width=140, height=32
+        )
+        self.caption = label(self, "SAVED ROUTINE", 12, colors.accent, True)
+        self.caption.place(x=0, y=155)
+        self.details = tk.Text(
+            self,
+            bg=colors.field,
+            fg=colors.text,
+            wrap="word",
+            bd=0,
+            font=font(13),
+            padx=7,
+            pady=6,
+            highlightthickness=0,
+            state="disabled",
+        )
+        scroll = ttk.Scrollbar(self, orient="vertical", command=self.details.yview)
+        self.details.configure(yscrollcommand=scroll.set)
+        self.details.place(x=0, y=182, width=301, height=185)
+        scroll.place(x=301, y=182, width=17, height=185)
+        self.load = button(self, "Load into queue", lambda: self.edit("load"), colors.tint, colors.accent)
+        self.load.place(x=0, y=378, width=318, height=36)
+        self.status = label(self, "", 13, wraplength=313, justify="left")
+        self.status.place(x=0, y=423, width=318, height=74)
+
+    def refresh(self):
+        """Read only when the library opens or a write succeeds."""
+        try:
+            self.saved = self.panel.app.shell.tasks.routines()
+            self.name.configure(values=sorted(self.saved, key=str.casefold))
+            self.preview()
+        except (ValueError, OSError) as exc:
+            self.load.configure(state="disabled")
+            self.status.configure(text=str(exc), fg=theme.current.error)
+
+    def preview(self, event=None):
+        """Keep typed text and selected content in sync without changing the active queue."""
+        match = saved_name(self.saved, self.name.get().strip())
+        lines = []
+        message = "Loading changes the editor. Start queue is a separate step."
+        try:
+            if match:
+                rows = self.panel.app.shell.tasks.decode(self.saved[match])
+                validate_queue(rows)
+                for i, t in enumerate(rows, 1):
+                    lines.append(f"{i}.  {t.line}\n     {plan_summary(t)}")
+        except (OSError, ValueError) as exc:
+            message = str(exc)
+        self.caption.configure(text=f"SAVED ROUTINE    {len(lines)} tasks" if match else "SAVED ROUTINE")
+        self.details.configure(state="normal")
+        self.details.delete("1.0", "end")
+        self.details.insert("end", "\n\n".join(lines) or "Select a saved routine to see its tasks here.")
+        self.details.configure(state="disabled")
+        self.load.configure(state="normal" if lines else "disabled")
+        self.status.configure(text=message, fg=theme.current.muted)
+
+    def edit(self, verb):
+        """Confirm replacement of either the working list or a named copy before an edit."""
+        name = self.name.get().strip()
+        match = saved_name(self.saved, name)
+        if verb == "save" and match:
+            verb = "update"
+        question = {
+            "update": f"Replace the saved routine {name} with the current queue?",
+            "delete": f"Delete the saved routine {name}?",
+            "load": f"Replace the current queue with {name}?" if self.panel.rows else "",
+        }.get(verb)
+        if question and not messagebox.askyesno("Farming routines", question, parent=self):
+            return
+        try:
+            app = self.panel.app
+            reply = app.shell.execute(["queue", verb, name])
+            app.respond(reply)
+            if verb == "load":
+                self.panel.refresh()
+                return
+            if verb == "delete":
+                self.name.set("")
+            self.refresh()
+            self.status.configure(text=reply, fg=theme.current.good)
+        except (ValueError, OSError) as exc:
+            self.status.configure(text=str(exc), fg=theme.current.error)

@@ -67,7 +67,20 @@ class Menu(Completer):
                 if cmd.startswith(command.casefold()):
                     yield Completion(cmd, start_position=-len(command))
         elif command.lower() == "queue":
-            for item in ("add ", "replace ", "move ", "remove ", "clear", "start"):
+            for item in (
+                "add ",
+                "replace ",
+                "move ",
+                "remove ",
+                "clear",
+                "start",
+                "profile ",
+                "save ",
+                "load ",
+                "delete ",
+                "update ",
+                "list",
+            ):
                 if item.startswith(query):
                     yield Completion(item, start_position=-len(query))
         elif command.lower() == "plan":

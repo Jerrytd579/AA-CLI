@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.54.0** Build a farming queue with a separate destination, match limit and priority plan for each task. See the [changelog](CHANGELOG.md).
+**0.55.0** Save named farming routines and assign a different team priority profile to each task. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -114,6 +114,21 @@ This example checks the Daily once, plays two Infinite matches and then farms Su
 Put continuous farming and Dungeon Keys last. For an intermediate Dungeon, use `repeat dungeon --keys 1` to finish a full Dungeon. Room goals can leave the board open. A Daily can finish when already cleared. Use a Runs or Wins limit for other intermediate Repeats. The minutes timer applies only to the Run tab.
 
 Between tasks the macro returns to the lobby and confirms the landing before starting the next destination. A failed transition, a blocked task or a loss streak limit stops the queue. **Finish queue** waits for the current match. **F7** pauses and **F8** stops immediately. Starting again begins at the first task.
+
+### Named routines and team plans
+
+On **Queue**, select a task, choose a team profile and click **Set task plan**. This copies placement, upgrade, walking, room and card settings for that task. It leaves the equipped team in Roblox unchanged. If you later edit that profile, assign it again to update the task.
+
+Open **Routines** and enter a name to save the list. Select a name to preview destinations and plans. **Load into queue** returns to the editor. Review it before starting. Deleting a saved copy leaves the working queue intact.
+
+```text
+queue profile 2 Pearl team
+queue save Weekend farming
+queue list
+queue load Weekend farming
+```
+
+`queue profile 2` copies the current active plan. Use `queue update Weekend farming` to overwrite a saved copy or `queue delete Weekend farming` to remove it. Names are case insensitive.
 
 ## Team priorities
 

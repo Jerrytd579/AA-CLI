@@ -53,6 +53,10 @@ The Run form supplies a command preview. `config/tasks.py` parses that command w
 
 `Live.start_queue` takes a snapshot before starting one thread. Each task gets a fresh `Run` with its own counters, plan and tower positions. The earlier worker must report a completed task. `gameplay/handoff.py` uses the existing Return to lobby flow, then checks a fresh picture for the lobby icons and text before giving the next run the same player, text reader, pause control and stop event. A lock covers only the session swap and the Finish request. It never blocks input while waiting for a screen.
 
+### Saved routines and team plans
+
+`config/profiles.py` owns priority validation for the GUI and queue. A task stores a full copy of the plan and an optional profile name for display. Changing a named profile cannot alter an existing task. `TaskBook` keeps named copies in `routines.json`, separate from the editor in `queue.json`. It parses each command, reconstructs the plans and checks that the later tasks are reachable before it replaces the editor in one write. Names are JSON keys, so they cannot choose a filesystem path.
+
 ### Who controls the mouse?
 
 [FarmProgress](../aa_cli/gameplay/goals.py) lives on the session, outside the match data that gets reset on replay. Every route sends a completed result through `complete_match`. This is the one place that checks an unclear title, counts a match and evaluates the stop conditions. A reached limit changes the final result handling to Play before any route can request another round. A reconnect clears the field without incrementing the match count.

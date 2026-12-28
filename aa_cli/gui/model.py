@@ -9,8 +9,13 @@ from dataclasses import dataclass, replace
 
 from aa_cli.config.commands import GOAL_FLAGS, LOCAL_ONLY, SOLO_MODES
 from aa_cli.config.levels import AREAS
-from aa_cli.config.plan import Plan
-from aa_cli.storage.files import read_json, write_json
+
+# Retain the original imports for older scripts that use the GUI model.
+from aa_cli.config.profiles import load_priorities as load_priorities
+from aa_cli.config.profiles import parse_priorities as parse_priorities
+from aa_cli.config.profiles import profiles as profiles
+from aa_cli.config.profiles import save_priorities as save_priorities
+from aa_cli.config.profiles import save_profile as save_profile
 
 MODES = {
     "infinite": "Infinite",
@@ -161,55 +166,3 @@ class Order:
                 slots = previous.upgrades
             plan = plan.edit(["upgrade", *(["--focus"] if self.focus else []), *map(str, slots)])
         return plan
-
-
-def load_priorities(path):
-    """Use the default plan and six blank labels until priorities have been saved."""
-    if not path.exists():
-        return Plan(), [""] * 6
-    return parse_priorities(read_json(path))
-
-
-def parse_priorities(data):
-    """Check the GUI labels and let the shared plan reader validate priorities."""
-    if not isinstance(data, dict):
-        raise ValueError("Invalid priority settings.")
-    labels = data.get("labels")
-    if not (
-        isinstance(labels, list)
-        and len(labels) == 6
-        and all(isinstance(v, str) and len(v) <= 40 for v in labels)
-    ):
-        raise ValueError("Invalid priority settings.")
-    return Plan.from_commands(data.get("plan")), labels
-
-
-def save_priorities(path, plan, labels):
-    """Save the active priorities independently of the named team library."""
-    write_json(path, {"plan": plan.commands(), "labels": labels})
-
-
-def profiles(path):
-    """Load and validate the whole named team library before allowing edits."""
-    if not path.exists():
-        return {}
-    data = read_json(path)
-    if not isinstance(data, dict):
-        raise ValueError("Unreadable team profiles.")
-    return {name: parse_priorities(value) for name, value in data.items()}
-
-
-def save_profile(path, name, plan, labels, *, overwrite=False):
-    """Merge one profile by case-insensitive name, protecting existing teams from accidental
-    replacement.
-    """
-    name = name.strip()
-    if not 1 <= len(name) <= 32 or not name.isprintable():
-        raise ValueError("Enter a profile name of 1 to 32 characters.")
-    saved = profiles(path)
-    match = next((n for n in saved if n.casefold() == name.casefold()), None)
-    if match and not overwrite:
-        raise FileExistsError(match)
-    saved[match or name] = parse_priorities({"plan": plan.commands(), "labels": labels})
-    write_json(path, {k: {"plan": v.commands(), "labels": names} for k, (v, names) in saved.items()})
-    return match or name
