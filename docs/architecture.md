@@ -57,6 +57,12 @@ The Run form supplies a command preview. `config/tasks.py` parses that command w
 
 `config/profiles.py` owns priority validation for the GUI and queue. A task stores a full copy of the plan and an optional profile name for display. Changing a named profile cannot alter an existing task. `TaskBook` keeps named copies in `routines.json`, separate from the editor in `queue.json`. It parses each command, reconstructs the plans and checks that the later tasks are reachable before it replaces the editor in one write. Names are JSON keys, so they cannot choose a filesystem path.
 
+### Restarting a saved queue
+
+`gameplay/checkpoints.py` writes one `queue-progress.json` per data directory at task and result boundaries. A new Summer result stores its match count immediately and adds the reward on the following strip. Once the checkpoint advances, late evidence from the previous task cannot modify the next task. A resource-consuming task writes a hold before starting.
+
+`Live.start_queue` validates saved progress against the full editor snapshot before preparing the player. A resumed row opens a new device and reader even when the row number is greater than one. `gameplay/handoff.py` checks the lobby twice and excludes known overlays. Later rows reuse that device. Neither reading progress nor opening the Queue tab sends input.
+
 ### Who controls the mouse?
 
 [FarmProgress](../aa_cli/gameplay/goals.py) lives on the session, outside the match data that gets reset on replay. Every route sends a completed result through `complete_match`. This is the one place that checks an unclear title, counts a match and evaluates the stop conditions. A reached limit changes the final result handling to Play before any route can request another round. A reconnect clears the field without incrementing the match count.

@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.59.0** Choose optional Windows sounds or Discord summaries for completed farming runs and issues. See the [changelog](CHANGELOG.md).
+**0.60.0** Resume interrupted farming queues from the lobby with confirmed match counts and Summer pearl progress. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -114,6 +114,14 @@ This example checks the Daily once, plays two Infinite matches and then farms Su
 Put continuous farming and Dungeon Keys last. For an intermediate Dungeon, use `repeat dungeon --keys 1` to finish a full Dungeon. Room goals can leave the board open. A Daily can finish when already cleared. Use a Runs or Wins limit for other intermediate Repeats. The minutes timer applies only to the Run tab.
 
 Between tasks the macro returns to the lobby and confirms the landing before starting the next destination. A failed transition, a blocked task or a loss streak limit stops the queue. **Finish queue** waits for the current match. **F7** pauses and **F8** stops immediately. Starting again begins at the first task.
+
+### Resume an interrupted queue
+
+Return to the lobby, close any open game menu and open **Queue**. Review the saved task and choose **Resume**. The equivalent terminal commands are `queue progress` and `queue resume`. Resume checks two lobby frames and starts a fresh field at the unfinished task. Only confirmed results, wins, loss streaks and pearl earnings carry over. A battle that never showed a result does not count.
+
+The saved progress belongs to the exact list of destinations, commands and plans. If the list changes, load the original routine to restore the match. **Start queue** or `queue start` starts from task 1 and replaces the previous checkpoint. Completing the last task removes it.
+
+A failed transition keeps the next task ready for the lobby. An interrupted Dungeon, Portal or Raid may already have used a resource. Review the remaining budget and start a new queue for those cases. A loss guard or three unreadable targeted Summer rewards also requires review. A saved checkpoint never starts play by itself.
 
 ### Named routines and team plans
 

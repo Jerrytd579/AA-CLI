@@ -4,6 +4,7 @@ from math import dist
 
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
+from aa_cli.gameplay.checkpoints import save_progress
 from aa_cli.gameplay.errors import LobbyReturn, PreviewInterrupted
 from aa_cli.gameplay.goals import FarmProgress
 from aa_cli.navigation.spawn import close_settings, fast_panel, has_settings
@@ -133,6 +134,7 @@ def complete_match(run, result):
             run.mode = "play"
     run.task_complete = run.mode == "play"
     run.save_match(result)
+    save_progress(run)
     # Summer gets its final earnings a screen later. The Daily also
     # ends automatically on success, so it needs only the end alert.
     if (

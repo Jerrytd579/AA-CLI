@@ -730,7 +730,7 @@ class Companion:
             if self.tasks.library.winfo_manager():
                 self.tasks.close_library()
             else:
-                self.execute("queue start")
+                self.tasks.start_over()
         elif self.tab in (1, 3, 5):
             self.show(0)
         elif self.tab == 2:

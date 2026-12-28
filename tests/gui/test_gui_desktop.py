@@ -216,6 +216,12 @@ class DesktopTest(unittest.TestCase):
                     self.assertEqual(app.tab_count, 6)
                     app.tabs[4].invoke()
                     self.assertIn("Start queue", app.action["text"])
+                    # The global Run timer cannot apply to just one queued task.
+                    app.form.minutes.set("12")
+                    app.tasks.add.invoke()
+                    self.assertFalse(app.tasks.rows)
+                    self.assertIn("timer", app.last_message[0])
+                    app.form.minutes.set("")
                     app.tasks.add.invoke()
                     self.assertEqual(app.tasks.rows[-1].line, app.form.line["text"])
                     app.tasks.actions[2].invoke()

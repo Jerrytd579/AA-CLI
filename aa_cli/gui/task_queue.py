@@ -5,6 +5,7 @@ from tkinter import messagebox, ttk
 
 from aa_cli.config.profiles import profiles, saved_name
 from aa_cli.config.tasks import validate_queue
+from aa_cli.gameplay.checkpoints import QueueCheckpoint
 
 from . import theme
 from .appearance import button, font, label
@@ -65,7 +66,35 @@ class QueuePanel(tk.Frame):
         self.assign.place(x=207, y=391, width=111, height=31)
         self.status = label(self, "", 13, wraplength=313, justify="left")
         self.status.place(x=0, y=427, width=318, height=70)
+        self.resume = button(
+            self, "Resume", lambda: app.execute("queue resume"), colors.tint, colors.accent, 13
+        )
         self.library = RoutineLibrary(self)
+
+    def start_over(self):
+        """Keep a fresh start distinct from restoring work in the current data directory."""
+        if self.progress_saved and not messagebox.askyesno(
+            "Start again",
+            "Starting from task 1 replaces the last queue checkpoint. Start again?",
+            parent=self,
+        ):
+            return
+        self.app.execute("queue start")
+
+    def show_progress(self, checkpoint):
+        """Offer Resume only if commands, plans and all stored counts still agree."""
+        if self.progress_saved:
+            position = checkpoint.read()
+            self.status.configure(
+                text=position.describe(self.rows) + "\nResume from the lobby.", fg=theme.current.good
+            )
+            self.status.place_configure(width=217)
+            self.resume.place(x=222, y=443, width=96, height=36)
+        else:
+            self.status.configure(
+                text="Ready. Each task uses its saved priorities. F8 stops the queue.",
+                fg=theme.current.good,
+            )
 
     def open_library(self):
         """Cover the task controls with a preview. Starting remains a separate action."""
@@ -91,6 +120,9 @@ class QueuePanel(tk.Frame):
         self.team.configure(values=["Use current plan", *(f"Profile · {n}" for n in self.teams)])
         self.listing.delete(0, "end")
         self.rows = []
+        self.progress_saved = False
+        self.resume.place_forget()
+        self.status.place_configure(width=318)
         try:
             self.rows = self.app.shell.tasks.load()
             for number, task in enumerate(self.rows, 1):
@@ -101,10 +133,9 @@ class QueuePanel(tk.Frame):
                 self.listing.selection_set(index)
                 self.listing.see(index)
             validate_queue(self.rows)
-            self.status.configure(
-                text="Ready. Each task uses its saved priorities. F8 stops the queue.",
-                fg=theme.current.good,
-            )
+            checkpoint = QueueCheckpoint(self.app.shell.settings.root, self.rows)
+            self.progress_saved = checkpoint.path.exists()
+            self.show_progress(checkpoint)
         except (ValueError, OSError) as exc:
             self.status.configure(
                 text=str(exc), fg=theme.current.error if self.rows else theme.current.muted

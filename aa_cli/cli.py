@@ -19,7 +19,7 @@ from pathlib import Path
 from aa_cli.config.commands import STANDALONE, parse_run, words
 from aa_cli.config.levels import RUN_MODES, Levels, area_name
 from aa_cli.config.settings import Settings
-from aa_cli.config.tasks import TaskBook, validate_queue
+from aa_cli.config.tasks import TaskBook
 from aa_cli.desktop.hotkey import StopKey
 from aa_cli.desktop.windows import WindowsCapture
 from aa_cli.gameplay.session import Live
@@ -79,7 +79,8 @@ HELP = """Level selection and live match placement (Windows)
   repeat challenge --loss-streak 2   Stop on two consecutive confirmed defeats
   finish                             End Repeat at the next match result
   queue add repeat summer --runs 4   Save the current plan and a destination
-  queue | queue start                Review tasks or run them in order
+  queue | queue start                Review tasks or start again at task one
+  queue progress | queue resume      Inspect or continue saved progress from the lobby
   queue move 3 1 | queue remove 2    Reorder or remove saved tasks
   queue profile 2 [NAME]             Copy a named or active plan into task 2
   queue list | queue load NAME       Browse or restore a saved routine
@@ -177,13 +178,17 @@ class Shell:
         if cmd == "finish" and not rest:
             return self.live.finish()
         if cmd == "queue":
+            if rest == ["progress"]:
+                from aa_cli.gameplay.checkpoints import QueueCheckpoint
+
+                tasks = self.tasks.load()
+                return QueueCheckpoint(self.settings.root, tasks).read().describe(tasks)
             if rest and self.live.active:
                 raise ValueError("Stop live play before changing or starting the queue.")
-            if rest == ["start"]:
-                tasks = self.tasks.load()
-                validate_queue(tasks)
-                self.prepare_live()
-                return self.live.start_queue(tasks)
+            if rest in (["start"], ["resume"]):
+                return self.live.start_queue(
+                    self.tasks.load(), resume=rest == ["resume"], prepare=self.prepare_live
+                )
             return self.tasks.edit(rest, self.live.plan)
         if cmd == "alerts":
             from aa_cli.config.alerts import configure

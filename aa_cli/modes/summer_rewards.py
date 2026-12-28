@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from aa_cli.gameplay.checkpoints import save_progress
 from aa_cli.storage.history import append_match
 from aa_cli.vision.reading import is_reference_frame, supports_lines
 
@@ -72,6 +73,7 @@ def check_reward(run, point):
         receipt.row["pearls"] = amount
     progress = run.progress
     progress.reward(amount)
+    save_progress(run)
     if amount is None:
         run.note("Summer | unreadable pearl reward. No credit added")
     else:

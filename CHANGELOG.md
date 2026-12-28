@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.60.0
+
+- Save local queue progress when a match or task finishes. Read it with queue progress and continue with queue resume or the Queue tab. Starting fresh remains a separate action.
+- Validate destinations, plans and goals before preparing Roblox. Require two lobby views and reject open Dungeon or mode dialogs. Never reuse old tower positions.
+- Record completed tasks before returning to the lobby. Hold interrupted key, portal or raid runs and safety stops for review.
+
 ## 0.59.0
 
 - Add Settings → Alerts and the alerts command. Start with all delivery off and offer issue-only, run-end or per-match events.

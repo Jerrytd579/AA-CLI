@@ -81,6 +81,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.start_options = options
         self.progress = FarmProgress(options)
         self.queue_position = None
+        self.checkpoint = None
+        self.resuming_queue = False
         # This local identifier groups replays and queue tasks without recording a player name.
         self.session_id = uuid4().hex
         self.task_complete = False
@@ -580,7 +582,9 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         """Choose a device or recording, dispatch the requested route and handle repetitions."""
         self.wait(0.05)
         # Playback has no Windows fallback, even on a Windows computer.
-        continuing = self.queue_position is not None and self.queue_position[0] > 1
+        continuing = (
+            self.queue_position is not None and self.queue_position[0] > 1 and not self.resuming_queue
+        )
         if not continuing:
             self.desktop = Desktop(self.cancel) if offline is None else offline
         else:
@@ -607,6 +611,12 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
 
             self.desktop = RecordDesktop(self.desktop, self.recording)
         self.reader = reader if reader is not None else Reader()
+        if self.checkpoint:
+            if self.resuming_queue:
+                from .handoff import verify_resume_lobby
+
+                verify_resume_lobby(self)
+            self.checkpoint.begin(self)
         if self.mode == "area":
             from aa_cli.navigation.lobby import travel_area
 

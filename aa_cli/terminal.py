@@ -90,6 +90,8 @@ class Menu(Completer):
                 "remove ",
                 "clear",
                 "start",
+                "progress",
+                "resume",
                 "profile ",
                 "save ",
                 "load ",

@@ -10,6 +10,7 @@ import threading
 from aa_cli.config.commands import RunOptions
 from aa_cli.config.plan import Plan
 from aa_cli.config.tasks import validate_queue
+from aa_cli.gameplay.checkpoints import QueueCheckpoint
 from aa_cli.gameplay.live import Run
 
 
@@ -83,16 +84,29 @@ class Live:
             return "Testing Play once. Leave Roblox in front. Type status after the click for the result."
         return f"{mode.capitalize()} {level} started. Keep Roblox in front. F7 pauses or resumes. F8 stops."
 
-    def start_queue(self, tasks):
+    def start_queue(self, tasks, *, resume=False, prepare=None):
         """Snapshot the queue and publish its first session before starting a single worker."""
         if self.active:
             raise ValueError("A live session is already running.")
         tasks = tuple(tasks)
-        validate_queue(tasks)
-        self.session = self._queued_run(tasks, 0, threading.Event())
+        checkpoint = QueueCheckpoint(self.settings.root, tasks)
+        if resume:
+            checkpoint.read()
+        else:
+            validate_queue(tasks)
+        # Validate the complete saved list before a GUI callback can focus the player.
+        if prepare:
+            prepare()
+        position = checkpoint.position
+        self.session = self._queued_run(tasks, position.task - 1, threading.Event())
+        self.session.checkpoint = checkpoint
+        self.session.resuming_queue = resume
+        position.restore(self.session)
         self.thread = threading.Thread(target=self._worker, args=(tasks,), daemon=True)
         self.thread.start()
-        return f"Queue started | {len(tasks)} tasks. F7 pauses or resumes. F8 stops the whole queue."
+        return (
+            f"Queue started | {position.describe(tasks)}. F7 pauses or resumes. F8 stops the whole queue."
+        )
 
     def _worker(self, tasks=()):
         """Open alerts once for actual live play. Offline replay calls Run directly."""
@@ -125,7 +139,7 @@ class Live:
 
     def _run_queue(self, tasks):
         """Reuse the device and pause control only after the prior match confirms the lobby."""
-        for index in range(len(tasks)):
+        for index in range(self.session.queue_position[0] - 1, len(tasks)):
             current = self.session
             if current.cancel.is_set():
                 current.note("Queue stopped")
@@ -140,6 +154,7 @@ class Live:
                 current.alerts.send(current, "Task complete")
             following = self._queued_run(tasks, index + 1, current.cancel)
             following.session_id = current.session_id
+            following.checkpoint = current.checkpoint
             following.alerts = current.alerts
             following.control = current.control
             following.desktop = current.desktop
