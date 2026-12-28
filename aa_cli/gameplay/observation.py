@@ -6,7 +6,6 @@ adds camera checks before stored positions can be trusted again. Every
 method here runs on the same worker that requested the observation.
 """
 
-import re
 import time
 from math import dist
 
@@ -119,6 +118,12 @@ class ObservationMixin:
                     if not pair(frame):
                         self.walk_checked = True
                         return True
+                if self.level == "Heaven's Stadium Climb":
+                    # The Stadium map uses concentric sites at spawn. Walking
+                    # toward one arrow would move every proposed site off base.
+                    self.walk_checked = True
+                    self.note("Stadium | holding the central spawn")
+                    return True
                 self.route_samples = [frame]
                 self.early_route = green_route(frame)
                 for _ in range(9):
@@ -229,9 +234,18 @@ class ObservationMixin:
             self.note("Voting Yes to " + ("start" if kind == "start" else "skip the wave"))
             # A short countdown may expire during OCR or cursor movement.
             restore = self.desktop.anchor() if kind == "skip" and not self.navigating else None
-            if self.desktop.confirmed_click(
-                (yes.x, yes.y), lambda fresh: not lobby_surface(fresh) and unchanged_ballot(frame, fresh)
-            ):
+
+            def same_vote(fresh):
+                """Do not answer a matching Start ballot on a different event field."""
+                if lobby_surface(fresh) or not unchanged_ballot(frame, fresh):
+                    return False
+                if kind == "start" and (self.misty_stage or self.stadium_floor):
+                    from .resume import same_event
+
+                    return same_event(self, fresh)
+                return True
+
+            if self.desktop.confirmed_click((yes.x, yes.y), same_vote):
                 self.vote_state = (kind, attempts + 1, now + 0.55)
                 self.saw_start |= kind == "start"
                 if self.multiplayer and kind == "start":
@@ -541,15 +555,15 @@ class ObservationMixin:
         if not field_visible(frame, gear_visible(frame)):
             # Stadium's red base bar and horde icons can hide the normal
             # green health bar and minimap. Verify the stage and hotbar.
+            from aa_cli.vision.stadium import field_floor
+
             if not (
                 self.level == "Heaven's Stadium Climb"
                 and self.initial
                 and visible_cards(frame)
                 and supports_lines(self.reader)
-                and re.fullmatch(
-                    r"heaven'sstadiumclimb:floor[1-9]\d*",
-                    self.reader.line(frame, (257, 20, 542, 49), 0.75).lower().replace(" ", ""),
-                )
+                and self.stadium_floor
+                and field_floor(frame, self.reader) == self.stadium_floor
             ):
                 return None
         # A results sheet or a card vote can cover an otherwise intact HUD.

@@ -19,6 +19,7 @@ def navigation_clock(monotonic):
             "gameplay.live",
             "gameplay.observation",
             "gameplay.positioning",
+            "modes.stadium",
             "navigation.journey",
             "navigation.lobby",
             "navigation.party",

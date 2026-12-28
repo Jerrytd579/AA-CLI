@@ -1,4 +1,4 @@
-"""One Heaven's Stadium Climb, using the game's next-floor selection."""
+"""Heaven's Stadium Climb from the elevator to the next verified floor."""
 
 import re
 import time
@@ -7,9 +7,23 @@ from math import cos, hypot, sin, tau
 from aa_cli.config.fixed import normalized
 from aa_cli.desktop.control import active_time
 from aa_cli.navigation.lobby import travel_area
-from aa_cli.navigation.party import solo_host
+from aa_cli.navigation.party import await_public, event_press, public, solo_host, solo_replay
+from aa_cli.navigation.results import capture, continuing
+from aa_cli.navigation.selector import require_clear
 from aa_cli.vision.ballot import ballot
-from aa_cli.vision.reading import is_reference_frame, region_words
+from aa_cli.vision.field import blackout, loading_text
+from aa_cli.vision.reading import PanelText, is_reference_frame, read_letters, region_words
+from aa_cli.vision.signals import FIELD, confirmed_lobby, invitation
+from aa_cli.vision.stadium import (
+    NUMBER,
+    active_floor,
+    elevator_range,
+    field_floor,
+    floor_label,
+    line,
+    room_floor,
+    screen,
+)
 
 LEVEL = "Heaven's Stadium Climb"
 
@@ -38,109 +52,76 @@ def defend_center(candidates, towers):
     return min(candidates, key=score)
 
 
-def line(reader, frame, box):
-    """Normalize the text from one fixed rectangle on the Stadium menu."""
-    return reader.line(frame, box, 0.70).lower().replace(" ", "").rstrip(":?")
-
-
 def floor_number(reader, frame):
-    """Read the chosen floor before allowing a room to start."""
-    text = line(reader, frame, (346, 377, 464, 407))
-    match = re.fullmatch(r"climbfloor([1-9]\d{0,2})", text)
-    if match:
-        return int(match[1])
-    # Hover shrinks the label and the wide crop can lose the final
-    # digit. Verify the static heading and selected row independently.
+    """Read the selected floor and cross-check other visible numbers before a press."""
+    wide = line(reader, frame, (346, 377, 464, 407))
     if is_reference_frame(frame):
-        heading = line(reader, frame, (276, 218, 340, 237))
-        row = line(reader, frame, (164, 245, 247, 263)).replace(":", "")
+        title = line(reader, frame, (276, 218, 340, 237))
+        heading = re.fullmatch(r"floor" + NUMBER + r"\(climb\)", title)
+        number = int(heading[1]) if heading else None
+        row = floor_label(line(reader, frame, (164, 245, 247, 263)))
+        if number and row and number != row:
+            return None
+        direct = floor_label(wide)
+        if direct and (not number or number == direct) and (not row or row == direct):
+            return direct
         tight = line(reader, frame, (360, 382, 452, 405))
-        number = re.fullmatch(r"floor([1-9][0-9]{0,2})\(climb\)", heading)
-        if (
-            number
-            and row == "climbfloor" + number[1]
-            and (tight == row or (tight == "climbfloor" and text == "climbfloor"))
-        ):
-            return int(number[1])
-    # Short line recognition can lose the last digit. Require the card
-    # heading and selected floor row to agree before trusting the button.
+        if number and row:
+            # A clipped button may lose the last digit on hover. Both static
+            # labels must agree, and neither button may name another floor.
+            expected = f"climbfloor{number}"
+            for text in (wide, tight):
+                if text and not (text.startswith("climbfloor") and expected.startswith(text)):
+                    return None
+            if wide or tight:
+                return number
+        if direct:
+            return None
+    # Short crops can cut a digit in half. Re-read the card and selected
+    # row in one larger rectangle, excluding unrelated floor labels.
     labels = region_words(frame, reader, (145, 208, 490, 414))
-    floors = set()
+    headings, rows, buttons = set(), set(), set()
     for word in labels:
-        key = re.sub(r"[\s:]", "", word.text.casefold())
-        if 260 < word.x * 800 < 350 and 217 < word.y * 600 < 240:
-            heading = re.fullmatch(r"floor([1-9]\d*)\(climb\)", key)
-            if heading:
-                floors.add(heading[1])
-    for number in floors:
-        if (
-            len(floors) == 1
-            and any(
-                150 < w.x * 800 < 255 and re.sub(r"[\s:]", "", w.text.casefold()) == "climbfloor" + number
-                for w in labels
-            )
-            and any(
-                350 < w.x * 800 < 460
-                and 378 < w.y * 600 < 410
-                and w.text.lower().replace(" ", "").startswith("climbfloor")
-                for w in labels
-            )
-        ):
-            return int(number)
-    return None
-
-
-def screen(reader, frame):
-    """Classify the visible Stadium stage of navigation from its named controls."""
-    if not is_reference_frame(frame):
-        return None
-
-    def read(box):
-        """Read one label from this same screenshot."""
-        return line(reader, frame, box)
-
-    if read((739, 481, 796, 500)) == "elevator":
-        if read((238, 179, 464, 211)) == "heaven'sstadium":
-            if read((290, 345, 407, 373)) == "enterstadium":
-                return "intro"
-            if read((360, 240, 453, 268)) == "climb":
-                return "climb"
-            return "unknown"
-        if read((230, 214, 565, 260)) == "selectmode":
-            return "fight" if read((280, 332, 390, 355)) == "stadium" else "unknown"
-        return "play"
-    if read((280, 136, 520, 176)) == "stadiumelevator":
-        if read((230, 214, 565, 260)) == "publicorprivate":
-            return "privacy"
-        if re.fullmatch(r"gotofloors\d+-\d+", read((309, 426, 490, 458))):
-            return "elevator"
-        return "unknown"
+        name = re.sub(r"[\s:]", "", word.text.casefold())
+        x, y = word.x * 800, word.y * 600
+        if 260 < x < 350 and 217 < y < 240:
+            found = re.fullmatch(r"floor" + NUMBER + r"\(climb\)", name)
+            if found:
+                headings.add(int(found[1]))
+        elif 150 < x < 255 and 242 < y < 268 and floor_label(name):
+            rows.add(floor_label(name))
+        elif 350 < x < 460 and 378 < y < 410 and name.startswith("climbfloor"):
+            buttons.add(name)
+    if len(headings) == 1 and rows == headings and len(buttons) == 1:
+        number = next(iter(rows))
+        if f"climbfloor{number}".startswith(next(iter(buttons))):
+            return number
     return None
 
 
 def host(reader, frame, floor, solo):
-    """Check the selected floor and any requested solo restriction on the host screen."""
-    return (
-        line(reader, frame, (20, 233, 206, 259)) == "heaven'sstadium"
-        and line(reader, frame, (22, 259, 172, 281)) == f"climb:floor{floor}"
-        and line(reader, frame, (341, 444, 458, 487)) == "start"
-        and (not solo or solo_host(frame, reader))
-    )
+    """Require the same floor and, for Solo, one player and the host label."""
+    panel = PanelText(frame, reader)
+    if room_floor(reader, frame, panel) != floor or invitation(frame):
+        return False
+    if solo:
+        return solo_host(frame, reader, panel=panel)
+    return bool(panel.label((59, 339, 149, 362), 0.75, "youhost"))
 
 
-def horde_state(frame, reader):
-    """Read whether the optional horde setting is already enabled."""
-    if not is_reference_frame(frame) or line(reader, frame, (327, 57, 466, 92)) != "autohordes":
+def horde_state(frame, reader, floor=None):
+    """Read the optional switch only on its own active floor and outside result screens."""
+    panel = PanelText(frame, reader)
+    if not is_reference_frame(frame) or not panel.label((327, 57, 466, 92), 0.70, "autohordes"):
         return None
-    if (
-        line(reader, frame, (589, 58, 645, 90)) != "yes"
-        or not re.fullmatch(r"wave[1-9]\d*\.*", line(reader, frame, (151, 52, 257, 86)))
-        or not re.fullmatch(r"heaven'sstadiumclimb:floor\d+", line(reader, frame, (257, 20, 542, 49)))
-    ):
+    if not panel.label((589, 58, 645, 90), 0.70, "yes"):
+        return None
+    view = active_floor(frame, reader)
+    if not view or not view[1] or (floor is not None and view[0] != floor):
         return None
 
     def yellow(x):
-        """Check for the bright yellow part of the setting at a known horizontal position."""
+        """Check the bright yellow part of the switch at a reference pixel."""
         red, green, blue = frame.getpixel((x, 84))[:3]
         return red > 200 and green > 190 and blue < 70
 
@@ -149,20 +130,52 @@ def horde_state(frame, reader):
         return True
     if yellow(575) or yellow(513):
         return False
+    return None
 
 
 def enable_hordes(run):
-    """Request the optional setting once and check the visible response."""
+    """Recheck a delayed switch at intervals, allowing at most one delivered toggle."""
+    from aa_cli.desktop.driver import WindowChanged
+
     d, r = run.desktop, run.reader
-    if horde_state(d.capture(), r) is False:
-        if d.confirmed_click(normalized((636, 74)), lambda f: horde_state(f, r) is False):
+    floor = run.stadium_floor
+    run.horde_attempts += 1
+    run.next_horde_check = active_time(run) + min(2**run.horde_attempts, 12)
+
+    def state(frame):
+        """Check against the floor verified during entry, even after a slow hover."""
+        return horde_state(frame, r, floor) if floor else None
+
+    initial = state(d.capture())
+    if initial is True:
+        run.wait(0.16)
+        if state(d.capture()) is True:
+            run.hordes_checked = True
+            run.note("Stadium | Auto Hordes already on")
+            return
+    elif initial is False:
+        try:
+            sent = d.confirmed_click(normalized((636, 74)), lambda f: state(f) is False)
+        except WindowChanged as change:
+            run.hordes_checked = change.press_sent
+            raise
+        if sent:
+            # Mark delivery before moving the cursor or doing another capture.
+            run.hordes_checked = True
             d.aim((0.5, 0.32))
             d.nudge()
-            run.wait(0.4)
-    if horde_state(d.capture(), r) is True:
-        run.note("Stadium | Auto Hordes confirmed")
+            for delay in (0.25, 0.4, 0.6):
+                run.wait(delay)
+                if state(d.capture()) is True:
+                    run.note("Stadium | Auto Hordes confirmed")
+                    return
+            run.note("Stadium | Auto Hordes sent once. Change unconfirmed")
+            return
+    if run.horde_attempts >= 5:
+        run.hordes_checked = True
+        run.note("Stadium | Auto Hordes unavailable after five checks. Continuing")
     else:
-        run.note("Stadium | Auto Hordes unconfirmed. Continuing without more clicks")
+        run.note(f"Stadium | Auto Hordes unclear. Will recheck ({run.horde_attempts}/5)")
 
 
 def try_decoy(run, frame):
@@ -234,68 +247,98 @@ def confirm_opening(run):
 
 
 def result_action(f, r):
-    """Read the completed floor and its available continuation action."""
-    if not is_reference_frame(f):
-        return None
-    title = line(r, f, (257, 20, 542, 49)).rstrip(".")
-    match = re.fullmatch(r"heaven'sstadiumclimb:floor([1-9]\d*)", title)
-    if match:
-        button = line(r, f, (430, 100, 550, 141))
-        if button not in ("retry", "nextfloor"):
-            # Exclude the red Auto Hordes warning crossing the top edge.
-            for box in ((451, 111, 525, 137), (426, 111, 552, 137)):
-                button = line(r, f, box)
-                if button in ("retry", "nextfloor"):
-                    break
-        if button in ("retry", "nextfloor") and line(r, f, (230, 103, 395, 141)) == "returntolobby":
-            return int(match[1]), button
+    """Pair a named completed floor with its continuation button and Return to Lobby."""
+    floor = field_floor(f, r)
+    if floor:
+        # The warning above the strip can cross the top of the wide crop.
+        for box in ((430, 100, 550, 141), (451, 111, 525, 137), (426, 111, 552, 137)):
+            button = line(r, f, box)
+            if button in ("retry", "nextfloor"):
+                if line(r, f, (230, 103, 395, 141)) == "returntolobby":
+                    return floor, button
+                break
+    return None
 
 
 def continue_climb(run, action):
-    """Verify the previous result before requesting the next floor or retry."""
-    from aa_cli.navigation.party import solo_replay
+    """Retry the completed floor or advance exactly one floor after a verified result."""
+    if run.mode != "repeat" or not action or action[1] not in ("retry", "nextfloor"):
+        raise ValueError("Stadium continuation requires Repeat and a named result.")
+    floor, button = action
+    if run.last_stadium_floor is not None and run.last_stadium_floor != floor:
+        raise ValueError("The Stadium result does not match the completed floor. Replay withheld.")
 
     def ready(f):
-        """Recheck floor, button and any solo requirement on the latest frame."""
+        """Recheck the result and any required solo count immediately before the press."""
         return result_action(f, run.reader) == action and (not run.solo or solo_replay(f, run.reader))
 
-    if (
-        run.mode != "repeat"
-        or not action
-        or not run.desktop.confirmed_click(normalized((418, 120)), ready, settle=0.14)
-    ):
+    if not event_press(run, normalized((418, 120)), ready, settle=0.14):
         raise ValueError("Stadium continuation withheld. Check the floor and player count.")
-    floor, button = action
-    run.note(f"Stadium | {button} selected after Climb Floor {floor}")
-    wait_vote(run)
+    target = floor + int(button == "nextfloor")
+    run.note(f"Stadium | {button} selected after Climb Floor {floor}. Waiting for Floor {target}")
+    wait_vote(run, target, retry=button == "retry")
+
+
+def menu_state(frame, reader, panel=None):
+    """Identify a resumable Stadium menu and any visible range or host identity."""
+    if not is_reference_frame(frame) or blackout(frame) or invitation(frame):
+        return None
+    panel = panel or PanelText(frame, reader)
+    floor = room_floor(reader, frame, panel)
+    if floor:
+        return "host", floor
+    stage = screen(reader, frame, panel)
+    if stage in (None, "unknown"):
+        return None
+    if stage == "elevator":
+        return stage, elevator_range(reader, frame, panel)
+    if stage == "climb":
+        return stage, floor_number(reader, frame)
+    return stage, None
+
+
+def next_menu(run, visited, timeout):
+    """Let the old panel and transfer fade disappear without resending a request."""
+    deadline = active_time(run, time.monotonic()) + timeout
+    while active_time(run, time.monotonic()) < deadline:
+        run.wait(0.3)
+        if not continuing(run):
+            raise InterruptedError("Finished before the next Stadium menu")
+        frame = capture(run)
+        state = menu_state(frame, run.reader)
+        if state and state[0] not in visited:
+            return state
+    raise ValueError("Stadium did not reach a new menu. No duplicate press sent.")
 
 
 def climb(run):
-    """Move through the Stadium entrance and floor chooser in verified stages."""
-    from aa_cli.navigation.party import await_public, join_public, public
-
-    d, r = run.desktop, run.reader
-
-    def press(point, guard):
-        """Wait for a confirmed menu click to settle before reading the next stage."""
-        if not d.confirmed_click(normalized(point), guard):
-            raise ValueError("Stadium control changed. Click withheld.")
-        run.wait(0.48)
-
-    frame = run.frame = d.capture()
-    pending = result_action(frame, r)
-    if pending:
-        d.deselect()
-        run.wait(0.15)
-        return continue_climb(run, pending)
-    room = re.fullmatch(r"climb:floor([1-9]\d*)", line(r, frame, (22, 259, 172, 281)))
-    if room and host(r, frame, int(room[1]), True):
-        return start_room(run, int(room[1]))
-    stage = screen(r, frame)
-    if stage is None:
-        travel_area(run, "Heaven's Stadium")
-        run.wait(0.5)
-        stage = screen(r, d.capture())
+    """Resume a named field or navigate from the closest verified Stadium screen."""
+    r = run.reader
+    for _ in range(60):
+        frame = capture(run)
+        if not blackout(frame):
+            if pending := result_action(frame, r):
+                return continue_climb(run, pending)
+            if field_floor(frame, r):
+                return wait_vote(run, first=frame)
+            if state := menu_state(frame, r):
+                break
+            if (
+                confirmed_lobby(frame, r)
+                or read_letters(r, frame, (195, 132, 574, 176), 0.75) == "areasclicktoteleport"
+            ):
+                require_clear(r(frame))
+                if not continuing(run):
+                    raise InterruptedError("Finished before the Stadium teleport")
+                travel_area(run, "Heaven's Stadium")
+                state = next_menu(run, set(), 35)
+                break
+            words = r(frame)
+            if not loading_text(words):
+                require_clear(words)
+        run.wait(0.35)
+    else:
+        raise ValueError("Open the lobby, Stadium elevator, Climb menu or the requested field.")
     actions = {
         "elevator": (323, 442),
         "privacy": (465 if run.solo else 335, 307),
@@ -303,116 +346,148 @@ def climb(run):
         "fight": (335, 307),
         "intro": (314, 360),
     }
-    for _ in range(8):
-        if public(run) and join_public(run):
-            return
-        if stage == "climb":
-            break
-        if stage not in actions:
-            raise ValueError("No recognized Stadium selection. Open Stadium Fight.")
+    visited = set()
+    while state[0] in actions:
+        stage = state[0]
         run.note("Stadium | " + stage)
 
         def guard(f):
-            """Reject a control if its surrounding menu changed during hover."""
-            if screen(r, f) != stage:
+            """Check the same range and the chosen privacy option again on hover."""
+            panel = PanelText(f, r)
+            if menu_state(f, r, panel) != state:
                 return False
+            require_clear(panel.words())
             if stage == "privacy":
-                return (
-                    line(r, f, (416, 332, 516, 355)) == "private"
-                    if run.solo
-                    else line(r, f, (280, 332, 390, 355)) == "public"
-                )
+                if run.solo:
+                    return bool(panel.label((416, 332, 516, 355), 0.70, "private"))
+                return bool(panel.label((280, 332, 390, 355), 0.70, "public"))
             return True
 
-        press(actions[stage], guard)
-        deadline = active_time(run, time.monotonic()) + (85 if stage == "privacy" else 6)
-        while active_time(run, time.monotonic()) < deadline:
-            new = screen(r, d.capture())
-            if new in (*actions, "climb") and new != stage:
-                stage = new
-                break
-            run.wait(0.3)
-        else:
-            raise ValueError("Stadium did not advance after " + stage)
-    if stage != "climb":
+        if not event_press(run, normalized(actions[stage]), guard):
+            raise ValueError("Stadium control changed. Click withheld.")
+        visited.add(stage)
+        state = next_menu(run, visited, 85 if stage == "privacy" else 12)
+
+    if state[0] == "host":
+        if public(run):
+            raise ValueError("Find Match needs the Climb selector. The visible local room was left alone.")
+        return start_room(run, state[1])
+    if state[0] != "climb":
         raise ValueError("Stadium Climb unavailable.")
+    return select_floor(run, state[1])
+
+
+def select_floor(run, shown):
+    """Allow the card to settle and verify the selection again during hover."""
+    d, r = run.desktop, run.reader
     d.aim((0.84, 0.60))
     d.nudge()
     run.wait(0.45)
-    floor = floor_number(r, d.capture())
-    if not floor:
-        raise ValueError("No readable Climb Floor button.")
-    run.note(f"Stadium | Climb Floor {floor}")
-    for attempt, point in enumerate(((425, 397), (385, 397), (405, 398)), 1):
-
-        def same_floor(f):
-            """Require the floor number to stay fixed as the pointer approaches."""
-            run.frame = f
-            return screen(r, f) == "climb" and floor_number(r, f) == floor
-
-        if d.confirmed_click(normalized(point), same_floor, settle=0.21):
-            run.note(f"Stadium | selected Floor {floor}")
-            run.wait(0.48)
-            break
-        run.note(f"Stadium | Floor {floor} hover unconfirmed ({attempt}/3)")
-        run.wait(0.2)
-    else:
-        raise ValueError(f"Stadium Floor {floor} could not be verified on hover. Click withheld.")
-    if public(run):
-        return await_public(run)
-    for _ in range(13):
-        if host(r, d.capture(), floor, run.solo):
-            break
-        run.wait(0.35)
-    else:
-        raise ValueError("Stadium host or floor unverified. Start withheld.")
-    start_room(run, floor)
-
-
-def start_room(run, floor):
-    """Choose the requested party route and wait for a fresh start ballot."""
-    from aa_cli.navigation.party import await_public, public
-
-    if public(run):
-        return await_public(run)
-    d, r = run.desktop, run.reader
-    for _ in range(4):
-        if d.confirmed_click(normalized((335, 465)), lambda f: host(r, f, floor, run.solo), settle=0.14):
+    for _ in range(10):
+        state = menu_state(capture(run), r)
+        if state and state[0] == "climb" and state[1]:
+            floor = state[1]
             break
         run.wait(0.25)
     else:
-        raise ValueError("Stadium host check failed. Start withheld.")
-    wait_vote(run)
+        raise ValueError("No readable Climb Floor button.")
+    if shown and shown != floor:
+        raise ValueError("Selected Stadium floor changed before hover. Click withheld.")
+    run.note(f"Stadium | Climb Floor {floor}")
+
+    def same_floor(f):
+        """Require the same stage and floor while moving across the button."""
+        panel = PanelText(f, r)
+        require_clear(panel.words())
+        return menu_state(f, r, panel) == ("climb", floor)
+
+    # Try alternate hover points only while no press has been sent.
+    for point in ((425, 397), (385, 397), (405, 398)):
+        if event_press(run, normalized(point), same_floor, settle=0.21):
+            run.note(f"Stadium | selected Floor {floor}")
+            break
+        run.wait(0.2)
+    else:
+        raise ValueError(f"Stadium Floor {floor} could not be verified on hover. Click withheld.")
+    if not public(run):
+        for _ in range(45):
+            run.wait(0.35)
+            frame = capture(run)
+            panel = PanelText(frame, r)
+            room = room_floor(r, frame, panel)
+            if room and room != floor:
+                raise ValueError("Stadium host floor changed. Start withheld.")
+            if room == floor and (not run.solo or solo_host(frame, r, panel=panel)):
+                break
+        else:
+            raise ValueError("Stadium host or floor unverified. Start withheld.")
+    return start_room(run, floor)
 
 
-def wait_vote(run):
-    """Confirm the match has arrived and pass opening control to the gameplay loop."""
-    d, r = run.desktop, run.reader
-    run.note("Waiting for Stadium opening vote")
+def start_room(run, floor):
+    """Keep the party path and the selected floor through the transfer."""
+    if public(run):
+        await_public(run)
+    else:
+        for _ in range(4):
+            if event_press(
+                run, normalized((335, 465)), lambda f: host(run.reader, f, floor, run.solo), settle=0.14
+            ):
+                break
+            run.wait(0.25)
+        else:
+            raise ValueError("Stadium host check failed. Start withheld.")
+    wait_vote(run, floor)
+
+
+def wait_vote(run, expected=None, *, retry=False, first=None):
+    """Accept two matching Stadium observations, never a Start vote on its own.
+
+    A retry can leave the old wave visible after the result buttons vanish.
+    Only an actual transfer or a fresh Start can unlock that same floor.
+    """
+    from aa_cli.gameplay.errors import PlacementBlocked
+    from aa_cli.gameplay.resume import replay_eligible, replay_interrupted, wait_for_view
+
+    run.stadium_target = expected
+    run.note("Waiting for Stadium opening vote or active floor")
     deadline = active_time(run, time.monotonic()) + 100
+    prior = None
+    transferred = False
     while active_time(run, time.monotonic()) < deadline:
-        run.frame = d.capture()
-        vote = ballot(run.frame, r)
-        if vote and vote[0] == "start":
-            run.launched_match = run.prestart = True
-            return
-        # A late join can miss the entire start ballot.
-        if is_reference_frame(run.frame) and re.fullmatch(
-            r"heaven'sstadiumclimb:floor[1-9]\d*", line(r, run.frame, (257, 20, 542, 49)).rstrip(".")
-        ):
-            from aa_cli.navigation.spawn import field_wave
-
-            if field_wave(run.frame, r) and not result_action(run.frame, r):
-                run.wait(0.35)
-                fresh = d.capture()
-                if (
-                    line(r, fresh, (257, 20, 542, 49)) == line(r, run.frame, (257, 20, 542, 49))
-                    and field_wave(fresh, r)
-                    and not result_action(fresh, r)
-                ):
-                    run.frame = fresh
-                    run.launched_match, run.prestart = True, False
-                    run.note("Stadium | active floor confirmed after vote")
-                    return
-        run.wait(0.23)
-    raise ValueError("Stadium opening vote missing.")
+        if not continuing(run) and run.phase == "replay":
+            raise InterruptedError("Finished before the next Stadium floor")
+        if first is not None:
+            frame, first = first, None
+        else:
+            frame = capture(run)
+        if blackout(frame):
+            transferred = True
+            prior = None
+        elif replay_interrupted(run, frame):
+            prior = None
+        else:
+            view = active_floor(frame, run.reader, solo=run.solo is True)
+            if view and not transferred:
+                if not view[1] and view[0] == expected:
+                    transferred = True
+                elif view[1] and (retry or (expected and view[0] == run.last_stadium_floor)):
+                    view = None
+            if view and prior and view[0] == prior[0]:
+                floor, wave = view
+                if expected and floor != expected:
+                    raise ValueError(
+                        f"Stadium Floor {floor} arrived instead of Floor {expected}. Gameplay withheld."
+                    )
+                run.frame, run.words = frame, [FIELD]
+                run.stadium_floor, run.stadium_target = floor, None
+                run.launched_match, run.prestart = True, wave == 0
+                run.note(f"Stadium | Floor {floor} confirmed twice")
+                return
+            prior = view
+        run.wait(0.28)
+    if expected and replay_eligible(run):
+        wait_for_view(run, PlacementBlocked("Stadium transfer timed out."), 0, replay=True)
+        run.stadium_floor, run.stadium_target = expected, None
+        return
+    raise ValueError("Stadium arrival unconfirmed. Solo requires a 0/1 opening vote.")

@@ -47,6 +47,14 @@ assert options == {"solo": True, "wave_goal": 50}
 6. `Run.play_field` prepares the view, reads the team, places units and hands confirmed positions to the upgrade loop.
 7. [wave_goal.py](../aa_cli/modes/wave_goal.py) handles the optional cutoff. [results.py](../aa_cli/navigation/results.py) separates collecting drops from requesting another round. A normal single run stops at its result. Repeat can continue.
 
+### Stadium floor transitions
+
+[Stadium readers](../aa_cli/vision/stadium.py) separate the elevator shortcut from Play and identify the complete floor title, active wave and Start ballot. [The Climb route](../aa_cli/modes/stadium.py) compares the action button with the selected row and heading. It can accept a clipped button when both independent numbers agree. Each menu press consumes that step. Play and Repeat wait for two observations of the requested floor before returning control to gameplay.
+
+`Run.stadium_floor` identifies the active match. The result handler copies it to `last_stadium_floor` before the shared reset. During a transfer, `stadium_target` restricts recovery to the requested destination. Retry requires a fresh opening or loading transition. The shared result loop delegates Stadium continuation before considering generic Replay text. A confirmed lobby return discards the target and lets the game offer a new floor.
+
+The opening holds the central spawn used by the placement rings. Placement, upgrades and the wait for results share one optional Auto Hordes check. It yields to timed abilities, stops after five observations or one delivered press, and resets per match.
+
 ### Misty Village entry and repeat
 
 The [panel text reader](../aa_cli/vision/reading.py) keeps one set of detected words per picture. If a padded line crop is unclear, the reader can use an exact label centered inside the same reference rectangle. The private room count retains its slash. The three-button public prompt uses the center Find Match control only.

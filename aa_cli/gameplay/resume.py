@@ -63,6 +63,8 @@ def allowed_views(run, attempts, *, entry, selector):
     if entry:
         if run.level in MISTY_ROUTES.values():
             return {"lobby", "misty"}
+        if run.level == "Heaven's Stadium Climb":
+            return {"lobby", "stadium"}
         return {"lobby", "selector"} if selector else {"lobby"}
     views = {"result"}
     if repeat_field(run) and run.lobby_retries < MAX_REENTRIES:
@@ -82,6 +84,14 @@ def same_event(run, frame, words=None):
         stage = getattr(run, "misty_stage", None)
         if stage:
             return field_title(frame, run.reader, run.reader(frame) if words is None else words) == stage
+    if run.level == "Heaven's Stadium Climb":
+        from aa_cli.vision.stadium import active_floor
+
+        target = getattr(run, "stadium_target", None)
+        floor = target or getattr(run, "stadium_floor", None)
+        if floor:
+            view = active_floor(frame, run.reader, solo=bool(run.solo and (target or pair(frame))))
+            return bool(view and view[0] == floor)
     return True
 
 
@@ -103,6 +113,12 @@ def read_view(run, frame, allowed):
         menu = menu_state(frame, run.reader)
         if menu:
             return "misty", menu
+    if "stadium" in allowed:
+        from aa_cli.modes.stadium import menu_state as stadium_menu
+
+        menu = stadium_menu(frame, run.reader)
+        if menu:
+            return "stadium", menu
     if (
         panel_visible(frame)
         or invitation(frame)
@@ -118,7 +134,15 @@ def read_view(run, frame, allowed):
             if prompt and prompt[0] == "start" and same_event(run, frame):
                 return "opening", prompt[1]
         return None
-    if field_visible(frame, gear_visible(frame)):
+    # Stadium can show a red base bar instead of the usual green health
+    # bar. Require its named active floor and the same hotbar in that case.
+    stadium_field = (
+        "field" in allowed
+        and run.level == "Heaven's Stadium Climb"
+        and getattr(run, "stadium_floor", None)
+        and same_event(run, frame)
+    )
+    if stadium_field or field_visible(frame, gear_visible(frame)):
         if "field" not in allowed or overview_visible(frame, run.reader):
             return None
         words = run.reader(frame)
@@ -126,7 +150,7 @@ def read_view(run, frame, allowed):
         if point:
             return ("reconnect", point) if "reconnect" in allowed else None
         require_clear(words)
-        if not same_event(run, frame, words):
+        if not stadium_field and not same_event(run, frame, words):
             return None
         slots = tuple(card.slot for card in visible_cards(frame))
         if not slots or (run.initial and slots != tuple(card.slot for card in run.initial)):

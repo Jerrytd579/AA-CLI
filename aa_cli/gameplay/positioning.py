@@ -679,7 +679,7 @@ class PositioningMixin:
         """Move toward a supported section of the road before any tower position is recorded."""
         from aa_cli.vision.board import lane_approach
 
-        if not self.plan.walk_to_lane:
+        if not self.plan.walk_to_lane or self.level == "Heaven's Stadium Climb":
             self.walk_checked = True
             return False
         distance, point = lane_approach(road[2], road[3]) if road else (None, None)

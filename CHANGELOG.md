@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.76.0
+
+- Check smaller Stadium menu labels at their actual locations. Reject conflicts between the displayed floor numbers, elevator ranges or player counts.
+- Verify the Stadium elevator, Climb card, selected host and two named field views. Show the confirmed floor in the GUI and terminal. Withhold Start if the floor changes or a Solo check fails.
+- Match the result to the completed floor. Retry waits for a new start or transfer on that floor. Next Floor verifies the next number. A late public join, unrelated ballot or lingering result cannot bypass the check.
+- Stay at the central spawn during opening. After the first confirmed unit, check a late Auto Hordes switch up to five times between normal actions and send at most one toggle per floor attempt.
+- Let recovery recognize a named Stadium floor and matching hotbar when the usual health indicator is hidden. Keep completed results through a confirmed lobby return.
+
 ## 0.75.0
 
 - Read smaller Misty labels using exact text in the expected part of the menu when a fixed crop is unclear. Keep the 1/6 room count and the center position of Find Match distinct.

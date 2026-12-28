@@ -212,7 +212,7 @@ def replay_match(run):
                 run.note(f"Dismissed item reward {rewards}")
             run.wait(0.6)
             continue
-        if pair(run.frame) and supports_lines(getattr(run, "reader", None)):
+        if not stadium and pair(run.frame) and supports_lines(getattr(run, "reader", None)):
             prompt = ballot(run.frame, run.reader)
             if prompt and prompt[0] == "start":
                 run.words = [Word("Vote start", 0.5, 0.09)]
@@ -294,16 +294,26 @@ def replay_match(run):
             run.wait(2)
             continue
         if stadium:
-            from aa_cli.modes.stadium import continue_climb, result_action
+            from aa_cli.modes.stadium import continue_climb, result_action, wait_vote
+            from aa_cli.vision.stadium import active_floor
 
             action = result_action(run.frame, run.reader)
             if action:
                 if repeat:
                     continue_climb(run, action)
                 return
-            # Stadium must never fall through to generic text-only retry.
-            if label(words, "retry", "replay", "play again"):
-                raise ValueError("Unverified Stadium result. No retry sent.")
+            if advance_results(run, run.frame):
+                run.wait(0.5)
+                continue
+            # Some parties advance before the result strip is captured.
+            # Only a named new opening or the next floor can take over.
+            if repeat and run.last_stadium_floor:
+                view = active_floor(run.frame, run.reader, solo=run.solo)
+                previous = run.last_stadium_floor
+                if view and (view[0] == previous + 1 or view == (previous, 0)):
+                    return wait_vote(run, view[0], first=run.frame)
+            run.wait(0.35)
+            continue
         if clicks and replay_colors(run.frame):
             # The previous wave remains visible behind the replay controls.
             run.wait(0.4)

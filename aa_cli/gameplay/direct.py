@@ -745,6 +745,8 @@ def direct_cycle(run, audit_done):
                 continue
             if not obs.placement_hint and chain.service(run):
                 continue
+            if getattr(run, "hordes", False) is True and run.try_hordes(obs):
+                continue
             if getattr(run, "mode", None) in ("play", "repeat") and run.jump_due(obs):
                 continue
             if not obs.placement_hint and not obs.feedback:
@@ -861,6 +863,8 @@ def watch_match(run, abilities, *, recheck=False):
             run.close_panel()
             continue
         if not obs.panel and not obs.placement_hint and run.manager.schedule.service(run):
+            continue
+        if getattr(run, "hordes", False) is True and run.try_hordes(obs):
             continue
         if getattr(run, "mode", None) in ("play", "repeat") and run.jump_due(obs):
             continue

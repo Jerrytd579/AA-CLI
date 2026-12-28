@@ -22,6 +22,10 @@ def match_label(session):
         stage = getattr(session, "misty_stage", None)
         if stage in ("daystage", "nightstage"):
             return MISTY_ROUTES["misty " + stage.removesuffix("stage")]
+    if session.level == "Heaven's Stadium Climb":
+        floor = getattr(session, "stadium_floor", None)
+        if isinstance(floor, int) and floor > 0:
+            return f"Heaven's Stadium · Floor {floor}"
     return session.level
 
 

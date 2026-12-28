@@ -10,6 +10,7 @@ before another click can accidentally spend currency twice.
 from PIL import Image
 
 from aa_cli.config.fixed import SIZE, hotbar_center, reference_distance, reference_pixel
+from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import PressRejected, WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite, PlacementBlocked, PreviewInterrupted
 from aa_cli.gameplay.idle import JUMP_INTERVAL
@@ -943,20 +944,28 @@ class PlacementMixin:
         ):
             self.wait(0.15)
             return True
+        return self.try_hordes(obs) or self.jump_due(obs)
+
+    def try_hordes(self, obs):
+        """Give a delayed Stadium switch one turn between placements or upgrades."""
         if (
             self.hordes
             and not self.hordes_checked
-            and self.manager.towers
             and self.level == "Heaven's Stadium Climb"
+            and self.stadium_floor
+            and self.manager.towers
+            and any(self.placed.values())
+            and not obs.panel
             and not obs.placement_hint
             and not self.unresolved_click
+            and active_time(self) >= self.next_horde_check
+            and not self.manager.schedule.upcoming(self, 3.0)
         ):
             from aa_cli.modes.stadium import enable_hordes
 
-            self.hordes_checked = True
             enable_hordes(self)
             return True
-        return self.jump_due(obs)
+        return False
 
     def _await_feedback(self, obs, slot):
         """Wait out a stale notice or resolve a late response before selecting a new card."""

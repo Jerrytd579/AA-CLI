@@ -60,7 +60,7 @@ HELP = """Level selection and live match placement (Windows)
   challenge                          Run the current Challenge once
   repeat challenge                   Return to lobby and re-enter immediately (F8 stops)
   stadium climb --solo               Play the next Stadium Climb once
-  repeat stadium climb --solo        Continue Climb across results
+  repeat stadium climb --solo        Verify Retry or Next Floor after each match
   stadium climb --solo --hordes      Enable Auto Hordes after a confirmed placement
   story Walled City 2                Play Act 2 (act number required)
   infinite Snowy Town                Start Infinite

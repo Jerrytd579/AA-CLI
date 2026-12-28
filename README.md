@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.75.0** Choose a [Misty Village stage](#misty-village) and track the confirmed stage during each run. See the [changelog](CHANGELOG.md).
+**0.76.0** Track the confirmed [Stadium floor](#heavens-stadium) or [Misty Village stage](#misty-village) as you play. See the [changelog](CHANGELOG.md) for the latest recovery and placement improvements.
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -66,7 +66,7 @@ Enter the following commands **inside AA-CLI**. Type `modes` for categories, `le
 | Portal | `portal Puppet` | Searches the inventory for a matching portal. Check available uses first. |
 | Challenge | `repeat challenge` | Returns to the lobby and re-enters continuously. No half-hour delay. |
 | Daily Challenge | `repeat daily challenge` | Attempts the daily stage until cleared or stopped. |
-| Heaven's Stadium | `stadium climb --solo --hordes` | Enables Auto Hordes after a confirmed placement. |
+| Heaven's Stadium | `stadium climb --solo --hordes` | [Play the offered Climb floor](#heavens-stadium) with Auto Hordes. |
 | Infinity Mansion | `repeat mansion` | Advances when the next-room control is confirmed. |
 | Dungeon | `repeat dungeon --keys 1` | Follows the room plan with a limit on new key requests. |
 | Free Dungeon Keys | `dungeon keys` | Checks available free claims. |
@@ -286,6 +286,14 @@ The macro also checks what the game confirms. A jump or a repeated click cannot 
 **Jump only** means automatic gameplay has ended. This applies after the entry retry limit or an error the macro cannot safely retry, such as an unconfirmed launch. AA-CLI keeps the error report and attempts the same guarded jumps. Use `status` to inspect the problem and press **F8** before restarting. Closing the original player ends both types of waiting. A jump cannot keep a frozen or disconnected client online.
 
 **F7** pauses and resumes checks and jumps. **F8**, **Stop**, `finish`, or the Repeat timer ends the wait. Normal completion, deliberate stops, recordings, diagnostic runs and offline replay never start recovery.
+
+## Heaven's Stadium
+
+Use `stadium climb` for one match or `repeat stadium climb --solo --hordes` to keep climbing alone. Start from the lobby, elevator or Climb card. The macro checks the floor the game offers, verifies the room and shows the arriving floor in the live panel. A running floor can be recognized by its title and wave. **Solo** requires a one-player room and a fresh 0/1 Start vote. Use `--multiplayer` for Find Match.
+
+**Repeat** follows the verified result. Retry stays on the same floor. Next Floor advances by one. If a different floor loads or the result does not match, the macro withholds gameplay. Add `--runs 5` to stop after five completed matches, including losses.
+
+The opening stays at the central spawn so the unit sites remain centered. **Auto Hordes** is optional. It waits for a confirmed unit and an active wave, then checks the switch up to five times. A successful press is never repeated during that match. These checks have been exercised on simulated screens. Live timing and text recognition still need confirmation.
 
 ## Misty Village
 

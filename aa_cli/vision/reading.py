@@ -126,6 +126,20 @@ class PanelText:
             self._words = self.reader(self.frame)
         return self._words
 
+    def inside(self, box):
+        """Locate detected words by their centers in a reference-pixel rectangle."""
+        if not is_reference_frame(self.frame) or not callable(self.reader):
+            return []
+        left, top, right, bottom = box
+        return [
+            w.text for w in self.words() if left < w.x * SIZE[0] < right and top < w.y * SIZE[1] < bottom
+        ]
+
+    def single(self, box):
+        """Return a lone label including its digits and punctuation, or an empty string."""
+        values = self.inside(box)
+        return values[0].casefold().replace(" ", "") if len(values) == 1 else ""
+
     def label(self, box, threshold, *choices, count=False):
         """Return a named label or an empty string, preserving fractions for room counts."""
 
@@ -136,14 +150,7 @@ class PanelText:
         fixed = normalize(self.reader.line(self.frame, box, threshold))
         if fixed in choices and self._words is None:
             return fixed
-        if not is_reference_frame(self.frame) or not callable(self.reader):
-            return fixed if fixed in choices else ""
-        left, top, right, bottom = box
-        labels = [
-            normalize(w.text)
-            for w in self.words()
-            if left < w.x * SIZE[0] < right and top < w.y * SIZE[1] < bottom
-        ]
+        labels = [normalize(value) for value in self.inside(box)]
         if count and any("/" in value and value not in choices for value in [fixed, *labels]):
             return ""
         reads = {value for value in (fixed, *labels) if value in choices}

@@ -178,6 +178,8 @@ def complete_match(run, result):
             result = MatchOver("Victory")
     interrupted = None
     run.result_confirmed = True
+    if getattr(run, "level", None) == "Heaven's Stadium Climb":
+        run.last_stadium_floor = getattr(run, "stadium_floor", None)
     run.completed += 1
     run.lobby_retries = 0
     if isinstance(getattr(run, "progress", None), FarmProgress):
@@ -234,6 +236,7 @@ def prepare_reentry(run, interruption):
     run.recovery_stats.retry()
     run.note(f"Lobby confirmed twice. Re-entering {run.level} ({run.lobby_retries}/{MAX_REENTRIES})")
     run.reset_match()
+    run.last_stadium_floor = None
     run.frame = None
     run.solo = run.start_options.solo
     run.navigating = True

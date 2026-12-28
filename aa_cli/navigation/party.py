@@ -105,10 +105,15 @@ def travelling(frame, reader):
     return reader.line(frame, (14, 37, 157, 68), 0.65).lower().startswith(("travelling", "traveling"))
 
 
-def solo_host(frame, reader):
+def solo_host(frame, reader, *, panel=None):
     """Require the host label and a single occupant before launching alone."""
     if not is_reference_frame(frame):
         return False
+    if panel is not None:
+        return bool(
+            panel.label((167, 303, 196, 324), 0.80, "1/4", count=True)
+            and panel.label((59, 339, 149, 362), 0.75, "youhost")
+        )
     count = reader.line(frame, (167, 303, 196, 324), 0.8).replace(" ", "")
     host = reader.line(frame, (59, 339, 149, 362), 0.75).lower().replace(" ", "")
     return count == "1/4" and host == "you(host)"
@@ -193,7 +198,7 @@ def public(run):
     return getattr(run, "multiplayer", False) is True
 
 
-def find_match(frame, reader, *, misty=False):
+def find_match(frame, reader, *, misty=False, stadium=False):
     """Return the Find Match click point only when Play Here is visible beside it."""
 
     def text(left, top, right, bottom):
@@ -210,6 +215,14 @@ def find_match(frame, reader, *, misty=False):
         if mode_dialog(frame, reader, panel=panel) and panel.label((350, 343, 450, 377), 0.70, *names):
             return (400, 326)
         return None
+    if stadium:
+        panel = PanelText(frame, reader)
+        for y in (356, 326):
+            if panel.label((278, y - 17, 396, y + 17), 0.70, "playhere") and panel.label(
+                (405, y - 17, 528, y + 17), 0.70, *names
+            ):
+                return (465, y)
+        return None
     for y in (356, 326):
         if text(278, y - 17, 396, y + 17) == "playhere" and text(405, y - 17, 528, y + 17) in names:
             return (465, y)
@@ -220,11 +233,21 @@ def find_match(frame, reader, *, misty=False):
 
 def join_public(run):
     """Click a visible Find Match and wait for the match. False without a prompt."""
-    misty = getattr(run, "level", None) in MISTY_ROUTES.values()
-    point = find_match(run.desktop.capture(), run.reader, misty=misty)
+    level = getattr(run, "level", None)
+
+    def locate_button(frame):
+        """Use the original party layout on both the initial and hover pictures."""
+        return find_match(
+            frame,
+            run.reader,
+            misty=level in MISTY_ROUTES.values(),
+            stadium=level == "Heaven's Stadium Climb",
+        )
+
+    point = locate_button(run.desktop.capture())
     if not point:
         return False
-    if not event_press(run, normalized(point), lambda f: find_match(f, run.reader, misty=misty) == point):
+    if not event_press(run, normalized(point), lambda f: locate_button(f) == point):
         raise ValueError("Find Match prompt changed. No local launch sent.")
     wait_for_public_match(run)
     return True

@@ -117,6 +117,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.message = "Preparing"
         self.frame = None
         self.completed = 0
+        self.last_stadium_floor = None
         self.lobby_retries = 0
         self.transitions = 0
         self.navigating = mode in ("play", "repeat")
@@ -230,8 +231,11 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.saw_start = False
         self.ready_since = None
         self.misty_stage = None
+        self.stadium_floor = self.stadium_target = None
         self.stadium_defense_checked = False
         self.hordes_checked = False
+        self.horde_attempts = 0
+        self.next_horde_check = 0
         self.vote_state = None
         self.spawn_checked = False
         self.spawn_sent = False
