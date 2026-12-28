@@ -16,6 +16,9 @@ from .levels import RUN_MODES
 STANDALONE = {"challenge", "mansion", "dungeon", "misty", "summer"}
 SOLO_MODES = {"story", "legend", "infinite", "stadium"}
 LOCAL_ONLY = {"area", "dungeon"}
+# This order also controls the Repeat fields in the desktop form.
+GOALS = {"runs": "Runs", "wins": "Wins", "loss_streak": "Loss streak"}
+GOAL_FLAGS = {"--" + name.replace("_", "-"): name for name in GOALS}
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,9 @@ class RunOptions:
     hordes: bool = False
     wave_goal: int | None = None
     key_limit: int = 1
+    runs: int | None = None
+    wins: int | None = None
+    loss_streak: int | None = None
 
     @classmethod
     def from_recording(cls, data):
@@ -40,6 +46,15 @@ class RunOptions:
 
     def validate(self, level, mode):
         """Check resolved settings for a live session or an offline recording."""
+        for flag, name in GOAL_FLAGS.items():
+            value = getattr(self, name)
+            if value is not None:
+                if mode != "repeat" or level == "Dungeon Keys":
+                    raise ValueError("Match goals require Repeat on a playable stage.")
+                if type(value) is not int or not 1 <= value <= 9999:
+                    raise ValueError(f"Use {flag} with a whole number from 1 to 9999.")
+        if self.wins and level.endswith(" Infinite"):
+            raise ValueError("Infinite ends in defeat. Use --runs with an optional --wave cutoff.")
         if not all(isinstance(flag, bool) for flag in (self.solo, self.multiplayer, self.hordes)):
             raise ValueError("Solo, multiplayer and hordes must be true or false.")
         # In Python a boolean is also an integer. Do not accept True as a
@@ -80,10 +95,10 @@ def words(line):
     ):
         # Map names can include apostrophes, spaces and parentheses.
         tail = raw[1]
-        if raw[0].lower() == "dungeon" and tail.startswith("--keys "):
+        if raw[0].lower() in RUN_MODES and tail.startswith("--"):
             return [raw[0], *tail.split()]
         if raw[0].lower() in (*RUN_MODES, "repeat", "record"):
-            match = re.search(r"\s+(?=--(?:wave|keys|solo|multiplayer|hordes)(?:\s|$))", tail)
+            match = re.search(r"\s+(?=--[a-z])", tail)
             if match:
                 return [raw[0], tail[: match.start()].strip('"'), *tail[match.end() :].split()]
         if raw[0].lower() == "levels" and tail.lower().startswith("add "):
@@ -107,6 +122,22 @@ def parse_run(cmd, arguments):
     if cmd in RUN_MODES:
         rest = [cmd, *rest]
         cmd = "play"
+    # Remove complete option pairs together. This lets a wave or key limit
+    # precede or follow a goal without accidentally borrowing its value.
+    for flag, name in GOAL_FLAGS.items():
+        if flag not in rest:
+            continue
+        index = rest.index(flag)
+        if cmd != "repeat":
+            raise ValueError(f"{flag} requires Repeat.")
+        if (
+            rest.count(flag) != 1
+            or index + 1 >= len(rest)
+            or not re.fullmatch(r"[1-9][0-9]{0,3}", rest[index + 1])
+        ):
+            raise ValueError(f"Use {flag} once with a whole number from 1 to 9999.")
+        options[name] = int(rest[index + 1])
+        del rest[index : index + 2]
     # Remove the on/off switches wherever they occur before parsing options with values.
     # This allows a solo flag on either side of a wave cutoff.
     for flag in ("--solo", "--multiplayer", "--hordes"):

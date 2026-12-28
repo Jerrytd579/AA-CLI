@@ -454,7 +454,7 @@ def farm(run):
         try:
             return run.play_field()
         except MatchOver as result:
-            complete_match(run, result)
+            result = complete_match(run, result)
             run.note(f"Summer | {result}")
             run.navigating = True
             if run.mode == "repeat":

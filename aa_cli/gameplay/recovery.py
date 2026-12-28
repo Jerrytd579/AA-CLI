@@ -5,8 +5,10 @@ from math import dist
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.errors import LobbyReturn, PreviewInterrupted
+from aa_cli.gameplay.goals import FarmProgress
 from aa_cli.navigation.spawn import close_settings, fast_panel, has_settings
-from aa_cli.vision.reading import supports_lines
+from aa_cli.vision.field import MatchOver
+from aa_cli.vision.reading import is_reference_frame, read_key, supports_lines
 from aa_cli.vision.signals import confirmed_lobby
 
 
@@ -106,10 +108,30 @@ def handle_disconnect(run, words):
 
 
 def complete_match(run, result):
-    """Count an actual result once and restore the next match's retry budget."""
+    """Record one actual result and choose the existing Play exit when a goal is met."""
+    # Next and XP Progress can be legible before the title is read. Check
+    # the header of this same confirmed result, even outside Dungeons.
+    if (
+        str(result) == "Match results"
+        and is_reference_frame(getattr(run, "frame", None))
+        and callable(getattr(getattr(run, "reader", None), "line", None))
+    ):
+        title = read_key(run.reader, run.frame, (145, 150, 495, 220), 0.50)
+        if "defeat" in title or "lost" in title:
+            result = MatchOver("Defeat")
+        elif "victory" in title:
+            result = MatchOver("Victory")
     run.completed += 1
     run.lobby_retries = 0
+    if isinstance(getattr(run, "progress", None), FarmProgress):
+        run.progress.record(result, run.completed)
+        if run.progress.reason:
+            run.note(run.progress.reason)
+            # Every route already knows how to finish one Play command.
+            # Reuse that cleanup and leave the immutable start options intact.
+            run.mode = "play"
     run.save_match(result)
+    return result
 
 
 def prepare_reentry(run, interruption):

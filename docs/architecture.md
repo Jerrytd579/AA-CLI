@@ -49,6 +49,8 @@ assert options == {"solo": True, "wave_goal": 50}
 
 ### Who controls the mouse?
 
+[FarmProgress](../aa_cli/gameplay/goals.py) lives on the session, outside the match data that gets reset on replay. Every route sends a completed result through `complete_match`. This is the one place that checks an unclear title, counts a match and evaluates the stop conditions. A reached limit changes the final result handling to Play before any route can request another round. A reconnect clears the field without incrementing the match count.
+
 The worker owns a live run. A **mixin** is an ordinary Python class whose methods are used as part of another class. `Run` combines [ObservationMixin](../aa_cli/gameplay/observation.py), [PositioningMixin](../aa_cli/gameplay/positioning.py) and [PlacementMixin](../aa_cli/gameplay/placement.py). All three see the same `self`, including the latest frame, cancellation signal and confirmed towers. They do not start separate click loops.
 
 The GUI receives log and command messages through a `SimpleQueue`. `Companion.tick` drains it on the Tk window thread and refreshes the status. The [dock](../aa_cli/desktop/dock.py) shares the intended game rectangle with the driver. The [hotkey listener](../aa_cli/desktop/hotkey.py) and the GUI share one [input control](../aa_cli/desktop/control.py). F7 pauses the current worker. F8 signals cancellation even while paused.

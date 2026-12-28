@@ -40,12 +40,22 @@ class Live:
         multiplayer=False,
         hordes=False,
         key_limit=1,
+        runs=None,
+        wins=None,
+        loss_streak=None,
     ):
         """Validate combinations and finish attaching options before the worker can read them."""
         if self.active:
             raise ValueError("A live session is already running.")
         options = RunOptions(
-            solo=solo, multiplayer=multiplayer, hordes=hordes, wave_goal=wave_goal, key_limit=key_limit
+            solo=solo,
+            multiplayer=multiplayer,
+            hordes=hordes,
+            wave_goal=wave_goal,
+            key_limit=key_limit,
+            runs=runs,
+            wins=wins,
+            loss_streak=loss_streak,
         )
         if solo:
             from aa_cli.config.fixed import MAP_ROWS
@@ -78,6 +88,13 @@ class Live:
         if not self.active:
             return "No live session."
         return self.session.control.pause(value)
+
+    def finish(self):
+        """Request a clean stop at the next result without interrupting a match."""
+        if not self.active or self.session.mode != "repeat" or self.session.level == "Dungeon Keys":
+            raise ValueError("Finish needs an active Repeat match.")
+        self.session.progress.finish_requested = True
+        return "Finishing after the current match. F8 still stops immediately."
 
     @property
     def message(self):
@@ -135,6 +152,7 @@ class Live:
                 f"Window recoveries | {session.window_resumes}" if session.window_resumes else "",
                 session.walk_monitor.summary() if session.navigating and self.active else "",
                 f"Completed matches: {session.completed}" if session.mode == "repeat" else "",
+                session.progress.summary(session.completed),
                 units,
                 "Last card counts | "
                 + " | ".join(f"slot {s} {n}/{limit}" for s, (n, limit) in list(session.card_counts.items()))

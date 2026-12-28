@@ -307,7 +307,7 @@ def farm(run):
         try:
             return run.play_field()
         except MatchOver as result:
-            complete_match(run, result)
+            result = complete_match(run, result)
             run.note(f"Misty Village | match {run.completed} ended | {result}")
             return_lobby(run)
             if run.mode != "repeat":

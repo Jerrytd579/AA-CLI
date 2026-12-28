@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from aa_cli.config.commands import SOLO_MODES
+from aa_cli.config.commands import GOALS, SOLO_MODES
 
 from . import theme
 from .appearance import MONO, button, entry, font, label
@@ -51,6 +51,17 @@ class RunForm(tk.Frame):
             lambda v: not v or (v.isascii() and v.isdecimal() and len(v) <= 4)
         )
         self.duration.config(validate="key", validatecommand=(validate, "%P"))
+        self.goals = tk.Frame(self, bg=colors.panel)
+        self.targets = {}
+        self.fields = {}
+        for i, (name, title) in enumerate(GOALS.items()):
+            x = i * 108
+            label(self.goals, title, 12, colors.muted, True).place(x=x, y=0)
+            self.targets[name] = tk.StringVar(self)
+            box = entry(self.goals, self.targets[name], justify="center")
+            box.config(validate="key", validatecommand=(validate, "%P"))
+            box.place(x=x, y=19, width=102, height=27)
+            self.fields[name] = box
         self.action_buttons = []
         for i, name in enumerate(ACTIONS):
             b = button(self.actions, name, lambda a=name: self.select_action(a))
@@ -67,7 +78,7 @@ class RunForm(tk.Frame):
         self.line.place(x=12, y=27, width=295, height=42)
         self.info = label(self, "", 13, colors.muted, wraplength=316, justify="left")
         self.info.place(x=0, y=445, width=318, height=53)
-        for var in (self.wave, self.key_limit):
+        for var in (self.wave, self.key_limit, *self.targets.values()):
             var.trace_add("write", self.update_preview)
         self.change_mode()
 
@@ -87,6 +98,19 @@ class RunForm(tk.Frame):
         """Switch between one run, repeat or recording and rebuild the preview."""
         colors = theme.current
         self.action = action
+        limited = action == "Repeat" and self.mode != "area" and self.route() != "dungeon keys"
+        if limited:
+            self.goals.place(x=0, y=289, width=318, height=47)
+            self.fields["wins"].config(
+                state="disabled" if self.mode == "infinite" else "normal",
+                disabledbackground=colors.bg,
+                disabledforeground=colors.bg,
+            )
+        else:
+            self.goals.place_forget()
+        self.plan_button.place_configure(y=344 if limited else 305, height=30 if limited else 40)
+        self.preview.place_configure(y=381 if limited else 362, height=69 if limited else 77)
+        self.info.place_configure(y=451 if limited else 445, height=48 if limited else 53)
         if action == "Repeat":
             self.time_label.place(x=145, y=0)
             self.duration.place(x=257, y=0, width=61, height=22)
@@ -213,9 +237,16 @@ class RunForm(tk.Frame):
         """Recompute the command and accompanying guidance on every relevant change."""
         route = self.route()
         party = self.solo.get(self.mode, "Default")
-        self.line.config(
-            text=command(route, self.action, party, self.wave.get(), self.key_limit.get(), self.hordes)
+        preview = command(
+            route,
+            self.action,
+            party,
+            self.wave.get(),
+            self.key_limit.get(),
+            self.hordes,
+            goals={k: v.get() for k, v in self.targets.items()},
         )
+        self.line.config(text=preview, font=(MONO, -11 if len(preview) > 64 else -14))
         message = {
             "infinite": "Leave the cutoff blank to play until defeat. A cutoff votes to lose after that wave.",
             "portal": "Each portal run can consume a life. Check the selected portal before starting.",
@@ -247,6 +278,13 @@ class RunForm(tk.Frame):
             message += " Edit Summer cards in Profiles."
         if route == "dungeon keys":
             message = "Checks free rewards only. Repeat checks every five minutes."
+        elif self.action == "Repeat" and self.mode not in ("area", "portal", "dungeon", "raid", "summer"):
+            message = (
+                "Runs count completed matches. Infinite has no win target."
+                if self.mode == "infinite"
+                else "First limit reached ends Repeat. Blank limits are ignored."
+            )
+            message += " Minutes stop immediately."
         self.info.config(text=message)
 
     def set_plan(self, plan):

@@ -71,6 +71,9 @@ HELP = """Level selection and live match placement (Windows)
   repeat dungeon                     Saved room priorities, optional --keys N
   summer | repeat summer             Solo Summer Hunt with pearl priorities
   repeat summer --multiplayer       Find Match to join and rejoin
+  repeat summer --wins 3 --runs 8    Stop after three victories or eight matches
+  repeat challenge --loss-streak 2   Stop on two consecutive confirmed defeats
+  finish                             End Repeat at the next match result
   plan cards health speed pearls     Force top picks, then maximize pearls
   plan rooms shop rarechest chest    Rank rooms, plan rooms reset restores defaults
   mansion                            Current Infinity Mansion room on Normal
@@ -145,6 +148,8 @@ class Shell:
             return ""
         cmd, *rest = args
         cmd = cmd.lower()
+        if cmd == "finish" and not rest:
+            return self.live.finish()
         if cmd == "stats" and not rest:
             from aa_cli.storage.history import recent
 

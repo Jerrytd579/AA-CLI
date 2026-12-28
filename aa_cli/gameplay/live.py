@@ -22,6 +22,7 @@ from aa_cli.desktop.control import InputControl, active_time
 from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.desktop.viewport import describe, proportional
 from aa_cli.gameplay.errors import LobbyReturn
+from aa_cli.gameplay.goals import FarmProgress
 from aa_cli.gameplay.observation import ObservationMixin
 from aa_cli.gameplay.placement import PlacementMixin
 from aa_cli.gameplay.positioning import PositioningMixin
@@ -77,6 +78,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         # A recording needs the original choices at both replay entry points.
         options.validate(level, mode)
         self.start_options = options
+        self.progress = FarmProgress(options)
         self.key_limit = options.key_limit
         self.wave_goal = options.wave_goal
         self.solo = options.solo
@@ -649,7 +651,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 self.entering = self.navigating = False
                 continue
             except MatchOver as result:
-                complete_match(self, result)
+                result = complete_match(self, result)
                 if self.mode != "repeat":
                     if self.mode == "play" and self.visual_mode:
                         self.phase = "replay"
@@ -818,6 +820,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.track_history = self.mode in ("play", "repeat")
         try:
             result = self.run()
+            if self.progress.reason:
+                result = f"{self.progress.reason} | {result}"
         except (InterruptedError, MatchOver) as exc:
             result = str(exc)
         except Exception as exc:

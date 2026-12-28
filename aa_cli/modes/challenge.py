@@ -286,7 +286,7 @@ def challenges(run):
             except CameraMismatch:
                 await_result(run)
         except MatchOver as result:
-            complete_match(run, result)
+            result = complete_match(run, result)
             run.note(f"Challenge {run.completed} | {result}. Returning to lobby")
             return_lobby(run)
             if getattr(run, "level", "") == "Daily Challenge" and not re.search(

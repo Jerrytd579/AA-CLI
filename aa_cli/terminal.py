@@ -8,7 +8,7 @@ from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.key_binding import KeyBindings
 
-from aa_cli.config.commands import LOCAL_ONLY, SOLO_MODES, STANDALONE
+from aa_cli.config.commands import GOAL_FLAGS, LOCAL_ONLY, SOLO_MODES, STANDALONE
 from aa_cli.config.levels import AREAS, RUN_MODES
 from aa_cli.config.plan import PLAN_OPTIONS, SWITCHES
 
@@ -20,6 +20,7 @@ COMMANDS = (
     "checkplay",
     "checkwalk",
     "repeat",
+    "finish",
     "record",
     "replay",
     "preview",
@@ -82,6 +83,14 @@ class Menu(Completer):
                 yield Completion(name, start_position=-len(query))
         elif command.lower() in (*RUN_MODES, "repeat", "record", "levels"):
             mode = command.lower()
+            if mode == "repeat" and query.endswith(" "):
+                stage = query.split(" --", 1)[0].strip().casefold()
+                if stage != "dungeon keys" and any(stage == k.casefold() for k in self.levels.routes()):
+                    for flag in GOAL_FLAGS:
+                        if flag not in query.split() and not (
+                            flag == "--wins" and stage.startswith("infinite ")
+                        ):
+                            yield Completion(flag + " ", display_meta="Repeat limit")
             if mode == "levels":
                 for route in self.levels.routes():
                     if query.casefold() in route.casefold():

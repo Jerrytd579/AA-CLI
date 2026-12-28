@@ -7,7 +7,7 @@ needed to rebuild that Plan, so GUI, terminal and saved teams share validation.
 
 from dataclasses import dataclass, replace
 
-from aa_cli.config.commands import LOCAL_ONLY, SOLO_MODES
+from aa_cli.config.commands import GOAL_FLAGS, LOCAL_ONLY, SOLO_MODES
 from aa_cli.config.levels import AREAS
 from aa_cli.config.plan import Plan
 from aa_cli.storage.files import read_json, write_json
@@ -57,7 +57,7 @@ def catalog(levels):
     return result
 
 
-def command(route, action="Once", party="Default", wave="", keys="", hordes=False):
+def command(route, action="Once", party="Default", wave="", keys="", hordes=False, *, goals=None):
     """Exclude stale controls when the user switches modes. Shell validates arguments."""
     mode = route.split()[0]
     if mode == "area":
@@ -75,6 +75,13 @@ def command(route, action="Once", party="Default", wave="", keys="", hordes=Fals
         args.append("--hordes")
     if route == "dungeon" and keys.strip():
         args.extend(("--keys", keys.strip()))
+    if action == "Repeat" and goals and route != "dungeon keys":
+        for flag, name in GOAL_FLAGS.items():
+            if name == "wins" and mode == "infinite":
+                continue
+            value = str(goals.get(name, "")).strip()
+            if value:
+                args.extend((flag, value))
     return " ".join(args)
 
 

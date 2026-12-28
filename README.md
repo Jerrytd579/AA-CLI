@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.52.0** A window move or resize can now resume the same match. Repeat can also recover after a confirmed return to the lobby. See the [changelog](CHANGELOG.md).
+**0.53.0** Repeat can stop after a match count, confirmed victories or consecutive losses. Finish run waits for the next result. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -84,6 +84,18 @@ The catalog lists recognized routes. Unlocks, team strength, map layout, menu ch
 - **Solo** adds `--solo` for Story, Infinite, Legend, and Stadium. It checks for a one-player room. Summer uses the solo route by default.
 - **Multiplayer** adds `--multiplayer` to supported match routes. The worker waits for other players after its ready vote. It cannot be combined with `--solo`, `--wave`, or Dungeon mode.
 - **Wave cutoff** accepts 1–9998 on Infinite. It requests a vote, so the run ends only if the game accepts it.
+
+### Farming goals
+
+Select **Repeat** and enter any combination of **Runs**, **Wins** and **Loss streak**. Leave them blank for continuous farming. The first limit reached finishes the current result using the normal single-run cleanup. **Finish run** or `finish` requests that same exit during a session. **F8** and the minutes timer still stop immediately.
+
+```text
+repeat summer --multiplayer --wins 3 --runs 8
+repeat challenge --loss-streak 2
+repeat infinite Ant Kingdom --solo --wave 50 --runs 4
+```
+
+The Summer example stops at three confirmed wins or eight matches, whichever comes first. A result without a readable title counts as a run and breaks a losing streak. A disconnect never counts. Infinite supports runs and loss streaks, including a successful Vote to Lose. Dungeon counts combat rooms. Free key checks have no match result. Normal completion rules such as a cleared Daily or a Dungeon key budget can stop a run sooner.
 
 ## Team priorities
 

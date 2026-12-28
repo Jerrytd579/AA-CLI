@@ -71,3 +71,38 @@ class CommandFlow(unittest.TestCase):
     def test_dungeon_zero_keys_is_a_real_limit(self):
         action, *args = words(command("dungeon", "Repeat", keys="0"))
         self.assertEqual(parse_run(action, args), ("repeat", "dungeon", {"key_limit": 0}))
+
+    def test_repeat_limits_share_the_existing_command(self):
+        goals = dict(runs="8", wins="2", loss_streak="3")
+        for stage, extra in (("summer", {}), ("dungeon", {"key_limit": 0})):
+            line = command(stage, "Repeat", keys="0", goals=goals)
+            action, *args = words(line)
+            self.assertEqual(
+                parse_run(action, args),
+                ("repeat", stage, {**extra, "runs": 8, "wins": 2, "loss_streak": 3}),
+            )
+        self.assertEqual(command("summer", "Once", goals=goals), "summer")
+        self.assertEqual(command("dungeon keys", "Repeat", goals=goals), "repeat dungeon keys")
+        self.assertEqual(
+            command("infinite Snowy Town", "Repeat", wave="50", goals=goals),
+            "repeat infinite Snowy Town --wave 50 --runs 8 --loss-streak 3",
+        )
+
+    def test_bad_or_inapplicable_limits_cannot_start_an_unbounded_session(self):
+        for line in (
+            "summer --wins 2",
+            "repeat summer --runs 0",
+            "repeat challenge --wins",
+            "repeat summer --wins 2 --wins 3",
+            "repeat dungeon --runs 10000",
+        ):
+            verb, *args = words(line)
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                parse_run(verb, args)
+        for opt, level in (
+            (RunOptions(wins=1), "Snowy Town Infinite"),
+            (RunOptions(runs=2), "Dungeon Keys"),
+            (RunOptions(loss_streak=True), "Challenge"),
+        ):
+            with self.assertRaises(ValueError):
+                opt.validate(level, "repeat")

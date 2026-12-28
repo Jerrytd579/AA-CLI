@@ -584,13 +584,7 @@ def farm(run):
             run.note("Dungeon | reconnecting to existing run only")
             continue
         except MatchOver as result:
-            if str(result) == "Match results":
-                title = read_key(run.reader, run.frame, (145, 150, 495, 220), 0.50)
-                if "defeat" in title or "lost" in title:
-                    result = MatchOver("Defeat")
-                elif "victory" in title:
-                    result = MatchOver("Victory")
-            complete_match(run, result)
+            result = complete_match(run, result)
             if run.mode != "repeat":
                 return str(result)
             lost = any(w in str(result).lower() for w in ("defeat", "lost"))

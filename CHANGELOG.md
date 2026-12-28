@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.53.0
+
+- Add optional Runs, Wins and Loss streak targets to Repeat in the GUI and terminal. Stop at the first limit and use each mode’s existing single-match cleanup.
+- Add Finish run and `finish` to request a stop after the current result. Keep F8 and the minutes timer immediate.
+- Check the title of a confirmed results sheet before tallying wins. A generic result counts toward Runs only. Reconnecting preserves session progress.
+
 ## 0.52.0
 
 - Keep the original Play or Repeat command in a recording. Offline replay also recognizes older Summer runs that began by continuing from results.

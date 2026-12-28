@@ -139,7 +139,7 @@ class Console(tk.Frame):
 class LivePanel(tk.Frame):
     """Only read state published by Live. Never ask for a second capture or move the mouse."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, finish=None):
         """Build the status view that occupies the form area during a match."""
         colors = theme.current
         super().__init__(parent, bg=colors.panel)
@@ -147,6 +147,9 @@ class LivePanel(tk.Frame):
         self.level.place(x=20, y=12, width=318, height=54)
         self.summary = label(self, "", 14, colors.good, True)
         self.summary.place(x=20, y=69)
+        self.finish = button(self, "Finish run", finish, size=12)
+        self.goal = label(self, "", 11, colors.accent, True)
+        self.goal.place(x=20, y=88, width=234)
         self.remaining = label(self, "", 12, colors.accent, True)
         self.remaining.place(x=254, y=88, width=84)
         for text, x in (("HOTBAR", 20), ("PLACED", 223), ("MAX", 302)):
@@ -176,6 +179,20 @@ class LivePanel(tk.Frame):
     def refresh(self, session):
         """Update progress from a session snapshot without issuing game inputs."""
         self.level.config(text=session.level.replace("Infinity Castle", "Infinity Mansion"))
+        progress = getattr(session, "progress", None)
+        self.goal.config(text=progress.summary(session.completed) if progress else "")
+        if session.mode == "repeat" and session.level != "Dungeon Keys" and progress:
+            self.level.place_configure(width=215)
+            self.level.config(wraplength=215)
+            self.finish.place(x=240, y=20, width=98, height=32)
+            self.finish.config(
+                text="Finishing…" if progress.finish_requested else "Finish run",
+                state="disabled" if progress.finish_requested else "normal",
+            )
+        else:
+            self.finish.place_forget()
+            self.level.config(wraplength=318)
+            self.level.place_configure(width=318)
         wave = getattr(session, "last_wave_number", None)
         self.summary.config(
             text=f"{session.mode.title()}    /    {session.phase.title()}    /    Wave {wave or '–'}"
@@ -315,7 +332,7 @@ class Companion:
         self.settings = SettingsPanel(root, self.save_movement, self.change_theme)
         self.settings.mark_theme(self.theme_name)
         self.pages = (self.form, self.priority, self.console, self.profiles, self.settings)
-        self.live = LivePanel(pane)
+        self.live = LivePanel(pane, self.finish_match)
         self.action = button(pane, "▶    Start run", self.start, colors.accent, colors.bg, 16)
         self.action.place(x=20, y=sh - 63, width=194, height=45)
         self.stop_button = button(pane, "Stop   F8", self.stop, colors.stop, colors.error, 15)
@@ -695,6 +712,16 @@ class Companion:
             if minutes and self.shell.live.thread is not prior:
                 self.stop_at = self.started + 60 * minutes
                 self.console.write(f"Repeat will stop in {minutes} minutes, even during a match.")
+
+    def finish_match(self):
+        """End at results. Return focus just like the existing Pause button."""
+        try:
+            self.console.write(self.shell.live.finish())
+        except ValueError as exc:
+            self.error(str(exc))
+        if self.dock and self.dock.enabled and self.shell.live.active:
+            self.dock.return_focus = True
+            self.last_sync = 0
 
     def pause(self):
         """Share the F7 toggle and keep Tk updates on the window thread."""
