@@ -130,6 +130,7 @@ def complete_match(run, result):
             # Every route already knows how to finish one Play command.
             # Reuse that cleanup and leave the immutable start options intact.
             run.mode = "play"
+    run.task_complete = run.mode == "play"
     run.save_match(result)
     return result
 

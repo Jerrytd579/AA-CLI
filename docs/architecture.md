@@ -47,6 +47,12 @@ assert options == {"solo": True, "wave_goal": 50}
 6. `Run.play_field` prepares the view, reads the team, places units and hands confirmed positions to the upgrade loop.
 7. [wave_goal.py](../aa_cli/modes/wave_goal.py) handles the optional cutoff. [results.py](../aa_cli/navigation/results.py) separates collecting drops from requesting another round. A normal single run stops at its result. Repeat can continue.
 
+### From a queue row to the next match
+
+The Run form supplies a command preview. `config/tasks.py` parses that command with the same destination and option checks as the console. `TaskBook` stores only run commands and portable plan settings in `queue.json`. Loading or editing the list never executes it.
+
+`Live.start_queue` takes a snapshot before starting one thread. Each task gets a fresh `Run` with its own counters, plan and tower positions. The earlier worker must report a completed task. `gameplay/handoff.py` uses the existing Return to lobby flow, then checks a fresh picture for the lobby icons and text before giving the next run the same player, text reader, pause control and stop event. A lock covers only the session swap and the Finish request. It never blocks input while waiting for a screen.
+
 ### Who controls the mouse?
 
 [FarmProgress](../aa_cli/gameplay/goals.py) lives on the session, outside the match data that gets reset on replay. Every route sends a completed result through `complete_match`. This is the one place that checks an unclear title, counts a match and evaluates the stop conditions. A reached limit changes the final result handling to Play before any route can request another round. A reconnect clears the field without incrementing the match count.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.54.0
+
+- Add a Queue editor and matching terminal commands. Each task keeps its own run options and priority settings across restarts.
+- Run tasks on one worker. Advance only after a completed goal and a fresh confirmation of the lobby. F7, F8, Finish queue and a loss guard apply to the full sequence.
+- Check every saved task before starting. Keep open-ended farming and routes without a verified return at the end.
+
 ## 0.53.0
 
 - Add optional Runs, Wins and Loss streak targets to Repeat in the GUI and terminal. Stop at the first limit and use each mode’s existing single-match cleanup.

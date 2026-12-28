@@ -101,6 +101,7 @@ def collect(run):
         total += scan(run)
         status = f"Free Dungeon Key claim buttons cleared: {total}"
         if run.mode != "repeat":
+            run.task_complete = True
             return status
         run.note(status + " | checking again in five minutes")
         run.wait(300)

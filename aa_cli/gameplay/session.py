@@ -9,6 +9,7 @@ import threading
 
 from aa_cli.config.commands import RunOptions
 from aa_cli.config.plan import Plan
+from aa_cli.config.tasks import validate_queue
 from aa_cli.gameplay.live import Run
 
 
@@ -21,6 +22,9 @@ class Live:
         self.dock_link = None
         self.settings = settings
         self.thread = self.session = None
+        # Publish a new task and accept Finish under the same lock. A request
+        # made during Return to lobby must not vanish with the previous Run.
+        self._transition = threading.Lock()
 
     @property
     def active(self):
@@ -57,13 +61,7 @@ class Live:
             wins=wins,
             loss_streak=loss_streak,
         )
-        if solo:
-            from aa_cli.config.fixed import MAP_ROWS
-            from aa_cli.navigation.selector import Target
-
-            target = Target.parse(level)
-            if level != "Heaven's Stadium Climb" and target.name not in MAP_ROWS.get(target.mode, {}):
-                raise ValueError("Solo verification is available on Story, Infinite and Legend stages.")
+        options.validate_party(level)
         self.session = Run(self.settings, level, threading.Event(), mode, options=options)
         self.session.dock_link = self.dock_link
         # Plan is immutable. Later edits replace Live.plan and cannot reorder the current
@@ -83,6 +81,50 @@ class Live:
             return "Testing Play once. Leave Roblox in front. Type status after the click for the result."
         return f"{mode.capitalize()} {level} started. Keep Roblox in front. F7 pauses or resumes. F8 stops."
 
+    def start_queue(self, tasks):
+        """Snapshot the queue and publish its first session before starting a single worker."""
+        if self.active:
+            raise ValueError("A live session is already running.")
+        tasks = tuple(tasks)
+        validate_queue(tasks)
+        self.session = self._queued_run(tasks, 0, threading.Event())
+        self.thread = threading.Thread(target=self._run_queue, args=(tasks,), daemon=True)
+        self.thread.start()
+        return f"Queue started | {len(tasks)} tasks. F7 pauses or resumes. F8 stops the whole queue."
+
+    def _queued_run(self, tasks, index, cancel):
+        """Give each destination clean counters, tower positions and its saved priorities."""
+        task = tasks[index]
+        run = Run(self.settings, task.level, cancel, task.mode, options=task.options)
+        run.plan = task.plan
+        run.dock_link = self.dock_link
+        run.queue_position = (index + 1, len(tasks))
+        return run
+
+    def _run_queue(self, tasks):
+        """Reuse the device and pause control only after the prior match confirms the lobby."""
+        for index in range(len(tasks)):
+            current = self.session
+            if current.cancel.is_set():
+                current.note("Queue stopped")
+                return
+            current.note(f"Task {index + 1}/{len(tasks)} | {tasks[index].line}")
+            if not current.worker():
+                return
+            if index + 1 == len(tasks):
+                current.note("Queue complete | " + current.message)
+                return
+            following = self._queued_run(tasks, index + 1, current.cancel)
+            following.control = current.control
+            following.desktop = current.desktop
+            following.reader = current.reader
+            following.keyboard_pending = current.keyboard_pending
+            with self._transition:
+                if current.cancel.is_set() or current.progress.finish_requested:
+                    current.note("Queue stopped after this task")
+                    return
+                self.session = following
+
     def pause(self, value=None):
         """Toggle with F7 or the button. Explicit terminal commands are idempotent."""
         if not self.active:
@@ -91,9 +133,14 @@ class Live:
 
     def finish(self):
         """Request a clean stop at the next result without interrupting a match."""
-        if not self.active or self.session.mode != "repeat" or self.session.level == "Dungeon Keys":
-            raise ValueError("Finish needs an active Repeat match.")
-        self.session.progress.finish_requested = True
+        with self._transition:
+            if (
+                not self.active
+                or (not self.session.queue_position and self.session.mode != "repeat")
+                or self.session.level == "Dungeon Keys"
+            ):
+                raise ValueError("Finish needs an active Repeat match.")
+            self.session.progress.finish_requested = True
         return "Finishing after the current match. F8 still stops immediately."
 
     @property
@@ -132,6 +179,9 @@ class Live:
             line
             for line in (
                 f"{session.level} | {session.message}",
+                f"Queue | {session.queue_position[0]}/{session.queue_position[1]}"
+                if session.queue_position
+                else "",
                 self.message if self.message != session.message else "",
                 f"Mouse recoveries | {session.control.recoveries}" if session.control.recoveries else "",
                 session.window_description(),

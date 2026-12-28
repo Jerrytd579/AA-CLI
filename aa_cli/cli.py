@@ -19,6 +19,7 @@ from pathlib import Path
 from aa_cli.config.commands import STANDALONE, parse_run, words
 from aa_cli.config.levels import RUN_MODES, Levels, area_name
 from aa_cli.config.settings import Settings
+from aa_cli.config.tasks import TaskBook, validate_queue
 from aa_cli.desktop.hotkey import StopKey
 from aa_cli.desktop.windows import WindowsCapture
 from aa_cli.gameplay.session import Live
@@ -74,6 +75,9 @@ HELP = """Level selection and live match placement (Windows)
   repeat summer --wins 3 --runs 8    Stop after three victories or eight matches
   repeat challenge --loss-streak 2   Stop on two consecutive confirmed defeats
   finish                             End Repeat at the next match result
+  queue add repeat summer --runs 4   Save the current plan and a destination
+  queue | queue start                Review tasks or run them in order
+  queue move 3 1 | queue remove 2    Reorder or remove saved tasks
   plan cards health speed pearls     Force top picks, then maximize pearls
   plan rooms shop rarechest chest    Rank rooms, plan rooms reset restores defaults
   mansion                            Current Infinity Mansion room on Normal
@@ -117,6 +121,7 @@ class Shell:
         self.store = Store(settings.root / "knowledge.sqlite3")
         self.controller = Controller(settings, self.store)
         self.levels = Levels(settings.root)
+        self.tasks = TaskBook(settings.root, self.levels)
         self.live = Live(settings)
         self.prepare_player = None
         self.cancel = threading.Event()
@@ -142,6 +147,17 @@ class Shell:
         readings = recognize(frame, templates, self.settings.min_similarity, self.settings.min_margin)
         return {"state": {"label": "unknown", "score": 0}, **readings}
 
+    def prepare_live(self, *, preview=False):
+        """Check the same platform, stop key and player for standalone and queued play."""
+        if os.name != "nt":
+            raise ValueError("Live placement and preview need desktop Roblox on Windows.")
+        if not preview and not self.stopkey.active:
+            raise ValueError("F8 is unavailable. Close any other macro using F8 and reopen AA CLI.")
+        if self.controller.state in ("running", "paused"):
+            raise ValueError("Stop the simulator before starting a live session.")
+        if getattr(self, "prepare_player", None):
+            self.prepare_player()
+
     def execute(self, args):
         """Dispatch parsed arguments and return a message for the terminal or GUI."""
         if not args:
@@ -150,6 +166,15 @@ class Shell:
         cmd = cmd.lower()
         if cmd == "finish" and not rest:
             return self.live.finish()
+        if cmd == "queue":
+            if rest and self.live.active:
+                raise ValueError("Stop live play before changing or starting the queue.")
+            if rest == ["start"]:
+                tasks = self.tasks.load()
+                validate_queue(tasks)
+                self.prepare_live()
+                return self.live.start_queue(tasks)
+            return self.tasks.edit(rest, self.live.plan)
         if cmd == "stats" and not rest:
             from aa_cli.storage.history import recent
 
@@ -200,14 +225,7 @@ class Shell:
                 level = checks[cmd]
             elif cmd in ("pick", "preview"):
                 level = self.levels.resolve(" ".join(rest))
-            if os.name != "nt":
-                raise ValueError("Live placement and preview need desktop Roblox on Windows.")
-            if cmd != "preview" and not self.stopkey.active:
-                raise ValueError("F8 is unavailable. Close any other macro using F8 and reopen AA CLI.")
-            if self.controller.state in ("running", "paused"):
-                raise ValueError("Stop the simulator before starting a live session.")
-            if getattr(self, "prepare_player", None):
-                self.prepare_player()
+            self.prepare_live(preview=cmd == "preview")
             # Recording follows the normal single-play route. Passing a folder attaches a
             # recorder without maintaining a separate gameplay implementation.
             if cmd == "record":

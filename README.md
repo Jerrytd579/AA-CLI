@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.53.0** Repeat can stop after a match count, confirmed victories or consecutive losses. Finish run waits for the next result. See the [changelog](CHANGELOG.md).
+**0.54.0** Build a farming queue with a separate destination, match limit and priority plan for each task. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -96,6 +96,24 @@ repeat infinite Ant Kingdom --solo --wave 50 --runs 4
 ```
 
 The Summer example stops at three confirmed wins or eight matches, whichever comes first. A result without a readable title counts as a run and breaks a losing streak. A disconnect never counts. Infinite supports runs and loss streaks, including a successful Vote to Lose. Dungeon counts combat rooms. Free key checks have no match result. Normal completion rules such as a cleared Daily or a Dungeon key budget can stop a run sooner.
+
+### Farming queue
+
+Choose a destination and goals on **Run**, apply your priorities and use **Queue → Add run**. Repeat for each task. **Replace selected** copies the current Run preview and priorities over one row. The saved list survives a restart. Start in the lobby with **Start queue**. The terminal uses the same list.
+
+```text
+queue add daily challenge
+queue add repeat infinite Ant Kingdom --solo --wave 50 --runs 2
+queue add repeat summer --multiplayer
+queue
+queue start
+```
+
+This example checks the Daily once, plays two Infinite matches and then farms Summer Hunt. Use `queue move 2 1`, `queue replace 1 challenge`, `queue remove 1` or `queue clear` to edit the list. Each task restores its own plan for the equipped hotbar. The game keeps your equipped units.
+
+Put continuous farming and Dungeon Keys last. For an intermediate Dungeon, use `repeat dungeon --keys 1` to finish a full Dungeon. Room goals can leave the board open. A Daily can finish when already cleared. Use a Runs or Wins limit for other intermediate Repeats. The minutes timer applies only to the Run tab.
+
+Between tasks the macro returns to the lobby and confirms the landing before starting the next destination. A failed transition, a blocked task or a loss streak limit stops the queue. **Finish queue** waits for the current match. **F7** pauses and **F8** stops immediately. Starting again begins at the first task.
 
 ## Team priorities
 

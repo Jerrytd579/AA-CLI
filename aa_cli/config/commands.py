@@ -77,11 +77,26 @@ class RunOptions:
         if self.hordes and level != "Heaven's Stadium Climb":
             raise ValueError("--hordes applies only to stadium climb.")
 
+    def validate_party(self, level):
+        """Only promise solo verification where the room layout is known."""
+        if not self.solo:
+            return
+        from aa_cli.config.fixed import MAP_ROWS
+        from aa_cli.config.levels import Target
+
+        target = Target.parse(level)
+        if level != "Heaven's Stadium Climb" and target.name not in MAP_ROWS.get(target.mode, {}):
+            raise ValueError("Solo verification is available on Story, Infinite and Legend stages.")
+
 
 def words(line):
     """Split a command line without breaking quoted paths or multi-word level names."""
     # Keep Windows backslashes literal while supporting quoted filenames.
     raw = line.strip().split(maxsplit=1)
+    if len(raw) == 2 and raw[0].lower() == "queue":
+        # Keep embedded stage names, including apostrophes, intact for the
+        # ordinary command parser. No general command is ever queued.
+        return [raw[0], *raw[1].split()]
     if len(raw) == 2 and raw[0].lower() in (
         *RUN_MODES,
         "area",

@@ -7,13 +7,13 @@ The selected title and act provide the evidence needed before launch.
 """
 
 import re
-from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image, ImageChops, ImageStat
 
 from aa_cli.config.fixed import LEGEND_ACTS, LEGEND_TAB, MAP_ROWS, STORY_ACTS, normalized
 from aa_cli.config.levels import STORY
+from aa_cli.config.levels import Target as Target
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.vision.ballot import pair, purpose
 from aa_cli.vision.field import blackout, loading_text
@@ -68,25 +68,6 @@ def act_row(words, act):
         )
     ]
     return found[0] if len(found) == 1 else None
-
-
-@dataclass
-class Target:
-    """A world name, the list that contains it, and the requested act or Infinite option."""
-
-    name: str
-    mode: str
-    act: str
-
-    @classmethod
-    def parse(cls, text):
-        """Split the saved level label. Infinite is a choice inside the Story list."""
-        raw = re.sub(r" (?:Act [1-6]|Infinite)$", "", text)
-        act = text[len(raw) :].strip() or "Act 1"
-        for mode in ("Raid", "Legend"):
-            if raw.endswith(f" ({mode})"):
-                return cls(raw[: -(len(mode) + 3)], mode, act)
-        return cls(raw, "Story" if raw in STORY else raw, act)
 
 
 def require_clear(words):

@@ -556,6 +556,7 @@ def farm(run):
         run.navigating = True
         status = enter_room(run, run.completed > 0 and not getattr(run, "dungeon_resume_only", False))
         if status == "complete":
+            run.task_complete = True
             return "Dungeon complete. Key budget reached."
         if status == "defeat":
             return defeat_message(run)

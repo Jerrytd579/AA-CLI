@@ -6,6 +6,7 @@ A saved recording may already contain that label, so resolve() accepts it.
 """
 
 import re
+from dataclasses import dataclass
 
 from aa_cli.storage.files import read_json, write_json
 
@@ -169,6 +170,25 @@ def run_catalog(extra=()):
             routes[f"other {name}"] = name
             reserved.add(name.casefold())
     return routes
+
+
+@dataclass
+class Target:
+    """A world name, the list that contains it, and the requested act or Infinite option."""
+
+    name: str
+    mode: str
+    act: str
+
+    @classmethod
+    def parse(cls, text):
+        """Split the saved level label. Infinite is a choice inside the Story list."""
+        raw = re.sub(r" (?:Act [1-6]|Infinite)$", "", text)
+        act = text[len(raw) :].strip() or "Act 1"
+        for mode in ("Raid", "Legend"):
+            if raw.endswith(f" ({mode})"):
+                return cls(raw[: -(len(mode) + 3)], mode, act)
+        return cls(raw, "Story" if raw in STORY else raw, act)
 
 
 class Levels:

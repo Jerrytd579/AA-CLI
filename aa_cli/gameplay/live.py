@@ -79,6 +79,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         options.validate(level, mode)
         self.start_options = options
         self.progress = FarmProgress(options)
+        self.queue_position = None
+        self.task_complete = False
         self.key_limit = options.key_limit
         self.wave_goal = options.wave_goal
         self.solo = options.solo
@@ -555,7 +557,13 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         """Choose a device or recording, dispatch the requested route and handle repetitions."""
         self.wait(0.05)
         # Playback has no Windows fallback, even on a Windows computer.
-        self.desktop = Desktop(self.cancel) if offline is None else offline
+        continuing = self.queue_position is not None and self.queue_position[0] > 1
+        if not continuing:
+            self.desktop = Desktop(self.cancel) if offline is None else offline
+        else:
+            # The queue already has a guard-checked player and a loaded text
+            # reader. Do not bind a different player between two tasks.
+            reader = self.reader
         if offline is None:
             self.desktop.dock = self.dock_link
             self.desktop.control = self.control
@@ -818,10 +826,19 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
     def worker(self):
         """Convert completion, a stop or an error into one status and close any recording."""
         self.track_history = self.mode in ("play", "repeat")
+        finished = False
         try:
             result = self.run()
             if self.progress.reason:
                 result = f"{self.progress.reason} | {result}"
+            if self.queue_position:
+                from .handoff import ready_for_next
+
+                finished = ready_for_next(self)
+                if not finished:
+                    result = f"Queue stopped | {result}"
+            else:
+                finished = True
         except (InterruptedError, MatchOver) as exc:
             result = str(exc)
         except Exception as exc:
@@ -845,3 +862,4 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         if self.visual_mode and self.initial:
             self.save_match(result)
         self.note(result)
+        return finished and not self.cancel.is_set()

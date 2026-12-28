@@ -278,6 +278,7 @@ def challenges(run):
 
     while True:
         if enter(run) is False:
+            run.task_complete = True
             return "Daily Challenge already cleared."
         run.note(f"Challenge {run.completed + 1} | opening vote")
         try:
@@ -292,6 +293,7 @@ def challenges(run):
             if getattr(run, "level", "") == "Daily Challenge" and not re.search(
                 r"defeat|lost|loss", str(result), re.I
             ):
+                run.task_complete = True
                 return str(result)
             if run.mode != "repeat":
                 return str(result)

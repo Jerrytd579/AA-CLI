@@ -213,17 +213,23 @@ class DesktopTest(unittest.TestCase):
                 self.assertLessEqual(api.rects(app.dock.host)[0][2], width)
                 self.assertLessEqual(api.rects(app.dock.host)[0][3], height)
                 if width < 1500:
-                    self.assertEqual(app.tab_count, 5)
+                    self.assertEqual(app.tab_count, 6)
+                    app.tabs[4].invoke()
+                    self.assertIn("Start queue", app.action["text"])
+                    app.tasks.add.invoke()
+                    self.assertEqual(app.tasks.rows[-1].line, app.form.line["text"])
+                    app.tasks.actions[2].invoke()
+                    self.assertFalse(app.tasks.rows)
                     app.tabs[-1].invoke()
                     pump(0.05)
-                    self.assertEqual(app.tab, 4)
+                    self.assertEqual(app.tab, 5)
                     self.assertGreater(app.settings.winfo_rootx(), app.stage.winfo_rootx())
                     self.assertLessEqual(
                         app.settings.winfo_y() + app.settings.winfo_height(),
                         app.action.winfo_rooty() - root.winfo_rooty(),
                     )
                 else:
-                    self.assertEqual(app.tab_count, 4)
+                    self.assertEqual(app.tab_count, 5)
                     self.assertEqual(app.tab, 0)
                     self.assertLessEqual(
                         app.settings.winfo_rootx() + app.settings.winfo_width(), app.stage.winfo_rootx()

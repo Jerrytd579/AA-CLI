@@ -21,6 +21,7 @@ COMMANDS = (
     "checkwalk",
     "repeat",
     "finish",
+    "queue",
     "record",
     "replay",
     "preview",
@@ -65,6 +66,10 @@ class Menu(Completer):
             for cmd in COMMANDS:
                 if cmd.startswith(command.casefold()):
                     yield Completion(cmd, start_position=-len(command))
+        elif command.lower() == "queue":
+            for item in ("add ", "replace ", "move ", "remove ", "clear", "start"):
+                if item.startswith(query):
+                    yield Completion(item, start_position=-len(query))
         elif command.lower() == "plan":
             for option in (*PLAN_OPTIONS, "reset"):
                 name = option if option == "reset" else option + " "

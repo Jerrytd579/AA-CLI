@@ -32,6 +32,7 @@ from .priority import PriorityEditor
 from .profiles import Profiles
 from .run_form import RunForm
 from .settings_panel import SettingsPanel
+from .task_queue import QueuePanel
 
 
 class LogFeed(logging.Handler):
@@ -181,12 +182,15 @@ class LivePanel(tk.Frame):
         self.level.config(text=session.level.replace("Infinity Castle", "Infinity Mansion"))
         progress = getattr(session, "progress", None)
         self.goal.config(text=progress.summary(session.completed) if progress else "")
-        if session.mode == "repeat" and session.level != "Dungeon Keys" and progress:
+        position = getattr(session, "queue_position", None)
+        if (session.mode == "repeat" or position) and session.level != "Dungeon Keys" and progress:
             self.level.place_configure(width=215)
             self.level.config(wraplength=215)
             self.finish.place(x=240, y=20, width=98, height=32)
             self.finish.config(
-                text="Finishing…" if progress.finish_requested else "Finish run",
+                text="Finishing…"
+                if progress.finish_requested
+                else ("Finish queue" if position else "Finish run"),
                 state="disabled" if progress.finish_requested else "normal",
             )
         else:
@@ -194,9 +198,8 @@ class LivePanel(tk.Frame):
             self.level.config(wraplength=318)
             self.level.place_configure(width=318)
         wave = getattr(session, "last_wave_number", None)
-        self.summary.config(
-            text=f"{session.mode.title()}    /    {session.phase.title()}    /    Wave {wave or '–'}"
-        )
+        mode = f"Task {position[0]}/{position[1]}" if position else session.mode.title()
+        self.summary.config(text=f"{mode}    /    {session.phase.title()}    /    Wave {wave or '–'}")
         # Take one snapshot for all six rows. The worker can confirm a
         # placement or upgrade while the GUI paints the next row.
         maxed = Counter(t.slot for t in list(session.manager.towers) if t.maxed)
@@ -318,7 +321,7 @@ class Companion:
         pane = tk.Frame(root, bg=colors.panel)
         pane.place(x=width - gap - 358, y=head, width=358, height=sh)
         self.tabs = []
-        for i, name in enumerate(("Run", "Priority", "Console", "Profiles", "Settings")):
+        for i, name in enumerate(("Run", "Priority", "Console", "Profiles", "Queue", "Settings")):
             b = button(pane, name, lambda n=i: self.show(n), colors.panel, colors.muted, 15)
             self.tabs.append(b)
         tk.Frame(pane, bg=colors.edge).place(x=0, y=47, width=358, height=1)
@@ -327,11 +330,12 @@ class Companion:
         self.priority = PriorityEditor(pane, self.save_plan)
         self.console = Console(pane, shell, self.execute)
         self.profiles = Profiles(pane, self)
+        self.tasks = QueuePanel(pane, self)
         # A child of the root can also be placed inside the command pane.
         # Both layouts edit exactly the same controls and preferences.
         self.settings = SettingsPanel(root, self.save_movement, self.change_theme)
         self.settings.mark_theme(self.theme_name)
-        self.pages = (self.form, self.priority, self.console, self.profiles, self.settings)
+        self.pages = (self.form, self.priority, self.console, self.profiles, self.tasks, self.settings)
         self.live = LivePanel(pane, self.finish_match)
         self.action = button(pane, "▶    Start run", self.start, colors.accent, colors.bg, 16)
         self.action.place(x=20, y=sh - 63, width=194, height=45)
@@ -631,7 +635,7 @@ class Companion:
             self.error(f"Movement was not saved. {exc}")
 
     def place_pages(self):
-        """Fit four or five tabs without disturbing a live overlay or unsaved input."""
+        """Fit tabs without disturbing a live overlay or unsaved input."""
         for i, (control, page) in enumerate(zip(self.tabs, self.pages)):
             if i >= self.tab_count:
                 control.place_forget()
@@ -641,7 +645,7 @@ class Companion:
             control.place(x=left, y=0, width=width, height=47)
             control.configure(
                 fg=theme.current.accent if i == self.tab else theme.current.muted,
-                font=font(15 if self.tab_count == 4 else 13, True),
+                font=font(13 if self.tab_count == 5 else 12, True),
             )
             if i == self.tab:
                 self.underline.place(x=left, y=46, width=width, height=3)
@@ -649,7 +653,9 @@ class Companion:
             else:
                 page.place_forget()
         if not self.was_live:
-            action = {0: "▶    Start run", 2: "Run command"}.get(self.tab, "Back to run")
+            action = {0: "▶    Start run", 2: "Run command", 4: "▶    Start queue"}.get(
+                self.tab, "Back to run"
+            )
             self.action.config(text=action)
 
     def show(self, index):
@@ -662,6 +668,8 @@ class Companion:
             self.priority.suggest(self.shell.live.session.units)
         if index == 3:
             self.profiles.refresh()
+        if index == 4:
+            self.tasks.refresh()
         self.tab = index
         self.place_pages()
         if index == 2:
@@ -699,7 +707,9 @@ class Companion:
 
     def start(self):
         """Submit the active form or console line and arm a requested repeat time limit."""
-        if self.tab in (1, 3, 4):
+        if self.tab == 4:
+            self.execute("queue start")
+        elif self.tab in (1, 3, 5):
             self.show(0)
         elif self.tab == 2:
             self.console.submit()
