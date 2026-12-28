@@ -108,6 +108,50 @@ def read_letters(reader, frame, box, threshold):
     return letters(reader.line(frame, box, threshold))
 
 
+class PanelText:
+    """Read small panel labels without guessing a word from a partial spelling.
+
+    A wide line crop can have too much padding for small letters. Fall back
+    to a single detection pass on this picture and accept only an exact
+    label centered in the original 800 × 600 rectangle.
+    """
+
+    def __init__(self, frame, reader, words=None):
+        self.frame, self.reader = frame, reader
+        self._words = words
+
+    def words(self):
+        """Reuse a full read only while checking this same frame."""
+        if self._words is None:
+            self._words = self.reader(self.frame)
+        return self._words
+
+    def label(self, box, threshold, *choices, count=False):
+        """Return a named label or an empty string, preserving fractions for room counts."""
+
+        def normalize(text):
+            """A missing slash must never turn 16 into the count 1/6."""
+            return text.replace(" ", "") if count else key(text)
+
+        fixed = normalize(self.reader.line(self.frame, box, threshold))
+        if fixed in choices and self._words is None:
+            return fixed
+        if not is_reference_frame(self.frame) or not callable(self.reader):
+            return fixed if fixed in choices else ""
+        left, top, right, bottom = box
+        labels = [
+            normalize(w.text)
+            for w in self.words()
+            if left < w.x * SIZE[0] < right and top < w.y * SIZE[1] < bottom
+        ]
+        if count and any("/" in value and value not in choices for value in [fixed, *labels]):
+            return ""
+        reads = {value for value in (fixed, *labels) if value in choices}
+        if len(reads) != 1 or (fixed not in choices and len(labels) != 1):
+            return ""
+        return reads.pop()
+
+
 def words_from_crop(frame, reader, crop, origin):
     """Map text centers from a crop back into the full image.
 

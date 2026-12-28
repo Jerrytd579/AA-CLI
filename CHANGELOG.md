@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.75.0
+
+- Read smaller Misty labels using exact text in the expected part of the menu when a fixed crop is unclear. Keep the 1/6 room count and the center position of Find Match distinct.
+- Carry the requested Misty Village stage through selection, party setup and two reads of the arriving field. Auto prefers Night and can choose again on the next lobby visit. Show the confirmed stage on the live panel and in terminal status.
+- Wait through teleport fades, correct the approach using the event sign and resume from a late event menu after an interrupted walk. A delayed menu or window move during release no longer triggers a second stage selection.
+- Recheck Friends Only, the private host or the public Find Match path. Withhold gameplay on conflicting stages and keep Finish from starting another run at the lobby.
+
 ## 0.74.0
 
 - Use repeated terrain refusals as a preference among similarly useful lane positions. Require a delivered press, a matching banner and an unchanged counter in two completed matches. Clear the preference after a nearby success.

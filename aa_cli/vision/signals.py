@@ -575,9 +575,15 @@ def confirmed_lobby(frame, reader):
     return False
 
 
-def mode_dialog(f, r):
+def mode_dialog(f, r, *, panel=None):
     """Recognize the shared event selector by its heading and local play option."""
-    return (
-        read_key(r, f, (278, 211, 536, 265), 0.58) == "selectmode"
-        and read_key(r, f, (236, 344, 337, 377), 0.55) == "playhere"
+
+    def matches(box, threshold, name):
+        """Event screens may supply an already detected set of smaller labels."""
+        if panel is not None:
+            return bool(panel.label(box, threshold, name))
+        return read_key(r, f, box, threshold) == name
+
+    return matches((278, 211, 536, 265), 0.58, "selectmode") and matches(
+        (236, 344, 337, 377), 0.55, "playhere"
     )

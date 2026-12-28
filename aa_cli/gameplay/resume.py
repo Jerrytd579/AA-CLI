@@ -7,6 +7,7 @@ while it checks the screen. Results go back to the mode that owns the match.
 
 import logging
 
+from aa_cli.config.levels import MISTY_ROUTES
 from aa_cli.desktop.control import InputControl
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.desktop.viewport import proportional
@@ -60,6 +61,8 @@ def has_positions(run):
 def allowed_views(run, attempts, *, entry, selector):
     """Limit recovery to transitions the interrupted route can already handle."""
     if entry:
+        if run.level in MISTY_ROUTES.values():
+            return {"lobby", "misty"}
         return {"lobby", "selector"} if selector else {"lobby"}
     views = {"result"}
     if repeat_field(run) and run.lobby_retries < MAX_REENTRIES:
@@ -69,6 +72,17 @@ def allowed_views(run, attempts, *, entry, selector):
         if run.phase == "opening" and not has_positions(run) and not run.saw_start:
             views.add("opening")
     return views
+
+
+def same_event(run, frame, words=None):
+    """Keep recovery on the named field that was verified before the interruption."""
+    if run.level in MISTY_ROUTES.values():
+        from aa_cli.modes.misty import field_title
+
+        stage = getattr(run, "misty_stage", None)
+        if stage:
+            return field_title(frame, run.reader, run.reader(frame) if words is None else words) == stage
+    return True
 
 
 def read_view(run, frame, allowed):
@@ -83,6 +97,12 @@ def read_view(run, frame, allowed):
             run.check_match_end(frame)
         except MatchOver as result:
             return "result", str(result)
+    if "misty" in allowed:
+        from aa_cli.modes.misty import menu_state
+
+        menu = menu_state(frame, run.reader)
+        if menu:
+            return "misty", menu
     if (
         panel_visible(frame)
         or invitation(frame)
@@ -95,7 +115,7 @@ def read_view(run, frame, allowed):
         # ordinary opening handler may re-read and answer that same prompt.
         if "opening" in allowed and gear_visible(frame) and not lobby_surface(frame):
             prompt = ballot(frame, run.reader)
-            if prompt and prompt[0] == "start":
+            if prompt and prompt[0] == "start" and same_event(run, frame):
                 return "opening", prompt[1]
         return None
     if field_visible(frame, gear_visible(frame)):
@@ -106,6 +126,8 @@ def read_view(run, frame, allowed):
         if point:
             return ("reconnect", point) if "reconnect" in allowed else None
         require_clear(words)
+        if not same_event(run, frame, words):
+            return None
         slots = tuple(card.slot for card in visible_cards(frame))
         if not slots or (run.initial and slots != tuple(card.slot for card in run.initial)):
             return None

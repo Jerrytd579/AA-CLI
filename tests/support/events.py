@@ -1,0 +1,107 @@
+"""Drive real event navigation using scripted frames, verified presses and a virtual clock."""
+
+from collections import deque
+from threading import Event
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from PIL import ImageDraw
+
+from aa_cli.config.commands import RunOptions
+from aa_cli.gameplay.live import Run
+from aa_cli.vision.ballot import pair
+from tests.support.screens import game, prompt, word
+
+
+def screen(labels=None, *, words=(), vote=None, wave=None, private=None):
+    """Draw a reference frame and attach text to exact rectangles in 800 × 600 pixels."""
+    frame = prompt() if vote else game()
+    answers = dict(labels or {})
+    if vote:
+        x, y = pair(frame)
+        answers[(348, y - 63, 454, y - 39)] = "Vote start:"
+        answers[(x - 35, y - 9, x + 36, y + 10)] = "Yes"
+        answers[(375, 64, 425, 88)] = vote
+    if wave is not None:
+        answers[(153, 55, 232, 81)] = f"Wave {wave}"
+        words = (*words, word(f"Wave {wave}", 0.24, 0.11))
+    if private is not None:
+        answers[(484, 426, 565, 451)] = answers[(487, 426, 565, 451)] = "Friends Only"
+        draw = ImageDraw.Draw(frame)
+        draw.rectangle((466, 429, 483, 446), fill="red" if private else "black", outline="red")
+        if private:
+            draw.line([(469, 438), (474, 443), (481, 432)], fill="white", width=3)
+    frame.info.update(labels=answers, words=list(words))
+    return frame
+
+
+def lobby():
+    """Show two lobby icons and the Play label."""
+    frame = screen({(65, 300, 108, 323): "Play"})
+    frame.paste("cyan", (58, 270, 114, 325))
+    frame.paste("cyan", (735, 446, 793, 504))
+    return frame
+
+
+class EventReader:
+    """Supply the labels visible on the specific frame passed by the caller."""
+
+    def __call__(self, frame):
+        return frame.info.get("words", [])
+
+    def line(self, frame, box, score):
+        return frame.info.get("labels", {}).get(tuple(box), "")
+
+
+class EventDesktop:
+    """Each delivered press advances one screen. Hover and capture calls send no input."""
+
+    def __init__(self, level, initial, *following, mode="repeat", **options):
+        self.current = initial
+        self.following = deque(following)
+        self.hover = deque()
+        self.presses = []
+        self.time = 0
+        self.reads = 0
+        self.window = SimpleNamespace(hwnd=10, pid=42)
+        self.box = (0, 0, 800, 600)
+        self.walk = Mock()
+        self.aim = Mock()
+        self.nudge = Mock()
+        self.guard = Mock()
+        self.run = Run(None, level, Event(), mode, options=RunOptions(**options))
+        self.run.control.watch_input(120)
+        self.run.desktop = self
+        self.run.reader = EventReader()
+        self.run.wait = self.advance
+        self.run.clock = lambda: self.time
+        self.run.note = Mock()
+        self.run.save_match = Mock()
+
+    def advance(self, seconds):
+        """Keep a runaway simulated search from waiting indefinitely."""
+        self.time += seconds
+        if self.time > 1000:
+            raise AssertionError("Event did not settle")
+
+    def capture(self):
+        """Capture the current frame and count reads independently of hover checks."""
+        self.reads += 1
+        return self.current
+
+    def confirmed_click(self, point, verify, **kwargs):
+        """Verify the hover picture before accepting a press, recorded in reference pixels."""
+        if self.hover:
+            self.current = self.hover.popleft()
+        if not verify(self.capture()):
+            return False
+        self.presses.append((round(point[0] * 800), round(point[1] * 600)))
+        if self.following:
+            self.current = self.following.popleft()
+        return True
+
+    def window_pid(self, hwnd):
+        return self.window.pid
+
+    def controls_released(self):
+        return True

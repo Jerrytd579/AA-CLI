@@ -18,6 +18,7 @@ from PIL import Image, ImageChops, ImageDraw
 
 from aa_cli.config.commands import RunOptions
 from aa_cli.config.fixed import SIZE
+from aa_cli.config.levels import MISTY_ROUTES
 from aa_cli.config.plan import Plan
 from aa_cli.desktop.control import InputControl, InputStalled, active_time
 from aa_cli.desktop.driver import Desktop, WindowChanged
@@ -228,6 +229,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.held_clicks = {}
         self.saw_start = False
         self.ready_since = None
+        self.misty_stage = None
         self.stadium_defense_checked = False
         self.hordes_checked = False
         self.vote_state = None
@@ -702,7 +704,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 from aa_cli.modes.summer import farm
 
                 return repeat_route(self, farm)
-            if self.level.startswith("Misty Village"):
+            if self.level in MISTY_ROUTES.values():
                 from aa_cli.modes.misty import farm
 
                 return repeat_route(self, farm)

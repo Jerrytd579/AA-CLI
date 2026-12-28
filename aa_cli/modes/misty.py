@@ -1,21 +1,64 @@
-"""Misty Village event menu and repeat route."""
+"""Misty Village event menu, party handoff and verified Day or Night arrival."""
+
+from math import dist
+
+import numpy as np
 
 from aa_cli.config.fixed import SIZE, normalized
+from aa_cli.config.levels import MISTY_ROUTES
 from aa_cli.desktop.control import active_time
 from aa_cli.gameplay.recovery import complete_match
 from aa_cli.gameplay.resume import enter_with_recovery
 from aa_cli.navigation.lobby import click_play, travel_area
 from aa_cli.navigation.movement import WalkBlocked, checked_walk
-from aa_cli.navigation.party import solo_vote
-from aa_cli.navigation.selector import chooser
-from aa_cli.navigation.spawn import field_wave
-from aa_cli.vision.field import MatchOver, blackout
-from aa_cli.vision.reading import read_key, supports_lines
-from aa_cli.vision.signals import confirmed_lobby, mode_dialog
+from aa_cli.navigation.party import (
+    await_public,
+    event_press,
+    friends_only,
+    public,
+    restrict_room,
+    solo_vote,
+)
+from aa_cli.navigation.results import capture, continuing
+from aa_cli.navigation.selector import chooser, require_clear
+from aa_cli.navigation.spawn import field_wave, panel_visible
+from aa_cli.vision.ballot import ballot, pair
+from aa_cli.vision.field import MatchOver, blackout, loading_text
+from aa_cli.vision.reading import PanelText, read_key, supports_lines
+from aa_cli.vision.results import result_sheet, results_controls
+from aa_cli.vision.signals import central_notice, confirmed_lobby, invitation
+from aa_cli.vision.signals import mode_dialog as shared_dialog
 from aa_cli.vision.text import key
 
+STAGES = ("nightstage", "daystage")
 
-def choose(words, level, selected=False):
+
+def requested(level):
+    """Resolve only catalog stages. Auto can choose again after returning to the lobby."""
+    if level == MISTY_ROUTES["misty"]:
+        return STAGES
+    for name in ("day", "night"):
+        if level == MISTY_ROUTES[f"misty {name}"]:
+            return (name + "stage",)
+    raise ValueError("Choose Misty Village, Day or Night.")
+
+
+def unavailable(mode, labels):
+    """Distinguish a named lock from unrelated timers, other stages and shop offers."""
+    day = mode.removesuffix("stage")
+    return any(
+        label in {day + suffix, mode + suffix, mode + "is" + suffix, suffix + day, suffix + mode}
+        for label in labels
+        for suffix in ("locked", "unavailable", "closed")
+    )
+
+
+def check_menu(words):
+    """A lock on one card leaves the other playable. A lock dialog blocks both."""
+    require_clear([w for w in words if not any(unavailable(stage, (key(w.text),)) for stage in STAGES)])
+
+
+def choose(words, level):
     """Pick an available stage, preferring Night unless the command specifies Day."""
     labels = [(key(w.text), w) for w in words if 0.1 < w.x < 0.9 and 0.08 < w.y < 0.92]
     names = {name for name, _ in labels}
@@ -25,72 +68,106 @@ def choose(words, level, selected=False):
         {"pickteleport", "regularstages", "shop", "villageshop", "purchase", "buy", "confirm", "robux"}
     ):
         return None
-    preferred = ("night", "day") if level == "Misty Village" else ("night" if "Night" in level else "day",)
-    for mode in preferred:
-        if mode + "locked" in names or mode + "unavailable" in names:
+    for stage in requested(level):
+        mode = stage.removesuffix("stage")
+        if unavailable(stage, names):
             continue
-        options = (
-            ("start", "play", "enter")
-            if selected
-            else (mode + "stage", mode, "play" + mode, "mistyvillage" + mode + "stage")
-        )
+        options = (stage, mode, "play" + mode, "mistyvillage" + stage)
         for option in options:
             hits = [(w.x, w.y) for name, w in labels if name == option and w.y > 0.23]
             if len(hits) == 1:
                 return option, hits[0]
 
 
-def in_stage(run, frame, words):
-    """Check the stage identity and match controls after teleportation."""
+def field_title(frame, reader, words):
+    """Reconcile the top-center stage label with the full read, excluding other events."""
     title = "".join(
         key(w.text) for w in sorted(words, key=lambda w: w.x) if 0.16 < w.x < 0.84 and w.y < 0.17
     )
-    if supports_lines(run.reader) and getattr(frame, "size", None) == SIZE:
-        fixed = read_key(run.reader, frame, (268, 20, 535, 46), 0.55)
-        if fixed in ("mistyvillagedaystage", "mistyvillagenightstage"):
-            title = fixed
-    if "mistyvillage" not in title:
-        return False
-    if "Night" in run.level and "daystage" in title:
-        return False
-    if "Day" in run.level and "nightstage" in title:
-        return False
+    fixed = ""
+    if supports_lines(reader) and getattr(frame, "size", None) == SIZE:
+        fixed = read_key(reader, frame, (268, 20, 535, 46), 0.55)
+    if any(label in text for text in (title, fixed) for label in ("mistyvillagestages", "bloodmoon")):
+        return None
+    if "mistyvillage" not in title and fixed not in (
+        "mistyvillage",
+        "mistyvillagedaystage",
+        "mistyvillagenightstage",
+    ):
+        return None
+    modes = [stage for stage in STAGES if stage in title or stage in fixed]
+    if len(modes) > 1:
+        return None
+    return modes[0] if modes else "village"
+
+
+def stage_view(run, frame, words):
+    """Read a field without changing the run while a second observation is pending."""
+    mode = field_title(frame, run.reader, words)
+    if not mode:
+        return None
+    reference = getattr(frame, "size", None) == SIZE
+    if reference and (
+        confirmed_lobby(frame, run.reader)
+        or central_notice(frame)
+        or result_sheet(frame, run.reader)
+        or results_controls(frame, run.reader)
+        or panel_visible(frame)
+    ):
+        return None
     opening = solo_vote(frame, run.reader)
+    if not opening and reference and pair(frame):
+        proposal = ballot(frame, run.reader)
+        if not proposal or proposal[0] == "start" and not public(run):
+            return None
+        opening = proposal[0] == "start"
     if not opening and not field_wave(frame, run.reader):
+        return None
+    return mode, opening
+
+
+def in_stage(run, frame, words):
+    """Recognize a single Misty view for route diagnostics, including a partial title."""
+    view = stage_view(run, frame, words)
+    if not view or view[0] not in (*requested(run.level), "village"):
         return False
     run.frame, run.words = frame, words
-    run.prestart = opening
+    run.prestart = view[1]
     return True
 
 
 def village_tile(frame, reader):
     """Locate the event destination in the lobby picker."""
-    if not chooser(reader(frame)):
+    panel = PanelText(frame, reader)
+    if not chooser(panel.words()):
         return False
-    return read_key(reader, frame, (185, 397, 389, 444), 0.62) == "mistyvillage"
+    return bool(panel.label((185, 397, 389, 444), 0.62, "mistyvillage"))
 
 
-def selector(frame, reader):
+def selector(frame, reader, panel=None):
     """Read the selected stage from its named panel."""
-    if not read_key(reader, frame, (232, 174, 568, 201), 0.55).startswith("misty"):
+    panel = panel or PanelText(frame, reader)
+    if not panel.label((232, 174, 568, 201), 0.55, "mistyvillage", "mistyvillagestages"):
         return None
-    mode = read_key(reader, frame, (388, 215, 519, 246), 0.62)
-    if (
-        mode in ("daystage", "nightstage")
-        and read_key(reader, frame, (358, 420, 443, 456), 0.68) == "select"
-    ):
+    mode = panel.label((388, 215, 519, 246), 0.62, *STAGES)
+    if mode and panel.label((358, 420, 443, 456), 0.68, "select"):
         return mode
 
 
-def stage_menu(frame, reader):
+def stage_menu(frame, reader, panel=None):
     """Check for the Misty Village event heading."""
-    return read_key(reader, frame, (211, 214, 581, 261), 0.6) == "mistyvillagestages"
+    panel = panel or PanelText(frame, reader)
+    return bool(panel.label((211, 214, 581, 261), 0.6, "mistyvillagestages"))
+
+
+def mode_dialog(frame, reader, panel=None):
+    """The three-option Misty dialog has Play Here on the left."""
+    panel = panel or PanelText(frame, reader)
+    return shared_dialog(frame, reader, panel=panel)
 
 
 def event_direction(frame):
     """Use the horizontal event marker to choose forward or diagonal movement."""
-    import numpy as np
-
     a = np.asarray(frame.convert("RGB"))
     r, g, b = a[70:185, 100:690].transpose(2, 0, 1)
     _, xs = np.nonzero((r > 230) & (g > 140) & (g < 230) & (b < 90))
@@ -101,197 +178,338 @@ def event_direction(frame):
 
 
 def approach_event(run):
-    """Walk from the Misty teleport without changing camera pitch, yaw or zoom."""
-    d = run.desktop
+    """Walk only after teleport. Recheck the event sign and stop as soon as a menu arrives."""
+    r = run.reader
 
-    def arrived(frame):
-        """Recognize the destination before sending another walking input."""
-        return stage_menu(frame, run.reader) or selector(frame, run.reader)
+    def arrived(panel):
+        """Stop before another hold on a menu or an interrupted view."""
+        frame = panel.frame
+        if menu_state(frame, r, panel) or mode_dialog(frame, r, panel):
+            return True
+        if central_notice(frame) or invitation(frame) or panel_visible(frame):
+            raise WalkBlocked("Misty Village approach interrupted by another panel.")
+        return False
 
-    frame = d.capture()
-    if arrived(frame):
+    def settled():
+        """Wait through loading, including a delayed fade between the two holds."""
+        for _ in range(30):
+            frame = capture(run)
+            if not blackout(frame):
+                words = r(frame)
+                if not chooser(words) and not loading_text(words):
+                    check_menu(words)
+                    return PanelText(frame, r, words)
+            run.wait(0.4)
+        raise WalkBlocked("Misty teleport did not settle. Walking withheld.")
+
+    panel = settled()
+    if arrived(panel):
         return
-    direction = event_direction(frame)
+    direction = event_direction(panel.frame)
     if direction:
-        # Preserve the older approach when already facing the event sign.
         steps = [(direction, 1.3)]
         if direction != "W":
             steps.append((direction, 0.65))
         steps.append(("W", 0.9))
     else:
-        # At the default Roblox heading the entrance is behind and right.
+        # Default Roblox heading faces away from the entrance.
         steps = [("SD", 1.8), ("D", 0.95)]
     run.note("Misty Village | walking to Play Event | " + " then ".join(k for k, _ in steps))
-    for keys, seconds in steps:
+    for index, (keys, seconds) in enumerate(steps):
+        if index and (heading := event_direction(panel.frame)):
+            keys, seconds = heading, min(seconds, 0.75)
+        if not continuing(run):
+            raise InterruptedError("Finished before the next event walk")
         checked_walk(run, keys, seconds)
         run.wait(0.35)
-        if arrived(d.capture()):
+        panel = settled()
+        if arrived(panel):
             return
-    for _ in range(4):
+    # A slow dialog should not cause a second approach or a camera drag.
+    for _ in range(8):
         run.wait(0.3)
-        if arrived(d.capture()):
+        if arrived(settled()):
             return
     raise WalkBlocked("Misty Village stage menu not confirmed after walking. Camera unchanged.")
 
 
-def portal_mode(f, r):
+def portal_mode(f, r, panel=None):
     """Identify the selected stage in the event confirmation dialog."""
-    if read_key(r, f, (276, 215, 529, 265), 0.55) != "openportal":
+    panel = panel or PanelText(f, r)
+    if not panel.label((276, 215, 529, 265), 0.55, "openportal"):
         return None
-    title = read_key(r, f, (277, 293, 522, 323), 0.55)
-    if title in ("portaltodaystage", "portaltonightstage"):
-        return title[8:]
+    title = panel.label((277, 293, 522, 323), 0.55, "portaltodaystage", "portaltonightstage")
+    return title[8:] if title else None
 
 
-def host_mode(f, r):
+def host_mode(f, r, panel=None):
     """Require a single player and a named stage in the six-player host panel."""
+    panel = panel or PanelText(f, r)
     if (
-        r.line(f, (167, 303, 196, 324), 0.60).replace(" ", "") != "1/6"
-        or read_key(r, f, (59, 339, 149, 362), 0.60) != "youhost"
-        or read_key(r, f, (21, 230, 157, 262), 0.60) != "mistyvillage"
-        or read_key(r, f, (340, 445, 460, 483), 0.60) != "start"
+        panel.label((167, 303, 196, 324), 0.60, "1/6", count=True)
+        and panel.label((59, 339, 149, 362), 0.60, "youhost")
+        and panel.label((21, 230, 157, 262), 0.60, "mistyvillage")
+        and panel.label((340, 445, 460, 483), 0.60, "start")
+    ):
+        return panel.label((24, 260, 114, 281), 0.60, *STAGES) or None
+    return None
+
+
+def menu_state(frame, reader, panel=None):
+    """Name a specific resumable event screen and its stage, if already chosen."""
+    panel = panel or PanelText(frame, reader)
+    for name, detect in (("host", host_mode), ("portal", portal_mode), ("selector", selector)):
+        if mode := detect(frame, reader, panel):
+            return name, mode
+    if stage_menu(frame, reader, panel):
+        return "stages", None
+    return None
+
+
+def stage_choice(frame, reader, level, words=None):
+    """Read the requested event tile and lock status from one view in reference pixels."""
+    words = reader(frame) if words is None else words
+    check_menu(words)
+    labels = {key(w.text) for w in words if 0.10 < w.x < 0.90 and 0.08 < w.y < 0.92}
+    if labels.intersection(
+        {
+            "shop",
+            "purchase",
+            "villageshop",
+            "robux",
+            "buy",
+            "confirm",
+            "pickteleport",
+            "locked",
+            "unavailable",
+            "regularstages",
+        }
     ):
         return None
-    mode = read_key(r, f, (24, 260, 114, 281), 0.60)
-    return mode if mode in ("daystage", "nightstage") else None
+    if stage_menu(frame, reader, PanelText(frame, reader, words)) and frame.size == SIZE:
+        # The Night tile also has an icon-only lock in the older two-card layout.
+        tile = np.asarray(frame.crop((420, 284, 510, 328)).convert("RGB"))
+        locked = (tile.min(2) > 185).sum() > 170
+        for mode in requested(level):
+            if unavailable(mode, labels) or (mode == "nightstage" and locked):
+                continue
+            return mode, normalized((465 if mode == "nightstage" else 335, 336))
+        return "locked", None
+    action = choose(words, level)
+    if action:
+        label, point = action
+        return ("nightstage" if "night" in label else "daystage"), point
+
+
+def select_stage(run, choice):
+    """Send one selection only if the same stage is still available on hover."""
+    mode, point = choice
+    if mode == "locked":
+        run.wait(0.35)
+        probe = stage_choice(capture(run), run.reader, run.level)
+        if probe and probe[0] == "locked":
+            raise ValueError("Requested Misty stage unavailable. Check Day clearance and the event menu.")
+        return False
+
+    def unchanged(frame):
+        """A new lock, different stage or moved tile invalidates this choice."""
+        again = stage_choice(frame, run.reader, run.level)
+        return again and again[0] == mode and dist(point, again[1]) < 0.012 and continuing(run)
+
+    if event_press(run, point, unchanged):
+        run.note(f"Misty Village | selected {mode}")
+        return True
+    return False
 
 
 def launch(run, mode):
-    """Follow the selected local or public route without switching stage types."""
-    from aa_cli.navigation.party import await_public, public, restrict_room
-
-    d, r = run.desktop, run.reader
-    if ("Night" in run.level and mode != "nightstage") or ("Day" in run.level and mode != "daystage"):
+    """Submit each menu once. Only the selected stage can pass the private portal or host."""
+    r = run.reader
+    if mode not in requested(run.level):
         raise ValueError("Wrong Misty stage selected")
-    initial = d.capture()
-    if not host_mode(initial, r) and not portal_mode(initial, r):
-        restrict_room(run, private=not public(run))
-        if not d.confirmed_click((0.5, 0.73), lambda f: selector(f, r) == mode):
-            raise ValueError("Misty stage changed")
-    if public(run):
-        return await_public(run)
-    sent = opened = False
-
-    def private(f):
-        """Require the intended stage and the restricted room option on the same frame."""
-        return (
-            portal_mode(f, r) == mode
-            and read_key(r, f, (335, 333, 465, 353), 0.52).startswith("openfriends")
-            and read_key(r, f, (352, 351, 452, 372), 0.52) == "only"
+    frame = capture(run)
+    panel = PanelText(frame, r)
+    check_menu(panel.words())
+    screen = menu_state(frame, r, panel)
+    if not screen or screen[1] != mode:
+        raise ValueError("Misty selection changed before launch.")
+    if screen[0] == "selector":
+        if not continuing(run):
+            raise InterruptedError("Finished before Misty party setup")
+        private_party = not public(run)
+        restrict_room(
+            run, private=private_party, selector=lambda f: continuing(run) and selector(f, r) == mode
         )
 
-    for _ in range(24):
-        run.wait(0.4)
-        f = d.capture()
-        if not opened and private(f):
-            opened = d.confirmed_click((0.5, 0.585), private)
-            if opened:
-                run.note(f"Misty Village | private portal {mode}")
+        def ready(f):
+            """Repeat the party restriction and exact stage check at the Select button."""
+            panel = PanelText(f, r)
+            check_menu(panel.words())
+            return selector(f, r, panel) == mode and friends_only(f, r) is private_party
+
+        if not event_press(run, (0.5, 0.73), ready):
+            raise ValueError("Misty stage or party setting changed. Select withheld.")
+    elif public(run):
+        raise ValueError("Misty is already in a local room. Find Match requires the stage selector.")
+    if public(run):
+        await_public(run)
+        return
+    local_sent = opened = False
+
+    def private(f, panel=None):
+        """Require both parts of the restricted portal label and the selected stage."""
+        panel = panel or PanelText(f, r)
+        return (
+            continuing(run)
+            and portal_mode(f, r, panel) == mode
+            and panel.label((335, 333, 465, 353), 0.52, "openfriends")
+            and panel.label((352, 351, 452, 372), 0.52, "only")
+        )
+
+    deadline = active_time(run) + 24
+    while active_time(run) < deadline:
+        run.wait(0.35)
+        f = capture(run)
+        if blackout(f):
             continue
-        if host_mode(f, r) == mode:
-            if d.confirmed_click((0.5, 0.775), lambda fresh: host_mode(fresh, r) == mode):
+        if not continuing(run):
+            raise InterruptedError("Finished before the Misty launch")
+        if invitation(f):
+            continue
+        panel = PanelText(f, r)
+        if central_notice(f):
+            check_menu(panel.words())
+        portal = portal_mode(f, r, panel)
+        host = host_mode(f, r, panel)
+        if any(stage and stage != mode for stage in (portal, host)):
+            raise ValueError("Misty stage changed during room setup. Start withheld.")
+        if portal:
+            if not opened and private(f, panel):
+                opened = event_press(run, (0.5, 0.585), private)
+                if opened:
+                    run.note(f"Misty Village | private portal {mode}")
+        elif host:
+            if event_press(run, (0.5, 0.775), lambda fresh: host_mode(fresh, r) == mode):
                 run.note(f"Misty Village | solo {mode} started")
                 return
-        elif not sent and mode_dialog(f, r):
-            sent = d.confirmed_click(normalized((286, 326)), lambda fresh: mode_dialog(fresh, r))
+        elif not local_sent and not opened and mode_dialog(f, r, panel):
+            local_sent = event_press(run, normalized((286, 326)), lambda fresh: mode_dialog(fresh, r))
         elif solo_vote(f, r):
             return
     raise ValueError("Misty Village solo host unconfirmed")
 
 
-def enter(run):
-    """Navigate from the current lobby or event menu until the chosen field loads."""
-    from aa_cli.navigation.party import join_public, public
+def confirm_field(run, frame, words, expected=None):
+    """Bind the field only after two independent observations of the same stage."""
+    first = stage_view(run, frame, words)
+    if not first or first[0] not in STAGES:
+        return False
+    run.wait(0.25)
+    fresh = capture(run)
+    if blackout(fresh):
+        return False
+    current = run.reader(fresh)
+    second = stage_view(run, fresh, current)
+    if not second or second[0] != first[0]:
+        return False
+    mode, opening = second
+    if mode not in requested(run.level) or (expected and mode != expected):
+        raise ValueError("Wrong Misty stage confirmed. Gameplay withheld.")
+    run.frame, run.words = fresh, current
+    run.prestart, run.misty_stage = opening, mode
+    run.note(f"Misty Village | {mode} confirmed twice")
+    return True
 
-    frame = run.desktop.capture()
-    if in_stage(run, frame, run.reader(frame)):
-        run.note("Misty Village | attached to requested stage")
-        return
-    if mode_dialog(frame, run.reader) and read_key(
-        run.reader, frame, (225, 171, 490, 196), 0.55
-    ).startswith("misty"):
-        run.desktop.confirmed_click(normalized((591, 206)), lambda f: mode_dialog(f, run.reader))
+
+def wait_stage(run, mode):
+    """Verify the named field after either the local or public join finishes."""
+    deadline = active_time(run) + 115
+    while active_time(run) < deadline:
+        frame = capture(run)
+        if not blackout(frame) and confirm_field(run, frame, run.reader(frame), mode):
+            return
         run.wait(0.5)
-        frame = run.desktop.capture()
-    ready = (
-        host_mode(frame, run.reader)
-        or portal_mode(frame, run.reader)
-        or selector(frame, run.reader)
-        or stage_menu(frame, run.reader)
-    )
-    if not ready and confirmed_lobby(frame, run.reader) and not chooser(run.reader(frame)):
+    raise ValueError("Misty Village stage was not confirmed")
+
+
+def enter(run):
+    """Take the closest verified entry point and keep one stage through this launch."""
+    r = run.reader
+    for _ in range(60):
+        frame = capture(run)
+        if not blackout(frame):
+            words = r(frame)
+            if not loading_text(words):
+                break
+        run.wait(0.5)
+    else:
+        raise WalkBlocked("Waiting for Misty Village to load.")
+    if confirm_field(run, frame, words):
+        return
+    check_menu(words)
+    panel = PanelText(frame, r, words)
+    if mode_dialog(frame, r, panel):
+
+        def own_prompt(f):
+            """Only dismiss a Play Here panel belonging to the Misty selector."""
+            prompt = PanelText(f, r)
+            return mode_dialog(f, r, prompt) and prompt.label(
+                (225, 171, 490, 196), 0.55, "mistyvillage", "mistyvillagestages"
+            )
+
+        if not own_prompt(frame) or not event_press(run, normalized((591, 206)), own_prompt):
+            raise ValueError("Unverified mode dialog. Open Misty Village Stages.")
+        run.wait(0.5)
+        frame = capture(run)
+        panel = PanelText(frame, r)
+    ready = menu_state(frame, r, panel)
+    if not ready and confirmed_lobby(frame, r) and not chooser(panel.words()):
         click_play(run)
         run.wait(0.45)
-        frame = run.desktop.capture()
-    if not ready and village_tile(frame, run.reader):
-        if not run.desktop.confirmed_click(normalized((287, 384)), lambda f: village_tile(f, run.reader)):
+        frame = capture(run)
+        panel = PanelText(frame, r)
+        ready = menu_state(frame, r, panel)
+    if not ready and village_tile(frame, r):
+        if not event_press(run, normalized((287, 384)), lambda f: village_tile(f, r)):
             raise ValueError("Misty Village teleport changed")
         run.note("Misty Village | Play teleport selected")
         run.wait(2)
         approach_event(run)
-    elif not ready and confirmed_lobby(frame, run.reader) and not chooser(run.reader(frame)):
+    elif not ready and confirmed_lobby(frame, r) and not chooser(panel.words()):
         travel_area(run, "Misty Village")
         run.wait(1)
+        approach_event(run)
+    selected = None
     deadline = active_time(run) + 90
-    selected = False
     while active_time(run) < deadline:
-        frame = run.desktop.capture()
+        if not continuing(run):
+            raise InterruptedError("Finished before the next Misty match")
+        frame = capture(run)
         if blackout(frame):
             run.wait(0.45)
             continue
-        mode = host_mode(frame, run.reader) or portal_mode(frame, run.reader) or selector(frame, run.reader)
-        if mode:
+        panel = PanelText(frame, r)
+        menu = menu_state(frame, r, panel)
+        if menu and menu[1]:
+            mode = menu[1]
+            if selected and mode != selected:
+                raise ValueError("Misty tile and confirmation disagree. Launch withheld.")
             launch(run, mode)
-            if public(run):
-                return
-            selected = True
-            break
-        if stage_menu(frame, run.reader):
-            import numpy as np
-
-            locked = (np.asarray(frame.convert("RGB"))[284:328, 420:510].min(2) > 185).sum() > 170
-            if locked and "Night" in run.level:
-                raise ValueError("Night unavailable. Clear Day first.")
-            x = 335 if locked or "Day" in run.level else 465
-            run.desktop.confirmed_click((x / 800, 0.56), lambda f: stage_menu(f, run.reader))
-            run.wait(0.8)
-            continue
-        if public(run) and join_public(run):
+            return wait_stage(run, mode)
+        words = panel.words()
+        if confirm_field(run, frame, words, selected):
             return
-        words = run.reader(frame)
-        if in_stage(run, frame, words):
-            return
-        action = choose(words, run.level, selected)
-        if action and not (public(run) and selected):
-
-            def stable(f):
-                """Ensure the expected button is still close to its original position."""
-                hit = choose(run.reader(f), run.level, selected)
-                return (
-                    hit
-                    and hit[0] == action[0]
-                    and max(abs(a - b) for a, b in zip(hit[1], action[1])) < 0.01
-                )
-
-            if run.desktop.confirmed_click(action[1], stable):
-                run.note(f"Misty Village | {action[0]}")
-                if selected:
-                    break
-                selected = True
-        run.wait(0.65)
+        check_menu(words)
+        if not selected:
+            action = stage_choice(frame, r, run.level, words)
+            if action and select_stage(run, action):
+                selected = action[0]
+                # A lingering menu is not permission to select a second tile.
+                deadline = active_time(run) + 20
+        run.wait(0.45)
     if selected:
-        # Loading time is independent of OCR throughput.
-        deadline = active_time(run) + 115
-        while active_time(run) < deadline:
-            frame = run.desktop.capture()
-            if not blackout(frame):
-                if in_stage(run, frame, []):
-                    run.words = run.reader(frame)
-                    return
-                if in_stage(run, frame, run.reader(frame)):
-                    return
-            run.wait(0.5)
-    raise ValueError("Misty Village stage was not confirmed")
+        raise ValueError("Misty stage selected but confirmation did not arrive. No second press sent.")
+    raise WalkBlocked("Misty Village stage menu not confirmed. Waiting for the lobby or event menu.")
 
 
 def farm(run):
@@ -312,7 +530,7 @@ def farm(run):
             result = complete_match(run, result)
             run.note(f"Misty Village | match {run.completed} ended | {result}")
             return_lobby(run)
-            if run.mode != "repeat":
+            if run.mode != "repeat" or not continuing(run):
                 return str(result)
             run.reset_match()
             run.note(f"Misty Village | starting match {run.completed + 1}")

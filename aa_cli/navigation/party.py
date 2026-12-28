@@ -11,16 +11,38 @@ import time
 import numpy as np
 
 from aa_cli.config.fixed import normalized
+from aa_cli.config.levels import MISTY_ROUTES
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import blackout
-from aa_cli.vision.reading import is_reference_frame, read_letters, supports_lines
+from aa_cli.vision.reading import PanelText, is_reference_frame, read_letters, supports_lines
 from aa_cli.vision.ryn import locate
 from aa_cli.vision.text import letters
 
 from .popup import locate_popup, solve_popup
 from .spawn import field_wave
+
+
+def event_press(run, point, verify, **options):
+    """Submit a verified event control once, using fractions of the game window.
+
+    A window change during release can hide a successful press. Let the caller
+    watch for the next screen instead of sending the same request twice.
+    """
+    from .results import continuing
+
+    def ready(frame):
+        """Check Finish again after the hover and the potentially slow text read."""
+        return continuing(run) and verify(frame) and continuing(run)
+
+    if not continuing(run):
+        raise InterruptedError("Finished before the next event action")
+    try:
+        return run.desktop.confirmed_click(point, ready, **options)
+    except WindowChanged as change:
+        run.recover_window(change)
+        return change.press_sent
 
 
 def friends_only(frame, reader):
@@ -45,7 +67,7 @@ def friends_only(frame, reader):
     return None
 
 
-def restrict_room(run, private=True):
+def restrict_room(run, private=True, *, selector=None):
     """Change the setting only from a known state, then verify the requested state."""
     d = run.desktop
     state = friends_only(d.capture(), run.reader)
@@ -55,7 +77,8 @@ def restrict_room(run, private=True):
         if d.confirmed_click(
             normalized((475, 438)),
             lambda f: (
-                run.reader.line(f, (487, 426, 565, 451), 0.64).lower().replace(" ", "") == "friendsonly"
+                (selector is None or selector(f))
+                and run.reader.line(f, (487, 426, 565, 451), 0.64).lower().replace(" ", "") == "friendsonly"
             ),
         ):
             d.aim((0.51, 0.52))
@@ -170,7 +193,7 @@ def public(run):
     return getattr(run, "multiplayer", False) is True
 
 
-def find_match(frame, reader):
+def find_match(frame, reader, *, misty=False):
     """Return the Find Match click point only when Play Here is visible beside it."""
 
     def text(left, top, right, bottom):
@@ -178,6 +201,15 @@ def find_match(frame, reader):
         return read_letters(reader, frame, (left, top, right, bottom), 0.70)
 
     names = ("findmatch", "findamatch")
+    if misty:
+        # In the event layout the rightmost button is Auto. Use the
+        # center only after identifying the left button and the heading.
+        from aa_cli.vision.signals import mode_dialog
+
+        panel = PanelText(frame, reader)
+        if mode_dialog(frame, reader, panel=panel) and panel.label((350, 343, 450, 377), 0.70, *names):
+            return (400, 326)
+        return None
     for y in (356, 326):
         if text(278, y - 17, 396, y + 17) == "playhere" and text(405, y - 17, 528, y + 17) in names:
             return (465, y)
@@ -188,10 +220,11 @@ def find_match(frame, reader):
 
 def join_public(run):
     """Click a visible Find Match and wait for the match. False without a prompt."""
-    point = find_match(run.desktop.capture(), run.reader)
+    misty = getattr(run, "level", None) in MISTY_ROUTES.values()
+    point = find_match(run.desktop.capture(), run.reader, misty=misty)
     if not point:
         return False
-    if not run.desktop.confirmed_click(normalized(point), lambda f: find_match(f, run.reader) == point):
+    if not event_press(run, normalized(point), lambda f: find_match(f, run.reader, misty=misty) == point):
         raise ValueError("Find Match prompt changed. No local launch sent.")
     wait_for_public_match(run)
     return True

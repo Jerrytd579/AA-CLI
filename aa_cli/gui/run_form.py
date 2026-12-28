@@ -289,7 +289,7 @@ class RunForm(tk.Frame):
             "raid": "Single runs may use an attempt. Repeat requires a verified Unlimited act.",
             "area": "Teleport only. This does not launch a match.",
             "stadium": "Auto Hordes speeds up waves after the first confirmed placement.",
-            "misty": "Experimental route. Auto tries Night before Day.",
+            "misty": "Auto prefers Night. Day and Night stay on the selected stage.",
             "dungeon": "Repeat retries once with a heart. Keys count new entries. Chests wait for the final boss.",
         }.get(self.mode, "Repeat continues between matches. Record saves one run to your reports folder.")
         if party == "Multiplayer":

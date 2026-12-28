@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.71.0** Track confirmed earnings and set [resource goals](#resource-goals) for Repeat. See the [changelog](CHANGELOG.md).
+**0.75.0** Choose a [Misty Village stage](#misty-village) and track the confirmed stage during each run. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -70,7 +70,7 @@ Enter the following commands **inside AA-CLI**. Type `modes` for categories, `le
 | Infinity Mansion | `repeat mansion` | Advances when the next-room control is confirmed. |
 | Dungeon | `repeat dungeon --keys 1` | Follows the room plan with a limit on new key requests. |
 | Free Dungeon Keys | `dungeon keys` | Checks available free claims. |
-| Misty Village | `misty day` | Selects Day. Use `misty night` for Night or `misty` to prefer Night. |
+| Misty Village | `misty day` | [Choose Day, Night or Auto](#misty-village). |
 | Summer Hunt | `repeat summer` | Starts solo and uses Replay at results. |
 | Lobby navigation | `area mansion` | Travels to the destination without starting a match. |
 
@@ -286,6 +286,18 @@ The macro also checks what the game confirms. A jump or a repeated click cannot 
 **Jump only** means automatic gameplay has ended. This applies after the entry retry limit or an error the macro cannot safely retry, such as an unconfirmed launch. AA-CLI keeps the error report and attempts the same guarded jumps. Use `status` to inspect the problem and press **F8** before restarting. Closing the original player ends both types of waiting. A jump cannot keep a frozen or disconnected client online.
 
 **F7** pauses and resumes checks and jumps. **F8**, **Stop**, `finish`, or the Repeat timer ends the wait. Normal completion, deliberate stops, recordings, diagnostic runs and offline replay never start recovery.
+
+## Misty Village
+
+Start in the lobby or at **Misty Village Stages**. The macro can also continue from a matching selector, a private portal or host room, or a running match with a readable stage title. Use **Stage** in the run planner or enter one of these commands.
+
+| Command | Stage selection |
+| --- | --- |
+| `misty` | Auto prefers Night and can choose Day if Night is locked. |
+| `repeat misty day --runs 3` | Play Day three times. |
+| `repeat misty night` | Play Night only. If it is locked, the macro stops before entering Day. |
+
+The default route checks Friends Only and a one-player host room. Add `--multiplayer` to use Find Match. Both routes check the arriving stage twice. A conflicting or unreadable title holds back gameplay. The live panel shows the confirmed stage. Repeat returns through the lobby and checks availability again. These checks have been exercised with simulated screens. Live labels and timing may differ.
 
 ## Summer Hunt
 

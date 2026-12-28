@@ -22,6 +22,7 @@ from prompt_toolkit.document import Document
 from aa_cli import __version__
 from aa_cli.config.commands import words
 from aa_cli.desktop.dock import GA_ROOT, Dock, Native, layout, on_display, panel_widths
+from aa_cli.gameplay.session import match_label
 from aa_cli.gameplay.squad import confirmed_copies
 from aa_cli.terminal import Menu
 
@@ -184,7 +185,7 @@ class LivePanel(tk.Frame):
 
     def refresh(self, session):
         """Update progress from a session snapshot without issuing game inputs."""
-        self.level.config(text=session.level.replace("Infinity Castle", "Infinity Mansion"))
+        self.level.config(text=match_label(session).replace("Infinity Castle", "Infinity Mansion"))
         progress = getattr(session, "progress", None)
         self.goal.config(text=progress.summary(session.completed, include_pearls=False) if progress else "")
         self.earned.configure(text=progress.earnings(session.level) if progress else "")

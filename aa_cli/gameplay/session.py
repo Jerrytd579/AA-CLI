@@ -8,11 +8,21 @@ status or request cancellation without issuing its own gameplay clicks.
 import threading
 
 from aa_cli.config.commands import RunOptions
+from aa_cli.config.levels import MISTY_ROUTES
 from aa_cli.config.plan import Plan
 from aa_cli.config.tasks import validate_queue
 from aa_cli.gameplay.checkpoints import QueueCheckpoint
 from aa_cli.gameplay.idle import keep_alive
 from aa_cli.gameplay.live import Run
+
+
+def match_label(session):
+    """Display the confirmed destination without changing the repeat command or queue row."""
+    if session.level == MISTY_ROUTES["misty"]:
+        stage = getattr(session, "misty_stage", None)
+        if stage in ("daystage", "nightstage"):
+            return MISTY_ROUTES["misty " + stage.removesuffix("stage")]
+    return session.level
 
 
 class Live:
@@ -220,7 +230,7 @@ class Live:
         return "\n".join(
             line
             for line in (
-                f"{session.level} | {session.message}",
+                f"{match_label(session)} | {session.message}",
                 f"Queue | {session.queue_position[0]}/{session.queue_position[1]}"
                 if session.queue_position
                 else "",

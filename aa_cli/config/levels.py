@@ -64,14 +64,17 @@ PORTALS = (
     "Noble Portal",
     "Shibuya Portal",
 )
+MISTY_ROUTES = {
+    "misty": "Misty Village",
+    "misty day": "Misty Village Day Stage",
+    "misty night": "Misty Village Night Stage",
+}
 MODES = (
     "Dungeon",
     "Infinity Castle",
     "Cursed Womb",
     "Fool's Hunt",
-    "Misty Village",
-    "Misty Village Day Stage",
-    "Misty Village Night Stage",
+    *MISTY_ROUTES.values(),
     "Misty Tower",
     "Summer Hunt",
     "Sky Portal",
@@ -150,9 +153,7 @@ def run_catalog(extra=()):
             else:
                 routes[f"{mode} {name}"] = label
     routes["summer"] = "Summer Hunt"
-    routes["misty"] = "Misty Village"
-    routes["misty day"] = "Misty Village Day Stage"
-    routes["misty night"] = "Misty Village Night Stage"
+    routes.update(MISTY_ROUTES)
     routes["dungeon"] = "Dungeon"
     routes["dungeon keys"] = "Dungeon Keys"
     routes["mansion"] = "Infinity Castle"

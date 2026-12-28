@@ -3,7 +3,7 @@
 from math import dist
 
 from aa_cli.config.commands import CURRENCY_LEVELS, RESOURCES
-from aa_cli.config.levels import run_catalog
+from aa_cli.config.levels import MISTY_ROUTES, run_catalog
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.checkpoints import save_progress
@@ -89,9 +89,7 @@ EVENT_REENTRY = frozenset(
         "Summer Hunt",
         "Challenge",
         "Daily Challenge",
-        "Misty Village",
-        "Misty Village Day Stage",
-        "Misty Village Night Stage",
+        *MISTY_ROUTES.values(),
     }
 )
 

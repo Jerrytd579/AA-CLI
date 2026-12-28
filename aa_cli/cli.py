@@ -68,7 +68,7 @@ HELP = """Level selection and live match placement (Windows)
   infinite Ant Kingdom --multiplayer  Queue with Find Match
   infinite Shibuya District --solo   Friends Only and a one-player host check
   legend Magic Hills 1               Start Legend Act 1
-  misty [day|night]                  Misty Village (default prefers Night)
+  misty [day|night]                  Lock Day or Night, or let Auto prefer Night
   dungeon keys                       Collect available free Dungeon Keys
   dungeon                            One Dungeon combat room
   repeat dungeon                     Saved room priorities, optional --keys N

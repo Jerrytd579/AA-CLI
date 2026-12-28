@@ -47,6 +47,14 @@ assert options == {"solo": True, "wave_goal": 50}
 6. `Run.play_field` prepares the view, reads the team, places units and hands confirmed positions to the upgrade loop.
 7. [wave_goal.py](../aa_cli/modes/wave_goal.py) handles the optional cutoff. [results.py](../aa_cli/navigation/results.py) separates collecting drops from requesting another round. A normal single run stops at its result. Repeat can continue.
 
+### Misty Village entry and repeat
+
+The [panel text reader](../aa_cli/vision/reading.py) keeps one set of detected words per picture. If a padded line crop is unclear, the reader can use an exact label centered inside the same reference rectangle. The private room count retains its slash. The three-button public prompt uses the center Find Match control only.
+
+[misty.py](../aa_cli/modes/misty.py) resolves the catalog command separately from the stage visible on screen. The event marker can correct the next short walk. A late stage menu, selector, portal or host can end a pre-launch recovery after two matching views. The party helper treats a window move after mouse-down as a submitted request. The next panel must confirm its effect.
+
+The named stage and opening vote or active match must agree twice before gameplay. Only then does `Run.misty_stage` feed the status label and subsequent recovery checks. The original command stays intact for queue checkpoints. After a confirmed result the route returns through the lobby, honors Finish and clears the selected stage for the next run.
+
 ### From a queue row to the next match
 
 The Run form supplies a command preview. `config/tasks.py` parses that command with the same destination and option checks as the console. `TaskBook` stores only run commands and portable plan settings in `queue.json`. Loading or editing the list never executes it.
