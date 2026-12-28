@@ -4,6 +4,7 @@ import re
 
 from aa_cli.config.fixed import normalized
 from aa_cli.desktop.control import active_time
+from aa_cli.navigation.movement import WalkBlocked, checked_walk
 from aa_cli.vision.ballot import ballot
 from aa_cli.vision.reading import read_key
 
@@ -58,7 +59,7 @@ def walk_to_nakimo(run):
             return
         if not confirmed_lobby(f, r):
             break
-        d.walk("A", seconds)
+        checked_walk(run, "A", seconds)
         run.wait(0.22)
         if not confirmed_lobby(d.capture(), r):
             break
@@ -67,7 +68,7 @@ def walk_to_nakimo(run):
             run.wait(delay)
             if dialogue(d.capture(), r):
                 return
-    raise ValueError("Could not confirm Nakimo at the Mansion entrance.")
+    raise WalkBlocked("Could not confirm Nakimo at the Mansion entrance.")
 
 
 def friends(f, r):

@@ -5,4 +5,4 @@ this package only exposes the version, so setup can read it before installing
 the image readers or setting up a desktop.
 """
 
-__version__ = "0.64.0"
+__version__ = "0.65.0"

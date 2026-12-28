@@ -16,7 +16,9 @@ from PIL import ImageStat
 from aa_cli.config.fixed import normalized
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
+from aa_cli.gameplay.errors import PlacementBlocked
 from aa_cli.gameplay.idle import JUMP_INTERVAL
+from aa_cli.navigation.movement import checked_movement, checked_walk
 from aa_cli.navigation.spawn import (
     close_settings,
     countdown,
@@ -252,7 +254,7 @@ class PositioningMixin:
                 or self.mode not in ("play", "repeat")
                 or not (self.settings_requested or has_settings(words))
             ):
-                raise ValueError("A menu is covering the playfield. Stopped before mapping.")
+                raise PlacementBlocked("A menu is covering the playfield. Stopped before mapping.")
             # Settings can appear late after a gear click or a teleport fade.
             # Discard every map sample collected before closing it.
             close_settings(self, words)
@@ -369,13 +371,15 @@ class PositioningMixin:
                             break
                         unstable += 1
                         if unstable >= 6:
-                            raise ValueError("The camera is still moving. Could not confirm a stable lane.")
+                            raise PlacementBlocked(
+                                "The camera is still moving. Could not confirm a stable lane."
+                            )
                         self.note("Waiting for the camera to settle")
                         self.wait(0.06)
                         continue
                     break
             else:
-                raise ValueError("The field kept changing while the map was being read.")
+                raise PlacementBlocked("The field kept changing while the map was being read.")
             report = {"views": view + 1, "source": "Unconfirmed"}
             try:
                 if self.level == "Heaven's Stadium Climb":
@@ -518,7 +522,7 @@ class PositioningMixin:
                 misses = 0
                 return not live.target or dist(previous.marker, live.marker) >= previous.stride
 
-            self.desktop.walk(keys, stride, lead=lead, stop_when=stop_at_turn)
+            checked_walk(self, keys, stride, lead=lead, stop_when=stop_at_turn)
             self.wait(0.18)
             current, step = _read_marker(self, self.desktop.capture(), previous, deadline=deadline)
             if not _walk_open(current):
@@ -538,7 +542,7 @@ class PositioningMixin:
                 self.note("Minimap | view obstructed. Backing out toward last clear view")
                 for keys, stride, lead in reversed(obscured_steps):
                     reverse = keys.translate(str.maketrans("WASD", "SDWA"))
-                    self.desktop.walk(reverse, stride, lead=lead, stop_when=lambda f: not _walk_open(f))
+                    checked_walk(self, reverse, stride, lead=lead, stop_when=lambda f: not _walk_open(f))
                     self.wait(0.3)
                     current = self.desktop.capture()
                     if not self.covered_view(current) or not _walk_open(current):
@@ -611,14 +615,14 @@ class PositioningMixin:
             )
             if keys:
                 self.note(f"Lane | short keyboard approach {keys}")
-                self.desktop.walk(keys, 0.46, stop_when=lambda frame: opening and not pair(frame))
+                checked_walk(self, keys, 0.46, stop_when=lambda frame: opening and not pair(frame))
                 self.wait(0.35)
                 current = self.desktop.capture()
         return current
 
     def _click_road(self, start, point, distance, ready):
         """Walk to a verified field point and wait for the moving scenery to settle."""
-        self.desktop.walk_to(point)
+        checked_movement(self, self.desktop.walk_to, point)
         self.wait(0.65)
         # Only a measured field edge justifies a longer second step.
         prior = self.desktop.capture()
@@ -628,11 +632,13 @@ class PositioningMixin:
             self.note("Lane | retrying on the road")
             x, y = point
             scale = 1.0 if distance <= 65 else min(1.24, distance / max(1, distance - 44))
-            self.desktop.walk_to(
+            checked_movement(
+                self,
+                self.desktop.walk_to,
                 (
                     max(0.19, min(0.79, 0.5 + (x - 0.5) * scale)),
                     max(0.2, min(0.74, 0.5 + (y - 0.5) * scale)),
-                )
+                ),
             )
         stable = 0
         for i in range(24):

@@ -5,6 +5,7 @@ import logging
 import numpy as np
 from PIL import Image, ImageDraw
 
+from aa_cli.desktop.control import MovementHeld
 from aa_cli.storage.diagnostics import diagnostic
 from aa_cli.vision.reading import is_reference_frame
 
@@ -12,7 +13,26 @@ logger = logging.getLogger(__name__)
 
 
 class WalkBlocked(ValueError):
-    """The movement attempt failed before the stage selector opened."""
+    """Movement failed before launching a stage or placing a tower."""
+
+
+def checked_walk(run, keys, seconds, **options):
+    """Route keyboard holds through the same failure handling as short approaches."""
+    return checked_movement(run, run.desktop.walk, keys, seconds, **options)
+
+
+def checked_movement(run, action, *args, **options):
+    """Classify only failed movement input. A stop or window change keeps its usual meaning."""
+    previous = getattr(run.desktop, "last_walk", None)
+    try:
+        return action(*args, **options)
+    except InterruptedError:
+        raise
+    except (MovementHeld, OSError) as exc:
+        trace = getattr(run.desktop, "last_walk", None)
+        if isinstance(trace, dict) and trace is not previous:
+            run.walk_monitor.record(trace, run.frame, None, error=exc)
+        raise WalkBlocked(str(exc)) from exc
 
 
 # Fixed 800 × 600 hall layout. Exclude the character and pet, sidebar buttons,

@@ -23,5 +23,9 @@ class NoPlacementSite(ValueError):
     """The current set of candidate positions is exhausted."""
 
 
+class PlacementBlocked(ValueError):
+    """Ordinary placement retries need a fresh view of the field to continue."""
+
+
 class CameraMismatch(ValueError):
     """The saved tower positions cannot safely be used."""

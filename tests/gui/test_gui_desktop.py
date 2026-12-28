@@ -335,6 +335,12 @@ class DesktopTest(unittest.TestCase):
             self.assertEqual(app.live.items[0][1]["text"], "Elyssia (Abyssal)")
             self.assertEqual(app.live.items[1][1]["text"], "Zombie")
             self.assertIn("Wave 7", app.live.summary["text"])
+            shell.live.session.phase = "recovering"
+            shell.live.session.note("Anti-AFK | Checking every 15s | Placement failed")
+            pump(0.18)
+            self.assertIn("Recovering", app.live.summary["text"])
+            self.assertIn("F7 pauses checks and jumps", app.live.activity["text"])
+            self.assertIn("Anti-AFK", app.live.detail["text"])
             shell.live.session.phase = "jump only"
             shell.live.session.note("Jump only | Blocked | Placement failed")
             pump(0.18)

@@ -19,16 +19,17 @@ from PIL import Image, ImageChops, ImageDraw
 from aa_cli.config.commands import RunOptions
 from aa_cli.config.fixed import SIZE
 from aa_cli.config.plan import Plan
-from aa_cli.desktop.control import InputControl, active_time
+from aa_cli.desktop.control import InputControl, InputStalled, active_time
 from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.desktop.viewport import describe, proportional
-from aa_cli.gameplay.errors import LobbyReturn
+from aa_cli.gameplay.errors import CameraMismatch, LobbyReturn, PlacementBlocked
 from aa_cli.gameplay.goals import FarmProgress
 from aa_cli.gameplay.idle import STALL_LIMIT
 from aa_cli.gameplay.observation import ObservationMixin
 from aa_cli.gameplay.placement import PlacementMixin
 from aa_cli.gameplay.positioning import PositioningMixin
 from aa_cli.gameplay.recovery import complete_match, prepare_reentry, repeat_route, resume_field_window
+from aa_cli.gameplay.resume import recover_field
 from aa_cli.gameplay.roster import opening_unit, priority_unit
 from aa_cli.navigation.journey import enter_match
 from aa_cli.navigation.lobby import LobbyScan, check_walk, click_play
@@ -88,6 +89,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.session_id = uuid4().hex
         self.task_complete = False
         self.jump_fallback = False
+        self.next_recovery_jump = 0
         self.summer_result = None
         self.alerts = None
         self.key_limit = options.key_limit
@@ -167,6 +169,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.field_backup = self.verified_field = None
         self.next_field_sample = 0
         self.camera_recoveries = 0
+        self.field_retries = 0
+        self.empty_passes = Counter()
+        self.retry_receipts = set()
+        self.uncounted_slots = set()
         self.remapped_empty_field = False
         self.next_idle_jump = None
         self.direct_scan = False
@@ -468,7 +474,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         event.update(
             last_issue=str(change), wait_seconds=round(active_time(self, time.monotonic()) - start, 2)
         )
-        raise ValueError(f"Roblox did not settle during {previous_step}. Last window check | {change}")
+        message = f"Roblox did not settle during {previous_step}. Last window check | {change}"
+        if field:
+            raise WindowChanged(change.kind, message, change.observed)
+        raise ValueError(message)
 
     def remember_unit(self, slot, unit):
         """Apply terrain once per new reading. Later placement feedback may correct it."""
@@ -782,6 +791,29 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             words = settings_words(self)
             if has_settings(words) or (self.settings_requested and panel_visible(self.frame)):
                 close_settings(self, words)
+        mapped = False
+        while True:
+            try:
+                if not mapped:
+                    preview = self.map_field()
+                    if preview is not None:
+                        return preview
+                    mapped = True
+                return self.manage_field()
+            except (
+                PlacementBlocked,
+                WalkBlocked,
+                CameraMismatch,
+                HudPending,
+                InputStalled,
+                WindowChanged,
+            ) as exc:
+                # Stay inside the current mode's match loop. In particular, a
+                # successful retry never repeats a solo vote or Spawn teleport.
+                mapped = recover_field(self, exc, mapped=mapped)
+
+    def map_field(self):
+        """Identify the team and lane, returning a report only for a preview command."""
         self.phase = "opening"
         # read() must see a fresh, verified ballot after the camera finishes.
         # If the countdown expired during setup there is no stale Yes click.
@@ -792,6 +824,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.navigating = False
         if self.mode == "preview":
             first = self.observe()
+        if self.initial and self.field_retries:
+            self.cards(first)  # A remap must still show the same hotbar.
         self.initial = first.cards
         if self.mode == "preview":
             marked = self.frame.copy()
@@ -839,6 +873,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         ):
             self.approach_lane((self.sites, self.hills, *self.lane_overlay))
         self.overview.remember(self.frame)
+
+    def manage_field(self):
+        """Start or resume the existing deployment, upgrade and ability schedules."""
+        self.phase = "placing"
         # Give every eligible slot a placement turn before starting ordinary upgrades. A
         # crowded slot may be retried by the upgrade loop and stays below its limit.
         while not self.placement_pass_done():
@@ -881,6 +919,28 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
 
         watch_match(self, True)
 
+    def blocked_report(self, exc):
+        """Save the original failure once, even when the worker can wait for recovery."""
+        result = f"Blocked | {exc}"
+        if self.frame is not None:
+            try:
+                if isinstance(exc, WalkBlocked):
+                    return self.walk_monitor.report(self, result)
+                return self.click_report(result)
+            except Exception:
+                logger.exception("Could not save diagnostic")
+        return result
+
+    def can_wait(self):
+        """Only a still-active live task may enter either anti-idle loop."""
+        return (
+            self.control.stall_limit is not None
+            and not self.task_complete
+            and not self.progress.reason
+            and not self.progress.finish_requested
+            and not self.cancel.is_set()
+        )
+
     def worker(self):
         """Convert completion, a stop or an error into one status and close any recording."""
         self.track_history = self.mode in ("play", "repeat")
@@ -902,22 +962,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             result = str(exc)
         except Exception as exc:
             logger.exception("Live session halted")
-            result = f"Blocked | {exc}"
-            self.jump_fallback = (
-                self.control.stall_limit is not None
-                and not self.task_complete
-                and not self.progress.reason
-                and not self.progress.finish_requested
-                and not self.cancel.is_set()
-            )
-            if self.frame is not None:
-                try:
-                    if isinstance(exc, WalkBlocked):
-                        result = self.walk_monitor.report(self, result)
-                    else:
-                        result = self.click_report(result)
-                except Exception:
-                    logger.exception("Could not save diagnostic")
+            self.jump_fallback = self.can_wait()
+            result = self.blocked_report(exc)
         self.control.watch_input(None)
         if self.recording is not None:
             self.note("Writing the local replay. Input stopped.")

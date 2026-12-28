@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.65.0
+
+- Resume live Play, Repeat and queue tasks after a blocked walk or persistent placement failure. Check two fresh views of the original player before continuing. While waiting, check every 15 seconds and keep the ten-minute anti-idle jump.
+- Restart a hall walk from a verified entrance or continue from a late stage selector. After an interrupted lane walk, map the field from the current position. Keep confirmed towers, ability timers and pending placement evidence.
+- Limit retries to three per entry and three per field. A confirmed result still reaches the normal reward, goal and replay logic. Keep unsafe failures in Jump only and let F7, F8 and Finish control recovery.
+
 ## 0.64.0
 
 - Switch a blocked live Play, Repeat or queue task to Space only after normal recovery fails. Preserve the original error, diagnostics, alerts and queue position.

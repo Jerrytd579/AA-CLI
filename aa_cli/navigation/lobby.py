@@ -40,7 +40,7 @@ from aa_cli.vision.ryn import STORY_WALKS, locate
 from aa_cli.vision.signals import field_visible, invitation, lobby_icons, lobby_surface
 from aa_cli.vision.text import letters
 
-from .movement import WalkBlocked
+from .movement import WalkBlocked, checked_walk
 from .spawn import field_wave, gear_visible
 
 
@@ -51,8 +51,9 @@ class LobbyScan:
     the ordinary full read in Run.read, including on other layouts or a fade.
     """
 
-    def __init__(self):
-        """Start with no cached menu, route timings or assumed progress."""
+    def __init__(self, *, walk_retry=0):
+        """Keep the route attempt number while discarding all previous screen readings."""
+        self.walk_retry = walk_retry
         self.previous = None
         self.center = []
         self.started = None
@@ -449,13 +450,7 @@ def send_walk(run, keys, seconds, lead=0.0):
         kwargs["lead"] = lead
     if mode == "virtual":
         kwargs["mode"] = "virtual"
-    try:
-        return run.desktop.walk(keys, seconds, **kwargs)
-    except InterruptedError:
-        raise
-    except OSError as exc:
-        run.walk_monitor.record(run.desktop.last_walk, run.frame, None, error=exc)
-        raise WalkBlocked(str(exc)) from exc
+    return checked_walk(run, keys, seconds, **kwargs)
 
 
 def observe_walk(run, before, transitions, resumes, *, interrupted=False):
@@ -615,19 +610,26 @@ def fixed_hall(run, first_words):
     """Port Ryn's two room walks, with the previous right/forward route as backup."""
     words = first_words
     routes = (*STORY_WALKS, (("D", 1.65), ("W", 2.94)))
+    # A failed hold may have covered only part of the route. Start the
+    # next walk at a verified landing, trying a different direction first.
+    scan = getattr(run, "lobby_scan", None)
+    retries = scan.walk_retry if isinstance(scan, LobbyScan) else 0
+    offset = retries % len(routes)
+    routes = routes[offset:] + routes[:offset]
     for index, route in enumerate(routes, 1):
         require_clear(words)
         if room_menu(words, run.frame):
             return
         # Re-enter through Play to reset position before each alternate route.
-        if index > 1 or not room_count(words):
+        direct = index == 1 and not retries
+        if not direct or not room_count(words):
             opened = chooser(words)
             if not opened:
                 for attempt in range(3):
                     run.note(f"Click Play at (86, 297), attempt {attempt + 1}")
                     before = run.transitions
-                    words, opened = click_play(run, allow_direct=index == 1)
-                    if opened or room_menu(words, run.frame) or (index == 1 and room_count(words)):
+                    words, opened = click_play(run, allow_direct=direct)
+                    if opened or room_menu(words, run.frame) or (direct and room_count(words)):
                         break
                     if run.transitions != before:
                         # Some layouts go straight from Play to the hall.
@@ -646,4 +648,4 @@ def fixed_hall(run, first_words):
         words = walk_to_room(run, route, index)
         if room_menu(words, run.frame):
             return
-    raise ValueError("The scripted room routes did not reach the stage selector.")
+    raise WalkBlocked("The scripted room routes did not reach the stage selector.")

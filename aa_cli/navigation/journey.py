@@ -12,6 +12,7 @@ import time
 from aa_cli.config.fixed import MAP_ROWS, PLAY_HERE, SELECT, START, normalized, reference_pixel
 from aa_cli.config.levels import PORTALS
 from aa_cli.desktop.control import active_time
+from aa_cli.gameplay.resume import enter_with_recovery
 from aa_cli.navigation.lobby import (
     fixed_hall,
     lobby_read,
@@ -19,6 +20,7 @@ from aa_cli.navigation.lobby import (
     navigation_press,
     travel_area,
 )
+from aa_cli.navigation.movement import WalkBlocked, checked_movement, checked_walk
 from aa_cli.navigation.party import (
     NO_FIND_MATCH,
     find_match,
@@ -158,6 +160,11 @@ SPECIAL_AREAS = {"Infinity Castle": "Infinity Mansion", "Raid": "Raids"}
 
 def enter_match(run):
     """Route a level request through the observed menu stages until the field takes over."""
+    return enter_with_recovery(run, _enter_match, selector=True)
+
+
+def _enter_match(run):
+    """Start a fresh trip from the current screen, with no remembered launch clicks."""
     if run.level == "Infinity Castle":
         from aa_cli.modes.mansion import enter
 
@@ -472,13 +479,13 @@ class StageEntry:
             self.last_menu = "travel"
             self.approach_count += 1
             if self.approach_count > 45:
-                raise ValueError("The visible room never opened after approaching it.")
+                raise WalkBlocked("The visible room never opened after approaching it.")
             # If an obstruction keeps the same doorway in view, sidestep and reacquire.
             if self.approach_count % 8 == 0:
-                run.desktop.walk("D" if self.approach_count % 16 else "A", 0.35)
+                checked_walk(run, "D" if self.approach_count % 16 else "A", 0.35)
                 return
             run.note("Approaching an empty door")
-            run.desktop.approach(room.x)
+            checked_movement(run, run.desktop.approach, room.x)
             run.wait(0.35)
             return
         mode = label(controls, target.mode, target.mode + " Mode", target.mode + "s")
@@ -501,7 +508,7 @@ class StageEntry:
                 return
         self.still += 1
         if self.last_menu == "travel" and self.still % 2 == 0 and self.sweeps < 12:
-            run.desktop.walk("A" if self.sweeps % 4 in (0, 3) else "D", 0.28)
+            checked_walk(run, "A" if self.sweeps % 4 in (0, 3) else "D", 0.28)
             self.sweeps += 1
         if self.still >= 44:
             raise ValueError("Could not locate a queue entrance or a recognized travel control.")

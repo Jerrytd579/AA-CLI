@@ -34,6 +34,14 @@ class PointerMoved(ValueError):
     """The operator moved the mouse before the driver sent a click or wheel event."""
 
 
+class InputStalled(RuntimeError):
+    """A live worker has spent its entire input budget observing the game."""
+
+
+class MovementHeld(ValueError):
+    """A movement key is already down and must be released by its owner."""
+
+
 class PauseBeforeInput(Exception):
     """Unwind the hover so the worker can release the dock lock before waiting."""
 
@@ -70,7 +78,7 @@ class InputControl:
     def check_stall(self):
         """Unwind a read-only loop between actions, never while an input is held."""
         if self.stall_limit and time.monotonic() - self.idle - self.last_press >= self.stall_limit:
-            raise RuntimeError(f"No gameplay input for {self.stall_limit // 60} minutes.")
+            raise InputStalled(f"No gameplay input for {self.stall_limit // 60} minutes.")
 
     def pause(self, value=None):
         """Set, clear or toggle pause from either interface without touching Windows input."""

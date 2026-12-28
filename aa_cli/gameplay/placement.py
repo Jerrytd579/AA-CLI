@@ -10,8 +10,8 @@ before another click can accidentally spend currency twice.
 from PIL import Image
 
 from aa_cli.config.fixed import SIZE, hotbar_center, reference_distance
-from aa_cli.desktop.driver import WindowChanged
-from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite, PreviewInterrupted
+from aa_cli.desktop.driver import PressRejected, WindowChanged
+from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite, PlacementBlocked, PreviewInterrupted
 from aa_cli.gameplay.idle import JUMP_INTERVAL
 from aa_cli.navigation.spawn import panel_visible
 from aa_cli.vision.ballot import pair
@@ -42,7 +42,7 @@ class PlacementMixin:
             abs(a.x - b.x) > 0.016 or abs(a.y - b.y) > 0.025 or a.cost != b.cost
             for a, b in zip(obs.cards, self.initial)
         ):
-            raise ValueError("Hotbar readings changed. Check the screenshot before another run.")
+            raise PlacementBlocked("Hotbar readings changed. Check the screenshot before another run.")
         return ((c.slot or index, c) for index, c in enumerate(obs.cards, 1))
 
     def remaining_slots(self):
@@ -106,6 +106,8 @@ class PlacementMixin:
             self.pending_attempt = None
         self.placement_retries[slot] = self.clock() + delay
         if not keep_search:
+            if not self.manager.towers and not confirmed_copies(self):
+                self.empty_passes[slot] += 1
             self.placement_stalls[slot] = 0
             self.extra_sites.pop(slot, None)
         when = f"in {delay}s" if delay else "on the next clear view"
@@ -222,6 +224,8 @@ class PlacementMixin:
                 counter=self.card_counts.get(slot) if counter_limit else None,
             )
         self.pending_attempt = None
+        if feedback in ("funds", "terrain", "cap"):
+            self.uncounted_slots.discard(slot)
         if feedback == "cap":
             # A multiplayer limit message can arrive while our own fraction
             # is still low. Let other units play, then check this card again.
@@ -680,6 +684,7 @@ class PlacementMixin:
             )
         self.pending_attempt = None
         self.unresolved_click = None
+        self.uncounted_slots.discard(slot)
         # Only this confirmation step reserves the location. Adding a point when the mouse
         # went down would leave phantom towers after rejected placements.
         self.used.add(site)
@@ -722,6 +727,8 @@ class PlacementMixin:
         outstanding = self.unresolved_click
         if count is None:
             return
+        self.retry_receipts.discard(slot)
+        self.uncounted_slots.discard(slot)
         self.unresolved_click = None
         self.card_counts[slot] = count
         if not outstanding or outstanding[0] != slot:
@@ -1065,6 +1072,20 @@ class PlacementMixin:
                     if red_counter(f, slot) and not red_counter(before_select, slot):
                         return False
                     reading = selection_count(f, self.reader, slot)
+                    if slot in self.retry_receipts:
+                        # After a long interruption an old fraction is no
+                        # longer enough. Read it under the cursor. A late
+                        # increase belongs to the previous site, never this one.
+                        last = self.unresolved_click
+                        if not reading or not last or last[0] != slot:
+                            return False
+                        old = last[2]
+                        if reading != old:
+                            if reading == (old[0] + 1, old[1]):
+                                self.reconcile_click(slot, reading, proof=f)
+                            return False
+                        if count != reading:
+                            return False
                     limit = self.plan.copy_limit(slot, self.units)
                     if limit and (not (reading or count) or (reading or count)[0] >= limit):
                         return False
@@ -1098,6 +1119,9 @@ class PlacementMixin:
 
             try:
                 sent = self.desktop.confirmed_click(site, still_clear)
+            except PressRejected as error:
+                self._interrupt_placement(slot, prior_attempt)
+                raise PlacementBlocked(str(error)) from error
             except WindowChanged as change:
                 if change.press_sent:
                     self._remember_press(slot, site, count)
@@ -1142,6 +1166,10 @@ class PlacementMixin:
         self.click_count = count
         # Red reranking can change the target after card selection.
         self.pending_attempt = (slot, site, self.clock())
+        if not count:
+            # A deferred slot can outlive pending_attempt. Without a baseline
+            # the recovery loop must not start a fresh search over this press.
+            self.uncounted_slots.add(slot)
 
     def place(self, *, rounds=180):
         """Use one fresh observation per turn, for at most the requested number of rounds.
@@ -1166,6 +1194,12 @@ class PlacementMixin:
                     break
                 # No confirmed towers yet, or a placements-only session.
                 # Continue observing votes and results between retries.
+                if (
+                    self.control.stall_limit is not None
+                    and self.visual_mode
+                    and all(self.empty_passes[s] >= 3 for s in self.placement_retries)
+                ):
+                    raise PlacementBlocked("Three placement passes without a confirmed tower.")
                 slot = min(self.placement_retries, key=self.placement_retries.get)
                 if self.clock() < self.placement_retries[slot]:
                     self.wait(0.4)
@@ -1216,8 +1250,11 @@ class PlacementMixin:
             # Keep the image from before the hotbar press. Its terrain is the
             # baseline for finding changes caused by the translucent preview.
             before_select = self.frame
-            if not self._select_card(slot, card):
-                continue
+            try:
+                if not self._select_card(slot, card):
+                    continue
+            except PressRejected as error:
+                raise PlacementBlocked(str(error)) from error
             prior_attempt = self.pending_attempt
             if self.visual_mode:
                 self.pending_attempt = (slot, site, self.clock())

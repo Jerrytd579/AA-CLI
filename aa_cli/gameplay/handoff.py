@@ -8,9 +8,13 @@ from aa_cli.vision.signals import confirmed_lobby, mode_dialog
 
 def clear_lobby(run):
     """Lobby sidebars can remain visible behind the Dungeon and event mode dialogs."""
+    return lobby_ready(run, capture(run))
+
+
+def lobby_ready(run, frame):
+    """Check one supplied view without taking another screenshot or operating a dialog."""
     from aa_cli.modes.dungeon.run import entry_menu
 
-    frame = capture(run)
     if not confirmed_lobby(frame, run.reader):
         return False
     if is_reference_frame(frame) and (entry_menu(frame, run.reader) or mode_dialog(frame, run.reader)):

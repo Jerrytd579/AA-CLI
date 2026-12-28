@@ -12,7 +12,9 @@ from aa_cli.config.fixed import PLAY_HERE, SIZE, normalized
 from aa_cli.config.levels import STORY
 from aa_cli.desktop.control import active_time
 from aa_cli.gameplay.recovery import complete_match
+from aa_cli.gameplay.resume import enter_with_recovery
 from aa_cli.navigation.lobby import travel_area
+from aa_cli.navigation.movement import WalkBlocked, checked_walk
 from aa_cli.navigation.results import capture, return_lobby
 from aa_cli.vision.ballot import ballot
 from aa_cli.vision.field import MatchOver, blackout
@@ -69,9 +71,9 @@ def walk_from_pad(run, x):
     """Line up with the doorway from the known teleport landing and walk forward."""
     # Move laterally without changing the heading used by subsequent teleports.
     if abs(x - 0.5) > 0.045:
-        run.desktop.walk("A" if x < 0.5 else "D", min(1.25, abs(x - 0.5) * 3.6))
+        checked_walk(run, "A" if x < 0.5 else "D", min(1.25, abs(x - 0.5) * 3.6))
         run.wait(0.12)
-    run.desktop.walk("W", 2.85)
+    checked_walk(run, "W", 2.85)
 
 
 def doorway_offset(frame):
@@ -156,7 +158,7 @@ def find_daily(run):
     for step in range(6):
         if room_action(frame, run.reader) or not lobby_icons(frame):
             break
-        run.desktop.walk("SA", 0.55 if step < 4 else 0.28)
+        checked_walk(run, "SA", 0.55 if step < 4 else 0.28)
         run.wait(0.21)
         frame = capture(run)
         if gold_door(frame):
@@ -165,7 +167,7 @@ def find_daily(run):
         if room_action(frame, run.reader):
             break
     if not seen:
-        raise ValueError("Gold doorway unconfirmed. No room input sent.")
+        raise WalkBlocked("Gold doorway unconfirmed. No room input sent.")
     return True
 
 
@@ -200,7 +202,7 @@ def enter(run):
         choice = room_action(frame, run.reader)
         if daily and not choice:
             if not sent and steps < 4 and lobby_icons(frame) and daily_sign(frame, run.reader):
-                run.desktop.walk("W", 0.32)
+                checked_walk(run, "W", 0.32)
                 steps += 1
             continue
         if not choice and not sent:
@@ -208,7 +210,7 @@ def enter(run):
                 x = doorway_offset(frame)
                 if x is not None and abs(x - 0.5) > 0.14:
                     run.note(f"Challenge | sidestepping toward door at {x:.2f}")
-                    run.desktop.walk("A" if x < 0.5 else "D", 0.32)
+                    checked_walk(run, "A" if x < 0.5 else "D", 0.32)
                     steps += 1
                     continue
             choice = action(region_words(frame, run.reader, (0, 96, 800, 228))) if steps == 0 else None
@@ -224,7 +226,7 @@ def enter(run):
                     walk_from_pad(run, point[0])
                 else:
                     x = point[0]
-                    run.desktop.walk(("A" if x < 0.5 else "D") if abs(x - 0.5) > 0.10 else "W", 0.32)
+                    checked_walk(run, ("A" if x < 0.5 else "D") if abs(x - 0.5) > 0.10 else "W", 0.32)
                 steps += 1
             continue
         if public(run) and name in ("playhere", "start", "startchallenge"):
@@ -250,6 +252,8 @@ def enter(run):
             deadline = active_time(run) + 100
             run.note(f"Challenge | selected {name}")
             run.wait(0.72)
+    if steps and not sent:
+        raise WalkBlocked("Challenge entrance not confirmed after walking.")
     raise ValueError("Challenge entrance or opening vote unconfirmed. Check the lobby screen.")
 
 
@@ -277,7 +281,7 @@ def challenges(run):
     from aa_cli.gameplay.errors import CameraMismatch
 
     while True:
-        if enter(run) is False:
+        if enter_with_recovery(run, enter) is False:
             run.task_complete = True
             return "Daily Challenge already cleared."
         run.note(f"Challenge {run.completed + 1} | opening vote")

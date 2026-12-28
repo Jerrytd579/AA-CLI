@@ -15,7 +15,7 @@ from PIL import Image
 from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
-from aa_cli.gameplay.errors import BallotInterrupted, CameraMismatch, LobbyReturn
+from aa_cli.gameplay.errors import BallotInterrupted, CameraMismatch, LobbyReturn, PlacementBlocked
 from aa_cli.navigation.spawn import field_wave, gear_visible, panel_body, panel_visible, ready_view
 from aa_cli.storage.diagnostics import missed_walk
 from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
@@ -312,7 +312,7 @@ class ObservationMixin:
         if not result and self.mode in ("play", "repeat"):
             if replay_strip(frame, self.reader):
                 result = "Replay available"
-            elif self.phase in ("placing", "abilities", "opening", "overview"):
+            elif self.phase in ("placing", "abilities", "opening", "overview", "recovering"):
                 if self.level == "Summer Hunt":
                     from aa_cli.modes.summer import replay_point
 
@@ -523,7 +523,7 @@ class ObservationMixin:
                     return self.words
             polls += 1
             self.wait(0.08 if polls <= 4 else 0.20)
-        raise ValueError(f"Roblox was still loading after 90 seconds during {previous_step}.")
+        raise PlacementBlocked(f"Roblox was still loading after 90 seconds during {previous_step}.")
 
     def read_region(self, box):
         """Enlarge a relative region to read small labels without taking a newer screenshot."""

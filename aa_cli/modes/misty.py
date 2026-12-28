@@ -3,7 +3,9 @@
 from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.desktop.control import active_time
 from aa_cli.gameplay.recovery import complete_match
+from aa_cli.gameplay.resume import enter_with_recovery
 from aa_cli.navigation.lobby import click_play, travel_area
+from aa_cli.navigation.movement import WalkBlocked, checked_walk
 from aa_cli.navigation.party import solo_vote
 from aa_cli.navigation.selector import chooser
 from aa_cli.navigation.spawn import field_wave
@@ -121,7 +123,7 @@ def approach_event(run):
         steps = [("SD", 1.8), ("D", 0.95)]
     run.note("Misty Village | walking to Play Event | " + " then ".join(k for k, _ in steps))
     for keys, seconds in steps:
-        d.walk(keys, seconds)
+        checked_walk(run, keys, seconds)
         run.wait(0.35)
         if arrived(d.capture()):
             return
@@ -129,7 +131,7 @@ def approach_event(run):
         run.wait(0.3)
         if arrived(d.capture()):
             return
-    raise ValueError("Misty Village stage menu not confirmed after walking. Camera unchanged.")
+    raise WalkBlocked("Misty Village stage menu not confirmed after walking. Camera unchanged.")
 
 
 def portal_mode(f, r):
@@ -299,7 +301,7 @@ def farm(run):
     while True:
         run.phase = "entry"
         run.navigating = True
-        enter(run)
+        enter_with_recovery(run, enter)
         run.entering = run.navigating = False
         run.launched_match = True
         if run.recording is not None:

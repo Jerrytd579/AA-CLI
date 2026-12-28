@@ -23,7 +23,7 @@ from aa_cli.config.fixed import SIZE as CLIENT_SIZE
 from aa_cli.vision.field import blackout
 from aa_cli.vision.signals import lobby_surface
 
-from .control import PauseBeforeInput, PointerMoved, buttons_up
+from .control import MovementHeld, PauseBeforeInput, PointerMoved, buttons_up
 from .viewport import (
     analysis_frame,
     choose_size,
@@ -48,6 +48,10 @@ KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_SCANCODE = 0x0008
 # Windows scan set 1, non-extended keys. Use physical positions for movement.
 WALK_SCANS = {"W": 0x11, "A": 0x1E, "S": 0x1F, "D": 0x20}
+
+
+class PressRejected(OSError):
+    """Windows rejected a mouse button down. No press was delivered to the game."""
 
 
 class WindowChanged(ValueError):
@@ -539,7 +543,8 @@ class Desktop(WindowsCapture):
         """
         event = Input(type=0, mi=MouseInput(dx, dy, data, flags, 0, 0))
         if self.user.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
-            raise OSError(
+            error = PressRejected if flags & (LEFT_DOWN | RIGHT_DOWN) else OSError
+            raise error(
                 f"Windows rejected mouse input (flags {flags:#x}, error {ctypes.get_last_error()})."
             )
 
@@ -787,6 +792,11 @@ class Desktop(WindowsCapture):
         finally:
             self.send_walk_key("Q", 0x10, release=True, mode="scan")
 
+    def controls_released(self):
+        """Wait for the operator to release movement, shortcuts and mouse buttons before recovery."""
+        keys = (0x10, 0x11, 0x12, 0x20, 0x5B, 0x5C, *map(ord, "WASD"))
+        return buttons_up(self.user) and not any(self.user.GetAsyncKeyState(k) & 0x8000 for k in keys)
+
     @docked_action
     def jump(self, *, verify=None):
         """Tap Space in the focused player, optionally checking the view under the action lock."""
@@ -795,8 +805,7 @@ class Desktop(WindowsCapture):
                 return False
             # Do not turn a fallback jump into a Windows shortcut, release
             # the operator's Space key or interrupt a drag.
-            keys = (0x10, 0x11, 0x12, 0x20, 0x5B, 0x5C)  # Shift, Ctrl, Alt, Space, Windows
-            if not buttons_up(self.user) or any(self.user.GetAsyncKeyState(k) & 0x8000 for k in keys):
+            if not self.controls_released():
                 return False
         self.guard()
         self.send_walk_key(" ", 0x39, release=False, mode="scan")
@@ -982,7 +991,7 @@ class Desktop(WindowsCapture):
         }
         self.guard()
         if any(self.user.GetAsyncKeyState(vk) & 0x8000 for vk in state_keys.values()):
-            raise ValueError(f"Release {keys} before the macro starts moving.")
+            raise MovementHeld(f"Release {keys} before the macro starts moving.")
 
         def press_key(key):
             """Keep track of accepted presses so cleanup releases each held key."""
@@ -1007,7 +1016,7 @@ class Desktop(WindowsCapture):
                     break
                 if lead and len(held) == 1 and now >= start + lead:
                     if self.user.GetAsyncKeyState(state_keys[keys[1]]) & 0x8000:
-                        raise ValueError(f"Release {keys[1]} before the turn.")
+                        raise MovementHeld(f"Release {keys[1]} before the turn.")
                     press_key(keys[1])
                     trace["turn_ms"] = round((now - start) * 1000)
                 if now - start >= 0.035 and not trace["all_down"]:

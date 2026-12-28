@@ -13,6 +13,8 @@ from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.config.plan import CARD_NAMES, CARD_ORDER
 from aa_cli.desktop.control import active_time
 from aa_cli.gameplay.recovery import complete_match
+from aa_cli.gameplay.resume import enter_with_recovery
+from aa_cli.navigation.movement import checked_walk
 from aa_cli.navigation.party import solo_vote
 from aa_cli.vision.ballot import button_padding
 from aa_cli.vision.field import MatchOver
@@ -360,7 +362,7 @@ def enter(run):
         for keys, duration in (("W", 1.4), ("WA", 1.2), ("W", 1.25), ("W", 0.45)):
             if mode_dialog(d.capture(), r):
                 break
-            d.walk(keys, duration)
+            checked_walk(run, keys, duration)
             run.wait(0.3)
     opened = started = selected = False
     deadline = active_time(run) + 100
@@ -445,7 +447,7 @@ def farm(run):
         replay_match(run)
         run.solo = False
     else:
-        enter(run)
+        enter_with_recovery(run, enter)
     while True:
         run.entering = run.navigating = False
         run.launched_match = True

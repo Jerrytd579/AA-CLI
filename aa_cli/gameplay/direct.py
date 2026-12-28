@@ -24,6 +24,7 @@ from aa_cli.vision.signals import selected_neighbor, tower_close_visible, tower_
 from aa_cli.vision.text import key
 
 from .commander import auto_state, enable, switch_offset, switch_state
+from .errors import PlacementBlocked
 from .recovery import resume_field_window
 from .squad import DANGEROUS, Tower, Unit, confirmed_copies, currency_slots, is_income_unit
 
@@ -677,7 +678,7 @@ def direct_cycle(run, audit_done):
     farms, supports = upgrade_groups(run.units, plan)
     towers = run.manager.towers
     if not towers and not (run.visual_mode is True and confirmed_copies(run)):
-        raise ValueError("No confirmed map positions in this run. Direct upgrades withheld.")
+        raise PlacementBlocked("No confirmed map positions in this run. Direct upgrades withheld.")
     run.phase = "abilities"
     run.direct_scan = True
     chain = run.manager.schedule

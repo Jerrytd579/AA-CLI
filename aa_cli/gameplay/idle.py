@@ -6,6 +6,7 @@ from aa_cli.vision.field import blackout
 from aa_cli.vision.signals import central_notice, field_visible, lobby_sidebar
 
 JUMP_INTERVAL = 10 * 60
+PROBE_INTERVAL = 15
 # Give normal jumps time to yield to a placement receipt or scheduled ability.
 STALL_LIMIT = JUMP_INTERVAL + 2 * 60
 
@@ -19,21 +20,23 @@ def can_jump(frame):
     return gear_visible(frame) or lobby_sidebar(frame) or field_visible(frame)
 
 
-def keep_alive(run):
-    """After reporting a failure, tap Space now and every ten minutes until stopped.
+def keep_alive(run, *, probe=None):
+    """Tap Space now and every ten minutes until stopped or a fresh probe succeeds.
 
-    The original worker still owns input. It never replays a failed action,
-    refocuses a window, starts another task or borrows a different player.
+    A recoverable task supplies a read-only screen check. A terminal failure
+    only jumps. Both use the original worker and player, with no focus changes.
     """
     blocked = run.message
     desktop = run.desktop
     original = desktop.window
     run.navigating = False
-    run.phase = "jump only"
-    run.note(f"Jump only | F8 stops | {blocked}")
+    run.phase = "recovering" if probe else "jump only"
+    label = f"Anti-AFK | Checking every {PROBE_INTERVAL}s" if probe else "Jump only"
+    run.note(f"{label} | F8 stops | {blocked}")
     status = ""
     end = "Jump fallback stopped"
-    due = run.clock()
+    due = max(run.clock(), run.next_recovery_jump)
+    check = run.clock() + PROBE_INTERVAL if probe else float("inf")
     while not run.cancel.is_set() and not run.progress.finish_requested:
         delay = 5
         try:
@@ -41,12 +44,19 @@ def keep_alive(run):
             if desktop.window != original or desktop.window_pid(original.hwnd) != original.pid:
                 end = "Original Roblox player closed"
                 break
-            remaining = due - run.clock()
+            now = run.clock()
+            remaining = min(due, check) - now
             if remaining > 0:
-                # Notice a closed player promptly, without taking any more
-                # screenshots or holding the dock lock between jumps.
+                # Notice a closed player promptly without holding the dock lock.
                 if run.cancel.wait(min(remaining, 5)):
                     break
+                continue
+            if now >= check and now < due:
+                # A failed read must never push the next jump into the future.
+                resume = probe()
+                if resume is not None:
+                    return resume
+                check = run.clock() + PROBE_INTERVAL
                 continue
             if desktop.jump(verify=can_jump):
                 delay = JUMP_INTERVAL
@@ -60,8 +70,8 @@ def keep_alive(run):
                 end = "Original Roblox player changed"
                 break
             if change.kind in ("moved", "resized") and change.observed:
-                # No field targets survive here. Check these bounds again
-                # on the next attempt without moving the detached window.
+                # Space needs no saved coordinates. A recovery probe still
+                # checks the original dimensions and terrain before resuming.
                 desktop.box = change.observed
             if change.press_sent:
                 delay = JUMP_INTERVAL
@@ -73,6 +83,9 @@ def keep_alive(run):
             step = f"Retrying in 30s | {exc}"
         if step != status or delay == JUMP_INTERVAL:
             status = step
-            run.note(f"Jump only | F8 stops | {step} | {blocked}")
+            run.note(f"{label} | F8 stops | {step} | {blocked}")
         due = run.clock() + delay
+        if delay == JUMP_INTERVAL:
+            run.next_recovery_jump = due
+            check = max(check, run.clock() + 2)  # Let the avatar land before checking the map.
     run.note(f"{blocked} | {end}")

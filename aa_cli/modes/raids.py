@@ -3,6 +3,7 @@
 import numpy as np
 
 from aa_cli.config.fixed import normalized
+from aa_cli.navigation.movement import WalkBlocked, checked_walk
 from aa_cli.vision.reading import is_reference_frame, read_key
 from aa_cli.vision.text import key
 
@@ -94,11 +95,11 @@ def approach(run):
             return
         if not confirmed_lobby(f, r):
             break
-        d.walk(keys, seconds)
+        checked_walk(run, keys, seconds)
         run.wait(0.3)
     run.wait(0.55)
     if not selector(d.capture(), r):
-        raise ValueError("Raid room did not open. No stage selected.")
+        raise WalkBlocked("Raid room did not open. No stage selected.")
 
 
 def act_rows(f):

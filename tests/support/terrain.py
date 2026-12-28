@@ -40,3 +40,15 @@ def field(turns=0, *, terrain=True, chevron=True, scale=9):
     if chevron:
         arrow(d, POS, turns)
     return f
+
+
+def battle(*slots, turns=0):
+    """Add a health bar and selected portrait labels in 800 × 600 reference pixels."""
+    frame = field(turns)
+    draw = ImageDraw.Draw(frame)
+    draw.rectangle((220, 42, 550, 50), fill="lime")
+    for slot in slots:
+        offset = (slot - 1) * 64
+        draw.rectangle((215 + offset, 518, 239 + offset, 525), fill="white")
+        draw.rectangle((218 + offset, 562, 250 + offset, 569), fill="white")
+    return frame
