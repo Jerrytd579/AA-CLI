@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.56.0** See completed runs, interruptions, time and tower results by session and destination in Console → Stats. See the [changelog](CHANGELOG.md).
+**0.57.0** Set placement, upgrade, copy and terrain rules that follow recognized units across hotbar changes. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -145,6 +145,21 @@ plan
 This plan places one copy of slot 2 first, then fills slots 1, 4, and 5 up to their game limits. **Slots omitted from a placement plan are disabled.** An upgrade order works differently. It puts the listed slots first within their groups and keeps remaining towers eligible. Focus mode works on one damage tower until it reaches Max or stalls.
 
 By default, AA-CLI tries to fill all detected slots before upgrading. With **Max CEO and Bulby first** on, every placed copy the macro has identified and located must reach Max before the team can spend on upgrades. This includes Dungeons and custom upgrade orders. If a farm is unaffordable or hard to select, the worker retries it while continuing to process abilities, votes, placement retries and results. Turn the rule off to allow team upgrades during those waits. **Commander and Windsong last** works independently. Use `plan reset` to clear the entire plan, including card and room preferences.
+
+### Unit rules that follow the hotbar
+
+Open **Priority → Units** and select a saved or recognized name. You can also type a complete name and press Enter. Set any combination of starting terrain, copy limit, placement rank and upgrade rank. Click **Save unit rule**. Assign the updated plan to any saved tasks where you want it.
+
+```text
+plan unit Carrot (Ultra) --terrain hill --cap 2
+plan unit Shadow Sorcerer (Ritual) --place 1 --upgrade 1
+plan unit remove Carrot (Ultra)
+plan unit reset
+```
+
+A new rule for the same name replaces its previous settings. Rank 1 comes first. Tied cards keep their slot order. A rule can reduce a slot's copy budget. Disabled slots stay disabled, and economy-first and supports-last still control upgrade groups. A terrain hint can be corrected by a placement message from the game.
+
+Rules match the recognized hotbar name, ignoring punctuation, case and cosmetic Shiny or Skin suffixes. Include evolution names. A label typed on a slot is for display only. Unreadable cards follow the slot plan. A four-card support sequence still requires four confirmed copies.
 
 ### Opening position and theme
 

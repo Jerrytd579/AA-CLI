@@ -7,6 +7,7 @@ from aa_cli.config.plan import Plan
 from . import theme
 from .appearance import button, entry, label
 from .model import SLOTS, Order
+from .unit_rules import UnitEditor
 
 
 class PriorityEditor(tk.Frame):
@@ -26,8 +27,11 @@ class PriorityEditor(tk.Frame):
         self.modes = []
         for i, name in enumerate(("Upgrade", "Placement")):
             b = button(self, name, lambda x=i: self.switch(bool(x)))
-            b.place(x=i * 160, y=4, width=158, height=33)
+            b.place(x=i * 108, y=4, width=102, height=33)
             self.modes.append(b)
+        self.unit_editor = UnitEditor(self)
+        self.unit_tab = button(self, "Units", self.unit_editor.open)
+        self.unit_tab.place(x=216, y=4, width=102, height=33)
         self.explanation = label(self, "", 13, colors.muted, wraplength=316, justify="left")
         self.explanation.place(x=0, y=41, width=320, height=43)
         self.rows = tk.Frame(self, bg=colors.panel)
@@ -93,6 +97,8 @@ class PriorityEditor(tk.Frame):
         """Choose whether rows control placement or upgrading."""
         colors = theme.current
         self.placing = placing
+        self.unit_editor.place_forget()
+        self.unit_tab.configure(bg=colors.field, fg=colors.muted)
         for i, b in enumerate(self.modes):
             b.config(
                 bg=colors.tint if i == placing else colors.field,

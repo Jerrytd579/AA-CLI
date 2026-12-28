@@ -3,12 +3,14 @@
 import re
 from dataclasses import dataclass, replace
 
+from .unit_rules import MAX_RULES, edit_rules, find_rule, ranked
+
 ROOM_ORDER = ("rarechest", "shop", "chest", "hoard", "shrine", "relic")
 DEFAULT_LANE_PERCENT = 50
 # The spelling here is also used for command completion. Each switch starts
 # on so recordings and team profiles from before these options behave as before.
 SWITCHES = ("economy-first", "supports-last", "walk-to-lane", "click-to-move", "teleport-spawn")
-PLAN_OPTIONS = ("place", "upgrade", "rooms", "cards", "lane", *SWITCHES)
+PLAN_OPTIONS = ("place", "upgrade", "rooms", "cards", "lane", "unit", *SWITCHES)
 
 
 # Before "pearls" the user can force a pick. After it, order breaks bonus ties.
@@ -88,23 +90,29 @@ class Plan:
     walk_to_lane: bool = True
     click_to_move: bool = True
     teleport_spawn: bool = True
+    unit_rules: tuple = ()
 
     @classmethod
     def from_commands(cls, commands):
         """Rebuild a saved plan from a GUI profile or a recorded match."""
-        # Each setting appears at most once. An absent option uses its
-        # original default, even on a team saved before the option existed.
-        if not isinstance(commands, list) or len(commands) > len(PLAN_OPTIONS):
+        # Each general setting appears once. A unit may have one named rule.
+        if not isinstance(commands, list) or len(commands) > len(PLAN_OPTIONS) + MAX_RULES:
             raise ValueError("Invalid saved plan. Too many commands or no list.")
         plan = cls()
         seen = set()
         for args in commands:
             if not isinstance(args, list) or not args or not all(isinstance(arg, str) for arg in args):
                 raise ValueError("Invalid saved plan. Each command must be a list of words.")
-            if args[0] in seen:
-                raise ValueError("Invalid saved plan. Repeated setting.")
-            seen.add(args[0])
-            plan = plan.edit(args)
+            if args[0] == "unit":
+                updated = plan.edit(args)
+                if len(updated.unit_rules) != len(plan.unit_rules) + 1:
+                    raise ValueError("Invalid saved plan. Repeated or missing unit rule.")
+                plan = updated
+            else:
+                if args[0] in seen:
+                    raise ValueError("Invalid saved plan. Repeated setting.")
+                seen.add(args[0])
+                plan = plan.edit(args)
         return plan
 
     def edit(self, args):
@@ -116,6 +124,8 @@ class Plan:
         if args == ["reset"]:
             return Plan()
         kind, *tokens = args
+        if kind == "unit":
+            return replace(self, unit_rules=edit_rules(self.unit_rules, tokens))
         # An edit can name only the first few choices. Append the remaining defaults so
         # every possible card or room still has a rank.
         if kind == "cards":
@@ -175,6 +185,7 @@ class Plan:
             commands.append(["rooms", *self.rooms])
         if self.cards != CARD_ORDER:
             commands.append(["cards", *self.cards])
+        commands.extend(rule.command() for rule in self.unit_rules)
         return commands
 
     def describe(self):
@@ -190,6 +201,7 @@ class Plan:
             + f"\nPosition | Spawn {'on' if self.teleport_spawn else 'off'}, {walk}"
             + (", Click to Move fallback" if self.walk_to_lane and self.click_to_move else "")
             + "\n"
+            + "".join("Unit | " + " ".join(rule.command()[1:]) + "\n" for rule in self.unit_rules)
             + f"Place only | {place or 'all detected slots to game limits'}\n"
             "Upgrade each pass | "
             + ("max CEO and Bulby first, then " if self.economy_first else "")
@@ -198,6 +210,36 @@ class Plan:
             + (". Commander and Windsong upgrade last." if self.supports_last else ".")
             + (" Focus one damage tower at a time until Max or stalled." if self.focus else "")
         )
+
+    def rule(self, unit):
+        """Look up only the actual card title, never a GUI label or clicked tower title."""
+        return find_rule(self.unit_rules, getattr(unit, "name", ""))
+
+    def copy_limit(self, slot, units):
+        """A rule can lower a slot budget, never raise one or enable an excluded slot."""
+        cap = dict(self.placement).get(slot)
+        if self.unit_rules and (rule := self.rule(units.get(slot))) and rule.cap:
+            return min(cap, rule.cap) if cap else rule.cap
+        return cap
+
+    def for_team(self, units, slots=None):
+        """Bind ranks to the current hotbar. Leave the stored plan untouched for replays."""
+        if not self.unit_rules:
+            return self
+        matched = {slot: r for slot, unit in units.items() if (r := self.rule(unit))}
+        if not matched:
+            return self
+        visible = sorted(units if slots is None else slots)
+        placement = self.placement
+        upgrades = self.upgrades
+        if any(r.place or r.cap for r in matched.values()):
+            allowed = [s for s, _ in placement if s in visible] if placement else visible
+            if allowed:
+                placement = tuple((s, self.copy_limit(s, units)) for s in ranked(allowed, matched, "place"))
+        if any(r.upgrade for r in matched.values()):
+            order = sorted(visible, key=self.rank)
+            upgrades = tuple(ranked(order, matched, "upgrade"))
+        return replace(self, placement=placement, upgrades=upgrades)
 
     def pending(self, slots, done, placed):
         """Filter the configured order by visible slots, completed slots and copy limits."""

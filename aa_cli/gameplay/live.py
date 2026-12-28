@@ -442,6 +442,14 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         )
         raise ValueError(f"Roblox did not settle during {previous_step}. Last window check | {change}")
 
+    def remember_unit(self, slot, unit):
+        """Apply terrain once per new reading. Later placement feedback may correct it."""
+        self.units[slot] = unit
+        if self.plan.unit_rules and (rule := self.plan.rule(unit)):
+            if rule.terrain != "auto":
+                unit.terrain = rule.terrain
+            self.note(f"Unit rule | slot {slot} | " + " ".join(rule.command()[1:]))
+
     def refresh_priority_unit(self, slot, frame):
         """Recheck the printed strip away from opening animations and tooltips."""
         if not is_reference_frame(frame) or not supports_lines(self.reader):
@@ -452,7 +460,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         # Never reclassify a placed copy as an unused Ritual card.
         unit = priority_unit(frame, self.reader, slot, allow_ritual=not self.placed[slot])
         if unit is not None:
-            self.units[slot] = unit
+            self.remember_unit(slot, unit)
             self.deferred.discard(slot)
             if unit.name != "Shadow Sorcerer (Ritual)":
                 self.note(f"Slot {slot} | hotbar confirmed {unit.name}")
@@ -468,7 +476,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             slot = card.slot
             portrait = gallery.get(f"slot{slot}", {}).get("label", "")
             unit = opening_unit(self.frame, self.reader, slot, portrait)
-            self.units[slot] = unit
+            self.remember_unit(slot, unit)
             if not unit.name or unit.terrain == "unknown":
                 self.deferred.add(slot)
         return True
@@ -492,9 +500,12 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             old = {w.text.casefold() for w in self.words if 0.37 < w.y < 0.87}
             tip = [w for w in words if w.text.casefold() not in old]
             refined = identify(tip, unit.name)
-            self.units[slot] = Unit(
-                refined.name or unit.name,
-                refined.terrain if refined.terrain != "unknown" else unit.terrain,
+            self.remember_unit(
+                slot,
+                Unit(
+                    refined.name or unit.name,
+                    refined.terrain if refined.terrain != "unknown" else unit.terrain,
+                ),
             )
         self.deferred.discard(slot)
         self.desktop.aim(self.neutral)
@@ -549,7 +560,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                     unit.name = refined.name
                 if unit.terrain == "unknown":
                     unit.terrain = refined.terrain
-            self.units[slot] = unit
+            self.remember_unit(slot, unit)
         self.desktop.aim(self.neutral)
         self.wait(0.25)
         self.note(

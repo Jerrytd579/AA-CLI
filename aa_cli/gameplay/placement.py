@@ -49,12 +49,14 @@ class PlacementMixin:
         slots = {c.slot or i for i, c in enumerate(self.initial, 1)}
         if slots and self.plan.placement and slots.isdisjoint(dict(self.plan.placement)):
             raise ValueError("No detected hotbar slots match plan place.")
-        pending = self.plan.pending(
-            slots, self.capped | self.commander_targets | self.planned_done, self.placed
-        )
+        plan = self.plan.for_team(self.units, slots)
+        pending = plan.pending(slots, self.capped | self.commander_targets | self.planned_done, self.placed)
         if (
             self.level == "Heaven's Stadium Climb"
             and not self.plan.placement
+            and not (
+                plan.unit_rules and any((rule := plan.rule(u)) and rule.place for u in self.units.values())
+            )
             and self.visual_mode
             and any(not self.rotation_slot(s) for s in self.capped)
         ):
@@ -290,7 +292,7 @@ class PlacementMixin:
                 or selection_count(before, self.reader, slot) == count
             ):
                 return False
-        limit = dict(self.plan.placement).get(slot)
+        limit = self.plan.copy_limit(slot, self.units)
         if limit and limit <= count[0] < count[1]:
             self.wait(0.08)
             fresh = self.desktop.capture()
@@ -1038,7 +1040,7 @@ class PlacementMixin:
                     if red_counter(f, slot) and not red_counter(before_select, slot):
                         return False
                     reading = selection_count(f, self.reader, slot)
-                    limit = dict(self.plan.placement).get(slot)
+                    limit = self.plan.copy_limit(slot, self.units)
                     if limit and (not (reading or count) or (reading or count)[0] >= limit):
                         return False
                     if self.rotation_slot(slot) and (not reading or reading[0] >= 4):

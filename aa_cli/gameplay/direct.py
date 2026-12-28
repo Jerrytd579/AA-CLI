@@ -634,7 +634,8 @@ def upgrade_groups(units, plan):
 
 def direct_cycle(run, audit_done):
     """Apply team priorities, sharing input turns with abilities and placement retries."""
-    plan = run.plan if isinstance(getattr(run, "plan", None), Plan) else Plan()
+    base_plan = run.plan if isinstance(getattr(run, "plan", None), Plan) else Plan()
+    plan = base_plan.for_team(run.units)
     farms, supports = upgrade_groups(run.units, plan)
     towers = run.manager.towers
     if not towers and not (run.visual_mode is True and confirmed_copies(run)):
@@ -713,6 +714,7 @@ def direct_cycle(run, audit_done):
                     retry_ready = False
                     # A clearer hotbar can identify a late farm. Rebuild
                     # the groups before the next upgrade gets a turn.
+                    plan = base_plan.for_team(run.units)
                     farms, supports = upgrade_groups(run.units, plan)
                     break
                 if chain.upcoming(run, 1.6):

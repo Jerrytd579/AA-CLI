@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.57.0
+
+- Add Priority → Units and matching plan unit commands. Save card rules in existing profiles, routines and recordings.
+- Use the recognized card identity, including evolution names, when applying copy caps, terrain hints and ranks. Slot exclusions, stricter limits and upgrade groups retain priority.
+- Recalculate from the current hotbar when a late placement retry identifies a card. Keep the original plan for subsequent games.
+
 ## 0.56.0
 
 - Add an on-demand farming dashboard, local calendar filters and a per-level CSV export. Preserve the ten-row console history.
