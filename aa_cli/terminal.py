@@ -66,6 +66,12 @@ class Menu(Completer):
             for cmd in COMMANDS:
                 if cmd.startswith(command.casefold()):
                     yield Completion(cmd, start_position=-len(command))
+        elif command.lower() == "stats":
+            from aa_cli.storage.statistics import PERIODS
+
+            for item in (*PERIODS, "export ", *("export " + span for span in PERIODS)):
+                if item.startswith(query):
+                    yield Completion(item, start_position=-len(query))
         elif command.lower() == "queue":
             for item in (
                 "add ",

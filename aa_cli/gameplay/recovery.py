@@ -121,6 +121,7 @@ def complete_match(run, result):
             result = MatchOver("Defeat")
         elif "victory" in title:
             result = MatchOver("Victory")
+    run.result_confirmed = True
     run.completed += 1
     run.lobby_retries = 0
     if isinstance(getattr(run, "progress", None), FarmProgress):

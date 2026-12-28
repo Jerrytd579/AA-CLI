@@ -32,6 +32,7 @@ from .priority import PriorityEditor
 from .profiles import Profiles
 from .run_form import RunForm
 from .settings_panel import SettingsPanel
+from .statistics import StatsPanel
 from .task_queue import QueuePanel
 
 
@@ -60,8 +61,10 @@ class Console(tk.Frame):
         self.history = []
         self.position = 0
         self.matches = []
+        self.dashboard = StatsPanel(self, shell.settings.root)
         for i, cmd in enumerate(("help", "stats", "status", "team")):
-            button(self, cmd.capitalize(), lambda c=cmd: execute(c), colors.field, colors.muted, 13).place(
+            action = self.dashboard.open if cmd == "stats" else lambda c=cmd: execute(c)
+            button(self, cmd.capitalize(), action, colors.field, colors.muted, 13).place(
                 x=i * 81, y=4, width=75, height=30
             )
         self.output = tk.Text(
@@ -329,6 +332,13 @@ class Companion:
         self.form = RunForm(pane, shell.levels, lambda: self.show(1))
         self.priority = PriorityEditor(pane, self.save_plan)
         self.console = Console(pane, shell, self.execute)
+        self.console.dashboard.bind("<Map>", lambda event: self.action.configure(text="Back to console"))
+        self.console.dashboard.bind(
+            "<Unmap>",
+            lambda event: (
+                self.place_pages() if self.tab == 2 and not self.was_live and not self.closing else None
+            ),
+        )
         self.profiles = Profiles(pane, self)
         self.tasks = QueuePanel(pane, self)
         # A child of the root can also be placed inside the command pane.
@@ -673,6 +683,7 @@ class Companion:
         self.tab = index
         self.place_pages()
         if index == 2:
+            self.console.dashboard.place_forget()
             self.console.prompt.focus_set()
         else:
             self.root.focus_set()
@@ -715,7 +726,10 @@ class Companion:
         elif self.tab in (1, 3, 5):
             self.show(0)
         elif self.tab == 2:
-            self.console.submit()
+            if self.console.dashboard.winfo_manager():
+                self.console.dashboard.place_forget()
+            else:
+                self.console.submit()
         else:
             minutes = int(self.form.minutes.get() or 0) if self.form.action == "Repeat" else 0
             # Only start the timer if this exact submission created a new worker. A

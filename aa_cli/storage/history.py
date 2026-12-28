@@ -5,6 +5,16 @@ from collections import deque
 from datetime import datetime, timezone
 
 
+def outcome_kind(result):
+    """Only explicit result titles establish a win or a defeat."""
+    name = str(result).strip().casefold().rstrip("!.")
+    if name in ("victory", "win", "won"):
+        return "Victory"
+    if name in ("defeat", "loss", "lost"):
+        return "Defeat"
+    return "Unknown"
+
+
 def save_match(run, result):
     """Summarize confirmed unit copies and the final outcome in one line of local history."""
     towers = run.manager.towers
@@ -18,6 +28,8 @@ def save_match(run, result):
         counts["maxed"] += int(bool(tower.maxed))
     entry = dict(
         slots=slots,
+        session=getattr(run, "session_id", ""),
+        complete=getattr(run, "result_confirmed", None),
         time=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         level="Infinity Mansion" if run.level == "Infinity Castle" else run.level,
         outcome=str(result).split("|")[0].strip()[:80],

@@ -111,6 +111,8 @@ Screenshot recognition, any platform
   portrait PNG SLOT "Unit Name"        Learn an icon for every calibrated slot
   inspect PNG                         Recognize regions on a separate screenshot
   stats                              Last ten local match summaries
+  stats [session|today|7d|30d|all]   Local totals by destination
+  stats export [PERIOD]              Save a CSV of the totals in your data folder
   paths | help | quit                 Show data directory, commands, or exit
 F7 pauses or resumes live play on Windows. F8 stops even while paused. Ctrl+C stops in the terminal.
 Quote paths or names containing spaces. Use status for the last live result or diagnostic path."""
@@ -179,10 +181,10 @@ class Shell:
                 self.prepare_live()
                 return self.live.start_queue(tasks)
             return self.tasks.edit(rest, self.live.plan)
-        if cmd == "stats" and not rest:
-            from aa_cli.storage.history import recent
+        if cmd == "stats":
+            from aa_cli.storage.statistics import stats_command
 
-            return recent(self.settings.root)
+            return stats_command(self.settings.root, rest)
         if cmd == "plan":
             if rest and self.live.active:
                 raise ValueError("Stop live play before changing the plan.")

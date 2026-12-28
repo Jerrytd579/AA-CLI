@@ -3,16 +3,7 @@
 from dataclasses import dataclass
 
 from aa_cli.config.commands import GOALS, RunOptions
-
-
-def outcome_kind(result):
-    """Only explicit result titles establish a win or a defeat."""
-    name = str(result).strip().casefold().rstrip("!.")
-    if name in ("victory", "win", "won"):
-        return "Victory"
-    if name in ("defeat", "loss", "lost"):
-        return "Defeat"
-    return "Unknown"
+from aa_cli.storage.history import outcome_kind
 
 
 @dataclass

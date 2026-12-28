@@ -1,0 +1,238 @@
+"""Read local match summaries on demand, without opening a screenshot or a game.
+
+A worker can write a last record when the user stops. That record describes
+an interruption. It must never add a match, victory, loss or tower to a
+completed farming session. Older records have only an outcome string.
+"""
+
+import csv
+import json
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from io import StringIO
+from math import isfinite
+
+from .files import write_bytes
+from .history import outcome_kind
+
+PERIODS = {
+    "session": "Last session",
+    "today": "Today",
+    "7d": "Last 7 days",
+    "30d": "Last 30 days",
+    "all": "All time",
+}
+
+
+def number(row, name):
+    """Accept only bounded, nonnegative numbers. Treat missing data in older versions as zero."""
+    value = row.get(name, 0)
+    if type(value) in (int, float) and 0 <= value < 1_000_000_000 and isfinite(value):
+        return value
+    return 0
+
+
+def fraction(part, total):
+    """An absent denominator gives no evidence for a zero percent success rate."""
+    return f"{part / total:.1%}" if total else "—"
+
+
+def duration(seconds):
+    """Format active time compactly for both the terminal and the narrow companion."""
+    minutes, seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes:02}m" if hours else f"{minutes}m {seconds:02}s"
+
+
+@dataclass
+class Totals:
+    """Accumulate one group, keeping only a short tail for the outcome bar."""
+
+    completed: int = 0
+    wins: int = 0
+    defeats: int = 0
+    interrupted: int = 0
+    seconds: float = 0
+    placements: int = 0
+    attempts: int = 0
+    maxed: int = 0
+    tracked: int = 0
+    wave: int = 0
+    recent: deque = field(default_factory=lambda: deque(maxlen=20))
+
+    @property
+    def unknown(self):
+        """A result panel can be confirmed without its title being legible."""
+        return self.completed - self.wins - self.defeats
+
+    @property
+    def win_rate(self):
+        """Exclude unreadable titles and partial attempts from the denominator."""
+        return fraction(self.wins, self.wins + self.defeats)
+
+    def record(self, row, outcome):
+        """Aggregate a sanitized row. The same rule is used for overall and per-level totals."""
+        if outcome == "Interrupted":
+            self.interrupted += 1
+            return
+        self.recent.append(outcome)
+        self.completed += 1
+        self.wins += outcome == "Victory"
+        self.defeats += outcome == "Defeat"
+        self.seconds += number(row, "seconds")
+        self.wave = max(self.wave, int(number(row, "wave")))
+        for name in ("placements", "attempts", "maxed", "tracked"):
+            setattr(self, name, getattr(self, name) + int(number(row, name)))
+
+    def describe(self):
+        """Summarize a group without implying every title could be read."""
+        return (
+            f"{self.completed} results | {self.wins} wins, {self.defeats} losses, {self.unknown} unknown "
+            f"| Win rate {self.win_rate} | {self.interrupted} interrupted | {duration(self.seconds)} "
+            f"| Max {self.maxed}/{self.tracked} | Placed {self.placements}/{self.attempts} | Best wave {self.wave or '—'}"
+        )
+
+
+def classify(row):
+    """Separate actual matches from stop records, including older history without a flag."""
+    outcome = outcome_kind(row["outcome"])
+    if type(row.get("complete")) is bool:
+        return outcome if row["complete"] else "Interrupted"
+    if outcome != "Unknown" or row["outcome"].strip().lower() in ("match results", "replay available"):
+        return outcome
+    return "Interrupted"
+
+
+@dataclass
+class Report:
+    """One pass over the log produces every level filter, the overview and the CSV."""
+
+    period: str
+    total: Totals = field(default_factory=Totals)
+    levels: dict = field(default_factory=dict)
+    skipped: int = 0
+
+    @property
+    def names(self):
+        """Sort the busiest destinations first. Tie breakers keep the order stable."""
+        return sorted(self.levels, key=lambda name: (-self.levels[name].completed, name.casefold()))
+
+    def describe(self):
+        """Return a compact multi-line report for the console."""
+        if not self.levels:
+            return f"No records for {PERIODS[self.period].lower()}."
+        lines = [f"{PERIODS[self.period]} | {self.total.describe()}"]
+        lines.extend(f"{name} | {self.levels[name].describe()}" for name in self.names)
+        if self.skipped:
+            lines.append(f"Skipped {self.skipped} unreadable records.")
+        return "\n".join(lines)
+
+    def export(self, root):
+        """Write totals only, excluding identifiers, diagnostic text and raw history."""
+        if not self.levels:
+            raise ValueError("No records for that period.")
+        output = StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerow(
+            [
+                "Level",
+                "Results",
+                "Wins",
+                "Defeats",
+                "Unknown",
+                "Interrupted",
+                "Seconds",
+                "Placements",
+                "Attempts",
+                "Maxed",
+                "Tracked",
+                "Highest wave",
+            ]
+        )
+        for name in self.names:
+            t = self.levels[name]
+            # A hand-edited stage name must remain text in spreadsheet software.
+            label = "'" + name if name.lstrip().startswith(("=", "+", "-", "@")) else name
+            writer.writerow(
+                [
+                    label,
+                    t.completed,
+                    t.wins,
+                    t.defeats,
+                    t.unknown,
+                    t.interrupted,
+                    round(t.seconds, 1),
+                    t.placements,
+                    t.attempts,
+                    t.maxed,
+                    t.tracked,
+                    t.wave or "",
+                ]
+            )
+        path = root / f"stats-{self.period}.csv"
+        write_bytes(path, output.getvalue().encode("utf-8-sig"))
+        return path
+
+
+def report(root, period="all", *, today=None):
+    """Select by local calendar day. A queue counts as one session across all its tasks."""
+    if period not in PERIODS:
+        raise ValueError("Choose stats session, today, 7d, 30d or all.")
+    summary = Report(period)
+    path = root / "matches.jsonl"
+    if not path.exists():
+        return summary
+    today = today or date.today()
+    days = {"today": 1, "7d": 7, "30d": 30}.get(period)
+    session = None
+    with path.open(encoding="utf8", errors="replace") as stream:
+        for line in stream:
+            try:
+                row = json.loads(line)
+                if not isinstance(row, dict) or not isinstance(row["outcome"], str):
+                    raise ValueError
+                level = row["level"]
+                if (
+                    not isinstance(level, str)
+                    or not level.strip()
+                    or not level.isprintable()
+                    or len(level) > 160
+                ):
+                    raise ValueError
+                if level == "Infinity Castle":
+                    level = "Infinity Mansion"
+                if days:
+                    when = datetime.fromisoformat(row["time"]).astimezone().date()
+                    if not 0 <= (today - when).days < days:
+                        continue
+                if period == "session":
+                    current = row.get("session")
+                    if not isinstance(current, str) or not current:
+                        continue
+                    if current != session:
+                        session = current
+                        summary = Report(period)
+                outcome = classify(row)
+            except (ValueError, KeyError, TypeError, OverflowError, OSError):
+                summary.skipped += 1
+                continue
+            summary.total.record(row, outcome)
+            if level not in summary.levels:
+                summary.levels[level] = Totals()
+            summary.levels[level].record(row, outcome)
+    return summary
+
+
+def stats_command(root, args):
+    """Keep the original ten-row view and provide the same summaries as the GUI."""
+    if not args:
+        from .history import recent
+
+        return recent(root)
+    export = args[0] == "export"
+    if len(args) > 1 + int(export):
+        raise ValueError("Use stats [export] [session|today|7d|30d|all].")
+    period = args[int(export)] if len(args) > int(export) else "all"
+    summary = report(root, period)
+    return f"Saved {summary.export(root)}" if export else summary.describe()

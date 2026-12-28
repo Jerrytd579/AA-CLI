@@ -151,6 +151,12 @@ The [direct upgrade loop](../aa_cli/gameplay/direct.py) distinguishes a dim gree
 
 Commander and Windsong use separate groups of four confirmed towers. [SupportSchedule](../aa_cli/gameplay/commander.py) gives the groups turns on the same worker. The first activation sets a start time on a monotonic clock, which measures elapsed time independently of the wall clock. Each later deadline is `started + offsets[index]`. Taking a little longer on one activation does not move the following deadlines. The reset path checks the switches and waits for the cooldown before a restart.
 
+## From results to statistics
+
+A normal `complete_match` marks the result confirmed before `storage/history.py` appends the record. A stop or disconnect can still write useful evidence, but it does not count as a completed result. A random local session ID survives replays and is shared by tasks in the same queue. No account name is required.
+
+`storage/statistics.py` scans the local log on demand. It groups each eligible record once for the overview and once for its destination, retaining only the last twenty outcomes per group. The companion filters these totals in memory. The CSV and console use the same groups and the same title classifier as farming goals. Nothing reads the history file while deciding where to click.
+
 ## Follow a recording back through the code
 
 [RecordDesktop](../aa_cli/storage/recording.py) wraps the live driver. It remembers selected frames and the calls made between them. The frozen `RunOptions` stores the original party, wave goal, Stadium hordes and Dungeon key limit. The GUI and replay share `Plan.from_commands` to restore placement, upgrades, the two priority toggles, room order and card order. The recording retains a bounded opening and recent events plus selected evidence. It can have gaps. Saving builds a ZIP with `run.json` and lossless PNG images. [atomic_writer](../aa_cli/storage/files.py) publishes the complete file after the ZIP closes.

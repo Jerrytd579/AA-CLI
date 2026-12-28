@@ -115,6 +115,7 @@ class Live:
                 current.note("Queue complete | " + current.message)
                 return
             following = self._queued_run(tasks, index + 1, current.cancel)
+            following.session_id = current.session_id
             following.control = current.control
             following.desktop = current.desktop
             following.reader = current.reader

@@ -110,6 +110,8 @@ class FarmQueue(unittest.TestCase):
         (a, b), landing = self.play()
         landing.assert_called_once_with(a, dismiss=None)
         self.assertEqual([a.queue_position, b.queue_position], [(1, 2), (2, 2)])
+        self.assertEqual(a.session_id, b.session_id)
+        self.assertTrue(a.result_confirmed and b.result_confirmed)
         self.assertIs(a.control, b.control)
         self.assertIs(a.cancel, b.cancel)
         self.assertIs(a.desktop, b.desktop)

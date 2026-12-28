@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.56.0
+
+- Add an on-demand farming dashboard, local calendar filters and a per-level CSV export. Preserve the ten-row console history.
+- Tag new records with a local session identifier and a confirmed-result flag. Group replays and consecutive tasks together.
+- Exclude interrupted attempts from combat totals and unreadable results from the win rate. Keep old logs readable without rewriting them.
+
 ## 0.55.0
 
 - Save, preview, update and restore named queues in Routines or the terminal. Loading always returns to the editor.

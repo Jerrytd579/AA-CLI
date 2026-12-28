@@ -12,6 +12,7 @@ import logging
 import time
 from collections import Counter, defaultdict
 from math import cos, radians, sin
+from uuid import uuid4
 
 from PIL import Image, ImageChops, ImageDraw
 
@@ -80,6 +81,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.start_options = options
         self.progress = FarmProgress(options)
         self.queue_position = None
+        # This local identifier groups replays and queue tasks without recording a player name.
+        self.session_id = uuid4().hex
         self.task_complete = False
         self.key_limit = options.key_limit
         self.wave_goal = options.wave_goal
@@ -129,6 +132,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         """
         self.match_started = time.monotonic()
         self.match_saved = False
+        self.result_confirmed = False
         self.ritual_sent = False
         self.adapt_check = 0.0
         self.goal_next = self.goal_attempts = 0

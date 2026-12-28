@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.55.0** Save named farming routines and assign a different team priority profile to each task. See the [changelog](CHANGELOG.md).
+**0.56.0** See completed runs, interruptions, time and tower results by session and destination in Console → Stats. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -241,6 +241,22 @@ When another run is budgeted, Repeat closes the completed Dungeon panel and choo
 The default limit is one new key request. Use `repeat dungeon --keys 0` to resume an existing Dungeon without requesting a new key. The accepted range is 0–999. A key budget is separate from the number of rooms cleared.
 
 Repeat allows one retry after a loss. The board must show the same depth and a remaining heart on the selected room. A second loss ends the session. If Roblox misses a room selection, the worker rechecks the control after three seconds and stops clicking when **Room selected!** appears.
+
+## Farming statistics
+
+Open **Console → Stats** for a session or date range and select a destination. The colored strip shows up to 20 recent completed results, newest on the right. Green means Victory, red means Defeat and gray means a result with an unreadable title. The win rate uses only known outcomes. Time, placements and Max counts cover completed matches. A Dungeon combat room counts as a match.
+
+```text
+stats
+stats session
+stats today
+stats 7d
+stats 30d
+stats all
+stats export 7d
+```
+
+`stats` keeps the ten most recent records. A session includes the whole queue or one standalone command and its replays. Older logs work with calendar and all-time views. Calendar filters use local dates. CSV export writes one row per level for the selected period to `stats-7d.csv` or the corresponding period file in the data directory, replacing the previous export for that period. It excludes player identifiers, diagnostic text and screenshots.
 
 ## Diagnostics and privacy
 
