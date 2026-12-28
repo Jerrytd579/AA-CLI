@@ -84,6 +84,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         # This local identifier groups replays and queue tasks without recording a player name.
         self.session_id = uuid4().hex
         self.task_complete = False
+        self.summer_result = None
         self.key_limit = options.key_limit
         self.wave_goal = options.wave_goal
         self.solo = options.solo
@@ -118,10 +119,15 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         """Write one history row per completed match, tolerating a failed local log write."""
         if not getattr(self, "track_history", False) or self.match_saved:
             return
-        from aa_cli.storage.history import save_match
+        from aa_cli.storage.history import match_record, save_match
 
         try:
-            save_match(self, result)
+            if self.summer_result is None:
+                save_match(self, result)
+            else:
+                # The pink reward appears after Next, when Repeat has already
+                # cleared the tower counters. Snapshot those counters now.
+                self.summer_result.row = match_record(self, result)
             self.match_saved = True
         except (OSError, TypeError, ValueError):
             logger.warning("Could not save match history", exc_info=True)

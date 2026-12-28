@@ -75,6 +75,7 @@ HELP = """Level selection and live match placement (Windows)
   summer | repeat summer             Solo Summer Hunt with pearl priorities
   repeat summer --multiplayer       Find Match to join and rejoin
   repeat summer --wins 3 --runs 8    Stop after three victories or eight matches
+  repeat summer --pearls 50000       Stop after 50,000 confirmed new pearls
   repeat challenge --loss-streak 2   Stop on two consecutive confirmed defeats
   finish                             End Repeat at the next match result
   queue add repeat summer --runs 4   Save the current plan and a destination

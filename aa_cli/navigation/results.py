@@ -203,6 +203,11 @@ def replay_match(run):
             from aa_cli.modes.summer import find_point, replay_point
 
             point = replay_point(run.frame, run.reader)
+            if point and not clicks:
+                from aa_cli.modes.summer_rewards import check_reward
+
+                if check_reward(run, point):
+                    return
             if repeat and public(run):
                 if clicks and locate_popup(run.frame):
                     if popups >= 3:

@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 
-from aa_cli.config.commands import GOALS, SOLO_MODES
+from aa_cli.config.commands import GOALS, SOLO_MODES, goal_maximum
 
 from . import theme
 from .appearance import MONO, button, entry, font, label
@@ -54,13 +54,16 @@ class RunForm(tk.Frame):
         self.goals = tk.Frame(self, bg=colors.panel)
         self.targets = {}
         self.fields = {}
-        for i, (name, title) in enumerate(GOALS.items()):
-            x = i * 108
-            label(self.goals, title, 12, colors.muted, True).place(x=x, y=0)
+        self.goal_labels = {}
+        for name, title in GOALS.items():
+            self.goal_labels[name] = label(self.goals, title, 12, colors.muted, True)
             self.targets[name] = tk.StringVar(self)
             box = entry(self.goals, self.targets[name], justify="center")
-            box.config(validate="key", validatecommand=(validate, "%P"))
-            box.place(x=x, y=19, width=102, height=27)
+            digits = len(str(goal_maximum(name)))
+            valid = box.register(
+                lambda v, n=digits: not v or (v.isascii() and v.isdecimal() and len(v) <= n)
+            )
+            box.config(validate="key", validatecommand=(valid, "%P"))
             self.fields[name] = box
         self.action_buttons = []
         for i, name in enumerate(ACTIONS):
@@ -101,6 +104,16 @@ class RunForm(tk.Frame):
         limited = action == "Repeat" and self.mode != "area" and self.route() != "dungeon keys"
         if limited:
             self.goals.place(x=0, y=289, width=318, height=47)
+            # Only Summer can earn pearls. Keep the existing wider layout for other modes.
+            summer = self.mode == "summer"
+            for i, name in enumerate(GOALS):
+                if name == "pearls" and not summer:
+                    self.goal_labels[name].place_forget()
+                    self.fields[name].place_forget()
+                    continue
+                step = 81 if summer else 108
+                self.goal_labels[name].place(x=step * i, y=0)
+                self.fields[name].place(x=step * i, y=19, width=step - 6, height=27)
             self.fields["wins"].config(
                 state="disabled" if self.mode == "infinite" else "normal",
                 disabledbackground=colors.bg,

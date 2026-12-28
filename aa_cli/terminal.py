@@ -111,6 +111,8 @@ class Menu(Completer):
                 stage = query.split(" --", 1)[0].strip().casefold()
                 if stage != "dungeon keys" and any(stage == k.casefold() for k in self.levels.routes()):
                     for flag in GOAL_FLAGS:
+                        if flag == "--pearls" and stage != "summer":
+                            continue
                         if flag not in query.split() and not (
                             flag == "--wins" and stage.startswith("infinite ")
                         ):

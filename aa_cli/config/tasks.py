@@ -54,9 +54,9 @@ class Task:
         elif (
             self.mode == "repeat"
             and self.level != "Daily Challenge"
-            and not (self.options.runs or self.options.wins)
+            and not (self.options.runs or self.options.wins or self.options.pearls)
         ):
-            raise ValueError("Give this Repeat a Runs or Wins limit, or move it to the end.")
+            raise ValueError("Give this Repeat a match or reward goal, or move it to the end.")
 
 
 def validate_queue(tasks):

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.58.0
+
+- Add Repeat Summer Hunt pearl goals to the companion, terminal and queues. Observe only rewards from matches completed during the task. Confirm the same signed pink reward on two result frames before replay.
+- Preserve tower counts from the result sheet and add the later reward to that same history row. Show confirmed pearls, sample size and timed reward rate in Stats and CSV.
+- Stop a targeted farm after three consecutive unreadable rewards without advancing a queue. Show the lower game or configured tower limit on the live panel.
+
 ## 0.57.0
 
 - Add Priority → Units and matching plan unit commands. Save card rules in existing profiles, routines and recordings.

@@ -82,7 +82,7 @@ def command(route, action="Once", party="Default", wave="", keys="", hordes=Fals
         args.extend(("--keys", keys.strip()))
     if action == "Repeat" and goals and route != "dungeon keys":
         for flag, name in GOAL_FLAGS.items():
-            if name == "wins" and mode == "infinite":
+            if (name == "wins" and mode == "infinite") or (name == "pearls" and mode != "summer"):
                 continue
             value = str(goals.get(name, "")).strip()
             if value:

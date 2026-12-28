@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.57.0** Set placement, upgrade, copy and terrain rules that follow recognized units across hotbar changes. See the [changelog](CHANGELOG.md).
+**0.58.0** Farm Summer Hunt to a confirmed pearl target and compare recorded earnings per hour. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -237,6 +237,14 @@ repeat summer
 This example always chooses Leyline when offered. Otherwise it favors the largest pearl bonus, with Health and Speed first among ties. Use `plan cards reset` to restore the preset.
 
 When the vote appears, the worker closes any selected unit panel, cancels the placement preview, waits for three card counters, and rechecks its choice before voting. It reads the field again after the vote. If none of the offers can be read, the game may choose.
+
+### Farming to a pearl target
+
+Choose **Summer Hunt → Repeat** and fill in **Pearls** or enter `repeat summer --pearls 50000 --runs 8`. The first target reached stops before the next replay. A pearl goal can finish an intermediate queue task. Use a run cap if you also want a hard match budget.
+
+The counter starts from zero for each task and measures new rewards displayed beneath Wave. It ignores an existing result on launch and requires two agreeing readings before giving credit. Three consecutive unreadable rewards stop a pearl-targeted task and its queue for review. The game balance and spending are outside this counter.
+
+**Console → Stats** and CSV export show confirmed pearls and the number of readable rewards. The hourly rate uses only matches with both a readable reward and a recorded duration. Historical logs without reward data cannot reconstruct earnings.
 
 ## Dungeon farming
 

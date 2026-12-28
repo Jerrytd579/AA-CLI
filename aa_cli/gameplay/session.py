@@ -47,6 +47,7 @@ class Live:
         runs=None,
         wins=None,
         loss_streak=None,
+        pearls=None,
     ):
         """Validate combinations and finish attaching options before the worker can read them."""
         if self.active:
@@ -60,6 +61,7 @@ class Live:
             runs=runs,
             wins=wins,
             loss_streak=loss_streak,
+            pearls=pearls,
         )
         options.validate_party(level)
         self.session = Run(self.settings, level, threading.Event(), mode, options=options)

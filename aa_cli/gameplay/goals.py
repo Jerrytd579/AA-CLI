@@ -14,22 +14,40 @@ class FarmProgress:
     wins: int = 0
     losses: int = 0
     loss_streak: int = 0
+    pearls: int = 0
+    missing_rewards: int = 0
     finish_requested: bool = False
     reason: str = ""
 
     def counts(self, runs):
         """Use the same ordered counts for the GUI, terminal and stop decision."""
-        return {"runs": runs, "wins": self.wins, "loss_streak": self.loss_streak}
+        return {"runs": runs, "wins": self.wins, "loss_streak": self.loss_streak, "pearls": self.pearls}
 
-    def summary(self, runs):
+    def summary(self, runs, *, include_pearls=True):
         """Fit the requested limits into the single progress line in the live panel."""
         if self.finish_requested:
             return "Finishing this match"
         return "   ·   ".join(
             f"{GOALS[key]} {count}/{limit}"
             for key, count in self.counts(runs).items()
-            if (limit := getattr(self.options, key)) is not None
+            if (key != "pearls" or include_pearls) and (limit := getattr(self.options, key)) is not None
         )
+
+    def reward(self, amount):
+        """Credit only an agreed amount. An unreadable goal must not farm indefinitely."""
+        if amount is None:
+            self.missing_rewards += 1
+        else:
+            self.pearls += amount
+            self.missing_rewards = 0
+        if self.reason:
+            return
+        if self.finish_requested:
+            self.reason = "Finished on request"
+        elif self.options.pearls and self.pearls >= self.options.pearls:
+            self.reason = f"Pearl goal reached ({self.pearls:,})"
+        elif self.options.pearls and self.missing_rewards >= 3:
+            self.reason = "Stopped after three unreadable pearl rewards"
 
     def record(self, result, runs):
         """Evaluate all limits once, before any route can click Replay or Next Room."""

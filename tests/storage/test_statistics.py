@@ -95,6 +95,18 @@ class FarmingStats(unittest.TestCase):
         self.assertNotIn("private", str(rows))
         self.assertNotIn("Blocked", str(rows))
 
+    def test_pearl_rate_uses_only_matching_timed_rewards(self):
+        self.append("Victory", pearls=6000, seconds=1800)
+        self.append("Defeat", pearls=None, seconds=1200)
+        self.append("Victory", pearls=700, seconds=0)
+        self.append("Stopped", pearls=999)
+        self.append("Victory", "Daily Challenge", pearls=1000)
+        overview = report(self.root)
+        self.assertEqual(overview.total.pearls, 6700)
+        self.assertEqual(overview.total.pearl_receipts, 2)
+        self.assertEqual(overview.total.pearls_per_hour, 12000)
+        self.assertIn("12,000 pearls/h", overview.describe())
+
     def test_empty_and_bad_arguments(self):
         self.assertIn("No saved", stats_command(self.root, []))
         for args in (["export"], ["export", "7d", "file"], ["30d", "unexpected"], ["../"]):

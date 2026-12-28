@@ -161,6 +161,10 @@ A normal `complete_match` marks the result confirmed before `storage/history.py`
 
 `storage/statistics.py` scans the local log on demand. It groups each eligible record once for the overview and once for its destination, retaining only the last twenty outcomes per group. The companion filters these totals in memory. The CSV and console use the same groups and the same title classifier as farming goals. Nothing reads the history file while deciding where to click.
 
+### Summer rewards arrive after the match result
+
+`modes/summer_rewards.py` opens one receipt when a new Summer match ends. The tower counters and elapsed time are captured before Repeat clears the field. Once the result strip is visible, the reader checks the pink amount and icon under Wave in reference pixels, waits briefly and checks the same strip and amount again. Only agreeing readings update `FarmProgress`. The result handler checks the goal before another replay. Leaving the result flow flushes the single buffered history row even when F8 interrupts it. Starting on an old result never opens a receipt.
+
 ## Follow a recording back through the code
 
 [RecordDesktop](../aa_cli/storage/recording.py) wraps the live driver. It remembers selected frames and the calls made between them. The frozen `RunOptions` stores the original party, wave goal, Stadium hordes and Dungeon key limit. The GUI and replay share `Plan.from_commands` to restore placement, upgrades, the two priority toggles, room order and card order. The recording retains a bounded opening and recent events plus selected evidence. It can have gaps. Saving builds a ZIP with `run.json` and lossless PNG images. [atomic_writer](../aa_cli/storage/files.py) publishes the complete file after the ZIP closes.

@@ -59,6 +59,10 @@ class Totals:
     maxed: int = 0
     tracked: int = 0
     wave: int = 0
+    pearls: int = 0
+    pearl_receipts: int = 0
+    pearl_seconds: float = 0
+    timed_pearls: int = 0
     recent: deque = field(default_factory=lambda: deque(maxlen=20))
 
     @property
@@ -71,6 +75,11 @@ class Totals:
         """Exclude unreadable titles and partial attempts from the denominator."""
         return fraction(self.wins, self.wins + self.defeats)
 
+    @property
+    def pearls_per_hour(self):
+        """Only matches with a readable reward and time belong in the farming rate."""
+        return round(self.timed_pearls * 3600 / self.pearl_seconds) if self.pearl_seconds else None
+
     def record(self, row, outcome):
         """Aggregate a sanitized row. The same rule is used for overall and per-level totals."""
         if outcome == "Interrupted":
@@ -80,7 +89,18 @@ class Totals:
         self.completed += 1
         self.wins += outcome == "Victory"
         self.defeats += outcome == "Defeat"
-        self.seconds += number(row, "seconds")
+        seconds = number(row, "seconds")
+        self.seconds += seconds
+        if (
+            row.get("level") == "Summer Hunt"
+            and type(row.get("pearls")) is int
+            and 0 < row["pearls"] < 1_000_000
+        ):
+            self.pearls += row["pearls"]
+            self.pearl_receipts += 1
+            if seconds:
+                self.pearl_seconds += seconds
+                self.timed_pearls += row["pearls"]
         self.wave = max(self.wave, int(number(row, "wave")))
         for name in ("placements", "attempts", "maxed", "tracked"):
             setattr(self, name, getattr(self, name) + int(number(row, name)))
@@ -91,6 +111,8 @@ class Totals:
             f"{self.completed} results | {self.wins} wins, {self.defeats} losses, {self.unknown} unknown "
             f"| Win rate {self.win_rate} | {self.interrupted} interrupted | {duration(self.seconds)} "
             f"| Max {self.maxed}/{self.tracked} | Placed {self.placements}/{self.attempts} | Best wave {self.wave or '—'}"
+            + (f" | {self.pearls:,} pearls in {self.pearl_receipts} rewards" if self.pearl_receipts else "")
+            + (f" | {self.pearls_per_hour:,} pearls/h" if self.pearls_per_hour else "")
         )
 
 
@@ -148,6 +170,9 @@ class Report:
                 "Maxed",
                 "Tracked",
                 "Highest wave",
+                "Confirmed pearls",
+                "Readable rewards",
+                "Pearls per hour",
             ]
         )
         for name in self.names:
@@ -168,6 +193,9 @@ class Report:
                     t.maxed,
                     t.tracked,
                     t.wave or "",
+                    t.pearls if t.pearl_receipts else "",
+                    t.pearl_receipts or "",
+                    t.pearls_per_hour or "",
                 ]
             )
         path = root / f"stats-{self.period}.csv"

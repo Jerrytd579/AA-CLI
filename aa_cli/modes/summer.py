@@ -454,14 +454,19 @@ def farm(run):
         try:
             return run.play_field()
         except MatchOver as result:
-            result = complete_match(run, result)
-            run.note(f"Summer | {result}")
-            run.navigating = True
-            if run.mode == "repeat":
-                run.reset_match()
-            run.phase = "replay"
-            run.solo = not public_replay
-            replay_match(run)
-            run.solo = False
+            from .summer_rewards import collecting
+
+            with collecting(run):
+                result = complete_match(run, result)
+                run.note(f"Summer | {result}")
+                run.navigating = True
+                if run.mode == "repeat":
+                    run.reset_match()
+                run.phase = "replay"
+                run.solo = not public_replay
+                try:
+                    replay_match(run)
+                finally:
+                    run.solo = False
             if run.mode != "repeat":
                 return str(result)

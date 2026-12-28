@@ -178,13 +178,20 @@ class LivePanel(tk.Frame):
         self.activity.place(x=20, y=426, width=318, height=37)
         self.detail.place(x=20, y=465, width=318, height=51)
         self.stats = label(self, "", 13, colors.good, True)
-        self.stats.place(x=20, y=521, width=318)
+        self.stats.place(x=20, y=518, width=318)
+        self.earned = label(self, "", 12, colors.accent, True)
+        self.earned.place(x=20, y=535, width=318, height=16)
 
     def refresh(self, session):
         """Update progress from a session snapshot without issuing game inputs."""
         self.level.config(text=session.level.replace("Infinity Castle", "Infinity Mansion"))
         progress = getattr(session, "progress", None)
-        self.goal.config(text=progress.summary(session.completed) if progress else "")
+        self.goal.config(text=progress.summary(session.completed, include_pearls=False) if progress else "")
+        reward = ""
+        if session.level == "Summer Hunt" and progress:
+            goal = progress.options.pearls
+            reward = f"Pearls    {progress.pearls:,}" + (f" / {goal:,}" if goal else "")
+        self.earned.configure(text=reward)
         position = getattr(session, "queue_position", None)
         if (session.mode == "repeat" or position) and session.level != "Dungeon Keys" and progress:
             self.level.place_configure(width=215)
@@ -208,11 +215,12 @@ class LivePanel(tk.Frame):
         maxed = Counter(t.slot for t in list(session.manager.towers) if t.maxed)
         maxed |= getattr(session, "audited_max", Counter())
         copies = confirmed_copies(session)
-        limits = dict(session.plan.placement)
+        limits = dict(session.plan.for_team(dict(session.units)).placement)
         for s, cells in zip(SLOTS, self.items):
             unit = session.units.get(s)
             count = copies[s]
-            target = limits.get(s) or session.reported_limits.get(s)
+            known = [n for n in (limits.get(s), session.reported_limits.get(s)) if n]
+            target = min(known) if known else None
             if unit and unit.rotation:
                 target = min(target or 4, 4)
             placed = f"{count}/{target}" if target else str(count)

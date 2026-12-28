@@ -48,8 +48,8 @@ class StatsPanel(tk.Frame):
         self.trend = label(self, "", 12, colors.muted)
         self.trend.place(x=0, y=215, width=318)
         self.metrics = []
-        for i in range(6):
-            y = 243 + 26 * i
+        for i in range(7):
+            y = 240 + 23 * i
             title = label(self, "", 13, colors.muted)
             title.place(x=0, y=y, width=179)
             value = label(self, "", 13, colors.text, True)
@@ -127,6 +127,11 @@ class StatsPanel(tk.Frame):
             ("Placed / attempts", f"{total.placements} / {total.attempts}"),
             ("Maxed / tracked", f"{total.maxed} / {total.tracked}"),
             ("Highest wave read", total.wave or "—"),
+            (
+                f"Pearls · {total.pearl_receipts} rewards" if total.pearl_receipts else "Confirmed pearls",
+                (f"{total.pearls:,}" if total.pearl_receipts else "—")
+                + (f" · {total.pearls_per_hour:,}/h" if total.pearls_per_hour else ""),
+            ),
         ]
         for (title, value), (name, number) in zip(self.metrics, metrics):
             title.configure(text=name)

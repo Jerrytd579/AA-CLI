@@ -15,7 +15,7 @@ def outcome_kind(result):
     return "Unknown"
 
 
-def save_match(run, result):
+def match_record(run, result):
     """Summarize confirmed unit copies and the final outcome in one line of local history."""
     towers = run.manager.towers
     slots = {}
@@ -59,9 +59,17 @@ def save_match(run, result):
             coins=getattr(run, "dungeon_spent", 0),
             chests=getattr(run, "chest_counts", None),
         )
-    # Each match is an independent JSON document on one line. An interrupted final write
-    # should leave the earlier summaries readable.
-    with (run.settings.root / "matches.jsonl").open("a", encoding="utf8") as stream:
+    return entry
+
+
+def save_match(run, result):
+    """Write one ordinary result immediately, before resetting the field."""
+    append_match(run.settings.root, match_record(run, result))
+
+
+def append_match(root, entry):
+    """One document per line keeps earlier matches readable after an interrupted final write."""
+    with (root / "matches.jsonl").open("a", encoding="utf8") as stream:
         stream.write(json.dumps(entry) + "\n")
 
 
@@ -99,6 +107,8 @@ def recent(root):
                         detail += f" | {name} Auto {sum(bool(e.get('confirmed')) for e in latest)}/4"
                         if events[-1].get("restart"):
                             detail += " after reset"
+                if type(row.get("pearls")) is int:
+                    detail += f" | +{row['pearls']:,} pearls"
                 dungeon = row.get("dungeon")
                 if isinstance(dungeon, dict):
                     detail += (

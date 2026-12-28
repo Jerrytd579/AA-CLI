@@ -17,8 +17,13 @@ STANDALONE = {"challenge", "mansion", "dungeon", "misty", "summer"}
 SOLO_MODES = {"story", "legend", "infinite", "stadium"}
 LOCAL_ONLY = {"area", "dungeon"}
 # This order also controls the Repeat fields in the desktop form.
-GOALS = {"runs": "Runs", "wins": "Wins", "loss_streak": "Loss streak"}
+GOALS = {"runs": "Runs", "wins": "Wins", "loss_streak": "Loss streak", "pearls": "Pearls"}
 GOAL_FLAGS = {"--" + name.replace("_", "-"): name for name in GOALS}
+
+
+def goal_maximum(name):
+    """A pearl total needs more digits than a match count."""
+    return 99_999_999 if name == "pearls" else 9999
 
 
 @dataclass(frozen=True)
@@ -33,6 +38,7 @@ class RunOptions:
     runs: int | None = None
     wins: int | None = None
     loss_streak: int | None = None
+    pearls: int | None = None
 
     @classmethod
     def from_recording(cls, data):
@@ -51,8 +57,10 @@ class RunOptions:
             if value is not None:
                 if mode != "repeat" or level == "Dungeon Keys":
                     raise ValueError("Match goals require Repeat on a playable stage.")
-                if type(value) is not int or not 1 <= value <= 9999:
-                    raise ValueError(f"Use {flag} with a whole number from 1 to 9999.")
+                if type(value) is not int or not 1 <= value <= goal_maximum(name):
+                    raise ValueError(f"Use {flag} with a whole number from 1 to {goal_maximum(name)}.")
+        if self.pearls and level != "Summer Hunt":
+            raise ValueError("--pearls is only available for Repeat Summer Hunt.")
         if self.wins and level.endswith(" Infinite"):
             raise ValueError("Infinite ends in defeat. Use --runs with an optional --wave cutoff.")
         if not all(isinstance(flag, bool) for flag in (self.solo, self.multiplayer, self.hordes)):
@@ -148,9 +156,10 @@ def parse_run(cmd, arguments):
         if (
             rest.count(flag) != 1
             or index + 1 >= len(rest)
-            or not re.fullmatch(r"[1-9][0-9]{0,3}", rest[index + 1])
+            or not re.fullmatch(r"[1-9][0-9]{0,7}", rest[index + 1])
+            or int(rest[index + 1]) > goal_maximum(name)
         ):
-            raise ValueError(f"Use {flag} once with a whole number from 1 to 9999.")
+            raise ValueError(f"Use {flag} once with a whole number from 1 to {goal_maximum(name)}.")
         options[name] = int(rest[index + 1])
         del rest[index : index + 2]
     # Remove the on/off switches wherever they occur before parsing options with values.
