@@ -26,6 +26,7 @@ CHECKS = (
     "storage.test_recording.ReplayTests.test_replay_restores_every_priority_the_gui_can_save",
     "vision.test_minimap",
     "gameplay.test_resume",
+    "gameplay.test_receipts.SupportReceipts",
     "gameplay.test_ritual",
     *cases(
         "gameplay.test_crowded_placement.CrowdedPlacement",

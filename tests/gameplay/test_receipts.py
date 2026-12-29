@@ -8,11 +8,14 @@ from PIL import ImageDraw
 
 from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.overview import Row
+from aa_cli.gameplay.roster import printed_unit
 from aa_cli.gameplay.squad import Unit, currency_slots
 from aa_cli.vision.board import LaneCoverage
 from aa_cli.vision.field import Card, Hud, hud, placement_feedback, reported_limit
 from aa_cli.vision.reading import Word
+from aa_cli.vision.scene import scene
 from aa_cli.vision.signals import feedback_lines, horizon_visible, selection_count
+from tests.support.events import EventDesktop
 from tests.support.files import FIXTURES, gameplay_image
 from tests.support.overview import Drawer
 from tests.support.screens import Lines, game, prompt
@@ -43,6 +46,94 @@ def run():
     r.neutral = (0.52, 0.35)
     r.sites = [FAR, SITE, NEAR]
     return r
+
+
+class SupportReceipts(unittest.TestCase):
+    """Replay the two places a delayed count can arrive after a site was picked."""
+
+    def worker(self, name):
+        """Use the ordinary preview and click checks with a stationary game window."""
+        r = run()
+        r.level = "Summer Hunt"
+        r.units[4] = printed_unit(name)
+        r.reference = scene(r.frame)
+        r.desktop = EventDesktop(r.level, r.frame)
+        r.desktop.deselect = MagicMock()
+        r.confirm_attempt = MagicMock()
+        r.note = MagicMock()
+        return r
+
+    def preview(self, r, site, first, hover):
+        """Supply the selection and final hover counts in the order the worker reads them."""
+        card = next(c for c in r.initial if c.slot == 4)
+        selected = Hud(None, r.initial, "", False, True)
+        r.preview_count = None
+        with patch("aa_cli.gameplay.placement.selection_count", side_effect=[first, hover]):
+            if not r.check_counter(4, site, r.frame, r.frame) and site not in r.used:
+                r._commit_preview(4, card, site, r.frame, selected, r.pending_attempt)
+
+    def test_late_first_copy_invalidates_distant_site_then_allows_nearby_press(self):
+        # Two normalized window positions from the same Summer match.
+        anchor, far = (0.485577, 0.326923), (0.639423, 0.275641)
+        for name in ("Windsong", "Commander"):
+            for first in ((1, 6), None, (0, 6)):
+                with self.subTest(unit=name, selection=first):
+                    r = self.worker(name)
+                    r.sites = [anchor, far]
+                    r._remember_press(4, anchor, (0, 6))
+                    self.preview(r, far, first, (1, 6))
+                    self.assertEqual(r.used, {anchor})
+                    self.assertIsNone(r.unresolved_click)
+                    self.assertFalse(r.desktop.presses)
+                    self.assertFalse(r.unverified[4])
+                    r.desktop.deselect.assert_called_once()
+                    r.confirm_attempt.assert_not_called()
+                    near = r.next_site(4)
+                    self.assertNotEqual(near, far)
+                    self.preview(r, near, (1, 6), (1, 6))
+                    self.assertEqual(len(r.desktop.presses), 1)
+                    self.assertEqual(r.unresolved_click, (4, near, (1, 6)))
+                    self.assertEqual(r.placed[4], 1)
+
+    def test_late_neighbor_must_fit_every_copy_and_keep_the_minimum_gap(self):
+        for name in ("Windsong", "Commander"):
+            for stale in ((0.31, 0.47), (0.48, 0.47)):
+                with self.subTest(unit=name, stale=stale):
+                    r = self.worker(name)
+                    r.record_tower(4, SITE)
+                    r._remember_press(4, NEAR, (1, 6))
+                    self.preview(r, stale, None, (2, 6))
+                    self.assertEqual(r.used, {SITE, NEAR})
+                    self.assertFalse(r.desktop.presses)
+
+    def test_fourth_receipt_during_hover_waits_for_confirmation_and_never_clicks_a_fifth(self):
+        for name in ("Windsong", "Commander"):
+            with self.subTest(unit=name):
+                r = self.worker(name)
+                for point in (SITE, NEAR, (0.42, 0.52)):
+                    r.record_tower(4, point)
+                fourth = (0.47, 0.52)
+                r._remember_press(4, fourth, (3, 6))
+                self.preview(r, (0.51, 0.52), (3, 6), (4, 6))
+                self.assertFalse(r.desktop.presses)
+                self.assertEqual(r.unresolved_click, (4, fourth, (3, 6)))
+                self.assertFalse(r.manager.schedule.upcoming(r))
+                self.preview(r, NEAR, (4, 6), (4, 6))
+                self.assertTrue(r.manager.schedule.upcoming(r))
+                self.assertEqual(r.placed[4], 4)
+                self.assertIn(4, r.commander_targets)
+                self.assertFalse(r.desktop.presses)
+
+    def test_invalid_restored_group_explains_why_auto_was_withheld_once(self):
+        for name in ("Windsong", "Commander"):
+            with self.subTest(unit=name):
+                r = self.worker(name)
+                for point in (SITE, NEAR, (0.42, 0.52), FAR):
+                    r.record_tower(4, point)
+                r.manager.schedule.register(r.manager.towers, r.units, note=r.note)
+                self.assertFalse(r.manager.schedule.upcoming(r))
+                warnings = [call.args[0] for call in r.note.call_args_list if "withheld" in call.args[0]]
+                self.assertEqual(warnings, [f"{name} group too spread out. Auto withheld"])
 
 
 class FieldChecks(unittest.TestCase):

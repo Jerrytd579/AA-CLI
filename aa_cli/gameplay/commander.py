@@ -284,19 +284,28 @@ class SupportChain:
         self.ready_at = 0
         self.failures = 0
 
-    def register(self, towers, units):
+    def register(self, towers, units, *, note=None):
         """Arm the sequence only for four distinct confirmed positions within mutual range."""
         if self.group or self.stopped:
             return
         group = [t for t in towers if units[t.slot].rotation == self.family]
-        self.status = f"{self.name} confirmed {len(group)}/4"
-        if len(group) != 4 or len({t.point for t in group}) != 4:
+        if len(group) < 4:
+            self.status = f"{self.name} confirmed {len(group)}/4"
             return
         # Check every pair. Being close to the first tower does not guarantee that towers
         # on opposite sides are close to each other.
-        if any(distance(a.point, b.point) > MAX_SPAN + PIXEL_EPSILON for a in group for b in group):
-            self.status = f"{self.name} group too spread out. Auto withheld"
+        reason = None
+        if len(group) != 4 or len({t.point for t in group}) != 4:
+            reason = "needs four distinct positions"
+        elif any(distance(a.point, b.point) > MAX_SPAN + PIXEL_EPSILON for a in group for b in group):
+            reason = "group too spread out"
+        if reason:
+            message = f"{self.name} {reason}. Auto withheld"
+            if note and self.status != message:
+                note(message)
+            self.status = message
             return
+        self.status = f"{self.name} confirmed 4/4"
         self.group = tuple(group)
         if all(t.automatic for t in group):
             self.stopped = True
@@ -542,10 +551,10 @@ class SupportSchedule:
         self.windsong = WindsongChain(plan.windsong_spa)
         self.chains = (self.commander, self.windsong)
 
-    def register(self, towers, units):
+    def register(self, towers, units, *, note=None):
         """Offer the same confirmed towers to each chain for filtering."""
         for chain in self.chains:
-            chain.register(towers, units)
+            chain.register(towers, units, note=note)
 
     def upcoming(self, run, lead=None):
         """Tell placement and spending when to leave the mouse free."""

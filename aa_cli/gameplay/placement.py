@@ -377,9 +377,9 @@ class PlacementMixin:
             # cannot discard the only outstanding location while the ghost
             # animates. Consume unchanged readings only at the next click.
             last = self.unresolved_click
-            if last and last[0] == slot and count[0] < count[1] and count == (last[2][0] + 1, last[2][1]):
-                self.reconcile_click(slot, count, proof=frame)
-            elif (
+            if self._confirm_increase(slot, count, frame):
+                return False
+            if (
                 last
                 and last[0] == slot
                 and last[2] == count
@@ -773,8 +773,16 @@ class PlacementMixin:
             if self.placed[slot] == 4:
                 self.commander_targets.add(slot)
             if not self.placements_only:
-                self.manager.schedule.register(self.manager.towers, self.units)
+                self.manager.schedule.register(self.manager.towers, self.units, note=self.note)
         self.note(f"Slot {slot} | {self.placed[slot]} placements seen")
+
+    def _confirm_increase(self, slot, count, frame):
+        """Credit one pending press only when the same card rises by exactly one copy."""
+        last = self.unresolved_click
+        if not last or last[0] != slot or count != (last[2][0] + 1, last[2][1]):
+            return False
+        self.reconcile_click(slot, count, proof=frame)
+        return True
 
     def reconcile_click(self, slot, count, *, proof=None):
         """Only a single intervening world click can own a counter increase."""
@@ -1106,6 +1114,16 @@ class PlacementMixin:
         # hover. Reuse the reading made by check_counter on this preview.
         # _begin_attempt clears it even when the same slot is selected twice.
         count = self.preview_count[1] if self.preview_count and self.preview_count[0] == slot else None
+        rotating = self.rotation_slot(slot)
+        regroup = False
+
+        def support_site_clear():
+            """Use the same spacing rule as the planner, with every copy confirmed so far."""
+            nonlocal regroup
+            valid, group = sites.group_sites(self, slot, self.units[slot], [site])
+            regroup = len(group) >= 4 or not valid
+            return not regroup
+
         if hasattr(type(self.desktop), "confirmed_click"):
             ballot_open = False
 
@@ -1154,16 +1172,24 @@ class PlacementMixin:
                             return False
                         old = last[2]
                         if reading != old:
-                            if reading == (old[0] + 1, old[1]):
-                                self.reconcile_click(slot, reading, proof=f)
+                            self._confirm_increase(slot, reading, f)
                             return False
                         if count != reading:
                             return False
                     limit = self.plan.copy_limit(slot, self.units)
                     if limit and (not (reading or count) or (reading or count)[0] >= limit):
                         return False
-                    if self.rotation_slot(slot) and (not reading or reading[0] >= 4):
-                        return False
+                    if rotating:
+                        # The fourth copy and a full card still need the two reads
+                        # in check_counter. Never authorize a fifth world press.
+                        if not reading or reading[0] >= 4 or reading[0] == reading[1]:
+                            return False
+                        # A late receipt changes the cluster even if the site was
+                        # clear when we selected this card. Credit the old press
+                        # before deciding whether the new point can still fit.
+                        self._confirm_increase(slot, reading, f)
+                        if not support_site_clear():
+                            return False
                     if any(v and v[0] == v[1] for v in (reading, count)):
                         return False
                     if count and reading and reading != count:
@@ -1207,10 +1233,18 @@ class PlacementMixin:
                     self._interrupt_placement(slot, prior_attempt)
                     # Let the next field read service the vote on a clean image.
                     raise BallotInterrupted("Summer vote appeared before the placement click")
+                if regroup:
+                    # No map press was sent. The next pass ranks fresh neighbors
+                    # without marking this point as a failed terrain attempt.
+                    self.note(f"Slot {slot} | support group changed. Choosing a new site")
+                    return
                 self.defer_site(slot, site)
                 self.note(f"Slot {slot} preview changed before the click. Rechecking")
                 return
         else:
+            if rotating and not support_site_clear():
+                self.desktop.deselect()
+                return
             self.desktop.click(site)
         if self.visual_mode:
             self._remember_press(slot, site, count, before_select)

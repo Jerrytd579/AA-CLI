@@ -751,7 +751,7 @@ def direct_cycle(run, audit_done):
     run.phase = "abilities"
     run.direct_scan = True
     chain = run.manager.schedule
-    chain.register(towers, run.units)
+    chain.register(towers, run.units, note=run.note)
     run.note(f"Using {len(towers)} saved positions for direct upgrades")
     run.note(
         f"Upgrade order | income {sorted(farms)} | team "
