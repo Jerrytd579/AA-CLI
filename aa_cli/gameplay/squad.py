@@ -8,6 +8,7 @@ from math import dist
 
 from PIL import Image, ImageChops, ImageStat
 
+from aa_cli.config.plan import Plan
 from aa_cli.navigation.selector import label
 from aa_cli.vision.field import amount, blackout
 from aa_cli.vision.ryn import locate
@@ -309,7 +310,8 @@ class Manager:
     def __init__(self, run):
         """Start with empty tower and timing records for this field."""
         self.run = run
-        self.schedule = SupportSchedule()
+        plan = getattr(run, "plan", None)
+        self.schedule = SupportSchedule(plan) if isinstance(plan, Plan) else SupportSchedule()
         self.commander = self.schedule.commander
         self.windsong = self.schedule.windsong
         self.towers = []

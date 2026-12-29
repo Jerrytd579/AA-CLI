@@ -21,6 +21,7 @@ from prompt_toolkit.document import Document
 
 from aa_cli import __version__
 from aa_cli.config.commands import words
+from aa_cli.config.levels import RUN_MODES
 from aa_cli.desktop.dock import GA_ROOT, Dock, Native, layout, on_display, panel_widths
 from aa_cli.gameplay.session import match_label
 from aa_cli.gameplay.squad import confirmed_copies
@@ -358,7 +359,7 @@ class Companion:
         self.tasks = QueuePanel(pane, self)
         # A child of the root can also be placed inside the command pane.
         # Both layouts edit exactly the same controls and preferences.
-        self.settings = SettingsPanel(root, self.save_movement, self.change_theme, shell)
+        self.settings = SettingsPanel(root, self.save_settings, self.change_theme, shell)
         self.settings.mark_theme(self.theme_name)
         self.pages = (self.form, self.priority, self.console, self.profiles, self.tasks, self.settings)
         self.live = LivePanel(pane, self.finish_match)
@@ -508,10 +509,14 @@ class Companion:
         self.tab_count = len(self.pages) - bool(side)
         if side:
             self.settings.place(in_=self.root, x=gap, y=head, width=side, height=sh)
-            # When the current tab becomes a permanent column the Run page
-            # gets the freed space. Never commit a draft during a resize.
+            # Return to a pending hotbar edit if the Settings tab was covering
+            # it. Resizing alone must never commit either draft.
             if self.tab >= self.tab_count:
-                self.tab = 0
+                self.tab = 1 if self.priority.dirty else 0
+        elif self.settings.spa.winfo_manager():
+            # Preserve an open editor when a display change removes the sidebar.
+            # Otherwise an invalid value could block Start without showing why.
+            self.tab = self.pages.index(self.settings)
         self.place_pages()
         self.action.place_configure(y=max(580, sh - 63))
         self.stop_button.place_configure(y=sh - 63)
@@ -623,18 +628,18 @@ class Companion:
         self.constrain = True
         self.last_sync = 0
 
-    def set_plan(self, plan, names, *, movement_only=False):
+    def set_plan(self, plan, names, *, keep_draft=False):
         """Update every view of the same plan, retaining unsaved hotbar edits when needed."""
         self.shell.live.plan = plan
         self.saved_names = names
         self.form.set_plan(plan)
         self.settings.load(plan)
-        if movement_only:
+        if keep_draft:
             self.priority.previous = plan
         else:
             self.priority.load(plan, names)
 
-    def save_plan(self, plan, names, *, movement_only=False):
+    def save_plan(self, plan, names, *, keep_draft=False):
         """Store the active team choices while idle, independently of a named profile."""
         if self.shell.live.active:
             raise ValueError("Stop the run before changing your priorities.")
@@ -645,19 +650,20 @@ class Companion:
             # failure, keep it in step with the last successful GUI save.
             self.shell.live.plan = self.settings.plan
             raise
-        self.set_plan(plan, names, movement_only=movement_only)
-        if movement_only:
-            self.say("Movement saved for the next run.")
-        else:
+        self.set_plan(plan, names, keep_draft=keep_draft)
+        if not keep_draft:
             self.say("Priorities saved for this hotbar. " + plan.describe().splitlines()[0])
 
-    def save_movement(self, plan):
+    def save_settings(self, plan, section="Movement"):
         """Persist the last applied labels, even if a different name is being typed."""
         try:
-            self.save_plan(plan, self.saved_names, movement_only=True)
+            self.save_plan(plan, self.saved_names, keep_draft=True)
         except (OSError, ValueError) as exc:
             self.settings.load(self.shell.live.plan)
-            self.error(f"Movement was not saved. {exc}")
+            self.error(f"Could not save {section.lower()}. {exc}")
+            return False
+        self.say(f"{section} saved for the next run.")
+        return True
 
     def place_pages(self):
         """Fit tabs without disturbing a live overlay or unsaved input."""
@@ -687,7 +693,13 @@ class Companion:
         """Switch tabs after handling pending edits and active-worker restrictions."""
         if self.shell.live.active or self.busy or not 0 <= index < self.tab_count:
             return
-        if self.tab == 1 and index != 1 and not self.priority.apply():
+        if index != self.tab and not self.settings.spa.save():
+            return
+        # A monitor change can put Settings in front of a priority draft.
+        # Reveal that editor if it needs a correction before we can leave.
+        if index != 1 and self.priority.dirty and not self.priority.apply():
+            self.tab = 1
+            self.place_pages()
             return
         if index == 1 and self.shell.live.session:
             self.priority.suggest(self.shell.live.session.units)
@@ -785,6 +797,10 @@ class Companion:
             if not args:
                 return
             cmd = args[0].lower()
+            # A wide display can show the timing editor and a run command together.
+            # Both the Run button and the console reach this point before launch.
+            if cmd in (*RUN_MODES, "repeat", "record", "queue") and not self.settings.spa.save():
+                return
             if cmd in ("quit", "exit"):
                 self.close()
                 return
@@ -987,6 +1003,11 @@ class Companion:
         """Finish pending edits and request cancellation before destroying the window."""
         if self.closing:
             return
+        if not self.settings.spa.save():
+            if not messagebox.askyesno(
+                "Unsaved SPA timings", "Close without saving these changes?", parent=self.root
+            ):
+                return
         if self.priority.dirty and not self.priority.apply():
             if not messagebox.askyesno(
                 "Unsaved priorities", "Close without saving these changes?", parent=self.root

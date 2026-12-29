@@ -11,13 +11,13 @@ import numpy as np
 
 from aa_cli.config.fixed import MIN_TOWER_GAP, PIXEL_EPSILON, SIZE, normalized
 from aa_cli.config.fixed import reference_distance as distance
+from aa_cli.config.plan import Plan
+from aa_cli.config.support import COMMANDER, WINDSONG, seconds
 from aa_cli.vision.text import key
 
-# +6.4% SPA: 60 s * 1.064 = 63.84 s. Buff lasts 30 s, cap 100%.
-# All offsets are seconds from the first press. No subsequent manual casts.
-ACTIVATION_OFFSETS = (0.00, 5.00, 31.92, 36.92)
-# Windsong +6.7% SPA: 60 * 1.067 = 64.02 seconds.
-WINDSONG_OFFSETS = (0.00, 5.00, 32.01, 37.01)
+# Keep the original public names for tools that inspect the default rotation.
+ACTIVATION_OFFSETS = COMMANDER.offsets
+WINDSONG_OFFSETS = WINDSONG.offsets
 MAX_LATENESS = 1.0  # Recover a missed Commander deadline, never shift the offsets.
 MAX_SPAN = 110  # conservative diameter in the normalized 800 x 600 view
 AUTO = normalized((305, 270))
@@ -267,10 +267,11 @@ def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
 class SupportChain:
     """One independent group of four verified support units."""
 
-    def __init__(self):
-        """Begin without a group or clock. Keep reset progress separate from activation
-        progress.
-        """
+    def __init__(self, timing=None):
+        """Use the same saved curse for the initial deadlines and a possible reset wait."""
+        timing = timing or self.default_timing
+        self.cooldown = timing.cooldown
+        self.offsets = timing.offsets
         self.status = f"Waiting for four {self.name} units"
         self.group = ()
         self.started = None
@@ -363,7 +364,7 @@ class SupportChain:
             # Start the wait after the last switch turns off. An earlier timer could let
             # the fourth unit restart while its old ability is still cooling down.
             self.ready_at = run.clock() + self.cooldown
-            self.status = f"All four Off. Waiting {self.cooldown:.2f}s before {self.name} restart"
+            self.status = f"All four Off. Waiting {seconds(self.cooldown)}s before {self.name} restart"
             run.note(self.status)
 
     def upcoming(self, run, lead=None):
@@ -459,7 +460,7 @@ class SupportChain:
             self.failures = 0
             self.status = (
                 f"{self.name} {i + 1} Auto {'ON' if confirmed else 'press unconfirmed'} "
-                f"| t={elapsed:.3f}s | target={self.offsets[i]:.2f}s "
+                f"| t={elapsed:.3f}s | target={seconds(self.offsets[i])}s "
                 f"| monotonic={pressed:.3f}"
             )
             run.note(self.status)
@@ -521,8 +522,7 @@ class CommanderChain(SupportChain):
 
     name = "Commander"
     family = "physical"
-    cooldown = 63.84
-    offsets = ACTIVATION_OFFSETS
+    default_timing = COMMANDER
 
 
 class WindsongChain(SupportChain):
@@ -530,17 +530,16 @@ class WindsongChain(SupportChain):
 
     name = "Windsong"
     family = "magic"
-    cooldown = 64.02
-    offsets = WINDSONG_OFFSETS
+    default_timing = WINDSONG
 
 
 class SupportSchedule:
     """The live worker handles one panel at a time, earliest deadline first."""
 
-    def __init__(self):
+    def __init__(self, plan=Plan()):
         """Keep one independent activation history and timeline per family."""
-        self.commander = CommanderChain()
-        self.windsong = WindsongChain()
+        self.commander = CommanderChain(plan.commander_spa)
+        self.windsong = WindsongChain(plan.windsong_spa)
         self.chains = (self.commander, self.windsong)
 
     def register(self, towers, units):

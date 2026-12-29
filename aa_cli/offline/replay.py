@@ -212,8 +212,7 @@ def replay(path, settings, reader=None):
             reports = [f"Original result | {result}"]
             for title, section in parts:
                 backend = Playback(archive, section)
-                run = Run(settings, meta["level"], threading.Event(), mode=mode, options=options)
-                run.plan = plan
+                run = Run(settings, meta["level"], threading.Event(), mode=mode, options=options, plan=plan)
                 run.placements_only = meta.get("placements_only") is True
                 # Replace both the delay and the time source. A five-second wait advances
                 # the recorded clock without blocking the person inspecting the file.

@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass, replace
 
+from .support import COMMANDER, SPA_DEFAULTS, WINDSONG, SupportTiming, seconds
 from .unit_rules import MAX_RULES, edit_rules, find_rule, ranked
 
 ROOM_ORDER = ("rarechest", "shop", "chest", "hoard", "shrine", "relic")
@@ -10,7 +11,7 @@ DEFAULT_LANE_PERCENT = 50
 # The spelling here is also used for command completion. Each switch starts
 # on so recordings and team profiles from before these options behave as before.
 SWITCHES = ("economy-first", "supports-last", "walk-to-lane", "click-to-move", "teleport-spawn")
-PLAN_OPTIONS = ("place", "upgrade", "rooms", "cards", "lane", "unit", *SWITCHES)
+PLAN_OPTIONS = ("place", "upgrade", "rooms", "cards", "lane", "unit", *SWITCHES, *SPA_DEFAULTS)
 
 
 # Before "pearls" the user can force a pick. After it, order breaks bonus ties.
@@ -91,6 +92,8 @@ class Plan:
     click_to_move: bool = True
     teleport_spawn: bool = True
     unit_rules: tuple = ()
+    commander_spa: SupportTiming = COMMANDER
+    windsong_spa: SupportTiming = WINDSONG
 
     @classmethod
     def from_commands(cls, commands):
@@ -146,6 +149,11 @@ class Plan:
                     "Use plan lane with a whole percentage from 0 (heart) to 100 (enemy entrance)."
                 )
             return replace(self, lane_percent=int(tokens[0]))
+        if kind in SPA_DEFAULTS:
+            if len(tokens) != 1:
+                raise ValueError(f"Use plan {kind} with one signed SPA percentage or reset.")
+            timing = SPA_DEFAULTS[kind] if tokens == ["reset"] else SupportTiming.parse(tokens[0])
+            return replace(self, **{kind.replace("-", "_"): timing})
         if kind in SWITCHES:
             if tokens not in (["on"], ["off"]):
                 raise ValueError(f"Use plan {kind} on or off.")
@@ -181,6 +189,10 @@ class Plan:
                 commands.append([name, "off"])
         if self.lane_percent != DEFAULT_LANE_PERCENT:
             commands.append(["lane", str(self.lane_percent)])
+        for key, default in SPA_DEFAULTS.items():
+            timing = getattr(self, key.replace("-", "_"))
+            if timing != default:
+                commands.append([key, f"{timing.spa:g}"])
         if self.rooms != ROOM_ORDER:
             commands.append(["rooms", *self.rooms])
         if self.cards != CARD_ORDER:
@@ -201,6 +213,10 @@ class Plan:
             + f"\nPosition | Spawn {'on' if self.teleport_spawn else 'off'}, {walk}"
             + (", Click to Move fallback" if self.walk_to_lane and self.click_to_move else "")
             + "\n"
+            + "".join(
+                f"{name} SPA {timing.signed}% | cooldown {seconds(timing.cooldown)}s | Auto (s) {timing.targets()}\n"
+                for name, timing in (("Commander", self.commander_spa), ("Windsong", self.windsong_spa))
+            )
             + "".join("Unit | " + " ".join(rule.command()[1:]) + "\n" for rule in self.unit_rules)
             + f"Place only | {place or 'all detected slots to game limits'}\n"
             "Upgrade each pass | "

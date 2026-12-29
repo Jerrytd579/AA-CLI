@@ -184,6 +184,8 @@ class ReplayTests(unittest.TestCase):
             ["economy-first", "off"],
             ["supports-last", "off"],
             ["lane", "71"],
+            ["commander-spa", "0"],
+            ["windsong-spa", "-1.25"],
             ["walk-to-lane", "off"],
             ["click-to-move", "off"],
             ["teleport-spawn", "off"],
@@ -191,13 +193,15 @@ class ReplayTests(unittest.TestCase):
             ["cards", "speed", "pearls"],
         ):
             self.run.plan = self.run.plan.edit(args)
-        self.assertEqual(len(self.run.plan.commands()), 10)
+        self.assertEqual(len(self.run.plan.commands()), 12)
         self.source.capture()
         path = self.tape.save("Stopped")
         with patch.object(Run, "run", autospec=True, return_value="Stopped") as start:
             replay(path, self.settings, Lines())
         restored = start.call_args.args[0]
         self.assertEqual(restored.plan, self.run.plan)
+        self.assertEqual(restored.manager.commander.offsets, (0, 5, 30, 35))
+        self.assertEqual(restored.manager.windsong.offsets, (0, 5, 29.625, 34.625))
         self.assertIsInstance(start.call_args.kwargs["offline"], Playback)
 
     def test_saved_plan_reader_accepts_old_commands_and_rejects_malformed_data(self):

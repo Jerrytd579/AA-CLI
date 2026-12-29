@@ -40,6 +40,29 @@ class QueueRecovery(unittest.TestCase):
             live.start_queue(self.tasks, resume=resume)
         return live.session
 
+    def test_queued_teams_use_their_own_spa_on_first_field_and_resume(self):
+        from aa_cli.config.tasks import TaskBook
+
+        book = TaskBook(self.root, self.levels)
+        first_plan = Plan().edit(["commander-spa", "0"]).edit(["windsong-spa", "5"])
+        second_plan = Plan().edit(["commander-spa", "9"]).edit(["windsong-spa", "-2"])
+        book.save(
+            [
+                Task.parse("daily challenge", self.levels, first_plan),
+                Task.parse("repeat summer --runs 2", self.levels, second_plan),
+            ]
+        )
+        self.tasks = book.load()
+        first = self.start()
+        self.assertEqual(first.manager.commander.cooldown, 60)
+        self.assertEqual(first.manager.windsong.cooldown, 63)
+        first.checkpoint.begin(first)
+        complete_match(first, MatchOver("Victory"))
+        resumed = self.start(resume=True)
+        self.assertEqual(resumed.queue_position, (2, 2))
+        self.assertEqual(resumed.manager.commander.offsets, (0, 5, 32.7, 37.7))
+        self.assertEqual(resumed.manager.windsong.offsets, (0, 5, 29.4, 34.4))
+
     def test_restore_second_task_and_resume_toward_remaining_goals(self):
         first = self.start()
         first.checkpoint.begin(first)

@@ -17,6 +17,13 @@ def cases(group, *methods):
 # Reference the ordinary tests so full discovery and this small run cannot drift.
 # Include complete groups whenever all of their cases work on a clean checkout.
 CHECKS = (
+    *cases(
+        "config.test_cli.CliTests",
+        "test_independent_spa_commands_preserve_defaults_and_report_exact_deadlines",
+        "test_spa_rejects_incomplete_or_invalid_curses_without_changing_the_plan",
+    ),
+    "gameplay.test_checkpoints.QueueRecovery.test_queued_teams_use_their_own_spa_on_first_field_and_resume",
+    "storage.test_recording.ReplayTests.test_replay_restores_every_priority_the_gui_can_save",
     "vision.test_minimap",
     "gameplay.test_resume",
     "gameplay.test_ritual",
@@ -47,6 +54,8 @@ CHECKS = (
     ),
     *cases(
         "gameplay.test_commander.Commander",
+        "test_first_field_and_repeat_keep_the_snapshot_but_clear_activations",
+        "test_signed_spa_drives_real_switch_deadlines_and_the_other_groups_reset",
         "test_placement_quota_separate_from_game_cap",
         "test_windsong_absolute_times_and_no_extra_casts",
         "test_mixed_team_reserves_each_group_and_checks_title",

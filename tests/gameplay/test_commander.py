@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 from PIL import Image
 
 from aa_cli.config.fixed import reference_distance as distance
+from aa_cli.config.plan import Plan
 from aa_cli.gameplay.commander import ACTIVATION_OFFSETS, AUTO, MAX_SPAN, auto_state
 from aa_cli.gameplay.direct import ability_on_panel
 from aa_cli.gameplay.live import Run
@@ -125,6 +126,69 @@ class Commander(unittest.TestCase):
         r.reset_match()
         self.assertFalse(r.manager.commander.group)
         self.assertFalse(r.commander_targets)
+
+    def test_first_field_and_repeat_keep_the_snapshot_but_clear_activations(self):
+        from aa_cli.gameplay.session import Live
+
+        live = Live(None)
+        live.plan = Plan().edit(["commander-spa", "-5"]).edit(["windsong-spa", "+8"])
+        with patch.object(threading.Thread, "start"):
+            live.start("Summer Hunt", "repeat")
+        run = live.session
+        live.plan = Plan()
+        for _ in range(2):
+            self.assertEqual(run.manager.commander.offsets, (0, 5, 28.5, 33.5))
+            self.assertEqual(run.manager.windsong.offsets, (0, 5, 32.4, 37.4))
+            self.assertIsNone(run.manager.commander.started)
+            self.assertFalse(run.manager.windsong.reset_used)
+            run.manager.commander.started = 123.0
+            run.manager.windsong.begin_reset("Interrupted")
+            run.reset_match()
+
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
+    def test_signed_spa_drives_real_switch_deadlines_and_the_other_groups_reset(self, select, close):
+        r = self.run_game
+        r.plan = Plan().edit(["commander-spa", "-4.25"]).edit(["windsong-spa", "+8.2"])
+        r.reset_match()
+        r.visual_mode = True
+        self.chain = r.manager.commander
+        r.units = {6: printed_unit("Commander"), 2: printed_unit("Windsong")}
+        for slot, x in ((6, 0.5), (2, 0.65)):
+            for i in range(4):
+                r.record_tower(slot, (x + i * 0.035, 0.53))
+        magic = r.manager.windsong
+        self.assertEqual(len(magic.group), 4)
+        magic.begin_reset("Partial rotation")
+        r.reader.line.return_value = "Windsong"
+        for _ in range(4):
+            self.assertTrue(magic.service(r))
+        self.assertAlmostEqual(magic.ready_at, self.now + 64.92)
+        r.reader.line.return_value = "Commander"
+        # Copy two was late. The third and fourth must still use the first press.
+        for now in (100, 105.2, 128, 133):
+            self.state = "off"
+            self.now = now
+            self.assertTrue(r.manager.schedule.service(r))
+        self.assertEqual([a["target"] for a in self.chain.activations], [0, 5, 28.725, 33.725])
+        self.assertEqual([a["elapsed"] for a in self.chain.activations], [0, 5.2, 28.725, 33.725])
+        self.assertEqual(len(self.clicks), 4)
+        self.assertIn("target=33.725s", self.chain.status)
+        self.now = magic.ready_at - 0.01
+        self.assertFalse(r.manager.schedule.upcoming(r))
+        self.now = magic.ready_at
+        self.assertTrue(r.manager.schedule.upcoming(r))
+        self.assertFalse(self.chain.upcoming(r))
+        r.reader.line.return_value = "Windsong"
+        for offset in (0, 4, 32, 37):
+            self.now = magic.ready_at + offset
+            self.state = "off"
+            self.assertTrue(r.manager.schedule.service(r))
+        self.assertEqual([a["elapsed"] for a in magic.activations], [0, 5, 32.46, 37.46])
+        self.assertTrue(all(a["restart"] for a in magic.activations))
+        self.now += 600
+        self.assertFalse(r.manager.schedule.service(r))
+        self.assertEqual(len(self.clicks), 8)
 
     @patch("aa_cli.gameplay.direct.close_selected")
     @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))

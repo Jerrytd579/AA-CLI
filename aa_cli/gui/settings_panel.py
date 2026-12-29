@@ -1,8 +1,8 @@
 """One settings editor for the left column and compact Settings tab.
 
-The slider previews the destination locally. Releasing it commits one new
-Plan through the same validation and file writer as the terminal commands.
-A run already in progress retains the plan it received at launch.
+The slider previews a destination until release. The support editor previews
+both rotations before committing them together. The shared plan validator
+also serves terminal commands. A running match keeps its original plan.
 """
 
 import tkinter as tk
@@ -12,6 +12,7 @@ from aa_cli.config.plan import DEFAULT_LANE_PERCENT, Plan
 from . import theme
 from .alerts import AlertSettings
 from .appearance import button, label
+from .support import SupportSettings
 
 MOVEMENT = (
     ("teleport-spawn", "Teleport to Spawn", "Use the map's starting point"),
@@ -81,7 +82,7 @@ class TrackSlider(tk.Canvas):
 
 
 class SettingsPanel(tk.Frame):
-    """Edit movement choices and a separate app theme without touching hotbar drafts."""
+    """Edit movement, support timing and appearance without touching hotbar drafts."""
 
     def __init__(self, parent, commit, select_theme, shell):
         """Build the controls once. Reflow only moves this frame."""
@@ -108,17 +109,17 @@ class SettingsPanel(tk.Frame):
             self.steps.append(control)
         label(body, "Heart", 12, colors.muted).place(x=0, y=72)
         label(body, "Enemy entrance", 12, colors.muted).place(relx=1, y=72, anchor="ne")
-        tk.Frame(body, bg=colors.edge).place(y=106, relwidth=1, height=1)
-        label(body, "MOVEMENT", 12, colors.muted, True).place(x=0, y=122)
+        tk.Frame(body, bg=colors.edge).place(y=98, relwidth=1, height=1)
+        label(body, "MOVEMENT", 12, colors.muted, True).place(x=0, y=109)
         self.switches = {}
         for i, (key, title, hint) in enumerate(MOVEMENT):
-            top = 151 + i * 59
+            top = 137 + i * 52
             label(body, title, 15, colors.text, True).place(x=0, y=top)
             label(body, hint, 12, colors.muted).place(x=0, y=top + 22)
             toggle = button(body, "", lambda k=key: self.toggle(k), size=13)
             toggle.place(relx=1, y=top, width=48, height=30, anchor="ne")
             self.switches[key] = toggle
-        tk.Frame(body, bg=colors.edge).place(y=331, relwidth=1, height=1)
+        tk.Frame(body, bg=colors.edge).place(y=294, relwidth=1, height=1)
         self.themes = tk.Frame(body, bg=colors.panel)
         label(self.themes, "THEME", 12, colors.muted, True).place(x=0, y=0)
         self.selected = label(self.themes, "", 12, colors.accent, True)
@@ -137,6 +138,9 @@ class SettingsPanel(tk.Frame):
                 relx=0.5 * (i % 2), x=4 * (i % 2), y=23 + 36 * (i // 2), relwidth=0.5, width=-4, height=31
             )
             self.choices[name] = control
+        self.spa = SupportSettings(body, self)
+        self.spa_button = button(body, "SPA curses", self.spa.open, colors.tint, colors.accent, 13)
+        self.spa_button.place(x=0, rely=1, y=-94, relwidth=1, height=32)
         self.reset = button(body, "Reset movement", self.defaults, colors.field, colors.text, 13)
         self.reset.place(x=0, rely=1, y=-55, relwidth=0.61, width=-4, height=32)
         self.alerts = AlertSettings(body, shell)
@@ -149,7 +153,7 @@ class SettingsPanel(tk.Frame):
 
     def layout(self, side):
         """Use the tab's existing caption and margins on smaller screens."""
-        self.themes.place(x=0, y=355 if side else 341, relwidth=1, height=92)
+        self.themes.place(x=0, y=324 if side else 305, relwidth=1, height=92)
         if side:
             self.heading.place(x=0, y=0, relwidth=1, height=48)
             self.body.place(x=18, y=66, relwidth=1, width=-36, relheight=1, height=-84)
@@ -185,6 +189,8 @@ class SettingsPanel(tk.Frame):
         self.locked = active
         if active:
             self.alerts.place_forget()
+            self.spa.place_forget()
+        self.spa_button.configure(state="disabled" if active else "normal")
         self.alert_button.configure(state="disabled" if active else "normal")
         for control in self.choices.values():
             control.config(state="disabled" if active else "normal")
@@ -206,7 +212,16 @@ class SettingsPanel(tk.Frame):
     def load(self, plan):
         """Reflect a saved profile, a console edit or a rollback after a failed write."""
         colors = theme.current
+        previous = self.plan
         self.plan = plan
+        if self.spa.winfo_manager() and (plan.commander_spa, plan.windsong_spa) != (
+            previous.commander_spa,
+            previous.windsong_spa,
+        ):
+            self.spa.fill(plan)
+        self.spa_button.configure(
+            text=f"SPA curses   {plan.commander_spa.signed}% / {plan.windsong_spa.signed}%"
+        )
         self.preview(plan.lane_percent)
         self.slider.value = plan.lane_percent
         self.slider.enabled = not self.locked and plan.walk_to_lane

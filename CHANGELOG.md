@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.82.0
+
+- Open **Settings → SPA curses** to change Commander and Windsong independently. Preview the cooldown and four Auto switch times before saving. Use zero for no curse. The editor warns when half the cooldown exceeds the assumed 30-second buff duration.
+- Set the same values with `plan commander-spa` and `plan windsong-spa`. Saved teams, queue rows and recordings keep their own values. Older plans retain +6.4% for Commander and +6.7% for Windsong.
+- Build the first match with its chosen plan. Use that plan for repeat matches and for the cooldown wait after a partial rotation reset. Keep the four-copy placement requirement, upgrade priorities and one-worker input schedule.
+
 ## 0.81.0
 
 - Run `python -m tests.portable` after moving to another computer. It checks navigation, placement, upgrades, abilities, results and gem credit without private recordings or a live game. A skipped check makes this command fail.

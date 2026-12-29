@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.81.0** Check a fresh installation with the [portable tests](#development). See the [changelog](CHANGELOG.md) for Stadium, Shadow Sorcerer, Misty Village and gem goal fixes.
+**0.82.0** Set [Commander and Windsong SPA curses](#commander-and-windsong-spa-curses) independently in Settings and preview all four Auto times. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -162,7 +162,7 @@ queue load Weekend farming
 
 ## Team priorities
 
-Use **Priority** to enable slots, change placement order, cap copies, or reorder upgrades. Use **Profiles** to save and load named plans. A profile stores slot preferences, movement, Dungeon rooms and Summer card order. Equip the corresponding team in Roblox before starting. The GUI remembers the active plan locally. Terminal plans apply to the current session.
+Use **Priority** to enable slots, change placement order, cap copies, or reorder upgrades. Use **Profiles** to save and load named plans. A profile stores slot preferences, movement, support SPA curses, Dungeon rooms and Summer card order. Equip the corresponding team in Roblox before starting. The GUI remembers the active plan locally. Terminal plans apply to the current session.
 
 ```text
 plan place 2:1 1 4 5
@@ -235,12 +235,30 @@ All three switches start on. Replace `off` with `on` to re-enable one. `plan` di
 4. Upgrades revisit saved tower positions. A dim green button puts that copy on hold. The first change in funds can trigger a retry right away. After repeated unaffordable visits, the macro groups small payouts for up to 3.5 seconds (1.25 for CEO and Bulby). A newly detected wave releases the hold early. A copy becomes eligible again after five seconds even with an unchanged balance. Multiple copies need Max from two different click points with matching titles. A clear selection arrow over a neighbor invalidates the reading. A final Unit Overview check can finish missed copies, including towers already present when starting mid-match.
 5. A clear marker on another copy also prevents spending on that panel and toggling the wrong support. Ordinary active abilities use the unit panel. Four confirmed copies are required for a coordinated Commander or Windsong sequence. These units continue through normal upgrades.
 
-| Support | First | Second | Third | Fourth |
-| --- | ---: | ---: | ---: | ---: |
-| Commander | 0.00 s | 5.00 s | 31.92 s | 36.92 s |
-| Windsong | 0.00 s | 5.00 s | 32.01 s | 37.01 s |
+### Commander and Windsong SPA curses
 
-These are target offsets for enabling Auto, measured from the start of each sequence. Actual clicks depend on game response. The offsets are editable in [commander.py](aa_cli/gameplay/commander.py). Different unit modifiers can change buff coverage.
+Between runs, open **Settings → SPA curses**. Enter the signed seconds-per-attack (SPA) change shown on each unit. Use `0` for no curse. A positive percentage lengthens the cooldown. A negative percentage shortens it. The preview shows the cooldown and all four Auto times as you type. Choose **Save timings** to keep both values, or **Cancel** to discard the draft.
+
+The fields accept up to two decimal places and an optional percent sign. **Defaults** restores the two original values in the editor. Save them to apply the change. Old profiles and recordings use these defaults.
+
+| Support | Default SPA | Cooldown | First | Second | Third | Fourth |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Commander | +6.4% | 63.84 s | 0.00 s | 5.00 s | 31.92 s | 36.92 s |
+| Windsong | +6.7% | 64.02 s | 0.00 s | 5.00 s | 32.01 s | 37.01 s |
+
+Each group waits for four confirmed copies within mutual range. Its cooldown in seconds is `60 × (1 + SPA / 100)`. Measured from its first press, the four targets are `0`, `5`, `cooldown / 2` and `cooldown / 2 + 5`. With no curse, the targets are 0, 5, 30 and 35 seconds. Auto stays enabled after the fourth press.
+
+**Buff coverage depends on the game.** If the full buff needs two simultaneous 30-second effects, four copies can supply at most 120 seconds of combined effects per cycle. A cooldown over 60 seconds leaves gaps under that assumption. The editor flags this possibility. Game response and other modifiers also affect actual coverage.
+
+The terminal uses the same settings. Run `plan` to inspect the calculated targets.
+
+```text
+plan commander-spa +6.4
+plan windsong-spa -2.5
+plan
+```
+
+Use `plan commander-spa reset` or `plan windsong-spa reset` to restore one default. A running match keeps the settings it started with. Update a named profile or reassign a saved queue task to change its stored values.
 
 ### Movement preferences
 

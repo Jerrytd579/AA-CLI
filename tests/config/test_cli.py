@@ -102,6 +102,54 @@ class CliTests(unittest.TestCase):
         self.assertIn("walk to 50% from heart", self.cmd("plan reset"))
         self.assertEqual(self.shell.live.plan.commands(), [])
 
+    def test_independent_spa_commands_preserve_defaults_and_report_exact_deadlines(self):
+        from prompt_toolkit.document import Document
+
+        from aa_cli.config.plan import Plan
+        from aa_cli.terminal import Menu
+
+        options = Menu(self.shell.levels).get_completions(Document("plan commander-spa "), None)
+        self.assertEqual(
+            [c.text for c in options], ["commander-spa +6.4", "commander-spa 0", "commander-spa reset"]
+        )
+        default = Plan.from_commands([])
+        self.assertEqual(default.commander_spa.offsets, (0, 5, 31.92, 36.92))
+        self.assertEqual(default.windsong_spa.offsets, (0, 5, 32.01, 37.01))
+        self.assertEqual(default.commands(), [])
+        self.cmd("plan lane 34")
+        self.cmd("plan commander-spa -2.5%")
+        description = self.cmd("plan windsong-spa +7.25")
+        self.assertIn("Commander SPA -2.5% | cooldown 58.50s", description)
+        self.assertIn("Windsong SPA +7.25% | cooldown 64.35s", description)
+        self.assertIn("32.175", description)
+        plan = self.shell.live.plan
+        self.assertEqual(plan.commander_spa.offsets, (0, 5, 29.25, 34.25))
+        self.assertEqual(plan.windsong_spa.offsets, (0, 5, 32.175, 37.175))
+        self.assertEqual(plan, Plan.from_commands(plan.commands()))
+        self.cmd("plan commander-spa reset")
+        self.assertEqual(self.shell.live.plan.commander_spa, default.commander_spa)
+        self.assertEqual(self.shell.live.plan.windsong_spa, plan.windsong_spa)
+        self.cmd("plan windsong-spa 0")
+        self.assertEqual(self.shell.live.plan.windsong_spa.offsets, (0, 5, 30, 35))
+        self.assertEqual(self.shell.live.plan.commands(), [["lane", "34"], ["windsong-spa", "0"]])
+        self.cmd("plan reset")
+        self.assertEqual(self.shell.live.plan, default)
+
+    def test_spa_rejects_incomplete_or_invalid_curses_without_changing_the_plan(self):
+        from aa_cli.config.plan import Plan
+
+        self.cmd("plan commander-spa −1,25%")
+        self.cmd("plan windsong-spa .5")
+        before = self.shell.live.plan
+        self.assertEqual(before.commander_spa.spa, -1.25)
+        self.assertEqual(before.windsong_spa.spa, 0.5)
+        for value in ("", "+", "--4", "%", "5 6", "-100", "-84", "NaN", "inf", "4e2", "1.234", "4%%"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.cmd("plan commander-spa " + value)
+        with self.assertRaisesRegex(ValueError, "Repeated setting"):
+            Plan.from_commands([["windsong-spa", "0"], ["windsong-spa", "5"]])
+        self.assertIs(self.shell.live.plan, before)
+
     def test_canonical_modes(self):
         from unittest.mock import patch
 

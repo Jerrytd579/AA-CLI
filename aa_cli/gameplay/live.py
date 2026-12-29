@@ -74,7 +74,7 @@ logger = logging.getLogger(__name__)
 class Run(ObservationMixin, PositioningMixin, PlacementMixin):
     """State for one command. A repeat command can play many matches on this same worker."""
 
-    def __init__(self, settings, level, cancel, mode="play", *, options=RunOptions()):
+    def __init__(self, settings, level, cancel, mode="play", *, options=RunOptions(), plan=Plan()):
         """Store session options, cumulative dungeon spending and window history before
         starting match one.
         """
@@ -109,7 +109,9 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.solo = options.solo
         self.multiplayer = options.multiplayer
         self.hordes = options.hordes
-        self.plan = Plan()
+        # reset_match builds both support clocks, including on the first field.
+        # Give it the immutable plan before creating any per-match state.
+        self.plan = plan
         self.placements_only = False
         self.positions_from = None
         self.recording = None

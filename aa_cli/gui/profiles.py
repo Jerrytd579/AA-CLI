@@ -169,6 +169,10 @@ class Profiles(tk.Frame):
         try:
             plan, names = profiles(self.path)[self.name.get().strip()]
             self.app.save_plan(plan, names)
+            # Loading a named team replaces the active plan, even when its
+            # percentages equal the previous saved values. Retire an older
+            # draft so that Start cannot silently overwrite the loaded team.
+            self.app.settings.spa.place_forget()
             self.draw()
             self.feedback("Loaded team priorities. Stage and key limit unchanged.", theme.current.good)
         except KeyError:
@@ -178,6 +182,8 @@ class Profiles(tk.Frame):
 
     def save(self):
         """Save a named copy and handle collisions with existing profile names."""
+        if not self.app.settings.spa.save():
+            return
         args = (self.path, self.name.get(), self.app.shell.live.plan, self.labels())
         try:
             try:

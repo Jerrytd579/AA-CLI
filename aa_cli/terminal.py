@@ -18,6 +18,7 @@ from aa_cli.config.commands import (
 )
 from aa_cli.config.levels import AREAS, RUN_MODES
 from aa_cli.config.plan import PLAN_OPTIONS, SWITCHES
+from aa_cli.config.support import SPA_DEFAULTS
 
 COMMANDS = (
     "modes",
@@ -120,8 +121,14 @@ class Menu(Completer):
                 name = option if option == "reset" else option + " "
                 if name.startswith(query) and name != query:
                     yield Completion(name, start_position=-len(query))
-                elif option in SWITCHES and query.startswith(name):
-                    for value in ("on", "off"):
+                elif query.startswith(name):
+                    if option in SWITCHES:
+                        values = ("on", "off")
+                    elif option in SPA_DEFAULTS:
+                        values = (SPA_DEFAULTS[option].signed, "0", "reset")
+                    else:
+                        continue
+                    for value in values:
                         if (name + value).startswith(query):
                             yield Completion(name + value, start_position=-len(query))
         elif command.lower() == "area":

@@ -12,6 +12,149 @@ from unittest.mock import patch
     os.name == "nt" and os.getenv("AA_TEST_UI") == "1", "Set AA_TEST_UI=1 on a visible Windows desktop"
 )
 class DesktopTest(unittest.TestCase):
+    def test_spa_editor_preview_save_rollback_and_next_launch(self):
+        """Exercise real controls in an unshown window without connecting to a game."""
+        import tkinter as tk
+
+        from aa_cli.cli import Shell
+        from aa_cli.config.settings import Settings
+        from aa_cli.gui.app import Companion
+        from aa_cli.gui.model import load_priorities
+
+        with TemporaryDirectory() as path:
+            root = tk.Tk()
+            root.withdraw()
+            shell = Shell(Settings.load(Path(path)))
+            with patch.object(root, "deiconify"):
+                app = Companion(root, shell, None)
+            errors = []
+            root.report_callback_exception = lambda kind, error, tb: errors.append(error)
+            panel = app.settings
+            spa = panel.spa
+            try:
+                app.show(5)
+                panel.spa_button.invoke()
+                commander = spa.values["commander-spa"]
+                windsong = spa.values["windsong-spa"]
+                self.assertEqual((commander.get(), windsong.get()), ("+6.4", "+6.7"))
+                self.assertIn("31.92", spa.previews["commander-spa"][1]["text"])
+                self.assertIn("32.01", spa.previews["windsong-spa"][1]["text"])
+                self.assertIn("gaps", spa.hint["text"])
+                commander.set("-4.25")
+                windsong.set("0")
+                self.assertNotIn("gaps", spa.hint["text"])
+                self.assertIn("28.725", spa.previews["commander-spa"][1]["text"])
+                self.assertEqual(shell.live.plan.commander_spa.spa, 6.4)
+                windsong.set("+")
+                self.assertEqual(spa.apply["state"], "disabled")
+                app.show(0)
+                self.assertEqual(app.tab, 5)
+                self.assertFalse(app.file.exists())
+                windsong.set("+7.25%")
+                with patch("aa_cli.gui.app.save_priorities", side_effect=OSError("disk full")):
+                    spa.apply.invoke()
+                self.assertIn("disk full", app.status["text"])
+                self.assertTrue(spa.winfo_manager())
+                self.assertEqual(windsong.get(), "+7.25%")
+                self.assertEqual(shell.live.plan.windsong_spa.spa, 6.7)
+                spa.apply.invoke()
+                self.assertFalse(spa.winfo_manager())
+                saved, _ = load_priorities(app.file)
+                self.assertEqual(saved, shell.live.plan)
+                self.assertEqual(saved.commander_spa.cooldown, 57.45)
+                self.assertEqual(saved.windsong_spa.cooldown, 64.35)
+                panel.reset.invoke()
+                self.assertEqual(shell.live.plan, saved)
+
+                # Switch from the compact Settings tab to the 216 pixel editor body.
+                app.arrange(2, 0, 0, 800, 626, available=1600)
+                app.show(1)
+                app.priority.labels[1].set("Draft")
+                panel.spa_button.invoke()
+                commander.set("-")
+                app.arrange(2, 0, 0, 800, 626, available=1200)
+                self.assertEqual(app.tab, 5)
+                self.assertEqual(panel.winfo_manager(), "place")
+                self.assertEqual(commander.get(), "-")
+                self.assertTrue(app.priority.dirty)
+                self.assertEqual(load_priorities(app.file)[1][0], "")
+                app.arrange(2, 0, 0, 800, 626, available=1600)
+                self.assertEqual(app.tab, 1)
+                self.assertEqual(app.priority.labels[1].get(), "Draft")
+                commander.set("-4.25")
+                root.update_idletasks()
+                self.assertEqual(panel.body.winfo_width(), 216)
+                self.assertLessEqual(panel.spa_button.winfo_reqwidth(), 216)
+                for pair in spa.previews.values():
+                    for widget in pair:
+                        self.assertLessEqual(widget.winfo_reqwidth(), 216)
+                self.assertLessEqual(spa.hint.winfo_reqheight(), 84)
+                spa.defaults.invoke()
+                self.assertEqual((commander.get(), windsong.get()), ("+6.4", "+6.7"))
+                spa.cancel.invoke()
+                self.assertEqual(shell.live.plan, saved)
+                panel.spa_button.invoke()
+                commander.set("0")
+                spa.apply.invoke()
+                self.assertEqual(load_priorities(app.file)[1][0], "")
+                self.assertEqual(app.priority.labels[1].get(), "Draft")
+                self.assertTrue(app.priority.dirty)
+                app.show(0)
+                self.assertEqual(load_priorities(app.file)[1][0], "Draft")
+                self.assertEqual(shell.live.plan.commander_spa.spa, 0)
+                self.assertEqual(shell.live.plan.windsong_spa.spa, 7.25)
+
+                # Both input paths must validate the open draft before a run starts.
+                with patch.object(shell, "execute", return_value="Checked") as launch:
+                    panel.spa_button.invoke()
+                    commander.set("")
+                    app.execute("repeat summer")
+                    launch.assert_not_called()
+                    commander.set("3")
+                    app.start()
+                    launch.assert_called_once()
+                    self.assertEqual(shell.live.plan.commander_spa.cooldown, 61.8)
+                panel.lock(True)
+                panel.spa_button.invoke()
+                self.assertFalse(spa.winfo_manager())
+                panel.lock(False)
+                app.execute("plan windsong-spa -2")
+                panel.spa_button.invoke()
+                self.assertEqual((commander.get(), windsong.get()), ("+3", "-2"))
+                # A move between monitors keeps the unsaved percentages in view.
+                commander.set("+")
+                app.arrange(2, 0, 0, 800, 626, available=1200)
+                self.assertEqual(app.tab, 5)
+                self.assertEqual(commander.get(), "+")
+                spa.cancel.invoke()
+                app.arrange(2, 0, 0, 800, 626, available=1600)
+
+                app.show(3)
+                app.profiles.name.set("Curse test")
+                panel.spa_button.invoke()
+                commander.set("-5")
+                app.profiles.save()
+                app.show(4)
+                panel.spa_button.invoke()
+                commander.set("+2")
+                app.tasks.add.invoke()
+                self.assertEqual(shell.tasks.load()[0].plan.commander_spa.spa, 2)
+                app.show(3)
+                app.profiles.name.set("Curse test")
+                app.profiles.load()
+                self.assertEqual(shell.live.plan.commander_spa.spa, -5)
+                self.assertEqual(shell.tasks.load()[0].plan.commander_spa.spa, 2)
+                panel.spa_button.invoke()
+                commander.set("7")
+                app.profiles.load()
+                self.assertFalse(spa.winfo_manager())
+                self.assertEqual(load_priorities(app.file)[0].commander_spa.spa, -5)
+                self.assertFalse(errors, errors)
+            finally:
+                spa.place_forget()
+                app.close()
+                shell.close()
+
     def test_follow_and_session(self):
         import tkinter as tk
         from ctypes import wintypes

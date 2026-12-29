@@ -182,6 +182,10 @@ class QueuePanel(tk.Frame):
         elif verb in ("up", "down"):
             index += 1 if verb == "down" else -1
             args = ["move", args[1], str(index + 1)]
+        # Only actions that copy the active team need a pending sidebar edit.
+        if verb in ("add", "replace") or (verb == "profile" and self.team.current() <= 0):
+            if not self.app.settings.spa.save():
+                return
         try:
             self.app.respond(self.app.shell.execute(["queue", *args]))
             self.refresh(index)

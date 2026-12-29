@@ -74,11 +74,8 @@ class Live:
             **goals,
         )
         options.validate_party(level)
-        self.session = Run(self.settings, level, threading.Event(), mode, options=options)
+        self.session = Run(self.settings, level, threading.Event(), mode, options=options, plan=self.plan)
         self.session.dock_link = self.dock_link
-        # Plan is immutable. Later edits replace Live.plan and cannot reorder the current
-        # match in the middle of a click.
-        self.session.plan = self.plan
         self.session.placements_only = placements_only
         self.session.positions_from = positions_from
         if record_folder is not None:
@@ -142,8 +139,7 @@ class Live:
     def _queued_run(self, tasks, index, cancel):
         """Give each destination clean counters, tower positions and its saved priorities."""
         task = tasks[index]
-        run = Run(self.settings, task.level, cancel, task.mode, options=task.options)
-        run.plan = task.plan
+        run = Run(self.settings, task.level, cancel, task.mode, options=task.options, plan=task.plan)
         run.dock_link = self.dock_link
         run.queue_position = (index + 1, len(tasks))
         return run

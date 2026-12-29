@@ -49,6 +49,8 @@ HELP = """Level selection and live match placement (Windows)
   plan upgrade --focus 2 1           Prioritize one damage tower until Max or stalled
   plan economy-first on|off          Max CEO and Bulby before other upgrades
   plan supports-last on|off          Upgrade Commander and Windsong last
+  plan commander-spa +6.4            Set Commander SPA change in percent, or use reset
+  plan windsong-spa +6.7             Set Windsong SPA change in percent, or use reset
   plan lane 50                       Target 0–100% along the track from the heart
   plan walk-to-lane on|off           Walk before placement when the lane is visible
   plan click-to-move on|off          Allow Roblox's movement setting as a fallback
