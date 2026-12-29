@@ -7,6 +7,7 @@ from aa_cli.desktop.control import active_time
 from aa_cli.navigation.movement import WalkBlocked, checked_walk
 from aa_cli.vision.ballot import ballot
 from aa_cli.vision.reading import read_key
+from aa_cli.vision.results import mansion_controls
 
 
 def room(f, reader):
@@ -170,13 +171,8 @@ def launch(run):
 
 def action(f, r):
     """Require a Mansion results title and companion lobby button before continuing."""
-    button = read_key(r, f, (406, 102, 570, 139), 0.6)
-    if button not in ("nextroom", "retry", "replay"):
-        return None
-    if read_key(r, f, (230, 103, 395, 141), 0.6) != "returntolobby":
-        return None
-    if "infinitymansionroom" in read_key(r, f, (188, 19, 600, 49), 0.55):
-        return button
+    controls = mansion_controls(f, r)
+    return controls[1] if controls else None
 
 
 def result(f, r):
@@ -184,16 +180,15 @@ def result(f, r):
     return bool(action(f, r))
 
 
-def advance(run):
+def advance(run, controls):
     """Continue the verified room only when the user requested Repeat."""
     if run.mode != "repeat":
         return
-    button = action(run.desktop.capture(), run.reader)
-    if not button or not run.desktop.confirmed_click(
-        normalized((488, 120)), lambda f: action(f, run.reader) == button
+    if not controls or not run.desktop.confirmed_click(
+        normalized((488, 120)), lambda f: mansion_controls(f, run.reader) == controls
     ):
         raise ValueError("Mansion result changed. Continuation withheld.")
-    run.note(f"Mansion | {button} selected")
+    run.note(f"Mansion | {controls[1]} selected")
     from aa_cli.navigation.party import public, wait_for_public_match
 
     if public(run):

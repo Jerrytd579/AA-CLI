@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.80.0
+
+- Count a signed gem gain beside its icon below Wave on a verified summary, Replay row or numbered Mansion result. Require two matching readings. Exclude ordinary combat, changing amounts, Summer pearls and unrelated currencies.
+- Deduplicate matching printed and icon gains. A disagreement withholds gem credit. Keep the existing three-miss stop and check the goal before Next Room.
+- Verify the same Mansion room and continuation button at hover. Share the signed amount parser with Summer and update the CLI and GUI explanations.
+
 ## 0.79.0
 
 - Recognize the optional Unit Level requirement in the Misty Village selector. When Select Mode covers the heading, verify the separate world name, Select World panel and Select button before closing it. Check the requested Day or Night stage again.

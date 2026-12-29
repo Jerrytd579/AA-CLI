@@ -76,7 +76,7 @@ HELP = """Level selection and live match placement (Windows)
   repeat summer --multiplayer       Find Match to join and rejoin
   repeat summer --wins 3 --runs 8    Stop after three victories or eight matches
   repeat summer --pearls 50000       Stop after 50,000 confirmed new pearls
-  repeat infinite Navy Bay --gems 500   Count labeled Gem gains on results
+  repeat infinite Navy Bay --gems 500   Count verified Gem gains on results
   repeat story Magic Hills 1 --gold 500  Count labeled Gold gains on results
   repeat dungeon --chests 10         Finish after ten verified openings, including rare
   repeat dungeon --rare-chests 2     Count rare openings only, within the key limit

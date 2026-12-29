@@ -1,7 +1,6 @@
 """Count the pink Summer reward once per new result, before choosing a replay."""
 
 import logging
-import re
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -10,6 +9,7 @@ import numpy as np
 from aa_cli.gameplay.checkpoints import save_progress
 from aa_cli.storage.history import append_match
 from aa_cli.vision.reading import is_reference_frame, supports_lines
+from aa_cli.vision.rewards import signed_amount
 
 
 @dataclass
@@ -48,9 +48,7 @@ def pearl_value(frame, reader):
     pink = (r > 185) & (b > 185) & (g > 110) & (r - g > 32) & (b - g > 25)
     if pink[:, :94].sum() < 34 or pink[:, 97:].sum() < 20:
         return None
-    text = reader.line(frame, (107, 80, 197, 99), 0.78)
-    match = re.fullmatch(r"\+\s*([1-9][0-9]{0,5}|[1-9][0-9]{0,2},[0-9]{3})", text.strip())
-    return int(match[1].replace(",", "")) if match else None
+    return signed_amount(reader.line(frame, (107, 80, 197, 99), 0.78))
 
 
 def check_reward(run, point):

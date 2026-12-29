@@ -7,10 +7,72 @@ from PIL import Image, ImageDraw, ImageFont
 
 from aa_cli.vision.reading import Reader, Word
 from aa_cli.vision.rewards import agreed_gains, labeled_gain, sheet_gains
+from tests.support.events import EventReader, gem_result
+from tests.support.files import REPORTS, gameplay_image
 from tests.support.screens import game, word
 
 
 class ResultCredits(unittest.TestCase):
+    def test_number_wave_room_and_button_must_stay_identical(self):
+        reader = EventReader()
+
+        def read(frame):
+            return sheet_gains(frame, reader, mansion=True)
+
+        first = read(gem_result("+1,250", room=4))
+        self.assertEqual(agreed_gains(first, read(gem_result("+1,250", room=4))), {"gems": 1250})
+        for frame in (
+            gem_result("+1,200", room=4),
+            gem_result("+1,250", room=5),
+            gem_result("+1,250", room=4, wave=16),
+            gem_result("+1,250", room=4, button="Retry"),
+            gem_result("+1,250", room=4, button=None),
+        ):
+            self.assertEqual(agreed_gains(first, read(frame)), {})
+
+    def test_gem_icon_and_positive_number_require_a_supported_result(self):
+        reader = EventReader()
+        for text in ("", "150", "+0", "Gold +150", "Wallet +150", "+15O", "+1.5", "-150"):
+            self.assertFalse(sheet_gains(gem_result(text), reader, mansion=True)[1], text)
+        for box in ((188, 19, 600, 49), (406, 102, 570, 139), (230, 103, 395, 141), (149, 52, 258, 81)):
+            frame = gem_result()
+            del frame.info["labels"][box]
+            self.assertFalse(sheet_gains(frame, reader, mansion=True)[1], box)
+        for color in ("pink", "white", "cyan", "#213045"):
+            frame = gem_result()
+            frame.paste(color, (198, 83, 222, 98))
+            self.assertFalse(sheet_gains(frame, reader, mansion=True)[1], color)
+        self.assertFalse(sheet_gains(gem_result(), reader)[1])
+
+    def test_result_sheet_cannot_double_count_or_override_another_amount(self):
+        reader = EventReader()
+        frame = gem_result("+21", button=None)
+        with (
+            patch("aa_cli.vision.rewards.result_sheet", return_value="Defeat"),
+            patch("aa_cli.vision.rewards.labeled_lines") as lines,
+        ):
+            for amount in (21, 24):
+                lines.side_effect = lambda f, r, amount=amount: {
+                    "gems": [(amount, (0.2, 0.5))],
+                    "gold": [(40, (0.68, 0.5))],
+                }
+                received = agreed_gains(sheet_gains(frame, reader), sheet_gains(frame.copy(), reader))
+                self.assertEqual(received, {"gems": 21, "gold": 40} if amount == 21 else {"gold": 40})
+
+    def test_recorded_ant_kingdom_sheet_and_replay_rows(self):
+        reader = Reader()
+        for earlier, later in (
+            ("1798256817197070100", "1798256818711781700"),
+            ("1798256821771772700", "1798256823316057100"),
+        ):
+            with (
+                gameplay_image(REPORTS / f"ant47-{earlier}.png") as first,
+                gameplay_image(REPORTS / f"ant47-{later}.png") as second,
+            ):
+                self.assertEqual(
+                    agreed_gains(sheet_gains(first, reader), sheet_gains(second, reader)), {"gems": 21}
+                )
+
     def test_explicit_signed_whole_amount_only(self):
         for line, gain in (
             ("Gems: +1,250", ("gems", 1250)),

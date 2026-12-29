@@ -9,7 +9,7 @@ reward click. Navigation decides which of the visible actions is allowed.
 import re
 
 from aa_cli.config.fixed import CHALLENGE_LOBBY, SIZE, normalized
-from aa_cli.vision.reading import is_reference_frame, read_letters, supports_lines
+from aa_cli.vision.reading import is_reference_frame, read_key, read_letters, supports_lines
 from aa_cli.vision.text import letters
 
 
@@ -74,6 +74,21 @@ def replay_strip(frame, reader):
     if r < 180 or g < 170 or b > 100:
         return False
     return reader.line(frame, (349, 101, 450, 139), 0.6).strip().lower() == "replay"
+
+
+def mansion_controls(frame, reader):
+    """Return the exact room heading and action together, for both rewards and navigation."""
+    if not is_reference_frame(frame) or not supports_lines(reader):
+        return None
+    button = read_key(reader, frame, (406, 102, 570, 139), 0.6)
+    if button not in ("nextroom", "retry", "replay"):
+        return None
+    if read_key(reader, frame, (230, 103, 395, 141), 0.6) != "returntolobby":
+        return None
+    title = read_key(reader, frame, (188, 19, 600, 49), 0.55)
+    if re.search(r"infinitymansionroom[1-9][0-9]*$", title):
+        return title, button
+    return None
 
 
 def result_strip_hint(frame):

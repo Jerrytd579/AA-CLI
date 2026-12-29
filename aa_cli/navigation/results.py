@@ -21,6 +21,7 @@ from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import blackout
 from aa_cli.vision.reading import Word, is_reference_frame, supports_lines
 from aa_cli.vision.results import (
+    mansion_controls,
     next_label,
     portal_strip,
     replay_colors,
@@ -184,10 +185,9 @@ def replay_match(run):
             continue
         if getattr(run, "level", None) == "Infinity Castle":
             from aa_cli.modes.mansion import advance
-            from aa_cli.modes.mansion import result as mansion_result
 
-            if mansion_result(run.frame, run.reader):
-                return advance(run)
+            if controls := mansion_controls(run.frame, run.reader):
+                return advance(run, controls)
         if portal:
             from aa_cli.modes.portal import repeat_portal
 

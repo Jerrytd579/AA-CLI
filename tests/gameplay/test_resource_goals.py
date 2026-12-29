@@ -22,10 +22,14 @@ from aa_cli.gameplay.handoff import ready_for_next
 from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.recovery import complete_match, credit_currencies
 from aa_cli.gui.model import command
+from aa_cli.navigation.results import replay_match
 from aa_cli.storage.files import read_json, write_json
 from aa_cli.storage.history import recent
 from aa_cli.storage.statistics import report
 from aa_cli.vision.field import MatchOver
+from aa_cli.vision.reading import Reader
+from tests.support.events import EventReader, gem_result
+from tests.support.files import REPORTS, gameplay_image
 from tests.support.screens import Lines, word
 
 LEVEL = "Walled City Act 2"
@@ -120,6 +124,43 @@ class RewardTasks(unittest.TestCase):
         exported = history.export(self.root).read_text(encoding="utf-8-sig").splitlines()
         (row,) = csv.DictReader(exported)
         self.assertEqual((row["Confirmed gems"], row["Confirmed gold"]), ("300", "130"))
+
+    def check_mansion_goal(self, frame, reader):
+        """Run the same end check, queue checkpoint, reward and stop path as the worker."""
+        run = self.worker("repeat mansion --gems 150")
+        run.visual_mode, run.phase, run.reader = True, "abilities", reader
+        run.desktop.capture.return_value = frame.copy()
+        with self.assertRaises(MatchOver) as caught:
+            run.check_match_end(frame)
+        complete_match(run, caught.exception)
+        credit_currencies(run)
+        self.assertEqual((run.completed, run.progress.gems, run.progress.missing_rewards), (1, 150, 0))
+        self.assertEqual((run.mode, run.task_complete), ("play", True))
+        self.assertEqual(run.checkpoint.read(), Position(2))
+        self.assertEqual(report(self.root).total.gems, 150)
+        run.phase = "replay"
+        replay_match(run)
+        run.desktop.confirmed_click.assert_not_called()
+        run.desktop.click.assert_not_called()
+
+    def test_mansion_gems_stop_before_next_room(self):
+        self.check_mansion_goal(gem_result(), EventReader())
+
+    def test_saved_mansion_gems_stop_before_next_room(self):
+        with gameplay_image(REPORTS / "mansion-result.png") as frame:
+            self.check_mansion_goal(frame, Reader())
+
+    def test_mansion_cannot_advance_a_different_room_with_the_same_button(self):
+        run = self.worker("repeat mansion --gems 400")
+        run.reader = EventReader()
+        run.frame = gem_result(room=1)
+        run.read = Mock(return_value=[])
+        run.phase = "replay"
+        run.desktop.confirmed_click.side_effect = lambda point, guard: guard(gem_result(room=2))
+        with self.assertRaisesRegex(ValueError, "result changed"):
+            replay_match(run)
+        run.desktop.confirmed_click.assert_called_once()
+        run.desktop.click.assert_not_called()
 
     def test_replay_dispatch_uses_stop_path_before_requesting_another_round(self):
         run = self.worker("repeat story Walled City 2 --gold 40 --runs 9")

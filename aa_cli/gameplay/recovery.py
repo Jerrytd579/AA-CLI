@@ -136,12 +136,13 @@ def read_currencies(run):
 
     if not run.visual_mode or not is_reference_frame(run.frame) or not supports_lines(run.reader):
         return {}
+    mansion = run.level == "Infinity Castle"
     try:
-        first = sheet_gains(run.frame, run.reader)
+        first = sheet_gains(run.frame, run.reader, mansion=mansion)
         if not first[1]:
             return {}
         run.wait(0.2)
-        return agreed_gains(first, sheet_gains(run.desktop.capture(), run.reader))
+        return agreed_gains(first, sheet_gains(run.desktop.capture(), run.reader, mansion=mansion))
     except InterruptedError:
         raise
     except (OSError, ValueError, RuntimeError):

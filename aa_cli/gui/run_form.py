@@ -327,7 +327,9 @@ class RunForm(tk.Frame):
             and self.selected_resource
             and self.targets[self.selected_resource].get()
         ):
-            if self.selected_resource in ("gems", "gold"):
+            if self.selected_resource == "gems":
+                message = "Checks the Gem label or icon twice. Three unreadable rewards stop the run."
+            elif self.selected_resource == "gold":
                 message = "Counts labeled +amounts on results. Three unreadable rewards stop the run."
             elif self.selected_resource in ("chests", "rare_chests"):
                 message = "Choose all chests or rare only. The current boss inventory finishes within the key limit."

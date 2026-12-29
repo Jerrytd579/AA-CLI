@@ -43,6 +43,34 @@ def lobby():
     return frame
 
 
+def gem_result(amount="+150", *, wave=15, room=1, button="Next Room"):
+    """Draw only the reference-color swatches and result labels needed to test a payout.
+
+    The icon stays under Wave during combat, so removing both buttons must
+    also remove permission to count it. No player image or name is stored.
+    """
+    labels = {
+        (149, 52, 258, 81): f"Wave {wave}",
+        (135, 80, 197, 99): amount,
+        (188, 19, 600, 49): f"Planet Greenie Infinity Mansion: Room {room}",
+    }
+    if button:
+        labels.update(
+            {
+                (406, 102, 570, 139): button,
+                (230, 103, 395, 141): "Return to Lobby",
+            }
+        )
+    frame = screen(labels)
+    if button:
+        frame.paste("#4df300", (228, 99, 396, 141))
+        frame.paste("#db950f", (404, 99, 572, 141))
+    frame.paste("white", (204, 84, 217, 88))
+    frame.paste("cyan", (200, 89, 207, 96))
+    frame.paste("magenta", (211, 89, 218, 96))
+    return frame
+
+
 class EventReader:
     """Supply the labels visible on the specific frame passed by the caller."""
 

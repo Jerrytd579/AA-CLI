@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.79.0** Recover the [Misty Village selector](#misty-village) and [Stadium floor](#heavens-stadium) when the game partially covers menu labels. See the [changelog](CHANGELOG.md).
+**0.80.0** Count the verified gem icon toward [resource goals](#resource-goals), including Infinity Mansion. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -109,7 +109,11 @@ In **Run → Repeat**, select a resource beside **Loss streak** and enter a targ
 | All chests | `repeat dungeon --keys 2 --chests 10` | Finish the boss inventory after ten verified openings, including rare chests |
 | Rare chests | `repeat dungeon --keys 1 --rare-chests 2` | Finish the boss inventory after two verified rare openings |
 
-**Gems and Gold are experimental.** Story, Legend, Infinite, Raid, Mansion and Stadium use the 800 × 600 result sheet. Two readings must show the same labeled gain, such as `+150 Gems` or `Gold +275`, in the same place. A wallet total, an icon alone or a changing number gives no credit. These readers have been tested on generated results. The live game may display different labels or use icons alone. Three consecutive unreadable rewards for the selected currency stop Repeat and hold the queue for review.
+**Gems and Gold** use the 800 × 600 reference view. Story, Legend, Infinite, Raid, Mansion and Stadium accept a signed, labeled gain on a verified result sheet. Gold still requires a printed label such as `Gold +275`.
+
+Gems can also appear as a signed number beside a blue and pink gem under Wave. Two pictures must agree on the result, wave and amount. The macro checks the summary or the final buttons, including Next Room in Mansion. A gain shown twice counts once. A wallet total, an active wave alone, a Summer pearl or a changing amount gives no credit. Three consecutive unreadable target rewards stop Repeat and hold the queue for review.
+
+For example, `repeat mansion --gems 150 --runs 5` stops at 150 confirmed gems or five finished rooms, whichever comes first. Saved Mansion and Ant Kingdom results exercise the icon reader. Other layouts remain experimental.
 
 **Dungeon** counts one opening only after the inventory confirms the decrease. A chest goal can be exceeded while the macro finishes the remaining boss inventory. Meeting it prevents the next key request. The key limit always applies. If the budget runs out first, the task stays incomplete and the queue stops.
 
