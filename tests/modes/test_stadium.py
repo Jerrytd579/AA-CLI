@@ -7,15 +7,18 @@ from unittest.mock import Mock
 from PIL import Image
 
 from aa_cli.gameplay.live import Run
+from aa_cli.gameplay.resume import read_view
 from aa_cli.gameplay.roster import printed_unit
 from aa_cli.modes.stadium import LEVEL, base_sites, continue_climb, defend_center, result_action
+from aa_cli.vision.field import MatchOver
+from aa_cli.vision.reading import Reader
+from aa_cli.vision.stadium import field_floor
 from tests.support.files import REPORTS, gameplay_image
 
 
 class StadiumTests(unittest.TestCase):
     def test_windsong_over_move(self):
         from aa_cli.gameplay.commander import switch_offset, switch_state
-        from aa_cli.vision.reading import Reader
 
         run = Run(None, LEVEL, threading.Event())
         run.reader = Reader()
@@ -24,16 +27,33 @@ class StadiumTests(unittest.TestCase):
         with gameplay_image(REPORTS / "wind-covered.png") as f:
             self.assertEqual(switch_offset(run, f), -30)
             self.assertEqual(switch_state(run, f), "off")
+            # A red Stadium base alone cannot identify the current field.
+            self.assertIsNone(run.placement_scan(f))
+            run.stadium_floor = field_floor(f, run.reader)
+            self.assertEqual(run.stadium_floor, 8)
             self.assertTrue(run.placement_scan(f))
         with gameplay_image(REPORTS / "wind-hover.png") as f:
             self.assertEqual(switch_state(run, f), "off")
         with gameplay_image(REPORTS / "wind-on.png") as f:
             self.assertEqual(switch_state(run, f), "on")
-        with gameplay_image(REPORTS / "retry11.png") as f:
-            self.assertEqual(result_action(f, run.reader), (11, "retry"))
 
-        with gameplay_image(REPORTS / "retry16.png") as f:
-            self.assertEqual(result_action(f, run.reader), (16, "retry"))
+    def test_hordes_warning_does_not_hide_a_defeat_during_placement_or_recovery(self):
+        run = Run(None, LEVEL, threading.Event(), mode="repeat")
+        run.reader = Reader()
+        run.desktop = Mock()
+        run.visual_mode = True
+        for floor in (11, 16):
+            with self.subTest(floor=floor), gameplay_image(REPORTS / f"retry{floor}.png") as f:
+                run.stadium_floor = floor
+                run.phase = "placing"
+                run.desktop.capture.return_value = f
+                with self.assertRaisesRegex(MatchOver, "Defeat"):
+                    run.read(scan=run.placement_scan)
+                self.assertIs(run.frame, f)
+                run.phase = "recovering"
+                self.assertEqual(read_view(run, f, {"field", "result"}), ("result", "Defeat"))
+                run.desktop.click.assert_not_called()
+                run.desktop.confirmed_click.assert_not_called()
 
     def test_coverage_before_supports(self):
         r = Run(None, LEVEL, threading.Event())
@@ -70,7 +90,6 @@ class StadiumTests(unittest.TestCase):
 
     def test_live_floor_six_hover(self):
         from aa_cli.modes.stadium import floor_number, screen
-        from aa_cli.vision.reading import Reader
 
         reader = Reader()
         for state in ("plain", "old", "edge", "inside"):

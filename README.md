@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.76.0** Track the confirmed [Stadium floor](#heavens-stadium) or [Misty Village stage](#misty-village) as you play. See the [changelog](CHANGELOG.md) for the latest recovery and placement improvements.
+**0.77.0** Recognize [Stadium results](#heavens-stadium) under the Auto Hordes warning. See the [changelog](CHANGELOG.md) for recent changes.
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -291,7 +291,7 @@ The macro also checks what the game confirms. A jump or a repeated click cannot 
 
 Use `stadium climb` for one match or `repeat stadium climb --solo --hordes` to keep climbing alone. Start from the lobby, elevator or Climb card. The macro checks the floor the game offers, verifies the room and shows the arriving floor in the live panel. A running floor can be recognized by its title and wave. **Solo** requires a one-player room and a fresh 0/1 Start vote. Use `--multiplayer` for Find Match.
 
-**Repeat** follows the verified result. Retry stays on the same floor. Next Floor advances by one. If a different floor loads or the result does not match, the macro withholds gameplay. Add `--runs 5` to stop after five completed matches, including losses.
+**Repeat** follows the verified result. Retry stays on the same floor. Next Floor advances by one. The macro checks both buttons even when the Auto Hordes warning covers the top of the row. When the floor matches, Retry counts as a loss and Next Floor counts as a win. If a different floor loads or the result does not match, the macro withholds gameplay. Add `--runs 5` to stop after five completed matches, including losses.
 
 The opening stays at the central spawn so the unit sites remain centered. **Auto Hordes** is optional. It waits for a confirmed unit and an active wave, then checks the switch up to five times. A successful press is never repeated during that match. These checks have been exercised on simulated screens. Live timing and text recognition still need confirmation.
 

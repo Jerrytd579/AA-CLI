@@ -67,6 +67,11 @@ def field(n, **options):
 def result(n, button="Next Floor", count="0/1"):
     """The previous wave remains behind the results strip."""
     frame = field(n, wave=17)
+    # Model the red warning crossing both buttons on the saved Floor 11
+    # and Floor 16 defeats. Only the lower padding remains uncovered.
+    frame.paste("#26a20f", (228, 99, 396, 141))
+    frame.paste("#db950f", (404, 99, 572, 141))
+    frame.paste("#ff494c", (182, 99, 622, 112))
     frame.info["labels"].update(
         {RETRY: button, LOBBY: "Return to Lobby", (263, 151, 539, 182): f"Waiting for Players: {count}"}
     )
@@ -281,6 +286,45 @@ class StadiumEntryTests(TestCase):
 
 
 class StadiumRepeatTests(TestCase):
+    def test_field_hands_off_once_then_play_stops_or_repeat_verifies_the_retry(self):
+        for mode in ("play", "repeat"):
+            with self.subTest(mode=mode):
+                desk = EventDesktop(LEVEL, result(11, "Retry"), field(11, vote="0/1"), mode=mode)
+                run = desk.run
+                run.phase = "placing"
+                run.stadium_floor = 11
+                # Cover one of the lower samples with the pointer as well.
+                desk.current.paste("white", (240, 126, 255, 140))
+                with self.assertRaisesRegex(MatchOver, "Defeat") as caught:
+                    run.read(scan=run.placement_scan)
+                complete_match(run, caught.exception)
+                self.assertEqual((run.completed, run.progress.losses), (1, 1))
+                self.assertFalse(desk.presses)
+                if mode == "repeat":
+                    run.reset_match()
+                self.replay(desk)
+                self.assertEqual(desk.presses, [(418, 120)] if mode == "repeat" else [])
+                self.assertEqual(run.stadium_floor, 11)
+                run.save_match.assert_called_once()
+
+    def test_result_preempts_tower_hover_and_requires_the_bound_floor_for_credit(self):
+        from aa_cli.gameplay.direct import select_panel
+        from aa_cli.gameplay.squad import Tower
+
+        desk = EventDesktop(LEVEL, field(8, wave=9))
+        run = desk.run
+        run.stadium_floor, run.phase = 8, "abilities"
+        desk.hover.append(result(8))
+        with self.assertRaisesRegex(MatchOver, "Victory"):
+            select_panel(run, Tower(1, (0.5, 0.5)), spending=True)
+        self.assertFalse(desk.presses)
+        with self.assertRaisesRegex(MatchOver, "Stadium results"):
+            run.check_match_end(result(9))
+        # Identical colors on the ground are insufficient without the labels.
+        desk.current.info["labels"].pop(LOBBY)
+        desk.current.info["labels"].pop(RETRY)
+        run.check_match_end(desk.current)
+
     def test_next_floor_waits_out_an_exposed_wave_from_the_last_match(self):
         desk = EventDesktop(LEVEL, result(11), field(11, wave=24))
         desk.run.last_stadium_floor = 11

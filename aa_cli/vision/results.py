@@ -76,6 +76,29 @@ def replay_strip(frame, reader):
     return reader.line(frame, (349, 101, 450, 139), 0.6).strip().lower() == "replay"
 
 
+def result_strip_hint(frame):
+    """Decide whether to spend time reading the two-button row, never whether to click.
+
+    In the 800 × 600 view, Auto Hordes can cover the entire top of Return to
+    Lobby. Sample the lower padding on both sides of each label as well so
+    a warning or the pointer cannot hide the only sample.
+    """
+    if not is_reference_frame(frame):
+        return False
+    red, green, blue = frame.getpixel((241, 107))[:3]
+    if red < 115 and green > 160 and blue < 110:
+        return True
+    for x in (246, 378):
+        red, green, blue = frame.getpixel((x, 134))[:3]
+        if green > 105 and green > max(red, blue) + 60:
+            for right in (418, 557):
+                red, green, blue = frame.getpixel((right, 134))[:3]
+                if red > 150 and green > 105 and blue < 110:
+                    return True
+            break
+    return False
+
+
 def reward_prompt(frame, reader):
     """Look for the dismissal instruction at the known heights of item cards."""
     if getattr(frame, "size", None) != SIZE or not supports_lines(reader):

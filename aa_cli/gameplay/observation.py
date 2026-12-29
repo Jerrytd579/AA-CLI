@@ -24,7 +24,7 @@ from aa_cli.vision.minimap import green_route, opening_approach, route_issue
 from aa_cli.vision.pose import close_view, field_offset, stable_offset, terrain_pose
 from aa_cli.vision.preview import landmarks_match
 from aa_cli.vision.reading import Word, is_reference_frame, region_words, supports_lines
-from aa_cli.vision.results import replay_strip, result_sheet, results_controls
+from aa_cli.vision.results import replay_strip, result_sheet, result_strip_hint, results_controls
 from aa_cli.vision.scene import moved, scene, stable_preview
 from aa_cli.vision.signals import (
     FIELD,
@@ -326,19 +326,27 @@ class ObservationMixin:
         if not result and self.mode in ("play", "repeat"):
             if replay_strip(frame, self.reader):
                 result = "Replay available"
-            elif self.phase in ("placing", "abilities", "opening", "overview", "recovering"):
+            elif self.phase in ("placing", "abilities", "opening", "overview", "recovering") or (
+                self.level == "Heaven's Stadium Climb" and self.phase == "setup"
+            ):
                 if self.level == "Summer Hunt":
                     from aa_cli.modes.summer import replay_point
 
                     if replay_point(frame, self.reader):
                         result = "Summer results available"
-                # Two-button lobby/next and portal results use different x
-                # positions. Only run extra OCR on a plausible control strip.
-                if not result:
-                    red, green, blue = frame.getpixel((241, 107))[:3]
-                    if red < 115 and green > 160 and blue < 110:
-                        if results_controls(frame, self.reader):
-                            result = "Match results"
+                if not result and result_strip_hint(frame):
+                    if self.level == "Heaven's Stadium Climb":
+                        from aa_cli.modes.stadium import result_action
+
+                        # The wave and hotbar can survive a defeat. Credit an
+                        # outcome only when both buttons name this run's floor.
+                        action = result_action(frame, self.reader)
+                        if action and action[0] == self.stadium_floor:
+                            result = "Defeat" if action[1] == "retry" else "Victory"
+                        elif action:
+                            result = "Stadium results"
+                    if not result and results_controls(frame, self.reader):
+                        result = "Match results"
         if result:
             self.frame = frame
             raise MatchOver(result)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.77.0
+
+- Recognize Stadium results when the red Auto Hordes warning covers the top of Return to Lobby. The lower button colors trigger a check of the text. A verified Retry on the active floor records a defeat and Next Floor records a victory.
+- Let results interrupt placement, recovery, tower selection and rapid upgrades. Play stops after rewards. Repeat still checks the floor, party and arriving field before continuing.
+- Cover two recorded defeats and make the Windsong test bind the confirmed Stadium floor before using the hotbar.
+
 ## 0.76.0
 
 - Check smaller Stadium menu labels at their actual locations. Reject conflicts between the displayed floor numbers, elevator ranges or player counts.

@@ -19,6 +19,7 @@ from aa_cli.config.plan import Plan
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.storage.recording import read_frame, read_manifest
 from aa_cli.vision.reading import read_key
+from aa_cli.vision.results import result_strip_hint
 from aa_cli.vision.scene import BALANCE_BOX, balance_changed
 from aa_cli.vision.signals import selected_neighbor, tower_close_visible, tower_footer
 from aa_cli.vision.text import key
@@ -191,6 +192,13 @@ def service_ballot(run, frame):
     return vote(run, frame)
 
 
+def tower_input_clear(run, frame):
+    """Interrupt even a fast upgrade burst when the result appears during hover."""
+    if getattr(run, "level", None) == "Heaven's Stadium Climb" and result_strip_hint(frame):
+        run.check_match_end(frame)
+    return not summer_timer(run, frame)
+
+
 def select_panel(run, tower, *, spending=False):
     """Probe around a saved map point to select the intended tower."""
     d = run.desktop
@@ -212,8 +220,8 @@ def select_panel(run, tower, *, spending=False):
             tower.selected_probe = (dx, dy)
             tower.upgrade_probe = (probes.index((dx, dy)) + 1) % len(probes)
         point = (x + dx / 800, y + dy / 600)
-        if getattr(run, "level", None) == "Summer Hunt":
-            if not d.confirmed_click(point, lambda f: not summer_timer(run, f), settle=0.018):
+        if getattr(run, "level", None) in ("Summer Hunt", "Heaven's Stadium Climb"):
+            if not d.confirmed_click(point, lambda f: tower_input_clear(run, f), settle=0.018):
                 service_ballot(run, d.capture())
                 return None
         else:
@@ -512,11 +520,11 @@ def upgrade(run, tower, *, retry_summon=True):
         close_selected(run, f)
         return
     if ready:
-        # The Summer timer can appear while a tower panel remains clickable.
-        # Keep the hover predicate free of OCR and mouse input.
+        # A vote or result can appear while a tower panel remains clickable.
+        # Ordinary hover checks use pixels only and send no mouse input.
         def can_upgrade(fresh):
             """Check fresh button state and the absence of an interrupting vote at click time."""
-            return panel(fresh) and upgrade_ready(fresh) and not summer_timer(run, fresh)
+            return tower_input_clear(run, fresh) and panel(fresh) and upgrade_ready(fresh)
 
         counts = run.overview.farm_upgrades if slot in income else run.overview.team_upgrades
         misses = 0
