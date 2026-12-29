@@ -4,7 +4,7 @@ from aa_cli.config.fixed import normalized
 from aa_cli.gameplay.idle import idle_jump
 from aa_cli.vision.field import blackout
 from aa_cli.vision.reading import read_key
-from aa_cli.vision.signals import confirmed_lobby
+from aa_cli.vision.signals import central_notice, confirmed_lobby, invitation
 from aa_cli.vision.text import key
 
 
@@ -97,6 +97,18 @@ def scan(run):
 
 def collect(run):
     """Report one pass or wait five minutes between passes when Repeat is requested."""
+    from aa_cli.navigation.lobby import center_modal
+
+    def clear_lobby(frame):
+        """A quest, stage or purchase panel can leave both lobby buttons visible."""
+        return (
+            not blackout(frame)
+            and not center_modal(frame)
+            and not central_notice(frame)
+            and not invitation(frame)
+            and confirmed_lobby(frame, run.reader)
+        )
+
     total = 0
     while True:
         total += scan(run)
@@ -107,5 +119,5 @@ def collect(run):
         run.note(status + " | checking again in five minutes")
         # Five minutes between scans is not permission to press Space.
         # Only a completely idle lobby can qualify after two full intervals.
-        idle_jump(run, lambda frame: not blackout(frame) and confirmed_lobby(frame, run.reader))
+        idle_jump(run, clear_lobby)
         run.wait(300)

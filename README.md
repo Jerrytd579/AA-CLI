@@ -429,7 +429,9 @@ The macro also checks what the game confirms. A jump or a repeated click cannot 
 
 ### Idle prevention
 
-After placement and the final Max check finish, AA-CLI can tap Space to prevent an idle disconnect. It waits for **ten full minutes** after work finishes and after the last delivered key, click or wheel input. Time paused or waiting for your mouse does not count. A fresh check must still show the playfield. Pending placement retries, upgrades, ability sequences, menus, rewards and recovery take priority. Repeat Dungeon Keys uses the same minimum interval between completed claim scans.
+After placement and the final Max check finish, AA-CLI can tap Space to prevent an idle disconnect. It waits for **ten full minutes** of inactivity. Keyboard and mouse activity in your Windows session restarts the wait. The macro checks the time of the last input without recording what you typed. Time paused or waiting for your mouse does not count.
+
+Before pressing Space, AA-CLI checks the screen again. Pending placement retries, upgrades, ability sequences, ballots, menus, rewards and recovery take priority. Repeat Dungeon Keys uses the same minimum interval and checks for a clear lobby between completed scans.
 
 **F7** pauses the worker. **F8** stops it. If a stage cannot be confirmed and the retry limit has been reached, the worker saves a report and stops on that screen. Check the activity message or type `status` before restarting.
 

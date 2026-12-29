@@ -153,6 +153,12 @@ def docked_action(action):
 
 # ctypes describes the byte layout expected by the Windows API. Field order and widths have
 # to match Windows even for values we never inspect.
+class LastInputInfo(ctypes.Structure):
+    """Windows reports the time of the last input, without the key or pointer position."""
+
+    _fields_ = [("size", w.UINT), ("tick", w.DWORD)]
+
+
 class MonitorInfo(ctypes.Structure):
     """Mirror the Windows monitor record for full bounds and the region available to apps."""
 
@@ -790,6 +796,17 @@ class Desktop(WindowsCapture):
             self.wait_input(0.065, releasing=True)
         finally:
             self.send_walk_key("Q", 0x10, release=True, mode="scan")
+
+    def input_stamp(self):
+        """Read a change token for operator activity while the macro is otherwise idle.
+
+        Windows may wrap the tick counter or report an older timestamp.
+        Comparing for change avoids clock arithmetic with a Windows tick.
+        If Windows has no value, the worker still times delivered inputs.
+        """
+        info = LastInputInfo()
+        info.size = ctypes.sizeof(info)
+        return info.tick if self.user.GetLastInputInfo(ctypes.byref(info)) else None
 
     def controls_released(self):
         """Wait for the operator to release movement, shortcuts and mouse buttons before recovery."""

@@ -919,17 +919,16 @@ class PlacementMixin:
             or self.held_clicks
             or not self.deployed()
             or any(not tower.maxed for tower in self.manager.towers)
-            or any(c.group and not c.stopped and c.index < 4 for c in self.manager.schedule.chains)
+            or self.manager.schedule.pending
             or obs.panel
             or obs.placement_hint
             or obs.feedback
             or self.pending_attempt
             or self.unresolved_click
-            or self.manager.schedule.upcoming(self, 3)
         ):
             self.next_idle_jump = None
             return False
-        return idle_jump(self, can_jump)
+        return idle_jump(self, lambda frame: can_jump(frame, self.reader))
 
     def _yield_placement(self, obs, slot):
         """Give an open panel, timed ability or mode action this turn of the mouse.

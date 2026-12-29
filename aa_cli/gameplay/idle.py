@@ -10,6 +10,7 @@ from aa_cli.desktop.driver import WindowChanged
 from aa_cli.navigation.spawn import gear_visible, panel_visible
 from aa_cli.vision.ballot import pair
 from aa_cli.vision.field import blackout
+from aa_cli.vision.results import result_sheet, results_controls
 from aa_cli.vision.signals import central_notice, field_visible, invitation, tower_close_visible
 
 JUMP_INTERVAL = 10 * 60
@@ -17,8 +18,10 @@ PROBE_INTERVAL = 15
 STALL_LIMIT = JUMP_INTERVAL + 2 * 60
 
 
-def can_jump(frame):
+def can_jump(frame, reader=None):
     """Require a live field, with no ballot, settings, unit panel or invitation in the way."""
+    from aa_cli.modes.summer import timer_visible
+
     return (
         field_visible(frame, gear=gear_visible(frame))
         and not blackout(frame)
@@ -27,6 +30,9 @@ def can_jump(frame):
         and not invitation(frame)
         and not pair(frame)
         and not tower_close_visible(frame)
+        and not timer_visible(frame)
+        and not result_sheet(frame, reader)
+        and not results_controls(frame, reader)
     )
 
 
@@ -39,11 +45,6 @@ def idle_jump(run, verify):
     """
     if not run.standard_play or run.control.stall_limit is None or run.recovering:
         return False
-    now = active_time(run)
-    if run.next_idle_jump is None:
-        run.next_idle_jump = now + JUMP_INTERVAL
-    if now < max(run.next_idle_jump, run.control.last_press + JUMP_INTERVAL):
-        return False
     if (
         run.cancel.is_set()
         or run.control.paused
@@ -52,8 +53,31 @@ def idle_jump(run, verify):
         or run.progress.finish_requested
     ):
         return False
-    if not run.desktop.jump(verify=verify):
+    now = active_time(run)
+    stamp = run.desktop.input_stamp()
+    if run.next_idle_jump is None:
+        run.idle_input_stamp = stamp
+        run.next_idle_jump = now + JUMP_INTERVAL
+    elif stamp != run.idle_input_stamp:
+        # A click, key or mouse movement by the player is also activity.
+        # Start a fresh interval, including after a wrapped Windows tick.
+        run.idle_input_stamp = stamp
+        run.control.record_press()
+    if now < max(run.next_idle_jump, run.control.last_press + JUMP_INTERVAL):
         return False
+
+    def still_quiet(frame):
+        """A last-second interaction or Finish request takes precedence over Space."""
+        return (
+            verify(frame)
+            and not run.progress.finish_requested
+            and not run.control.paused
+            and run.desktop.input_stamp() == stamp
+        )
+
+    if not run.desktop.jump(verify=still_quiet):
+        return False
+    run.idle_input_stamp = run.desktop.input_stamp()
     run.next_idle_jump = active_time(run) + JUMP_INTERVAL
     run.note("Idle prevention | ten quiet minutes after tasks finished")
     run.wait(1.5)

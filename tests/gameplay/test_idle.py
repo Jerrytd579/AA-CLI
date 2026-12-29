@@ -226,6 +226,52 @@ class Inactivity(unittest.TestCase):
         self.assertTrue(idle_jump(m.run, can_jump))
         self.assert_jumps(2)
 
+    def test_operator_activity_restarts_ten_minutes_even_when_the_input_tick_wraps(self):
+        stamp = 0xFFFFFFFE
+
+        def last_input(ptr):
+            ptr._obj.tick = stamp
+            return 1
+
+        self.m.ui.GetLastInputInfo.side_effect = last_input
+        m = self.idle_field()
+        stamp = 8
+        m.time = 599
+        self.assertFalse(idle_jump(m.run, can_jump))
+        m.time = 1198
+        m.run.control.check_stall()
+        self.assertFalse(idle_jump(m.run, can_jump))
+        self.assert_jumps(0)
+        m.on_tick = lambda: None
+        m.time = 1199
+        self.assertTrue(idle_jump(m.run, can_jump))
+        self.assert_jumps(1)
+
+    def test_operator_input_during_final_frame_check_cancels_space(self):
+        m = self.idle_field()
+        m.time = JUMP_INTERVAL
+
+        def activity(frame):
+            m.d.input_stamp = Mock(return_value=17)
+            return True
+
+        self.assertFalse(idle_jump(m.run, activity))
+        self.assertFalse(idle_jump(m.run, can_jump))
+        self.assert_jumps(0)
+
+    def test_summer_card_or_result_arriving_during_the_final_check_blocks_space(self):
+        from tests.support.events import summer_ballot
+
+        m = self.idle_field()
+        m.time = JUMP_INTERVAL
+        m.frame = summer_ballot(battle(1))
+        self.assertFalse(idle_jump(m.run, can_jump))
+        m.frame = battle(1)
+        for x, color in ((160, (0, 255, 0)), (340, (255, 255, 0)), (510, (0, 255, 255))):
+            m.frame.putpixel((x, 107), color)
+        self.assertFalse(idle_jump(m.run, can_jump))
+        self.assert_jumps(0)
+
     def test_operator_controls_and_pending_work_prevent_space(self):
         m = self.idle_field()
         m.time = JUMP_INTERVAL
@@ -291,6 +337,25 @@ class Inactivity(unittest.TestCase):
                 self.assertFalse(run.jump_due(obs))
                 self.assertIsNone(run.next_idle_jump)
         self.assertFalse(run.jump_due(obs))
+        self.assert_jumps(0)
+
+    def test_deferred_elfy_switch_requires_a_full_interval_after_completion(self):
+        from aa_cli.gameplay.squad import Tower
+
+        m = self.idle_field()
+        run = m.run
+        run.deployed = Mock(return_value=True)
+        chain = run.manager.elfy
+        chain.group = tuple(Tower(1, (x, 0.45), maxed=True) for x in (0.40, 0.44, 0.48, 0.52))
+        chain.index, chain.started, chain.cycles = 1, 10, 11
+        m.time = 600
+        obs = Hud(400, [], "", False)
+        self.assertFalse(run.manager.schedule.upcoming(run, 3))
+        self.assertFalse(run.jump_due(obs))
+        self.assertIsNone(run.next_idle_jump)
+        chain.index = 4
+        self.assertFalse(run.jump_due(obs))
+        self.assertEqual(run.next_idle_jump, 1200)
         self.assert_jumps(0)
 
     def test_original_process_gone_ends_wait_even_with_another_app_in_front(self):

@@ -682,6 +682,11 @@ class SupportSchedule:
         for chain in self.chains:
             chain.register(towers, units, note=note)
 
+    @property
+    def pending(self):
+        """A future switch, including one deferred by a vote, is still unfinished work."""
+        return any(c.group and not c.stopped and c.index < len(c.offsets) for c in self.chains)
+
     def upcoming(self, run, lead=None):
         """Tell placement and spending when to leave the mouse free."""
         return any(chain.upcoming(run, lead) for chain in self.chains)

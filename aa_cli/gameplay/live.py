@@ -194,6 +194,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.uncounted_sites = {}
         self.remapped_empty_field = False
         self.next_idle_jump = None
+        self.idle_input_stamp = None
         self.direct_scan = False
         self.entering = self.mode in ("play", "repeat")
         self.phase = "entry"
