@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.78.0** Resume [Shadow Sorcerer’s replacement](#placement-upgrades-and-abilities) across interruptions and recognize [Stadium results](#heavens-stadium) under Auto Hordes. See the [changelog](CHANGELOG.md).
+**0.79.0** Recover the [Misty Village selector](#misty-village) and [Stadium floor](#heavens-stadium) when the game partially covers menu labels. See the [changelog](CHANGELOG.md).
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 

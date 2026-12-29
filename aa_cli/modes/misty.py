@@ -1,5 +1,6 @@
 """Misty Village event menu, party handoff and verified Day or Night arrival."""
 
+import re
 from math import dist
 
 import numpy as np
@@ -144,10 +145,29 @@ def village_tile(frame, reader):
     return bool(panel.label((185, 397, 389, 444), 0.62, "mistyvillage"))
 
 
+def village_heading(panel, box):
+    """Accept the exact event title with or without the displayed unit requirement.
+
+    The level is part of the heading, never the selected stage. Keep the
+    parentheses and digits so shop titles and other suffixes cannot match.
+    """
+
+    def valid(text):
+        """Match the whole heading, including a possible level requirement."""
+        return bool(
+            re.fullmatch(
+                r"mistyvillage(?:stages|\(unitlevel:?[1-9][0-9]{0,2}\+?\))?",
+                text.casefold().replace(" ", ""),
+            )
+        )
+
+    return valid(panel.reader.line(panel.frame, box, 0.55)) or valid(panel.single(box))
+
+
 def selector(frame, reader, panel=None):
     """Read the selected stage from its named panel."""
     panel = panel or PanelText(frame, reader)
-    if not panel.label((232, 174, 568, 201), 0.55, "mistyvillage", "mistyvillagestages"):
+    if not village_heading(panel, (232, 174, 568, 201)):
         return None
     mode = panel.label((388, 215, 519, 246), 0.62, *STAGES)
     if mode and panel.label((358, 420, 443, 456), 0.68, "select"):
@@ -164,6 +184,20 @@ def mode_dialog(frame, reader, panel=None):
     """The three-option Misty dialog has Play Here on the left."""
     panel = panel or PanelText(frame, reader)
     return shared_dialog(frame, reader, panel=panel)
+
+
+def village_prompt(frame, reader, panel=None):
+    """Return None for no prompt, False for an unrelated prompt and True for Misty."""
+    panel = panel or PanelText(frame, reader)
+    if not mode_dialog(frame, reader, panel):
+        return None
+    # The dialog can cover the bottom of the event name. Only use the
+    # second name inside the Select World panel, with the selector behind it.
+    return village_heading(panel, (225, 171, 490, 196)) or bool(
+        panel.label((634, 169, 768, 206), 0.65, "selectworld")
+        and panel.label((626, 207, 732, 235), 0.65, "mistyvillage")
+        and panel.label((358, 420, 443, 456), 0.68, "select")
+    )
 
 
 def event_direction(frame):
@@ -448,16 +482,9 @@ def enter(run):
         return
     check_menu(words)
     panel = PanelText(frame, r, words)
-    if mode_dialog(frame, r, panel):
-
-        def own_prompt(f):
-            """Only dismiss a Play Here panel belonging to the Misty selector."""
-            prompt = PanelText(f, r)
-            return mode_dialog(f, r, prompt) and prompt.label(
-                (225, 171, 490, 196), 0.55, "mistyvillage", "mistyvillagestages"
-            )
-
-        if not own_prompt(frame) or not event_press(run, normalized((591, 206)), own_prompt):
+    prompt = village_prompt(frame, r, panel)
+    if prompt is not None:
+        if not prompt or not event_press(run, normalized((591, 206)), lambda f: village_prompt(f, r)):
             raise ValueError("Unverified mode dialog. Open Misty Village Stages.")
         run.wait(0.5)
         frame = capture(run)

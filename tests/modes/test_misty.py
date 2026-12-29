@@ -21,6 +21,7 @@ class MistyTests(TestCase):
             ("stages", misty.stage_menu, True),
             ("day", misty.selector, "daystage"),
             ("mode", misty.mode_dialog, True),
+            ("mode", misty.village_prompt, True),
             ("open", misty.portal_mode, "daystage"),
             ("host", misty.host_mode, "daystage"),
         ):

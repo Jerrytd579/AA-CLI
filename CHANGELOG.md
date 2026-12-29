@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.79.0
+
+- Recognize the optional Unit Level requirement in the Misty Village selector. When Select Mode covers the heading, verify the separate world name, Select World panel and Select button before closing it. Check the requested Day or Night stage again.
+- Cross-check both Climb button crops against the Stadium heading and row. One misread letter in Floor is allowed only with the same complete number and an exact second reading. Conflicting numbers still block the press.
+
 ## 0.78.0
 
 - Resume Shadow Sorcerer's Ritual after focus, size or monitor changes. A possible cast triggers another counter check and cannot trigger a second summon. Require a consistent capacity before releasing the original position.

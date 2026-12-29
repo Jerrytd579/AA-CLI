@@ -108,6 +108,46 @@ class MistyRouteTests(TestCase):
         frame.info["words"] = [word("Misty Village Stage", 0.49, 0.39)]
         self.assertFalse(misty.stage_menu(frame, reader))
 
+    def test_unit_level_suffix_does_not_choose_or_change_the_stage(self):
+        reader = EventReader()
+        box = (232, 174, 568, 201)
+        for stage in ("Day", "Night"):
+            frame = selection(stage)
+            frame.info["labels"][box] = "Misty Village (Unit Level: 100+)"
+            expected = ("selector", stage.lower() + "stage")
+            self.assertEqual(misty.menu_state(frame, reader), expected)
+            del frame.info["labels"][box]
+            frame.info["words"] = [word("MistyVillage(Unit Level:80+)", 360 / 800, 187 / 600)]
+            self.assertEqual(misty.menu_state(frame, reader), expected)
+        for title in ("Misty Village Shop", "Misty Village (Unit Level: 100+) Buy", "Unit Level: 100+"):
+            frame = selection("Day")
+            frame.info["labels"][box] = title
+            self.assertIsNone(misty.selector(frame, reader))
+
+    def test_dismiss_only_a_misty_mode_dialog_then_verify_the_underlying_stage(self):
+        frame = prompt()
+        world = (626, 207, 732, 235)
+        frame.info["labels"].update(
+            {
+                (225, 171, 490, 196): "Misty Villaae (Unit Level: 100+)",
+                (634, 169, 768, 206): "Select World",
+                world: "Misty Village",
+                (358, 420, 443, 456): "Select",
+            }
+        )
+        desk = EventDesktop(DAY, frame, selection("Night"))
+        with self.assertRaisesRegex(ValueError, "Wrong Misty stage"):
+            misty.enter(desk.run)
+        self.assertEqual(desk.presses, [(591, 206)])
+        desk = EventDesktop(DAY, frame)
+        changed = prompt()
+        changed.info["labels"].update(frame.info["labels"])
+        changed.info["labels"][world] = "Another Village"
+        desk.hover.append(changed)
+        with self.assertRaisesRegex(ValueError, "Unverified"):
+            misty.enter(desk.run)
+        self.assertFalse(desk.presses)
+
     def test_room_fraction_cannot_be_guessed_from_digits_or_other_players(self):
         for count in ("16", "0/6", "2/6", "1/4", "1/6"):
             frame = room("Day")

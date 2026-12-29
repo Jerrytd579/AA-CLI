@@ -218,6 +218,22 @@ class StadiumEntryTests(TestCase):
                 frame.info["labels"].update({ACTION: button, ROW: f"Climb: Floor {row}"})
                 self.assertEqual(stadium.floor_number(r, frame), expected)
 
+    def test_hover_spelling_requires_an_exact_second_crop_and_consistent_numbers(self):
+        tight = (360, 382, 452, 405)
+        for wide, other, expected in (
+            ("Climb Floar 6", "Climb Floor 6", 6),
+            ("Climb Floor 6", "Climb Floar 6", 6),
+            ("Climb Floar 6", "Climb Floar 6", None),
+            ("Climb Floar 6", "", None),
+            ("Climb Floar 8", "Climb Floor 6", None),
+            ("Climb Floor 6", "Climb Floor 16", None),
+            ("Buy Climb Floor 6", "Climb Floor 6", None),
+        ):
+            with self.subTest(wide=wide, other=other):
+                frame = selection(6)
+                frame.info["labels"].update({ACTION: wide, tight: other})
+                self.assertEqual(stadium.floor_number(EventReader(), frame), expected)
+
     def test_never_start_a_different_or_occupied_solo_host(self):
         for wrong in (host(6), host(5, "2/4")):
             desk = EventDesktop(LEVEL, selection(5), wrong, solo=True)

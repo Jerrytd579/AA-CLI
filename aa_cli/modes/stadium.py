@@ -52,6 +52,26 @@ def defend_center(candidates, towers):
     return min(candidates, key=score)
 
 
+def matching_buttons(number, wide, tight):
+    """Cross-check two crops after the card title and row agree on the floor.
+
+    Hover can clip a trailing digit. A single mistaken letter in "Floor"
+    also occurred on the wide crop. That case requires the entire number
+    and an exact reading of the other crop. Never repair a digit.
+    """
+    expected = f"climbfloor{number}"
+    exact = any(floor_label(text) == number for text in (wide, tight))
+    for text in (wide, tight):
+        if not text or floor_label(text) == number:
+            continue
+        if text.startswith("climbfloor") and expected.startswith(text):
+            continue
+        damaged = re.fullmatch(r"climb:?([a-z]{5})" + str(number), text)
+        if not exact or not damaged or sum(a != b for a, b in zip(damaged[1], "floor")) != 1:
+            return False
+    return bool(wide or tight)
+
+
 def floor_number(reader, frame):
     """Read the selected floor and cross-check other visible numbers before a press."""
     wide = line(reader, frame, (346, 377, 464, 407))
@@ -62,21 +82,13 @@ def floor_number(reader, frame):
         row = floor_label(line(reader, frame, (164, 245, 247, 263)))
         if number and row and number != row:
             return None
-        direct = floor_label(wide)
-        if direct and (not number or number == direct) and (not row or row == direct):
-            return direct
-        tight = line(reader, frame, (360, 382, 452, 405))
         if number and row:
-            # A clipped button may lose the last digit on hover. Both static
-            # labels must agree, and neither button may name another floor.
-            expected = f"climbfloor{number}"
-            for text in (wide, tight):
-                if text and not (text.startswith("climbfloor") and expected.startswith(text)):
-                    return None
+            tight = line(reader, frame, (360, 382, 452, 405))
             if wide or tight:
-                return number
+                return number if matching_buttons(number, wide, tight) else None
+        direct = floor_label(wide)
         if direct:
-            return None
+            return direct if (not number or number == direct) and (not row or row == direct) else None
     # Short crops can cut a digit in half. Re-read the card and selected
     # row in one larger rectangle, excluding unrelated floor labels.
     labels = region_words(frame, reader, (145, 208, 490, 414))
