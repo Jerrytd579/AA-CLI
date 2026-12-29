@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.81.0
+
+- Run `python -m tests.portable` after moving to another computer. It checks navigation, placement, upgrades, abilities, results and gem credit without private recordings or a live game. A skipped check makes this command fail.
+- Exercise the overlapping Stadium warning and hotbar during recovery and placement, the shifted Windsong switch, and gem and pearl colors at several client sizes. Share the panel drawing code across tests.
+- Run placement retry and upgrade checks on a fresh checkout. Keep the real terrain, recognition and results checks in full test discovery when recordings are available.
+
 ## 0.80.0
 
 - Count a signed gem gain beside its icon below Wave on a verified summary, Replay row or numbered Mansion result. Require two matching readings. Exclude ordinary combat, changing amounts, Summer pearls and unrelated currencies.

@@ -13,6 +13,29 @@ from tests.support.screens import game, word
 
 
 class ResultCredits(unittest.TestCase):
+    def test_replay_clips_the_lower_icon_edge_but_cannot_create_a_purchase_or_pearl(self):
+        from aa_cli.desktop.viewport import analysis_frame
+
+        reader = EventReader()
+        frame = gem_result("+21", wave=7, button=None)
+        frame.info["labels"].update(
+            {
+                (142, 104, 307, 137): "Return to Lobby",
+                (349, 101, 450, 139): "Replay",
+            }
+        )
+        frame.paste("#4df300", (140, 99, 307, 141))
+        frame.paste("#ffdf00", (314, 99, 485, 141))
+        original = sheet_gains(frame, reader)
+        for size in ((800, 600), (960, 720), (1280, 960), (1600, 1200)):
+            with self.subTest(size=size):
+                second = analysis_frame(frame.resize(size))
+                self.assertEqual(agreed_gains(original, sheet_gains(second, reader)), {"gems": 21})
+                second.paste("#ff9bea", (198, 83, 222, 98))  # Pink Summer pearl
+                self.assertFalse(agreed_gains(original, sheet_gains(second, reader)))
+        frame.info["labels"][(349, 101, 450, 139)] = "Buy"
+        self.assertFalse(sheet_gains(frame, reader)[1])
+
     def test_number_wave_room_and_button_must_stay_identical(self):
         reader = EventReader()
 

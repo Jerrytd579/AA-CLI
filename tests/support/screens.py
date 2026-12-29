@@ -26,6 +26,31 @@ def game():
     return frame
 
 
+def hotbar(frame, slots):
+    """Draw the two bright text rows of occupied cards at the standard 800 × 600 positions."""
+    for slot in slots:
+        left = 206 + 64 * (slot - 1)
+        frame.paste("white", (left + 10, 520, left + 30, 523))
+        frame.paste("white", (left + 12, 564, left + 52, 567))
+    return frame
+
+
+def ability_panel(state, *, offset=0):
+    """Put the Auto slider on a tower card. Stadium's extra Move row lifts it 30 pixels."""
+    frame = Image.new("RGB", (800, 600))
+    d = ImageDraw.Draw(frame)
+    d.rectangle((264, 214, 293, 240), fill="red")
+    d.rectangle((80, 379, 135, 400), fill="red")
+    d.rectangle((16, 379, 75, 400), fill="cyan")
+    if state:
+        d.rectangle((290, 256 + offset, 348, 282 + offset), fill=(0, 74, 38))
+        x = 303 if state == "off" else 336
+        d.ellipse((x - 11, 258 + offset, x + 11, 280 + offset), fill=(53, 53, 53))
+        x = 330 if state == "off" else 307
+        d.rectangle((x - 5, 267 + offset, x + 5, 271 + offset), fill="white")
+    return frame
+
+
 def dungeon_tile(x=322, heart=None, *, checkpoint=False):
     """Draw an unlocked tile and optionally its leftmost filled heart in reference pixels."""
     frame = game()

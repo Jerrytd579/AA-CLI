@@ -1,0 +1,106 @@
+"""Run the same offline checks on any checkout with python -m tests.portable.
+
+The full discovery run also exercises local recordings when present. This
+smaller set uses generated pixels, transcribed labels and scripted input.
+A missing test, skipped check or unexpected failure makes the command fail.
+"""
+
+import sys
+import unittest
+
+
+def cases(group, *methods):
+    """Select individual tests when neighboring methods need a private screenshot."""
+    return (f"{group}.{method}" for method in methods)
+
+
+# Reference the ordinary tests so full discovery and this small run cannot drift.
+# Include complete groups whenever all of their cases work on a clean checkout.
+CHECKS = (
+    "vision.test_minimap",
+    "gameplay.test_resume",
+    "gameplay.test_ritual",
+    *cases(
+        "gameplay.test_crowded_placement.CrowdedPlacement",
+        "test_otherworldly_plane_prioritizes_ground_near_first_ceo",
+        "test_retry_does_not_fabricate_limit_or_lose_pending_click",
+        "test_empty_field_keeps_retrying_without_upgrades",
+        "test_resume_after_max_without_restarting_finished_towers",
+        "test_continuous_retries_rotate_without_resetting_the_search_after_max",
+    ),
+    *cases(
+        "gameplay.test_direct.Direct",
+        "test_wrong_support_panel_never_receives_upgrade_clicks",
+        "test_same_slot_copies_retire_individually_then_leave_panel_closed",
+        "test_duplicate_requires_another_selection_after_apparent_max",
+        "test_waiting_farms_share_one_observation_without_releasing_priorities",
+        "test_farm_waits_hold_team_spending_until_every_copy_is_max",
+        "test_late_farm_joins_before_the_next_damage_upgrade",
+        "test_both_buff_units_wait_for_all_other_copies",
+    ),
+    *cases(
+        "gameplay.test_direct.UnitRecovery",
+        "test_foreign_max_then_shadow_at_another_point",
+        "test_existing_slots_get_checked_before_an_unfinished_support_can_block_them",
+        "test_active_upgrade_recovers_focus_without_forgetting_a_copy",
+        "test_one_overview_only_after_direct_completion",
+    ),
+    *cases(
+        "gameplay.test_commander.Commander",
+        "test_placement_quota_separate_from_game_cap",
+        "test_windsong_absolute_times_and_no_extra_casts",
+        "test_mixed_team_reserves_each_group_and_checks_title",
+        "test_counter_without_positions_does_not_start",
+        "test_late_second_press_does_not_move_later_deadlines",
+        "test_partial_reset_disables_only_on_and_waits",
+    ),
+    "modes.test_stadium_route.StadiumRepeatTests",
+    "modes.test_stadium_route.StadiumHordesTests",
+    *cases(
+        "modes.test_stadium_route.StadiumEntryTests",
+        "test_hover_spelling_requires_an_exact_second_crop_and_consistent_numbers",
+        "test_clipped_button_and_conflicting_numbers",
+    ),
+    *cases(
+        "modes.test_misty_route.MistyRouteTests",
+        "test_unit_level_suffix_does_not_choose_or_change_the_stage",
+        "test_dismiss_only_a_misty_mode_dialog_then_verify_the_underlying_stage",
+        "test_selector_and_party_must_survive_hover",
+        "test_whole_private_route",
+        "test_two_readings_before_attaching_to_an_existing_wave",
+    ),
+    *cases(
+        "vision.test_rewards.ResultCredits",
+        "test_number_wave_room_and_button_must_stay_identical",
+        "test_gem_icon_and_positive_number_require_a_supported_result",
+        "test_result_sheet_cannot_double_count_or_override_another_amount",
+        "test_replay_clips_the_lower_icon_edge_but_cannot_create_a_purchase_or_pearl",
+    ),
+    *cases(
+        "gameplay.test_resource_goals.RewardTasks",
+        "test_mansion_gems_stop_before_next_room",
+        "test_mansion_cannot_advance_a_different_room_with_the_same_button",
+        "test_unreadable_goal_holds_queue_even_when_other_currency_was_clear",
+        "test_interrupted_match_and_old_result_at_launch_give_no_credit",
+    ),
+)
+
+
+def main():
+    """Treat a skipped check as missing evidence and identify it for the developer."""
+    suite = unittest.TestSuite()
+    for name in CHECKS:
+        group = unittest.defaultTestLoader.loadTestsFromName("tests." + name)
+        if not group.countTestCases():
+            print(f"No checks found in tests.{name}", file=sys.stderr)
+            return 1
+        suite.addTests(group)
+    # Keep the simulated gameplay logs with the failed check, if there is one.
+    result = unittest.TextTestRunner(buffer=True).run(suite)
+    for test, reason in result.skipped:
+        print(f"Required check skipped | {test} | {reason}", file=sys.stderr)
+    return int(not result.testsRun or not result.wasSuccessful() or bool(result.skipped))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -4,7 +4,7 @@ import threading
 import unittest
 from unittest.mock import MagicMock, patch
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from aa_cli.config.fixed import reference_distance as distance
 from aa_cli.gameplay.commander import ACTIVATION_OFFSETS, AUTO, MAX_SPAN, auto_state
@@ -15,21 +15,7 @@ from aa_cli.gameplay.squad import Tower, Unit
 from aa_cli.vision.board import LaneCoverage
 from aa_cli.vision.field import Card
 from tests.support.files import REPORTS, gameplay_image
-
-
-def panel(state):
-    frame = Image.new("RGB", (800, 600))
-    d = ImageDraw.Draw(frame)
-    d.rectangle((264, 214, 293, 240), fill="red")
-    d.rectangle((80, 379, 135, 400), fill="red")
-    d.rectangle((16, 379, 75, 400), fill="cyan")
-    if state:
-        d.rectangle((290, 256, 348, 282), fill=(0, 74, 38))
-        x = 303 if state == "off" else 336
-        d.ellipse((x - 11, 258, x + 11, 280), fill=(53, 53, 53))
-        x = 330 if state == "off" else 307
-        d.rectangle((x - 5, 267, x + 5, 271), fill="white")
-    return frame
+from tests.support.screens import ability_panel as panel
 
 
 class Commander(unittest.TestCase):

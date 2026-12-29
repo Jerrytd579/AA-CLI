@@ -11,6 +11,7 @@ from aa_cli.gameplay.squad import Unit
 from aa_cli.vision.field import Card, Hud, MatchOver
 from aa_cli.vision.preview import blocked_sites, neighboring_sites, placement_rings
 from tests.support.files import FIXTURES, gameplay_image
+from tests.support.screens import game
 
 
 def capture(label):
@@ -41,7 +42,10 @@ class CrowdedPlacement(unittest.TestCase):
         r.wait = MagicMock()
         r.clock = MagicMock(return_value=100)
         r.reader = MagicMock()
-        r.frame = capture("before")
+        # Retry order, spending and counter receipts use the two recorded
+        # positions below. Only tests that read terrain or results need the
+        # private screenshots, so load those at the point of use.
+        r.frame = game()
         r.initial = [Card(0.3, 0.9, None, 1), Card(0.62, 0.9, None, 5)]
         r.units = {1: Unit("Zombie", "ground"), 5: Unit("C.E.O.", "ground")}
         r.capped.add(1)

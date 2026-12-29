@@ -2,7 +2,7 @@
 
 **Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
 
-**0.80.0** Count the verified gem icon toward [resource goals](#resource-goals), including Infinity Mansion. See the [changelog](CHANGELOG.md).
+**0.81.0** Check a fresh installation with the [portable tests](#development). See the [changelog](CHANGELOG.md) for Stadium, Shadow Sorcerer, Misty Village and gem goal fixes.
 
 [Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
@@ -456,12 +456,15 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m ruff check aa_cli tests
 .\.venv\Scripts\python.exe -m ruff format --check aa_cli tests
+.\.venv\Scripts\python.exe -m tests.portable
 .\.venv\Scripts\python.exe -m unittest discover -s tests -t . -q
 ```
 
+**Checking a new computer** — Run `python -m tests.portable` from the checkout with the project environment active. It checks minimap navigation, interrupted placement, upgrade order, ability timing, Stadium and Misty Village routes, and reward counting. It uses drawn frames and recorded labels, sends no desktop input, and needs neither Roblox nor private screenshots. A missing test, skip or failure returns a nonzero exit code.
+
 Tests mirror the application packages. For example, run `python -m unittest tests.storage.test_recording` to check recording and replay. Reusable images and simulated input devices live in [tests/support](tests/support).
 
-The public suite includes generated simulator images. Tests that depend on local gameplay captures are skipped when the private capture pack is absent. To run the optional Windows docking test with a temporary stand-in window, close the macro first and run the following in PowerShell.
+In full discovery, tests that depend on local gameplay captures are skipped when the private capture pack is absent. To run the optional Windows docking test with a temporary stand-in window, close the macro first and run the following in PowerShell.
 
 ```powershell
 $env:AA_TEST_UI = "1"

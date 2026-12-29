@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image, ImageDraw, ImageFont
 
+from aa_cli.desktop.viewport import analysis_frame
 from aa_cli.gameplay.errors import ReplayReturn
 from aa_cli.gameplay.recovery import complete_match, prepare_reentry
 from aa_cli.gameplay.resume import allowed_views, read_view, stable_view
@@ -18,7 +19,7 @@ from aa_cli.vision.reading import Reader
 from aa_cli.vision.stadium import active_floor, field_floor
 from tests.support.clock import navigation_clock
 from tests.support.events import EventDesktop, EventReader, lobby, screen
-from tests.support.screens import word
+from tests.support.screens import ability_panel, hotbar, word
 
 LEVEL = stadium.LEVEL
 FIELD_TITLE = (257, 20, 542, 49)
@@ -302,6 +303,72 @@ class StadiumEntryTests(TestCase):
 
 
 class StadiumRepeatTests(TestCase):
+    def test_retry_appearing_on_card_or_map_hover_preempts_purchase_at_each_size(self):
+        """Exercise the last checks before mouse down on different sized game clients."""
+        from aa_cli.vision.signals import visible_cards
+
+        for size in ((800, 600), (1024, 768), (1440, 1080)):
+            with self.subTest(size=size):
+                before = hotbar(field(16, wave=12), (1, 4, 5))
+                after = hotbar(result(16, "Retry"), (1, 4, 5))
+                desk = EventDesktop(LEVEL, before)
+                run = desk.run
+                run.phase, run.stadium_floor, run.visual_mode = "placing", 16, True
+                run.initial = visible_cards(before)
+                card = run.initial[-1]
+                desk.hover.append(analysis_frame(after.resize(size)))
+                with self.assertRaisesRegex(MatchOver, "Defeat"):
+                    run._select_card(5, card)
+                self.assertFalse(desk.presses)
+                desk.current = before
+                self.assertTrue(run._select_card(5, card))
+                desk.hover.append(analysis_frame(after.resize(size)))
+                with self.assertRaisesRegex(MatchOver, "Defeat"):
+                    run._commit_preview(5, card, (0.41, 0.33), before, None, None)
+                self.assertEqual(len(desk.presses), 1)  # Only the hotbar selection went out.
+                self.assertFalse(run.placed)
+                self.assertIsNone(run.unresolved_click)
+
+    def test_windsong_switch_uses_the_shifted_row_on_a_bound_stadium_field(self):
+        """Exercise the saved Floor 8 layout without the player's portrait or display name."""
+        from aa_cli.gameplay.commander import switch_offset, switch_state
+        from aa_cli.vision.signals import FIELD, visible_cards
+
+        desk = EventDesktop(LEVEL, hotbar(field(8, wave=6), (1, 2, 4, 5)))
+        run = desk.run
+        run.visual_mode = True
+        run.initial = visible_cards(desk.current)
+        self.assertEqual([card.slot for card in run.initial], [1, 2, 4, 5])
+        for floor in (None, 9):
+            run.stadium_floor = floor
+            self.assertIsNone(run.placement_scan(desk.current))
+        run.stadium_floor = 8
+        self.assertIn(FIELD, run.placement_scan(desk.current))
+        for state in ("off", "on"):
+            slider = ability_panel(state, offset=-30)
+            self.assertEqual(switch_offset(run, slider), -30)
+            self.assertEqual(switch_state(run, slider), state)
+        # The knob can be hidden during hover. The dim label and the
+        # near-black green end of the switch remain visible on the right.
+        hover = ability_panel(None)
+        hover.paste((3, 23, 9), (319, 226, 348, 253))
+        hover.paste((135, 135, 135), (327, 236, 340, 241))
+        self.assertEqual(switch_state(run, hover), "off")
+
+    def test_stadium_result_outranks_recovery_even_with_a_visible_roster(self):
+        """Keep the real warning, hotbar and wave cues together as in the saved defeats."""
+        from aa_cli.vision.signals import visible_cards
+
+        for floor in (11, 16):
+            desk = EventDesktop(LEVEL, hotbar(result(floor, "Retry"), range(1, 7)))
+            run = desk.run
+            run.visual_mode = True
+            run.initial = visible_cards(desk.current)
+            run.phase, run.stadium_floor = "recovering", floor
+            self.assertEqual(len(run.initial), 6)
+            self.assertEqual(read_view(run, desk.current, {"field", "result"}), ("result", "Defeat"))
+            self.assertFalse(desk.presses)
+
     def test_field_hands_off_once_then_play_stops_or_repeat_verifies_the_retry(self):
         for mode in ("play", "repeat"):
             with self.subTest(mode=mode):
