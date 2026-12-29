@@ -13,7 +13,7 @@ from aa_cli.desktop.driver import WindowChanged
 from aa_cli.desktop.viewport import proportional
 from aa_cli.gameplay.errors import LobbyReturn, ReplayReturn
 from aa_cli.gameplay.handoff import lobby_ready
-from aa_cli.gameplay.idle import JUMP_INTERVAL, keep_alive
+from aa_cli.gameplay.idle import wait_for_recovery
 from aa_cli.gameplay.overview import overview_visible
 from aa_cli.gameplay.recovery import (
     MAX_REENTRIES,
@@ -346,7 +346,7 @@ def replay_interrupted(run, frame):
 
 
 def wait_for_view(run, error, attempts, *, entry=False, selector=False, replay=False):
-    """Try a short rescan once. If blocked, keep jumping while watching for a safe transition."""
+    """Try a short rescan once, then watch for a safe transition without moving."""
     if not run.can_wait():
         raise error
     phase, navigating = run.phase, run.navigating
@@ -401,7 +401,7 @@ def wait_for_view(run, error, attempts, *, entry=False, selector=False, replay=F
 
     run.control.watch_input(None)
     run.navigating = False
-    run.jump_fallback = True
+    run.recovering = True
     try:
         view = None
         if attempts == 0:
@@ -423,7 +423,7 @@ def wait_for_view(run, error, attempts, *, entry=False, selector=False, replay=F
                     if run.alerts:
                         run.alerts.send(run, "Waiting for recovery", problem=True)
                     waiting = True
-                view = keep_alive(run, probe=probe)
+                view = wait_for_recovery(run, probe=probe)
                 if view is None:
                     raise InterruptedError(run.message)
             if view[0] != "reconnect":
@@ -437,7 +437,7 @@ def wait_for_view(run, error, attempts, *, entry=False, selector=False, replay=F
             run.alerts.send(run, "Recovery confirmed")
     finally:
         run.phase, run.navigating = phase, navigating
-        run.jump_fallback = False
+        run.recovering = False
         run.control.watch_input(limit)
 
     if not run.can_wait():
@@ -480,7 +480,7 @@ def recover_field(run, error, *, mapped):
     run.last_wave_read = None
     run.wave_probe_at = 0
     run.navigating = False
-    run.next_idle_jump = run.clock() + JUMP_INTERVAL
+    run.next_idle_jump = None
     recheck_interrupted_input(run)
     run.empty_passes.clear()
     if has_positions(run):

@@ -1,106 +1,95 @@
-"""Keep a blocked live session active using only the original player's jump action."""
+"""Separate stationary recovery from the ten-minute idle timer.
+
+Only a finished deployment or a completed free-key scan can arm the timer.
+Watching a blocked selector is recovery work. It must never send Space.
+"""
 
 from aa_cli.config.levels import MISTY_ROUTES
+from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.navigation.spawn import gear_visible, panel_visible
+from aa_cli.vision.ballot import pair
 from aa_cli.vision.field import blackout
-from aa_cli.vision.signals import central_notice, field_visible, lobby_sidebar
+from aa_cli.vision.signals import central_notice, field_visible, invitation, tower_close_visible
 
 JUMP_INTERVAL = 10 * 60
 PROBE_INTERVAL = 15
-# Give normal jumps time to yield to a placement receipt or scheduled ability.
 STALL_LIMIT = JUMP_INTERVAL + 2 * 60
 
 
-def misty_entry(run):
-    """Space can move the player off the event pad even with the stage menu open."""
-    return run.level in MISTY_ROUTES.values() and run.phase == "entry"
-
-
 def can_jump(frame):
-    """Look for the game in a fresh frame without relying on the failed route or text reader."""
-    if blackout(frame) or panel_visible(frame) or central_notice(frame):
-        return False
-    # The gear appears both on the field and in the lobby. Either is fine
-    # for Space, even if the minimap or stage name could not be read.
-    return gear_visible(frame) or lobby_sidebar(frame) or field_visible(frame)
+    """Require a live field, with no ballot, settings, unit panel or invitation in the way."""
+    return (
+        field_visible(frame, gear=gear_visible(frame))
+        and not blackout(frame)
+        and not panel_visible(frame)
+        and not central_notice(frame)
+        and not invitation(frame)
+        and not pair(frame)
+        and not tower_close_visible(frame)
+    )
 
 
-def keep_alive(run, *, probe=None):
-    """Tap Space now and every ten minutes until stopped or a fresh probe succeeds.
+def idle_jump(run, verify):
+    """Wait ten active minutes from completion or the most recent delivered input.
 
-    A recoverable task supplies a guarded screen check. A terminal failure
-    only jumps. Both use the original worker and player, with no focus changes.
+    The driver timestamps presses, scrolls and key holds. F7 and time given
+    back to the operator do not count. A fresh check inside the desktop lock
+    protects against a dialog opening between the timer and the actual press.
     """
+    if not run.standard_play or run.control.stall_limit is None or run.recovering:
+        return False
+    now = active_time(run)
+    if run.next_idle_jump is None:
+        run.next_idle_jump = now + JUMP_INTERVAL
+    if now < max(run.next_idle_jump, run.control.last_press + JUMP_INTERVAL):
+        return False
+    if (
+        run.cancel.is_set()
+        or run.control.paused
+        or run.task_complete
+        or run.progress.reason
+        or run.progress.finish_requested
+    ):
+        return False
+    if not run.desktop.jump(verify=verify):
+        return False
+    run.next_idle_jump = active_time(run) + JUMP_INTERVAL
+    run.note("Idle prevention | ten quiet minutes after tasks finished")
+    run.wait(1.5)
+    return True
+
+
+def wait_for_recovery(run, *, probe):
+    """Check the original player periodically without moving it off a stage pad."""
+    original = run.desktop.window
     blocked = run.message
-    desktop = run.desktop
-    original = desktop.window
-    stationary = misty_entry(run)
-    if stationary and not probe:
-        return
+    interval = 3 if run.phase == "entry" and run.level in MISTY_ROUTES.values() else PROBE_INTERVAL
     run.navigating = False
-    run.phase = "recovering" if probe else "jump only"
-    interval = 3 if stationary else PROBE_INTERVAL
-    label = f"Anti-AFK | Checking every {interval}s" if probe else "Jump only"
-    if stationary:
-        label = f"Misty Village | Rechecking entry every {interval}s without moving"
-    run.note(f"{label} | F8 stops | {blocked}")
-    status = ""
-    end = "Jump fallback stopped"
-    due = float("inf") if stationary else max(run.clock(), run.next_recovery_jump)
-    check = run.clock() + interval if probe else float("inf")
+    run.phase = "recovering"
+    run.note(f"Recovery | Checking every {interval}s without moving | F8 stops | {blocked}")
+    check = active_time(run) + interval
     while not run.cancel.is_set() and not run.progress.finish_requested:
-        delay = 5
-        try:
-            run.control.checkpoint()
-            if desktop.window != original or desktop.window_pid(original.hwnd) != original.pid:
-                end = "Original Roblox player closed"
+        run.control.checkpoint()
+        if run.desktop.window != original or run.desktop.window_pid(original.hwnd) != original.pid:
+            run.note(f"{blocked} | Original Roblox player closed")
+            return None
+        remaining = check - active_time(run)
+        if remaining > 0:
+            if run.cancel.wait(min(remaining, 5)):
                 break
-            now = run.clock()
-            remaining = min(due, check) - now
-            if remaining > 0:
-                # Notice a closed player promptly without holding the dock lock.
-                if run.cancel.wait(min(remaining, 5)):
-                    break
-                continue
-            if now >= check and now < due:
-                # A failed read must never push the next jump into the future.
-                resume = probe()
-                if resume is not None:
-                    return resume
-                check = run.clock() + interval
-                continue
-            if desktop.jump(verify=can_jump):
-                delay = JUMP_INTERVAL
-                step = f"Tapped Space. Next jump in {JUMP_INTERVAL // 60} min"
-            else:
-                step = "Waiting for a clear game view and released keys"
+            continue
+        try:
+            view = probe()
         except InterruptedError:
-            break
+            raise
         except WindowChanged as change:
             if change.kind == "process":
-                end = "Original Roblox player changed"
-                break
-            if change.kind in ("moved", "resized") and change.observed:
-                # Space needs no saved coordinates. A recovery probe still
-                # checks the original dimensions and terrain before resuming.
-                desktop.box = change.observed
-            if change.press_sent:
-                delay = JUMP_INTERVAL
-                step = "Window changed after Space. Waiting for the next jump"
-            else:
-                step = "Waiting for the original Roblox window in front"
-        except OSError as exc:
-            delay = 30
-            step = f"Retrying in 30s | {exc}"
-        if step != status or delay == JUMP_INTERVAL:
-            status = step
-            run.note(f"{label} | F8 stops | {step} | {blocked}")
-        if stationary:
-            check = run.clock() + interval
-            continue
-        due = run.clock() + delay
-        if delay == JUMP_INTERVAL:
-            run.next_recovery_jump = due
-            check = max(check, run.clock() + 2)  # Let the avatar land before checking the map.
-    run.note(f"{blocked} | {end}")
+                raise InterruptedError("Original Roblox player changed") from change
+            view = None
+        except OSError:
+            view = None
+        if view is not None:
+            return view
+        check = active_time(run) + interval
+    return None

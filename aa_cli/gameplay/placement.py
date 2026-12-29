@@ -13,7 +13,7 @@ from aa_cli.config.fixed import SIZE, hotbar_center, reference_distance, referen
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import PressRejected, WindowChanged
 from aa_cli.gameplay.errors import BallotInterrupted, NoPlacementSite, PlacementBlocked, PreviewInterrupted
-from aa_cli.gameplay.idle import JUMP_INTERVAL
+from aa_cli.gameplay.idle import can_jump, idle_jump
 from aa_cli.navigation.spawn import panel_visible
 from aa_cli.storage.site_memory import MAX_REFUSALS, card_key
 from aa_cli.vision.ballot import pair
@@ -763,7 +763,7 @@ class PlacementMixin:
         self.placement_stalls[slot] = 0
         self.slot_retry_at.pop(slot, None)
         self.manager.towers.append(Tower(slot, site))
-        if not self.jump_fallback and not self.uncounted_slots:
+        if not self.recovering and not self.uncounted_slots:
             self.recovery_stats.close(self, "Resumed")
         self.note(f"Slot {slot} | confirmed tower position {site}")
         if self.rotation_slot(slot):
@@ -909,11 +909,17 @@ class PlacementMixin:
         self.wait(0.22)
 
     def jump_due(self, obs):
-        """Use a quiet gap in Play or Repeat, preserving receipts and ability deadlines."""
+        """Arm only on a finished field. Pending deployments and support chains own input."""
         if (
-            self.mode not in ("play", "repeat")
-            or self.next_idle_jump is None
-            or self.clock() < self.next_idle_jump
+            self.phase != "abilities"
+            or self.result_confirmed
+            or self.loss_sent
+            or self.pending_ritual
+            or self.uncounted_slots
+            or self.held_clicks
+            or not self.deployed()
+            or any(not tower.maxed for tower in self.manager.towers)
+            or any(c.group and not c.stopped and c.index < 4 for c in self.manager.schedule.chains)
             or obs.panel
             or obs.placement_hint
             or obs.feedback
@@ -921,12 +927,9 @@ class PlacementMixin:
             or self.unresolved_click
             or self.manager.schedule.upcoming(self, 3)
         ):
+            self.next_idle_jump = None
             return False
-        self.desktop.jump()
-        self.next_idle_jump = self.clock() + JUMP_INTERVAL
-        self.note("Idle prevention | waiting for landing")
-        self.wait(1.5)
-        return True
+        return idle_jump(self, can_jump)
 
     def _yield_placement(self, obs, slot):
         """Give an open panel, timed ability or mode action this turn of the mouse.
@@ -952,7 +955,7 @@ class PlacementMixin:
         ):
             self.wait(0.15)
             return True
-        return self.try_hordes(obs) or self.jump_due(obs)
+        return self.try_hordes(obs)
 
     def try_hordes(self, obs):
         """Give a delayed Stadium switch one turn between placements or upgrades."""

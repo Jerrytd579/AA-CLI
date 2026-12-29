@@ -469,15 +469,26 @@ class Direct(unittest.TestCase):
         run.desktop = MagicMock()
         run.observe = MagicMock()
         run.wait = MagicMock()
-        run.next_idle_jump = 600
+        run.phase = "abilities"
+        run.control.stall_limit = 720
+        run.deployed = MagicMock(return_value=True)
+        run.manager.towers = [Tower(1, (0.43, 0.51), maxed=True)]
         clear = MagicMock(panel=False, placement_hint=False, feedback="")
-        run.observe.side_effect = [clear, MagicMock(panel=True), clear, clear, clear, InterruptedError]
-        run.clock = MagicMock(side_effect=[599, 601, 601, 601, 1200, 1201, 1201])
+        times = iter([0, 599, 600, 601, 1200, 1201, 1202, 1801])
+
+        def observe():
+            now = next(times, None)
+            if now is None:
+                raise InterruptedError
+            run.clock = lambda: now
+            return MagicMock(panel=True) if now == 600 else clear
+
+        run.observe.side_effect = observe
         run.manager.tick = MagicMock()
         with self.assertRaises(InterruptedError):
-            watch_match(run, False)
+            watch_match(run, False, verified=True)
         self.assertEqual(run.desktop.jump.call_count, 2)
-        self.assertEqual([c.args[0] for c in run.wait.call_args_list], [0.4, 0.4, 1.5, 0.4, 1.5])
+        self.assertEqual([c.args[0] for c in run.wait.call_args_list], [0.4] * 5 + [1.5, 0.4, 1.5])
         run.manager.tick.assert_not_called()
 
     @patch.dict("os.environ", {"AA_POST_MAX_ABILITIES": "0"})

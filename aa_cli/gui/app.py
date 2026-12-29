@@ -248,9 +248,7 @@ class LivePanel(tk.Frame):
         else:
             self.stats.config(fg=colors.good)
         if session.phase == "recovering":
-            activity = "Checking for recovery. F7 pauses checks and jumps. F8 stops."
-        elif session.phase == "jump only":
-            activity = "Gameplay stopped. F7 pauses jumps. F8 stops."
+            activity = "Checking for recovery without moving. F7 pauses checks. F8 stops."
         elif session.phase == "entry":
             activity = getattr(session, "room_selection", "")
         elif active:

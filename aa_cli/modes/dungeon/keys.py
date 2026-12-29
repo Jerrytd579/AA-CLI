@@ -1,6 +1,7 @@
 """Free reward claims. Never use coins, event currency, gems or Robux."""
 
 from aa_cli.config.fixed import normalized
+from aa_cli.gameplay.idle import idle_jump
 from aa_cli.vision.field import blackout
 from aa_cli.vision.reading import read_key
 from aa_cli.vision.signals import confirmed_lobby
@@ -104,7 +105,7 @@ def collect(run):
             run.task_complete = True
             return status
         run.note(status + " | checking again in five minutes")
+        # Five minutes between scans is not permission to press Space.
+        # Only a completely idle lobby can qualify after two full intervals.
+        idle_jump(run, lambda frame: not blackout(frame) and confirmed_lobby(frame, run.reader))
         run.wait(300)
-        frame = run.desktop.capture()
-        if not blackout(frame) and confirmed_lobby(frame, run.reader):
-            run.desktop.jump()

@@ -17,7 +17,6 @@ from aa_cli.config.fixed import normalized
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.errors import PlacementBlocked
-from aa_cli.gameplay.idle import JUMP_INTERVAL
 from aa_cli.navigation.movement import checked_movement, checked_walk
 from aa_cli.navigation.spawn import (
     close_settings,
@@ -459,7 +458,6 @@ class PositioningMixin:
         self.map_frame = self.frame.copy()
         self.field_backup = self.verified_field = None
         self.next_field_sample = 0
-        self.next_idle_jump = self.clock() + JUMP_INTERVAL
         self.lane_overlay = (lane, (w, h))
         self.neutral = (0.77, 0.28)
         if lane:
@@ -481,7 +479,7 @@ class PositioningMixin:
         # Navy Bay covered about 12 map pixels per second. Only the first
         # stride uses that estimate. Smaller/larger maps supply their own scale.
         speed = 12.0
-        stalled = jumped = clicked = sidestepped = False
+        stalled = retried = clicked = sidestepped = False
         memory = getattr(self, "route_memory", None)
         obscured_steps = []
         for index in range(18):
@@ -489,7 +487,7 @@ class PositioningMixin:
                 break
             previous = step
             self.lane_reading = step
-            detour = stalled and jumped and not self.plan.click_to_move
+            detour = stalled and retried and not self.plan.click_to_move
             if detour:
                 if (
                     sidestepped
@@ -500,29 +498,30 @@ class PositioningMixin:
                 ):
                     break
                 sidestepped = True
-            elif stalled and jumped:
+            elif stalled and retried:
                 if clicked:
                     break
                 # Give Roblox one chance to find a way around a wall. Make
                 # the next decision from the new marker, even after a detour.
-                self.note("Minimap | marker stalled after jump. Trying Click to Move")
+                self.note("Minimap | marker stalled twice. Trying Click to Move")
                 current = self.walk_to_road(current, step.target, None)
                 clicked = True
                 current, step = _read_marker(self, current, previous, deadline=deadline)
                 if self.keyboard_pending or not step or dist(previous.marker, step.marker) < 2:
                     break
-                stalled = jumped = False
+                stalled = retried = False
                 continue
             if stalled and not detour:
-                self.desktop.jump()
-                jumped = True
+                # A delayed minimap update can look like a wall. Retry the
+                # observed direction once on the ground before a detour.
+                retried = True
             keys, stride, lead = _walk_command(step, speed)
             if detour:
                 # Try the minor axis of a diagonal, or one short perpendicular
                 # step. The next movement must come from a newly read arrow.
                 keys = keys[1:] or {"W": "D", "D": "S", "S": "A", "A": "W"}[keys]
                 stride, lead = min(0.32, stride), 0.0
-                self.note("Minimap | marker stalled after jump. Trying one keyboard sidestep")
+                self.note("Minimap | marker stalled twice. Trying one keyboard sidestep")
             self.lane_summary = f"Minimap | {step.progress:.1%} from heart → {step.goal:.0%}"
             self.note(f"{self.lane_summary} | {keys} for {stride:.2f}s")
             misses = 0
@@ -576,7 +575,7 @@ class PositioningMixin:
             # stalls relative to the request, not the size of a full stride.
             stalled = travel < min(2.0, previous.stride * 0.35)
             if not stalled:
-                jumped = False
+                retried = False
                 # A turn that passes the target is corrected from the other
                 # side. Never assume the intended key duration was achieved.
                 if travel >= 3:

@@ -307,7 +307,7 @@ class LaneWalkTests(TestCase):
         run.desktop.capture.assert_called_once()
         run.desktop.walk.assert_not_called()
 
-    def test_stationary_marker_after_jump_uses_click_to_move_once(self):
+    def test_stationary_marker_uses_click_to_move_once_without_jumping(self):
         from unittest.mock import Mock, patch
 
         from PIL import Image
@@ -331,7 +331,7 @@ class LaneWalkTests(TestCase):
             ),
         ):
             self.assertIs(Run.follow_minimap(run, clear, start), clear)
-        run.desktop.jump.assert_called_once()
+        run.desktop.jump.assert_not_called()
         run.walk_to_road.assert_called_once_with(clear, start.target, None)
         self.assertEqual(run.desktop.walk.call_args.args[0], "A")
         self.assertIn("50.0%", run.lane_summary)

@@ -559,18 +559,13 @@ class DesktopTest(unittest.TestCase):
 
             shell.live.session.recovery_stats.begin(shell.live.session, PlacementBlocked("stuck"))
             shell.live.session.recovery_stats.retry()
-            shell.live.session.note("Anti-AFK | Checking every 15s | Placement failed")
+            shell.live.session.note("Recovery | Checking every 15s without moving | Placement failed")
             pump(0.18)
             self.assertIn("Recovering", app.live.summary["text"])
-            self.assertIn("F7 pauses checks and jumps", app.live.activity["text"])
-            self.assertIn("Anti-AFK", app.live.detail["text"])
+            self.assertIn("F7 pauses checks", app.live.activity["text"])
+            self.assertIn("without moving", app.live.detail["text"])
             self.assertIn("Placement", app.live.stats["text"])
             self.assertIn("Retries 1", app.live.stats["text"])
-            shell.live.session.phase = "jump only"
-            shell.live.session.note("Jump only | Blocked | Placement failed")
-            pump(0.18)
-            self.assertIn("Jump Only", app.live.summary["text"])
-            self.assertIn("F7 pauses jumps", app.live.activity["text"])
             self.assertIn("Placement failed", app.live.detail["text"])
             worker = shell.live.thread
             for expected in ("Resume", "Pause", "Resume"):

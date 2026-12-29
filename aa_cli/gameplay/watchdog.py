@@ -46,7 +46,7 @@ class FieldWatch:
             and run.phase in ("placing", "abilities")
             and run.control.stall_limit is not None
             and run.standard_play
-            and not run.jump_fallback
+            and not run.recovering
             and not run.loss_sent
             and not run.result_confirmed
             and not run.cancel.is_set()

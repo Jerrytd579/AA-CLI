@@ -1,6 +1,7 @@
 """Avoid repeating actions when a summary changes between recognition and the click."""
 
 import unittest
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -144,13 +145,20 @@ class RepeatGuards(unittest.TestCase):
         self.assertTrue(replay_colors(frame))
 
     def test_repeat_jump_waits_for_clear_input(self):
-        run = Mock(mode="repeat", next_idle_jump=600, pending_attempt=None, unresolved_click=None)
-        run.clock.return_value = 605
+        run = Run(None, "Virtual Dungeon (Legend) Act 1", Event(), "repeat")
+        run.desktop = Mock()
+        run.wait = Mock()
+        run.phase = "abilities"
+        run.deployed = Mock(return_value=True)
+        run.control.stall_limit = 720
+        run.clock = Mock(return_value=605)
         obs = SimpleNamespace(panel=False, placement_hint=False, feedback=False)
-        run.manager.schedule.upcoming.return_value = True
-        self.assertFalse(Run.jump_due(run, obs))
+        run.manager.schedule.upcoming = Mock(return_value=True)
+        self.assertFalse(run.jump_due(obs))
         run.manager.schedule.upcoming.return_value = False
-        self.assertTrue(Run.jump_due(run, obs))
-        self.assertFalse(Run.jump_due(run, obs))
+        self.assertFalse(run.jump_due(obs))
+        run.clock.return_value += 600
+        self.assertTrue(run.jump_due(obs))
+        self.assertFalse(run.jump_due(obs))
         run.desktop.jump.assert_called_once()
         run.wait.assert_called_once_with(1.5)

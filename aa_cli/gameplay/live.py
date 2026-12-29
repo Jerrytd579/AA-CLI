@@ -25,7 +25,7 @@ from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.desktop.viewport import describe, proportional
 from aa_cli.gameplay.errors import CameraMismatch, LobbyReturn, PlacementBlocked, ReplayReturn
 from aa_cli.gameplay.goals import FarmProgress
-from aa_cli.gameplay.idle import STALL_LIMIT, misty_entry
+from aa_cli.gameplay.idle import STALL_LIMIT
 from aa_cli.gameplay.observation import ObservationMixin
 from aa_cli.gameplay.placement import PlacementMixin
 from aa_cli.gameplay.positioning import PositioningMixin
@@ -97,8 +97,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         # This local identifier groups replays and queue tasks without recording a player name.
         self.session_id = uuid4().hex
         self.task_complete = False
-        self.jump_fallback = False
-        self.next_recovery_jump = 0
+        self.recovering = False
         self.summer_result = None
         self.alerts = None
         self.site_memory = None
@@ -298,8 +297,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         if getattr(getattr(self, "desktop", None), "_inside_action", False):
             return
         self.control.checkpoint()
-        # Repeated unreadable frames can keep a retry loop alive forever
-        # without reaching the usual clear-field jump. Unwind before moving.
+        # Unreadable frames can keep a retry loop alive indefinitely.
+        # Unwind to recovery before sending another movement.
         self.control.check_stall()
 
     def note(self, message):
@@ -990,7 +989,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         return result
 
     def can_wait(self):
-        """Only a still-active live task may enter either anti-idle loop."""
+        """Only a still-active live task may wait for a verified recovery view."""
         return (
             self.control.stall_limit is not None
             and not self.task_complete
@@ -1004,7 +1003,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.track_history = self.mode in ("play", "repeat")
         if self.standard_play:
             self.recovery_stats.connect(self)
-        self.jump_fallback = False
+        self.recovering = False
         finished = False
         try:
             result = self.run()
@@ -1022,15 +1021,13 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             result = str(exc)
         except Exception as exc:
             logger.exception("Live session halted")
-            # Recoverable Misty entry reads already retry on the event pad.
-            # A hard stop (such as the wrong stage) must not jump off it.
-            self.jump_fallback = self.can_wait() and not misty_entry(self)
-            if self.jump_fallback:
+            # A terminal error leaves the operator on the failed screen.
+            # Only the recoverable paths inside the route may keep polling.
+            if self.can_wait():
                 self.recovery_stats.begin(self, exc)
             result = self.blocked_report(exc)
-        if not self.jump_fallback:
-            stopped = self.cancel.is_set() or self.progress.finish_requested
-            self.recovery_stats.close(self, "Stopped" if stopped else "Blocked")
+        stopped = self.cancel.is_set() or self.progress.finish_requested
+        self.recovery_stats.close(self, "Stopped" if stopped else "Blocked")
         self.control.watch_input(None)
         if self.recording is not None:
             self.note("Writing the local replay. Input stopped.")

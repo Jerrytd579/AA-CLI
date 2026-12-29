@@ -123,7 +123,7 @@ class Resume(unittest.TestCase):
             self.assertFalse(run.rejected[1])
             self.assertFalse(run.placement_retries)
             self.assertEqual(run.control.stall_limit, STALL_LIMIT)
-            self.assertFalse(run.jump_fallback)
+            self.assertFalse(run.recovering)
             bounds.append(m.time)
             run.record_tower(1, (0.42, 0.48))
             run.capped.add(1)
@@ -152,7 +152,7 @@ class Resume(unittest.TestCase):
             self.alerts.send.call_args_list,
             [call(run, "Waiting for recovery", problem=True), call(run, "Recovery confirmed")],
         )
-        self.jumps(1)
+        self.jumps(0)
 
     def test_short_interruption_uses_two_fresh_reads_before_rebuilding(self):
         run = self.run
@@ -203,8 +203,8 @@ class Resume(unittest.TestCase):
         self.assertIs(run.manager.towers[0], tower)
         self.assertIs(run.manager.schedule, schedule)
         self.assertEqual((run.placed[1], run.used), (1, {tower.point}))
-        self.assertAlmostEqual(run.next_idle_jump, m.time + JUMP_INTERVAL)
-        self.jumps(1)
+        self.assertIsNone(run.next_idle_jump)
+        self.jumps(0)
 
     def test_stalled_reader_can_resume_without_repeating_setup(self):
         self.worker()
@@ -225,7 +225,7 @@ class Resume(unittest.TestCase):
         self.assertEqual(run.completed, 1)
         self.jumps(0)
 
-    def test_repeat_resumes_after_two_jumps_and_reaches_existing_goal(self):
+    def test_repeat_resumes_after_ten_stationary_minutes_and_reaches_existing_goal(self):
         self.worker()
         run, m = self.run, self.m
         run.mode = "repeat"
@@ -233,19 +233,11 @@ class Resume(unittest.TestCase):
         run.place = Mock(
             side_effect=[PlacementBlocked("unavailable"), MatchOver("Defeat"), MatchOver("Victory")]
         )
-        jumps = []
-
-        def keyboard(count, ptr, size):
-            if ptr._obj.ki.dwFlags == 8:
-                jumps.append(m.time)
-            return m.keyboard(count, ptr, size)
-
-        m.ui.SendInput.side_effect = keyboard
         m.on_tick = lambda: m.set() if m.time > JUMP_INTERVAL + 65 else None
         m.on_frame = lambda: game() if m.time < JUMP_INTERVAL + 10 else self.field
         self.live._worker()
-        self.jumps(2)
-        self.assertAlmostEqual(jumps[1] - jumps[0], JUMP_INTERVAL + 0.075)
+        self.jumps(0)
+        self.assertGreater(m.time, JUMP_INTERVAL)
         self.assertEqual((run.completed, run.progress.wins, run.progress.losses), (2, 1, 1))
         self.assertEqual(run.recovery_stats.total.outcomes, {"Result": 1})
         self.assertEqual(run.recovery_stats.total.rate, "—")
@@ -269,10 +261,10 @@ class Resume(unittest.TestCase):
         self.assertGreater(m.time, PROBE_INTERVAL)
         self.assertTrue(run.navigating)
         self.assertEqual(run.lobby_scan.walk_retry, 1)
-        self.assertFalse(run.jump_fallback)
+        self.assertFalse(run.recovering)
         self.assertEqual(run.completed, 0)
         run.blocked_report.assert_called_once_with(failed)
-        self.jumps(1)
+        self.jumps(0)
 
     def test_late_selector_returns_to_selection_without_another_walk(self):
         run, m = self.run, self.m
@@ -360,10 +352,10 @@ class Resume(unittest.TestCase):
         self.assertEqual((run.completed, run.progress.losses), (1, 1))
         self.saved.assert_called_once()
         self.replay.assert_called_once_with(run)
-        self.assertFalse(run.jump_fallback)
+        self.assertFalse(run.recovering)
         run.reset_match()
         self.assertEqual(run.field_retries, 0)
-        self.jumps(1)
+        self.jumps(0)
 
     def test_lobby_is_a_transition_only_for_eligible_repeat_routes(self):
         run, m = self.run, self.m
@@ -378,10 +370,10 @@ class Resume(unittest.TestCase):
         m.on_tick = lambda: m.set() if m.time > 20 else None
         with self.assertRaises(InterruptedError):
             recover_field(run, CameraMismatch("no map"), mapped=True)
-        self.assertFalse(run.jump_fallback)
-        self.jumps(1)
+        self.assertFalse(run.recovering)
+        self.jumps(0)
 
-    def test_legend_can_leave_anti_idle_for_a_verified_lobby_without_counting_a_win(self):
+    def test_legend_can_leave_stationary_wait_for_a_verified_lobby_without_counting_a_win(self):
         run, m = self.run, self.m
         run.level = "Magic Hills (Legend) Act 2"
         run.mode = "repeat"
@@ -392,8 +384,8 @@ class Resume(unittest.TestCase):
             recover_field(run, CameraMismatch("changed view"), mapped=True)
         self.assertGreater(m.time, PROBE_INTERVAL)
         self.assertEqual((run.completed, run.progress.wins), (0, 0))
-        self.assertFalse(run.jump_fallback)
-        self.jumps(1)
+        self.assertFalse(run.recovering)
+        self.jumps(0)
 
     def test_recovered_queue_advances_only_after_a_real_result(self):
         self.worker()
@@ -437,7 +429,7 @@ class Resume(unittest.TestCase):
         next_task.assert_called_once()
         self.alerts.send.assert_called_once_with(run, "Waiting for recovery", problem=True)
         self.alerts.ended.assert_called_once_with(self.live.session, True)
-        self.jumps(1)
+        self.jumps(0)
 
     def test_goals_recording_and_unsafe_actions_cannot_open_a_retry_loop(self):
         run = self.run
@@ -473,7 +465,7 @@ class Resume(unittest.TestCase):
         recover_field(run, PlacementBlocked("interrupted"), mapped=True)
         self.assertGreaterEqual(times[-2], 8 + PROBE_INTERVAL)
         self.assertGreaterEqual(times[-1] - times[-2], 0.39)
-        self.jumps(1)
+        self.jumps(0)
 
     def test_changed_player_ends_recovery_without_rebinding(self):
         m, run = self.m, self.run
@@ -486,10 +478,10 @@ class Resume(unittest.TestCase):
         m.on_tick = tick
         with self.assertRaisesRegex(InterruptedError, "Original Roblox player"):
             recover_field(run, CameraMismatch("shifted"), mapped=True)
-        self.assertFalse(run.jump_fallback)
+        self.assertFalse(run.recovering)
         self.assertEqual(run.field_retries, 0)
         self.assertEqual(m.d.window.pid, 900)
-        self.jumps(1)
+        self.jumps(0)
 
     def test_unchanged_wide_client_can_resume_without_a_refit(self):
         m, run = self.m, self.run
@@ -518,7 +510,7 @@ class Resume(unittest.TestCase):
         self.assertEqual(m.d.box[2:], (960, 720))
         self.assertEqual(run.field_retries, 1)
         m.ui.SetWindowPos.assert_not_called()
-        self.jumps(1)
+        self.jumps(0)
 
     def test_held_keys_focus_loss_and_unreadable_frames_delay_recovery(self):
         m, run = self.m, self.run
@@ -542,7 +534,7 @@ class Resume(unittest.TestCase):
         recover_field(run, PlacementBlocked("hotbar"), mapped=True)
         self.assertGreater(times[-2], 40)
         self.assertEqual(run.field_retries, 1)
-        self.jumps(1)
+        self.jumps(0)
 
     def test_stop_during_second_probe_does_not_resume_or_trigger_another_fallback(self):
         self.worker()
@@ -553,12 +545,12 @@ class Resume(unittest.TestCase):
         m.on_tick = lambda: self.live.finish() if m.time > 16.2 else None
         self.live._worker()
         self.assertTrue(m.is_set())
-        self.assertFalse(run.jump_fallback)
+        self.assertFalse(run.recovering)
         self.assertEqual(run.completed, 0)
         self.assertIsNone(run.control.stall_limit)
         run.place.assert_called_once()
         self.replay.assert_not_called()
-        self.jumps(1)
+        self.jumps(0)
 
     def test_unreadable_placement_counter_only_allows_results(self):
         run, m = self.run, self.m
@@ -571,7 +563,7 @@ class Resume(unittest.TestCase):
         self.assertEqual(run.pending_attempt[:2], (1, point))
         self.assertEqual(run.placed[1], 0)
         self.assertGreater(m.time, PROBE_INTERVAL)
-        self.jumps(1)
+        self.jumps(0)
 
     def test_postponement_does_not_erase_an_uncounted_press(self):
         run, m = self.run, self.m
@@ -583,7 +575,7 @@ class Resume(unittest.TestCase):
         self.assertEqual(run.uncounted_slots, {1})
         self.assertIn(1, run.placement_retries)
         self.assertEqual(run.field_retries, 0)
-        self.jumps(1)
+        self.jumps(0)
 
     def disconnect(self):
         """Give the player a central modal, with the usual Leave and Reconnect controls."""
@@ -597,7 +589,7 @@ class Resume(unittest.TestCase):
         ]
         return modal
 
-    def test_disconnect_during_anti_idle_wait_requests_once_and_verifies_lobby(self):
+    def test_disconnect_during_stationary_wait_requests_once_and_verifies_lobby(self):
         run, m = self.run, self.m
         run.mode = "repeat"
         run.field_retries = MAX_RETRIES
@@ -616,7 +608,7 @@ class Resume(unittest.TestCase):
         self.assertEqual(check.call_count, 4)
         self.assertEqual((run.completed, run.field_retries), (0, MAX_RETRIES))
         self.assertEqual(run.phase, "placing")
-        self.jumps(1)
+        self.jumps(0)
 
     def test_transient_or_incomplete_disconnect_cannot_press(self):
         run, m = self.run, self.m
@@ -643,7 +635,7 @@ class Resume(unittest.TestCase):
             self.assertFalse(recover_field(run, PlacementBlocked("interruption"), mapped=True))
         self.assertEqual(click.call_count, 1)
         self.assertEqual(run.lobby_retries, 0)
-        self.jumps(1)
+        self.jumps(0)
 
     def test_repeat_returns_to_same_stage_after_lobby_between_two_results(self):
         self.worker()
@@ -739,7 +731,7 @@ class Resume(unittest.TestCase):
         self.assertTrue(run.prestart and run.launched_match)
         self.assertEqual(run.completed, 1)
         self.assertEqual(run.phase, "replay")
-        self.jumps(1)
+        self.jumps(0)
 
     def test_late_replay_cannot_inherit_an_old_wave_or_launch_without_a_press(self):
         run = self.run
@@ -823,7 +815,7 @@ class Resume(unittest.TestCase):
         self.assertEqual(proof.call_count, 2)
         self.assertEqual(run.placed[1], 1)
         self.card_click.assert_called_once()
-        self.jumps(1)
+        self.jumps(0)
 
     def test_ambiguous_counter_limits_rechecks_and_preserves_evidence(self):
         run = self.run
@@ -836,7 +828,7 @@ class Resume(unittest.TestCase):
         self.assertEqual(self.cancel_preview.call_count, MAX_RETRIES)
         self.assertEqual(run.placed[1], 0)
         self.assertEqual(run.uncounted_slots, {1})
-        self.jumps(1)
+        self.jumps(0)
 
     def test_two_uncounted_presses_cannot_own_one_late_increase(self):
         run = self.run

@@ -38,14 +38,14 @@ class FieldTimers(TestCase):
             self.run.frame.paste((seconds % 253, 25, 70), (276, 243, 375, 330))
         self.watch.observe(self.run)
 
-    def test_idle_jump_and_repeated_clicks_do_not_mask_unfinished_work(self):
+    def test_repeated_clicks_do_not_mask_unfinished_work_or_cause_idle_jumps(self):
         run = self.run
         run.next_idle_jump = JUMP_INTERVAL
         for seconds in range(0, STALL_LIMIT, SAMPLE_SECONDS):
             run.control.record_press()
             self.tick(seconds, moving=True)
             run.jump_due(run.last_hud)
-        self.assertEqual(self.machine.ui.SendInput.call_count, 2)
+        self.assertEqual(self.machine.ui.SendInput.call_count, 0)
         run.control.check_stall()
         with self.assertRaisesRegex(InputStalled, "No new wave"):
             self.tick(STALL_LIMIT, moving=True)
@@ -118,7 +118,7 @@ class FieldTimers(TestCase):
         for key, value in (
             ("recording", Mock()),
             ("mode", "preview"),
-            ("jump_fallback", True),
+            ("recovering", True),
             ("placements_only", True),
             ("positions_from", "old.zip"),
             ("phase", "entry"),

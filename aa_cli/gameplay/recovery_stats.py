@@ -69,7 +69,7 @@ class RecoveryStats:
             self.pending = Incident("Disconnect" if disconnect else cause(error), active_time(run))
 
     def retry(self):
-        """Count a new entry or field attempt. Passive probes and jumps do not count."""
+        """Count a new entry or field attempt. Passive screen checks do not count."""
         if self.pending is not None:
             self.pending.retries += 1
 

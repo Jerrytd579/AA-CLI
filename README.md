@@ -376,7 +376,7 @@ Use `plan commander-spa reset` or `plan windsong-spa reset` to restore one defau
 
 For live Play, Repeat and queue runs, `routes` shows the next Regular Stages route order and how often the last 12 verified walks reached the selector. The routes share the same hall across worlds. A recent success gets more weight and a failed route moves to the back on the next try. AA-CLI still returns through Play before taking a different route. Interrupted walks, unconfirmed key holds and unclear views do not update `route-memory.json`.
 
-With Click to Move disabled, an opening walk that stalls again after a jump can try one keyboard sidestep of up to 0.32 seconds. The vote must still be open and the minimap arrow visible. Type `routes off` to disable learning, learned ordering and the sidestep. Type `routes on` to enable them again or `routes clear` to forget saved walks. Make changes while idle.
+With Click to Move disabled, an opening walk that stalls twice can try one keyboard sidestep of up to 0.32 seconds. The vote must still be open and the minimap arrow visible. Type `routes off` to disable learning, learned ordering and the sidestep. Type `routes on` to enable them again or `routes clear` to forget saved walks. Make changes while idle.
 
 ### Placement memory
 
@@ -394,7 +394,7 @@ Small camera shifts can move the saved positions together once the same terrain 
 
 **Repeat** can re-enter the same Story or Legend act, Infinite, Heaven's Stadium Climb, Infinity Mansion, Summer Hunt, Misty Village, Challenge and Daily Challenge after two consecutive lobby readings. Stadium and Mansion use the floor or room confirmed by the game. Raid re-entry requires the 800 × 600 layout and **Unlimited** availability checked twice. Portals, free key claims and custom levels stay excluded. Dungeon recovery can resume only the existing run.
 
-The same rules apply while waiting in anti-AFK mode. A disconnect dialog must show **Leave** and **Reconnect** before the worker can press **Reconnect**. The interrupted match adds no win, loss or run. Confirmed goals and the queue position carry over, and the next map gets fresh placement coordinates. A completed match resets the limit of two consecutive re-entries. **Play** and **Finish** never start another match through this recovery path.
+The same rules apply while waiting for recovery. A disconnect dialog must show **Leave** and **Reconnect** before the worker can press **Reconnect**. The interrupted match adds no win, loss or run. Confirmed goals and the queue position carry over, and the next map gets fresh placement coordinates. A completed match resets the limit of two consecutive re-entries. **Play** and **Finish** never start another match through this recovery path.
 
 If the lobby replaces Replay after a completed standard stage or Summer Hunt, Repeat checks it twice before re-entering the same destination. Public matchmaking can show the lobby while searching, so a lobby alone cannot restart that search. A disconnect still needs the complete dialog. A missing Summer payout counts as one unreadable reward. The match keeps its original result.
 
@@ -410,18 +410,18 @@ The macro also checks what the game confirms. A jump or a repeated click cannot 
 - Three active minutes of identical field and balance samples trigger a wait for a changed view. Long boss fights can continue after Max while the field is moving. Infinite keeps its separate eight-minute check on the same readable wave.
 - At least twelve upgrade visits over two active minutes without Max evidence or a disabled upgrade button trigger a rescan. A confirmed wait for income clears this count.
 
-**Recovering** means the task is still active. After a short rescan, AA-CLI checks the screen every 15 seconds while waiting. It taps Space on a clear game view and then every ten minutes to help prevent an away-from-keyboard (AFK) disconnect. Keep the original Roblox player visible and in front. The worker waits for released controls and two agreeing views.
+**Recovering** means the task is still active. AA-CLI rechecks the original Roblox window without jumping. Checks are normally 15 seconds apart, or three seconds apart at the Misty Village entrance. Keep the player visible and in front. Two matching views and released controls are required before work resumes.
 
 - **Walking** can restart from a confirmed lobby. A stage selector that opened late lets the macro continue without walking again. A failed opening walk on the field leaves the avatar where it is and starts a fresh lane scan.
 - **Placement** needs the same hotbar. Existing towers and pending clicks also require the original camera view. If one click had a hidden counter, the worker can inspect that card up to three times without pressing the map again. Two readings must agree on exactly one extra copy. Without a previous count, a new object must also persist at the original site in a match started by this run. Ambiguous clicks wait for results or an eligible lobby return.
-- **Disconnects during recovery** follow the same Repeat rules as normal play. Two views must show the complete dialog and the Reconnect button must still be there after hovering. The worker sends one request and waits for two lobby readings. It never launches a fresh match for Play or a terminal Jump only wait.
+- **Disconnects during recovery** follow the same Repeat rules as normal play. Two views must show the complete dialog and the Reconnect button must still be there after hovering. The worker sends one request and waits for two lobby readings. It never launches a fresh match for Play or after a terminal error.
 - **Results** still count toward the original goals. The macro can retry up to three times during entry and three times on each field. After the field limit it keeps watching for results or a supported Repeat lobby return. Recovery alone never completes a queue task.
 
-### Jump only
+### Idle prevention
 
-**Jump only** means automatic gameplay has ended. This applies after the entry retry limit or an error the macro cannot safely retry, such as an unconfirmed launch. AA-CLI keeps the error report and attempts the same guarded jumps. Check the activity message in the live panel or type `status` in the standalone terminal. Press **F8** before restarting. Closing the original player ends both types of waiting. A jump cannot keep a frozen or disconnected client online.
+After placement and the final Max check finish, AA-CLI can tap Space to prevent an idle disconnect. It waits for **ten full minutes** after work finishes and after the last delivered key, click or wheel input. Time paused or waiting for your mouse does not count. A fresh check must still show the playfield. Pending placement retries, upgrades, ability sequences, menus, rewards and recovery take priority. Repeat Dungeon Keys uses the same minimum interval between completed claim scans.
 
-**F7** pauses and resumes checks and jumps. **F8**, **Stop**, `finish`, or the Repeat timer ends the wait. Normal completion, deliberate stops, recordings, diagnostic runs and offline replay never start recovery.
+**F7** pauses the worker. **F8** stops it. If a stage cannot be confirmed and the retry limit has been reached, the worker saves a report and stops on that screen. Check the activity message or type `status` before restarting.
 
 ## Heaven's Stadium
 
@@ -527,7 +527,7 @@ stats export 7d
 
 Open **Console → Stats → Recovery** when idle. Select a period and a level to see failures, retries, active downtime and why the worker stopped. The last 20 incidents appear in order, newest on the right. Green means resumed, red means blocked, gray means stopped and the accent color means the match ended while recovery was pending.
 
-During a recovery the live panel and `status` show the original problem, the number of retries and the running downtime. Each new field attempt or entry attempt counts as a retry. Screen checks and jumps do not count. Several failed retries before progress count as one incident. Deployment must resume, a placement must be confirmed or the placement plan must be complete before the worker counts a recovery. The rate is resumed divided by resumed plus blocked. Stops and results affect neither side. A terminal jump-only wait counts as blocked when the worker exits. Completed F7 pauses and pointer handoffs are excluded from downtime.
+During a recovery the live panel and `status` show the original problem, the number of retries and the running downtime. Each new field attempt or entry attempt counts as a retry. Screen checks do not count. Several failed retries before progress count as one incident. Deployment must resume, a placement must be confirmed or the placement plan must be complete before the worker counts a recovery. The rate is resumed divided by resumed plus blocked. Stops and results affect neither side. A terminal jump-only wait counts as blocked when the worker exits. Completed F7 pauses and pointer handoffs are excluded from downtime.
 
 ```text
 recovery
@@ -589,7 +589,7 @@ If the macro is running, press **F7** before taking the mouse. Use **F8** to sto
 | **F7** or **F8** does nothing | Use **Pause** or **Stop** in the companion. On a laptop, try **Fn** with the function key. Close any duplicate copies of the macro. |
 | A unit cannot be placed | Check its slot, terrain, copy cap and available money. Check for a game menu covering the field. |
 | Commander or Windsong shows **4/4** without an Auto message | Check that four distinct copies are close together. The macro can withhold Auto if a pair is too far apart. Changing the SPA value only changes timing. |
-| A run is blocked | Bring Roblox to the front. See [automatic recovery](#automatic-recovery). In [Jump only](#jump-only), press **F8** before restarting. |
+| A run is blocked | Bring Roblox to the front. See [automatic recovery](#automatic-recovery). A terminal error stops the worker and leaves the current screen in place. |
 | An event or stage cannot be found | Check the stage unlock, available inventory, language and event availability. Type `levels` in **Console** to see supported routes. |
 
 ## Development

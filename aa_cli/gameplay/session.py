@@ -12,7 +12,6 @@ from aa_cli.config.levels import MISTY_ROUTES
 from aa_cli.config.plan import Plan
 from aa_cli.config.tasks import validate_queue
 from aa_cli.gameplay.checkpoints import QueueCheckpoint
-from aa_cli.gameplay.idle import keep_alive
 from aa_cli.gameplay.live import Run
 
 
@@ -128,13 +127,6 @@ class Live:
         finally:
             if first.alerts:
                 first.alerts.close()
-        # Save diagnostics and deliver the usual problem alert immediately.
-        # A blocked queue stays on the failed task, even after a long wait.
-        if self.session.jump_fallback:
-            try:
-                keep_alive(self.session)
-            finally:
-                self.session.recovery_stats.close(self.session, "Blocked")
 
     def _queued_run(self, tasks, index, cancel):
         """Give each destination clean counters, tower positions and its saved priorities."""
@@ -183,9 +175,9 @@ class Live:
     def finish(self):
         """Request a clean stop at the next result without interrupting a match."""
         with self._transition:
-            if self.active and self.session.jump_fallback:
+            if self.active and self.session.recovering:
                 self.stop()
-                return "Stopping jump fallback."
+                return "Stopping recovery."
             if (
                 not self.active
                 or (not self.session.queue_position and self.session.mode != "repeat")

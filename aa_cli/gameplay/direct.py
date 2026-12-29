@@ -820,8 +820,6 @@ def direct_cycle(run, audit_done):
                 continue
             if getattr(run, "hordes", False) is True and run.try_hordes(obs):
                 continue
-            if getattr(run, "mode", None) in ("play", "repeat") and run.jump_due(obs):
-                continue
             if not obs.placement_hint and not obs.feedback:
                 if ritual_due(run):
                     return RESUME
@@ -925,12 +923,13 @@ def direct_cycle(run, audit_done):
         return watch_match(run, post_max_abilities)
     run.mark_setup("All recorded towers maxed")
     run.note(f"All {len(towers) + sum(missing.values())} towers at Max. Upgrades complete.")
-    return watch_match(run, post_max_abilities)
+    return watch_match(run, post_max_abilities, verified=True)
 
 
-def watch_match(run, abilities, *, recheck=False):
+def watch_match(run, abilities, *, recheck=False, verified=False):
     """Keep checking results and outstanding work after ordinary upgrade clicks stop."""
     retry_at = run.clock() + 20 if recheck else None
+    run.next_idle_jump = None
     while True:
         if run.visual_mode is True and not abilities:
             run.direct_scan = run.manager.schedule.upcoming(run, 2.5)
@@ -945,8 +944,6 @@ def watch_match(run, abilities, *, recheck=False):
         if not obs.panel and not obs.placement_hint and run.manager.schedule.service(run):
             continue
         if getattr(run, "hordes", False) is True and run.try_hordes(obs):
-            continue
-        if getattr(run, "mode", None) in ("play", "repeat") and run.jump_due(obs):
             continue
         if not obs.panel and not obs.placement_hint and not obs.feedback and ritual_due(run):
             return RESUME
@@ -971,4 +968,6 @@ def watch_match(run, abilities, *, recheck=False):
             continue
         if abilities:
             run.manager.tick(False)
+        if verified and run.standard_play is True and run.jump_due(obs):
+            continue
         run.wait(0.4)

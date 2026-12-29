@@ -180,7 +180,7 @@ class KeyboardDetour(unittest.TestCase):
         self.arrow.side_effect = [self.start, self.start, after, end]
         self.assertEqual(self.walk(), ["W", "W", "D", "A"])
         self.assertLessEqual(self.run.desktop.walk.call_args_list[2].args[1], 0.32)
-        self.run.desktop.jump.assert_called_once()
+        self.run.desktop.jump.assert_not_called()
         self.assertIs(self.run.lane_reading, end)
 
     def test_no_second_sidestep_when_wall_remains(self):
