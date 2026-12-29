@@ -6,11 +6,11 @@ from unittest.mock import MagicMock, call, patch
 
 from PIL import Image, ImageDraw
 
-from aa_cli.config.fixed import PLAY, PLAY_HERE, REGULAR, SELECT, START, normalized
+from aa_cli.config.fixed import PLAY, PLAY_HERE, REGULAR, REGULAR_TILE, SELECT, START, normalized
 from aa_cli.desktop.driver import Desktop
 from aa_cli.gameplay.live import Run
 from aa_cli.navigation.journey import CHOOSE_PARTY, StageEntry, launch_scan
-from aa_cli.navigation.lobby import doorway, fixed_hall
+from aa_cli.navigation.lobby import LobbyScan, doorway, enter_hall, fixed_hall, regular_destination
 from aa_cli.navigation.results import replay_match
 from aa_cli.navigation.selector import Target, check_selection, seek_row, selected_act, world_heading
 from aa_cli.vision.field import blackout
@@ -19,6 +19,42 @@ from tests.support.transitions import Screens
 
 
 class Teleport(unittest.TestCase):
+    def test_expanding_regular_stages_card_uses_the_settled_tile_on_first_press(self):
+        # In the recorded miss, the title was at y=359 while the picker
+        # grew. By mouse-down the card began at y=330, below the old click.
+        ui = Screens()
+        run = ui.run
+        run.reader = Lines()
+        run.frame = ui.add().capture()
+        run.words = [word("Regular Stages", *normalized((454, 359)))]
+        settled = [word("Regular Stages", *normalized((512, 421)))]
+        with patch("aa_cli.navigation.lobby.lobby_read", side_effect=[settled, [word("0/4")]]):
+            enter_hall(run)
+        ui.desktop.lobby_click.assert_called_once_with(normalized(REGULAR_TILE), "Regular Stages")
+
+    def test_small_picker_uses_title_only_and_never_clicks_a_missing_card(self):
+        ui = Screens()
+        scan = LobbyScan()
+        scan.expect = "chooser"
+        reader = Lines()
+        reader.line = lambda f, box, score: "Pick Teleport" if box[1] == 221 else ""
+        words = scan.read(ui.scene, reader)
+        self.assertEqual([w.text for w in words], ["Pick Teleport"])
+        reader.full.assert_not_called()
+        ui.run.reader, ui.run.frame, ui.run.words = reader, ui.scene, words
+        with patch("aa_cli.navigation.lobby.lobby_read", return_value=words):
+            with self.assertRaisesRegex(ValueError, "did not settle"):
+                enter_hall(ui.run)
+        ui.desktop.lobby_click.assert_not_called()
+
+    def test_original_picker_requires_a_stable_row(self):
+        ui = Screens()
+        ui.run.frame, ui.run.reader = ui.scene, Lines()
+        ui.run.words = [word("Regular Stages", *normalized(REGULAR))]
+        with patch("aa_cli.navigation.lobby.lobby_read", return_value=ui.run.words) as read:
+            self.assertEqual(regular_destination(ui.run), REGULAR)
+        read.assert_called_once()
+
     def test_legend_titles_from_the_scrolled_virtual_dungeon_list(self):
         # These five labels appeared together in the blocked recording.
         # A row authorizes a world click, never the subsequent act click.

@@ -11,7 +11,7 @@ import time
 import numpy as np
 from PIL import Image, ImageStat
 
-from aa_cli.config.fixed import AREA_TILES, PLAY, REGULAR, normalized
+from aa_cli.config.fixed import AREA_TILES, PLAY, REGULAR, REGULAR_TILE, normalized
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.navigation.party import travelling
@@ -76,12 +76,24 @@ class LobbyScan:
         # Pick Teleport expands during the first few frames. Its lower
         # right tile lies below the old chooser, including on hall retries.
         if lobby_icons(frame) or self.expect in ("chooser", "hall"):
-            for rect in ((420, 402, 605, 440), (410, 365, 539, 394)):
-                w = line(rect)
-                if regular_button([w]):
-                    return [w]
+            w = line((420, 402, 605, 440))
+            if regular_button([w]):
+                return [w]
+        if self.expect == "chooser":
+            # During expansion the same tile label passes through y=359.
+            # Its current position cannot predict where a delayed click
+            # will land. Return just the title so click_play waits a frame.
+            for rect in ((345, 221, 466, 246), (307, 180, 494, 225)):
+                title = line(rect)
+                if label([title], "Pick Teleport"):
+                    return [title]
         if self.expect in ("chooser", "hall"):
-            for rect in ((453, 304, 605, 335), (452, 323, 610, 350), (456, 281, 606, 308)):
+            for rect in (
+                (410, 365, 539, 394),
+                (453, 304, 605, 335),
+                (452, 323, 610, 350),
+                (456, 281, 606, 308),
+            ):
                 w = line(rect)
                 if regular_button([w]):
                     return [w]
@@ -335,7 +347,9 @@ def click_play(run, allow_direct=False):
     expect(run, "chooser")
     navigation_press(run, normalized(PLAY), "Play")
     title_frames = 0
-    for delay in (0.08, 0.12, 0.2, 0.3, 0.35, 0.4, 0.45, 0.5):
+    # Reading a half-sized card costs a full text scan and can give a
+    # point above the button. The first two short waits fit one expansion.
+    for delay in (0.20, 0.12, 0.2, 0.3, 0.35, 0.4, 0.45, 0.5):
         run.wait(delay)
         words = lobby_read(run)
         require_clear(words)
@@ -382,26 +396,44 @@ def rendered_hall(words, frame, faded, opened=None):
     return bool((faded and (hud or scene)) or (hud and patch_change(opened, current) >= 16))
 
 
+def regular_destination(run):
+    """Choose an interior point from the settled picker, including on direct entry.
+
+    Positions are in the 800 by 600 reference view. Text-only readers
+    describe the original menu. On a live client, recheck a moving label
+    before falling back to the old layout, and never click a title alone.
+    """
+    tile = regular_button(controls_in_menu(getattr(run, "words", []) or []))
+    can_read = is_reference_frame(run.frame) and supports_lines(getattr(run, "reader", None))
+    previous = None
+    for delay in (0, 0.12, 0.16, 0.22):
+        if delay:
+            run.wait(delay)
+            words = lobby_read(run)
+            require_clear(words)
+            previous, tile = tile, regular_button(controls_in_menu(words))
+        if tile and 0.52 < tile.x < 0.78 and 0.60 < tile.y < 0.77:
+            return REGULAR_TILE
+        if not can_read:
+            return REGULAR
+        if (
+            previous
+            and tile
+            and 0.59 < tile.x < 0.75
+            and 0.46 < tile.y < 0.58
+            and abs(previous.y - tile.y) < 0.01
+            and abs(previous.x - tile.x) < 0.01
+        ):
+            return REGULAR
+    raise ValueError("Regular Stages did not settle in the teleport picker. No tile clicked.")
+
+
 def enter_hall(run):
     """Retry only a still-open chooser. A fade does not send us back to Play."""
     expect(run, "hall")
     opened = chooser_patch(run.frame)
     for attempt in range(3):
-        tile = regular_button(controls_in_menu(getattr(run, "words", []) or []))
-        if (
-            attempt == 0
-            and not tile
-            and is_reference_frame(run.frame)
-            and supports_lines(getattr(run, "reader", None))
-        ):
-            # Pick Teleport may show its header before the lower tile settles.
-            run.wait(0.15)
-            fresh = run.desktop.capture()
-            for rect in ((420, 402, 605, 440), (410, 365, 539, 394)):
-                if regular_button([Word(run.reader.line(fresh, rect, 0.75), 0.62, 0.68)]):
-                    tile = Word("Regular Stages", 0.62, 0.68)
-                    break
-        point = (495, 373) if tile and 0.52 < tile.x < 0.78 and 0.60 < tile.y < 0.77 else REGULAR
+        point = regular_destination(run)
         run.note(f"Click Regular Stages at {point}, attempt {attempt + 1}")
         before = run.transitions
         resumes = run.window_resumes

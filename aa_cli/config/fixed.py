@@ -12,7 +12,10 @@ SIZE = (800, 600)
 # Both site ranking and the four-support layout use this reference distance.
 MIN_TOWER_GAP = 22
 PLAY = (86, 297)
+# The older horizontal chooser and the current four-card picker have
+# different hit areas. The gap above the lower card includes (530, 325).
 REGULAR = (530, 325)
+REGULAR_TILE = (495, 373)
 SELECT = (400, 438)
 PLAY_HERE = (335, 326)
 START = (400, 465)
