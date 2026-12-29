@@ -1,42 +1,127 @@
 # AA-CLI · Anime Adventures
 
-**Windows desktop macro with a docked Roblox player, a graphical run planner, and an interactive terminal.** Both interfaces use the same gameplay engine. AA-CLI reads the visible game, selects a stage, places and upgrades units, coordinates support abilities, and handles the end of a run.
+AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**0.82.0** Set [Commander and Windsong SPA curses](#commander-and-windsong-spa-curses) independently in Settings and preview all four Auto times. See the [changelog](CHANGELOG.md).
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.82.0](CHANGELOG.md)
 
-[Quick start](#quick-start) · [Game modes](#game-modes) · [Team priorities](#team-priorities) · [Settings](#opening-position-and-theme) · [Summer Hunt](#summer-hunt) · [Troubleshooting](#troubleshooting) · [Development](#development) · [Code walkthrough](docs/architecture.md)
+[![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
-![AA-CLI running Summer Hunt on Navy Bay with Roblox docked beside live unit counts, Windsong timing, and Pause and Stop buttons](docs/images/summer-hunt-live.jpg)
+**[Download the 90-second walkthrough (MP4, 5 MB)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)** · Silent, with on-screen instructions. Open it in your video player, or double-click `docs\media\first-run.mp4` inside the extracted AA-CLI folder.
 
-*Solo Summer Hunt, wave 12. AA-CLI has placed 15 units and is selecting a Zombie for upgrades. The right panel tracks each slot’s placements and confirmed Max upgrades.*
+<details>
+<summary>See the video chapters</summary>
+
+| Time | What to look for |
+| --- | --- |
+| 0:06 | Opening the app and fitting Roblox inside it |
+| 0:13 | Choosing a stage, **Solo** and **Once** |
+| 0:27 | The opening vote and the placement counter above slot 2 |
+| 0:40 | A Summer card vote, Windsong's green Auto switch and upgrades |
+| 1:02 | The final Max check and the wave 48 result |
+| 1:14 | Pausing, stopping and setting up two runs |
+
+</details>
+
+The setup screens show 0.82.0. The gameplay is a time-lapse from a recorded solo Summer Hunt on Walled City, with an earlier Navy Bay session illustrating the live controls. The written guide uses Planet Greenie so you can follow it outside the event.
 
 > [!IMPORTANT]
-> **F7 pauses and resumes. F8 stops, even while paused.** AA-CLI uses the real mouse and keyboard. Keep Roblox visible and in front while it runs. Start with one supervised match before enabling Repeat. Some modes use in-game keys, portals, or shop currency. Check the rules of the game and platform before using automation.
+> **F7 pauses or resumes the macro. F8 stops it, even while paused.** Roblox keeps playing. AA-CLI uses your mouse and keyboard, including on a second monitor. Keep the game visible and supervise your first run. Some modes spend keys, portals or shop currency. Check the game and platform rules before using automation.
 
 ## Quick start
 
-### Requirements
+You need a Windows 10 or 11 PC, internet access for setup, and the desktop Roblox Player. After setup, you can run the macro entirely from the graphical app. You do not need Git or a code editor.
 
-- Windows 10 or 11 and the desktop Roblox Player in windowed mode. Use the English game interface.
-- [Python for Windows](https://www.python.org/downloads/windows/) 3.11 or newer with the `py` launcher and Tcl/Tk. Python 3.12 x64 is a good starting point.
-- Internet access for the first launch. The launcher creates a local `.venv` and installs the image processing, text recognition, and terminal dependencies.
-- Space for a game client of at least 800 × 600 physical pixels plus its borders. The dock also needs room for the controls.
+### 1. Install Python once
 
-### Start a match
+Python runs AA-CLI. If this PC already runs the macro, skip to step 2. If you already have Python, open **Windows PowerShell** from the **Start** menu and check the version using the last instruction below.
 
-1. Download the [source ZIP](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip) and extract it into a writable folder. Alternatively, clone the repository with Git.
-2. Open Anime Adventures in one Roblox Player window. Start in the lobby with the usual camera view and WASD movement.
-3. Double-click **Start-GUI.cmd**. Wait for **Roblox docked**. If the game is full screen, press **F11** in Roblox first.
-4. In **Run**, choose **Infinite**, **Planet Greenie**, **Solo**, and **Once**. Leave the wave cutoff empty for a normal Infinite run.
-5. Click **Start run**. Watch the first placements and confirm that the selected team and upgrade order look right. Use **Pause** or **F7** to take the mouse. Use **Resume** or **F7** to continue. Use **Stop** or **F8** to cancel.
+1. Open [Python for Windows](https://www.python.org/downloads/windows/) and download the **Python install manager**. Open the downloaded file and choose **Install**.
+2. After installation, open the Windows **Start** menu, type **PowerShell** and open **Windows PowerShell**. Paste `pymanager install 3.12` and press **Enter**. Wait for installation to finish.
+3. In the same window, paste `py -3 --version` and press **Enter**. A result such as `Python 3.12.10` means the launcher can find Python. Close PowerShell.
 
-For a terminal session, open **Start-AA.cmd** instead. Start only one interface at a time so only one app listens for F7 and F8. You can also use the GUI's **Console** tab.
+AA-CLI requires Python 3.11 or newer. The screenshots were made with 64-bit Python 3.12. If you already have the traditional Windows installer, keep **pip**, **Tcl/Tk** and the **py launcher** selected. See [Python's Windows setup guide](https://docs.python.org/3/using/windows.html) if the launcher is missing.
+
+### 2. Download and extract the macro
+
+1. Click **[Download ZIP](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)**. On the repository page you can also choose **Code → Download ZIP**.
+2. Open **File Explorer → Downloads**. Right-click **AA-CLI-main.zip** and choose **Extract All**. Pick a folder you can write to, such as **Documents**, then click **Extract**.
+3. Open the extracted **AA-CLI-main** folder. If you see another folder with the same name, open that one too. Look for **Start-GUI.cmd** beside **README.md** and the **aa_cli** folder. Windows may hide the `.cmd` ending and show **Start-GUI** as a Windows Command Script.
+
+Keep these files together. If File Explorer still shows **Extract all**, you are inside the ZIP.
+
+### 3. Prepare Roblox and open AA-CLI
+
+1. Open Anime Adventures in **one** desktop Roblox Player window. Equip the team you want to use and stay in the lobby. You’ll choose your stage in AA-CLI in step 4.
+2. Close game menus and pop-ups, leave the camera at its usual angle, and use the English game interface and normal WASD movement. Press **F11** if the player is full screen.
+3. Double-click **Start-GUI.cmd** in the extracted folder. A black setup window may print several lines while it downloads the components AA-CLI needs. Let it finish. You only need one copy of the launcher open.
+4. Wait for the player to fit inside the companion. The header says **Roblox docked** when visible. If the moon graphic still says **Waiting for Roblox**, [check the player window](#troubleshooting) before starting.
+
+The game area needs at least 800 × 600 physical pixels plus its window borders and space for the controls. On a smaller display, **Settings** moves from the left side to a tab after **Queue**.
+
+### 4. Set up one solo match
+
+Open **Run**. Use the settings in the left screenshot below. If Planet Greenie Infinite is locked, select another Infinite stage you can enter.
+
+| Control | Choose | What it does |
+| --- | --- | --- |
+| Game mode | **Infinite** | Shows the available Infinite stages in the Stage list. |
+| Stage | **Planet Greenie** | Tells AA-CLI where to go from the lobby. |
+| Lobby | **Solo** | Checks for a one-player room. |
+| Wave cutoff | Leave empty | Plays until defeat. Entering `50` instead requests Vote to Lose after wave 50. |
+| Run type | **Once** | Starts one match and stops at the result. |
+| Priorities | Leave unchanged | A fresh installation shows **Auto**. An existing installation keeps your saved settings. |
+
+| First run · Once | Optional next step · Repeat |
+| :---: | :---: |
+| ![Run tab set to Infinite, Planet Greenie, Solo, blank Wave cutoff and Once](docs/images/first-run.png) | ![Repeat selected with Runs set to 2 and the time limit blank](docs/images/repeat-runs.png) |
+
+The **COMMAND** box fills itself in. For the left example, it should read `infinite Planet Greenie --solo`. If yours looks different, check the selections above it. You do not have to type this command.
+
+### 5. Start and watch the first wave
+
+1. Click **Start run** once. Let AA-CLI use the mouse and bring Roblox forward. Leave the game visible.
+2. Wait while it enters the stage. **Leave the opening Yes vote to the macro.** It uses that screen to check the room, position the camera and look for the lane. Clicking Yes yourself can skip this check.
+3. Watch the unit cards along the bottom of Roblox. This row is the **hotbar**. The macro selects a card, tries a spot and checks whether the game accepted the placement. It may wait for more money or try another spot.
+4. Check the panel on the right. **PLACED** counts confirmed copies. **MAX** counts copies fully upgraded. The activity line reports ability presses separately.
+
+![Earlier live AA-CLI session on Navy Bay with Roblox docked at wave 12 and a status panel listing all six hotbar slots](docs/images/summer-hunt-live.jpg)
+
+*Reading this earlier Navy Bay run* — C.E.O. shows **3/3 placed** and **3 Max**. Windsong shows **4/4 placed** and **0 Max**. The separate **Windsong 4 Auto ON** message confirms the fourth switch. A full placement count alone cannot confirm an ability.
+
+### 6. Pause, stop or play again
+
+| What you want | What to do |
+| --- | --- |
+| Take the mouse back briefly | Press **F7** or click **Pause**. Waves and ability timers keep advancing. |
+| Continue the same run | Bring Roblox back to the front, release the mouse buttons and press **F7** again. |
+| Stop immediately | Press **F8** or click **Stop**. This ends automation and leaves Roblox open. |
+| Finish the current match during Repeat | Click **Finish run**. AA-CLI waits for the result and skips the next run. |
+| Check what happened | After the session stops, open **Console → Stats**. |
+
+To play two matches like the example on the right, return to the lobby, open **Run**, choose **Repeat** and enter `2` under **Runs**. Leave **Stop after (min)** and the other limits blank. Check the preview, then click **Start run**. This requests **two matches total**. The minute timer can stop mid-match, so use **Runs** when you want complete matches.
+
+### Next time you play
+
+Open Roblox and double-click **Start-GUI.cmd** in the same extracted folder. To update from a ZIP, stop the macro, close the companion and extract a fresh download into a new folder. Launch it from there. Your [local settings and match history](#diagnostics-and-privacy) are stored separately. Keep the old folder if you need its recordings.
+
+## Reference
+
+[Game modes](#game-modes) · [Farming goals](#farming-goals) · [Queue](#farming-queue) · [Team priorities](#team-priorities) · [Movement](#opening-position-and-theme) · [Support timing](#commander-and-windsong-spa-curses) · [Summer Hunt](#summer-hunt) · [Dungeon](#dungeon-farming) · [Development](#development) · [Code walkthrough](docs/architecture.md)
+
+<details>
+<summary>Optional terminal and Git setup</summary>
+
+Use **Start-AA.cmd** for the standalone terminal or the **Console** tab inside the graphical app. Open one interface at a time so only one app listens for F7 and F8.
+
+If you use Git, the equivalent to downloading the ZIP is to run these commands in PowerShell.
 
 ```powershell
 git clone https://github.com/Jerrytd579/AA-CLI.git
 Set-Location AA-CLI
 .\Start-GUI.cmd
 ```
+
+</details>
 
 ### Docking and monitors
 
@@ -80,7 +165,7 @@ The catalog lists recognized routes. Unlocks, team strength, map layout, menu ch
 
 - **Once** runs the selected destination once. For a Dungeon, the basic `dungeon` command plays one combat room.
 - **Repeat** prefixes a destination with `repeat`. The GUI has an optional duration in minutes. Leave it blank to run until stopped, a mode-specific limit is reached, or recovery fails.
-- **Record** prefixes a destination with `record` and saves a local diagnostic replay for one run.
+- **Record** prefixes a destination with `record` and saves a diagnostic ZIP containing selected frames and actions. Use [Replay-Run.cmd](#diagnostics-and-privacy) to review it offline.
 - **Solo** adds `--solo` for Story, Infinite, Legend, and Stadium. It checks for a one-player room. Summer uses the solo route by default.
 - **Multiplayer** adds `--multiplayer` to supported match routes. The worker waits for other players after its ready vote. It cannot be combined with `--solo`, `--wave`, or Dungeon mode.
 - **Wave cutoff** accepts 1–9998 on Infinite. It requests a vote, so the run ends only if the game accepts it.
@@ -164,6 +249,22 @@ queue load Weekend farming
 
 Use **Priority** to enable slots, change placement order, cap copies, or reorder upgrades. Use **Profiles** to save and load named plans. A profile stores slot preferences, movement, support SPA curses, Dungeon rooms and Summer card order. Equip the corresponding team in Roblox before starting. The GUI remembers the active plan locally. Terminal plans apply to the current session.
 
+<details>
+<summary>Set the placement and upgrade order using the mouse</summary>
+
+1. While the macro is idle, open **Priority → Placement**. Match the slot numbers to your hotbar from left to right.
+2. Drag a row by its dotted grip or click its arrows. Move your first defender up. Untick a slot to skip it. Leave **Cap** blank for the game limit, or type a lower number. A Commander or Windsong rotation needs at least four copies.
+3. Open **Upgrade**. Move the unit you want to upgrade first to the top of its group. The two switches below the rows put income units first and Commander and Windsong last. Click either switch to change it.
+4. After an edit, **Save priorities** changes to **Save changes**. Click it, then **Back to run**. To keep a named copy, open **Profiles**, enter a name and choose **Save as**. Equip the corresponding units in Roblox yourself.
+
+| Placement | Upgrade |
+| :---: | :---: |
+| ![Placement tab with six enabled hotbar slots, empty copy caps and reorder arrows](docs/images/placement-order.png) | ![Upgrade tab with economy first and support last both switched on](docs/images/upgrade-order.png) |
+
+</details>
+
+The same settings are available in the console.
+
 ```text
 plan place 2:1 1 4 5
 plan upgrade --focus 2 1
@@ -199,7 +300,7 @@ When the arrow disappears twice in a row, AA-CLI releases the keys and checks ag
 
 ### Opening position and theme
 
-Open **Settings** on the left of the player. On a narrow display it appears as a tab beside **Profiles**. Drag the slider or use **−** and **+** to adjust by one point. The arrow keys also work when the slider has focus.
+Open **Settings** on the left of the player. On a narrow display it appears as a tab after **Queue**. Drag the slider or use **−** and **+** to adjust by one point. The arrow keys also work when the slider has focus.
 
 Choose **Midnight** (the original), **Forest**, **Ember**, or **Rose** under **Theme**. Colors change immediately and persist across restarts. The theme belongs to the desktop app, so loading a different team keeps your colors.
 
@@ -228,7 +329,7 @@ All three switches start on. Replace `off` with `on` to re-enable one. `plan` di
 ### Placement, upgrades, and abilities
 
 1. The worker checks Spawn and positions the camera before voting. On a readable minimap, it follows the track toward the selected percentage. The sidebar shows progress from the heart and distance to the lane. With an unclear map, the fallback can only aim for nearby road. The opening walk stops if the vote disappears. The worker never walks after placing a unit.
-2. Placement uses the hotbar, placement preview, visible limits, and confirmation signals. Hill units need eligible terrain. On crowded maps the planner checks gaps beside occupied circles, keeps damage units near the lane and keeps supports within mutual range. A late low-funds notice frees the proposed spot for another attempt while the worker verifies the previous counter. CEO and Bulby use space without claiming defensive coverage. Commander and Windsong start near damage units when the cluster fits.
+2. Placement uses the hotbar, placement preview, visible limits, and confirmation signals. Hill units need eligible terrain. On crowded maps the planner checks gaps beside occupied circles, keeps damage units near the lane and tries to keep supports within mutual range. A late low-funds notice frees the proposed spot for another attempt while the worker verifies the previous counter. CEO and Bulby use space without claiming defensive coverage. Commander and Windsong start near damage units when the cluster fits.
 3. When a slot repeatedly fails, confirmed towers get an upgrade turn before another short placement search. After Max, unfinished slots rotate continuously until deployment is complete or the match ends. A new tower goes back into the upgrade queue.
    - Shadow Sorcerer casts Ritual once per match. Two matching counter readings must confirm a vacancy before the macro releases the old position. It tries that spot first, then resumes the normal search.
    - If focus changes after the press, the macro checks the counter again. A replacement still needs its own placement confirmation and upgrades. The final Max check waits for that work. Votes, results and scheduled abilities retain priority.
@@ -238,6 +339,15 @@ All three switches start on. Replace `off` with `on` to re-enable one. `plan` di
 ### Commander and Windsong SPA curses
 
 Between runs, open **Settings → SPA curses**. Enter the signed seconds-per-attack (SPA) change shown on each unit. Use `0` for no curse. A positive percentage lengthens the cooldown. A negative percentage shortens it. The preview shows the cooldown and all four Auto times as you type. Choose **Save timings** to keep both values, or **Cancel** to discard the draft.
+
+<details>
+<summary>See the Settings tab and both timing previews</summary>
+
+| Settings on a narrow screen | SPA curses |
+| :---: | :---: |
+| ![Settings tab with the 50 percent track target, movement switches and SPA curses button](docs/images/settings.png) | ![Commander at plus 6.4 percent and Windsong at plus 6.7 percent with their four Auto times and the Save timings button](docs/images/support-timings.png) |
+
+</details>
 
 The fields accept up to two decimal places and an optional percent sign. **Defaults** restores the two original values in the editor. Save them to apply the change. Old profiles and recordings use these defaults.
 
@@ -307,7 +417,7 @@ The macro also checks what the game confirms. A jump or a repeated click cannot 
 
 ### Jump only
 
-**Jump only** means automatic gameplay has ended. This applies after the entry retry limit or an error the macro cannot safely retry, such as an unconfirmed launch. AA-CLI keeps the error report and attempts the same guarded jumps. Use `status` to inspect the problem and press **F8** before restarting. Closing the original player ends both types of waiting. A jump cannot keep a frozen or disconnected client online.
+**Jump only** means automatic gameplay has ended. This applies after the entry retry limit or an error the macro cannot safely retry, such as an unconfirmed launch. AA-CLI keeps the error report and attempts the same guarded jumps. Check the activity message in the live panel or type `status` in the standalone terminal. Press **F8** before restarting. Closing the original player ends both types of waiting. A jump cannot keep a frozen or disconnected client online.
 
 **F7** pauses and resumes checks and jumps. **F8**, **Stop**, `finish`, or the Repeat timer ends the wait. Normal completion, deliberate stops, recordings, diagnostic runs and offline replay never start recovery.
 
@@ -334,6 +444,17 @@ The default route checks Friends Only and a one-player host room. Add `--multipl
 ## Summer Hunt
 
 Choose **Run → Summer Event → Summer Hunt**. Use `summer` for one solo run or `repeat summer` for solo replays. `repeat summer --multiplayer` uses Find Match for entry and rejoining. At the end of a match it checks for the Find Match label beside Replay on both three- and four-button result screens.
+
+<details>
+<summary>Follow the Summer Hunt example in the video</summary>
+
+1. Check that the event is available. From the lobby, choose **Run → Summer Event → Summer Hunt**.
+2. Choose **Solo** and **Once**. The command preview reads `summer`. Select **Start run**.
+3. Leave the card ballot open for AA-CLI. At **0:40** in the [walkthrough](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4), the macro votes for **Enemy Health I** and goes back to placing units. The example ends at wave 48. Your result depends on the stage and team.
+
+![Summer Event selected in Run with Summer Hunt, Solo, Once and the generated summer command](docs/images/summer-run.png)
+
+</details>
 
 In **Profiles → Summer cards**, move a card above **Highest pearl bonus** to give it priority regardless of payout. For cards below that row, the largest readable pearl bonus wins. Row order breaks ties.
 
@@ -453,15 +574,21 @@ The default data directory is `%LOCALAPPDATA%\AA-CLI`. It contains configuration
 
 ## Troubleshooting
 
-| Symptom | What to check |
+If the macro is running, press **F7** before taking the mouse. Use **F8** to stop before reopening the app or starting another run.
+
+| What you see | What to do |
 | --- | --- |
-| The launcher closes or reports missing Python | Run `py -3 --version` in PowerShell. Install Python 3.11+ with Tk and the launcher. Open the extracted folder before running the command file. |
-| The GUI says it is waiting for Roblox | Restore one desktop player, leave full screen, and check `window` in Console. |
-| The dock is misaligned after a display change | Let the resize finish. If it persists, press F8, detach, move the GUI to the intended display, and dock again. |
-| F8 is unavailable | Close other instances of the macro or applications that already registered that shortcut. |
-| A unit cannot be placed | Check the slot plan, terrain type, game placement cap, available money, and whether a panel covers the field. |
-| A run is blocked | Check `status`. During [automatic recovery](#automatic-recovery), bring the original game to the front. Pause with F7 before adjusting the camera. In [Jump only](#jump-only), press F8 before restarting. |
-| An event or stage cannot be found | Check `levels`, unlocks, available inventory, language, and whether the event is still active. |
+| **Start-GUI.cmd** is missing | Open the extracted folder. If file extensions are hidden, look for **Start-GUI** with the type **Windows Command Script**. |
+| The setup window asks for Python or reports a missing launcher | Run `py -3 --version` in a new PowerShell window. If the result is missing or older than 3.11, follow [the Python setup steps](#quick-start). |
+| A message mentions **Tk** or **tkinter** | For the traditional Python installer, choose **Modify**, enable **Tcl/Tk** and finish setup. Reopen **Start-GUI.cmd**. |
+| **Waiting for Roblox**, **Restore Roblox** or **Keep one player visible** | Restore one desktop Roblox Player and close any extra game clients. Press **F11** to exit full screen if needed. While idle, type `window` in **Console** and press **Enter** to check which players the app sees. |
+| The dock is misaligned after a display change | Let the resize finish. If it persists, press **F8**, choose **Detach**, move the companion to the intended display and click **Dock player**. |
+| **Solo start requires a 0/1 opening vote** | Return to the lobby and start again. Check **Solo** and let AA-CLI handle the opening vote. |
+| **F7** or **F8** does nothing | Use **Pause** or **Stop** in the companion. On a laptop, try **Fn** with the function key. Close any duplicate copies of the macro. |
+| A unit cannot be placed | Check its slot, terrain, copy cap and available money. Check for a game menu covering the field. |
+| Commander or Windsong shows **4/4** without an Auto message | Check that four distinct copies are close together. The macro can withhold Auto if a pair is too far apart. Changing the SPA value only changes timing. |
+| A run is blocked | Bring Roblox to the front. See [automatic recovery](#automatic-recovery). In [Jump only](#jump-only), press **F8** before restarting. |
+| An event or stage cannot be found | Check the stage unlock, available inventory, language and event availability. Type `levels` in **Console** to see supported routes. |
 
 ## Development
 
