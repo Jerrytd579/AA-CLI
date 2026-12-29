@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.78.0
+
+- Resume Shadow Sorcerer's Ritual after focus, size or monitor changes. A possible cast triggers another counter check and cannot trigger a second summon. Require a consistent capacity before releasing the original position.
+- Use the opening placement loop for replacements. Reconcile interrupted world presses before another purchase. Include open slots and delayed Ritual confirmations in the final Max decision.
+
 ## 0.77.0
 
 - Recognize Stadium results when the red Auto Hordes warning covers the top of Return to Lobby. The lower button colors trigger a check of the text. A verified Retry on the active floor records a defeat and Next Floor records a victory.

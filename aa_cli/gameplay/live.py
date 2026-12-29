@@ -172,6 +172,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.currency_gains = None
         self.result_confirmed = False
         self.ritual_sent = False
+        self.pending_ritual = None
+        self.ritual_check_at = 0.0
         self.ritual_site = None
         self.adapt_check = 0.0
         self.goal_next = self.goal_attempts = 0
@@ -910,16 +912,9 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             self.approach_lane((self.sites, self.hills, *self.lane_overlay))
         self.overview.remember(self.frame)
 
-    def manage_field(self):
-        """Start or resume the existing deployment, upgrade and ability schedules."""
+    def finish_placement_pass(self):
+        """Run the same placement and receipt checks at opening and after a summon."""
         self.phase = "placing"
-        # Mapping or a verified return to the original field resolves a walk
-        # or lost view. A placement failure needs evidence of deployment.
-        pending = self.recovery_stats.pending
-        if pending and pending.kind != "Placement" and not self.field_watch.awaiting:
-            self.recovery_stats.close(self, "Resumed")
-        # Give every eligible slot a placement turn before starting ordinary upgrades. A
-        # crowded slot may be retried by the upgrade loop and stays below its limit.
         while not self.placement_pass_done():
             try:
                 self.place()
@@ -930,6 +925,16 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 self.wait(0.22)
             if not self.placement_pass_done():
                 self.wait(0.1)
+
+    def manage_field(self):
+        """Start or resume the existing deployment, upgrade and ability schedules."""
+        # Mapping or a verified return to the original field resolves a walk
+        # or lost view. A placement failure needs evidence of deployment.
+        pending = self.recovery_stats.pending
+        if pending and pending.kind != "Placement" and not self.field_watch.awaiting:
+            self.recovery_stats.close(self, "Resumed")
+        # A crowded slot can still defer its next attempt until an upgrade.
+        self.finish_placement_pass()
         if (
             not self.field_watch.awaiting
             and not self.placement_retries

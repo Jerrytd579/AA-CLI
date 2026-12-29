@@ -181,7 +181,9 @@ The placement worker pairs a specific terrain refusal with a delivered point and
 
 `Run.used` reserves the position of every confirmed copy. `Unit.covers_lane` determines whether to add its nearby road cells to `LaneCoverage.covered`. The cells are an estimate of reach for placement, independent of the actual upgrade tier. They guide both ordinary terrain choices and the gaps just outside red preview circles. If a later title identifies a farm or a caster is consumed, `rebuild_coverage` recomputes the union from the remaining defenders so overlaps still count.
 
-Two consistent vacancy readings after Ritual release the original position. `ritual_site` carries this candidate through the same preview, vote and red-region checks as other ground. A verified camera translation moves it with the remaining towers. A remap discards it. The next delivered press consumes the preference, and only a new receipt can add the replacement to `used`.
+After a Ritual press, `pending_ritual` identifies the caster until two readings of its card show one fewer deployed copy with the same capacity. A focus change during button release still counts as a possible cast. The worker checks the counter again before the final audit. Unclear counters get another short check between upgrades.
+
+Once the vacancy is confirmed, `Run.finish_placement_pass` takes over using the same checks as the opening. `ritual_site` carries the former position through the usual preview, vote and red-region checks. A verified camera translation moves it with the remaining towers. A remap discards it. The next delivered press consumes the preference. After an interruption, a fresh counter must reconcile that press before another purchase. Only a receipt adds the replacement to `used`.
 
 ### Binding unit preferences to the current hotbar
 

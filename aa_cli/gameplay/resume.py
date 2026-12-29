@@ -18,6 +18,7 @@ from aa_cli.gameplay.overview import overview_visible
 from aa_cli.gameplay.recovery import (
     MAX_REENTRIES,
     STANDARD_REENTRY,
+    recheck_interrupted_input,
     reconnect,
     reconnect_target,
     repeat_field,
@@ -479,12 +480,8 @@ def recover_field(run, error, *, mapped):
     run.wave_probe_at = 0
     run.navigating = False
     run.next_idle_jump = run.clock() + JUMP_INTERVAL
-    run.preview_base = run.preview_count = None
-    run.recheck_preview = True
+    recheck_interrupted_input(run)
     run.empty_passes.clear()
-    run.retry_receipts.update(run.held_clicks)
-    if run.unresolved_click:
-        run.retry_receipts.add(run.unresolved_click[0])
     if has_positions(run):
         return mapped
     # The avatar may have moved partway. Rebuild from where it is now,

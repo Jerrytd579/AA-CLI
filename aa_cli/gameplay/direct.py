@@ -294,16 +294,41 @@ def ritual_ready(frame, reader):
     )
 
 
-def replace_ritual(run, tower):
-    """Only retire the caster after the selected card confirms one vacancy."""
-    from aa_cli.vision.field import HudPending
+def activate_ritual(run, tower):
+    """Remember a possible cast even if focus changes between mouse down and up."""
+
+    def ready(frame):
+        """Recheck the exact tower and button after hovering."""
+        return tower_input_clear(run, frame) and ritual_ready(frame, run.reader)
+
+    try:
+        if not run.desktop.confirmed_click(normalized((318, 335)), ready):
+            return False
+    except WindowChanged as change:
+        if change.press_sent:
+            # Only the card counter can now tell us whether this copy disappeared.
+            run.ritual_sent = True
+            run.pending_ritual = tower
+        else:
+            # The tower had just reached Max. Keep it eligible for the same
+            # identity and button checks after the original window returns.
+            tower.clear_max()
+        raise
+    run.ritual_sent = True
+    run.note("Shadow Sorcerer | Ritual pressed once")
+    replace_ritual(run, tower)
+    return True
+
+
+def ritual_vacancy(run, slot):
+    """Read a matching pair of counters from this slot without casting again."""
     from aa_cli.vision.signals import selection_count
 
-    slot = tower.slot
     card = next(c for i, c in enumerate(run.initial, 1) if (c.slot or i) == slot)
+    known = run.card_counts.get(slot)
     # Ritual animation can swallow the first selection. Repeat selection,
-    # never the summon, and use the same ghost motion as normal placement.
-    for delay in (0.65, 1.2, 2.0, 3.0):
+    # never the summon. Later visits need just one pair between upgrades.
+    for delay in (0.25,) if run.ritual_check_at else (0.65, 1.2, 2.0, 3.0):
         # A late summon animation must not consume a scheduled support deadline.
         remaining = delay
         while remaining > 0:
@@ -315,31 +340,52 @@ def replace_ritual(run, tower):
         if run.manager.schedule.upcoming(run, 1.2):
             run.manager.schedule.service(run)
         run.observe()
-        if panel(run.frame):
-            close_selected(run, run.frame)
+        if panel(run.frame) and not close_selected(run, run.frame):
+            continue
         run.desktop.click((card.x, card.y))
-        try:
-            run.desktop.aim(run.neutral)
-            if hasattr(type(run.desktop), "nudge"):
-                run.desktop.nudge()
-            run.wait(0.3)
-            sample = run.desktop.capture()
-            count = selection_count(sample, run.reader, slot)
-            run.wait(0.12)
-            fresh = run.desktop.capture()
-            again = selection_count(fresh, run.reader, slot)
-            if getattr(run, "recording", None) is not None:
-                run.recording.remember("ritual-counter", fresh, counter=again)
-            run.note(f"Ritual | slot {slot} after selection: {count}, {again}")
-        finally:
-            run.desktop.deselect()
+        run.desktop.aim(run.neutral)
+        if hasattr(type(run.desktop), "nudge"):
+            run.desktop.nudge()
+        run.wait(0.3)
+        sample = run.desktop.capture()
+        run.check_match_end(sample)
+        count = selection_count(sample, run.reader, slot)
+        run.wait(0.12)
+        fresh = run.desktop.capture()
+        run.check_match_end(fresh)
+        again = selection_count(fresh, run.reader, slot)
+        # Results transfer control immediately. A focus change gets a fresh
+        # preview check on resume. Neither should send a blind deselect.
+        run.desktop.deselect()
+        if getattr(run, "recording", None) is not None:
+            run.recording.remember("ritual-counter", fresh, counter=again)
+        run.note(f"Ritual | slot {slot} after selection: {count}, {again}")
         if count and again and count != again:
             run.note(f"Ritual | inconsistent card readings {count}, {again}")
-            return
-        if count and count == again and count[0] == run.placed[slot] - 1:
-            break
-    if not count or count != again or count[0] != run.placed[slot] - 1:
-        run.note(f"Ritual | vacancy unconfirmed ({count}, {again}). No second summon")
+            return None
+        if (
+            count
+            and count == again
+            and count[0] == run.placed[slot] - 1
+            and (not known or known[1] == count[1])
+        ):
+            return count
+    return None
+
+
+def replace_ritual(run, tower):
+    """Transfer responsibility from a possible cast to the regular placement plan.
+
+    Until the two counters agree, the original tower keeps its position.
+    Once it is released, an open slot or a deferred retry owns the work.
+    Neither a window change nor a delayed receipt can request another cast.
+    """
+    slot = tower.slot
+    run.pending_ritual = tower
+    count = ritual_vacancy(run, slot)
+    if not count:
+        run.ritual_check_at = run.clock() + 10
+        run.note("Ritual | vacancy unconfirmed. Retaining the caster and rechecking later")
         return
     run.note(f"Ritual | slot {slot} now {count[0]}/{count[1]}. Replacing caster")
     run.phase = "placing"
@@ -354,14 +400,11 @@ def replace_ritual(run, tower):
     run.planned_done.discard(slot)
     run.card_counts[slot] = count
     run.unverified[slot].clear()
-    run.unresolved_click = run.pending_attempt = None
     run.placement_stalls[slot] = 0
+    run.pending_ritual = None
+    run.ritual_check_at = 0.0
     run.wait(0.2)
-    while not run.placement_pass_done():
-        try:
-            run.place()
-        except HudPending:
-            run.wait(0.2)
+    run.finish_placement_pass()
     run.phase = "abilities"
     run.note(f"Ritual | slot {slot} placement pass complete")
 
@@ -587,10 +630,7 @@ def upgrade(run, tower, *, retry_summon=True):
         and not run.manager.schedule.upcoming(run, 2.5)
         and ritual_ready(f, run.reader)
     ):
-        if d.confirmed_click(normalized((318, 335)), lambda fresh: ritual_ready(fresh, run.reader)):
-            run.ritual_sent = True
-            run.note("Shadow Sorcerer | Ritual pressed once")
-            replace_ritual(run, tower)
+        if activate_ritual(run, tower):
             return
     if not run.ritual_sent and tower.maxed and name == "shadowsorcererritual":
         tower.maxed = False
@@ -655,6 +695,12 @@ def manage(run):
                 run.phase = "abilities"
                 run.observe()
                 resuming = False
+            # A window change can interrupt the wait after releasing the
+            # caster. At that point the regular plan already owns the slot.
+            if open_placements(run):
+                run.finish_placement_pass()
+            if ritual_due(run):
+                replace_ritual(run, run.pending_ritual)
             result = direct_cycle(run, audit_done=result is RECHECK)
         except WindowChanged as change:
             resume_field_window(run, change)
@@ -667,10 +713,24 @@ RECHECK = object()
 RESUME = object()
 
 
+def open_placements(run):
+    """An interrupted live placement can still need its first pass, outside the retry queue."""
+    return run.visual_mode is True and bool(run.initial) and not run.placement_pass_done()
+
+
 def placement_pending(run):
-    """Check for slots intentionally deferred until a break between upgrades."""
+    """Include open plan slots as well as intentionally postponed placements."""
     retries = getattr(run, "placement_retries", None)
-    return isinstance(retries, dict) and bool(retries)
+    return (isinstance(retries, dict) and bool(retries)) or open_placements(run)
+
+
+def ritual_due(run):
+    """Retry only the vacancy check, leaving the support schedule first in line."""
+    return (
+        isinstance(getattr(run, "pending_ritual", None), Tower)
+        and run.clock() >= run.ritual_check_at
+        and not run.manager.schedule.upcoming(run, 1.5)
+    )
 
 
 def upgrade_groups(units, plan):
@@ -758,6 +818,8 @@ def direct_cycle(run, audit_done):
             if getattr(run, "mode", None) in ("play", "repeat") and run.jump_due(obs):
                 continue
             if not obs.placement_hint and not obs.feedback:
+                if ritual_due(run):
+                    return RESUME
                 # Give upgrades the first turn and at least one visit
                 # between short searches for an unfinished placement.
                 if retry_ready and placement_pending(run) and run.retry_placement():
@@ -828,6 +890,11 @@ def direct_cycle(run, audit_done):
     if any(not t.maxed for t in towers):
         return RESUME
     close_selected(run, run.desktop.capture())
+    if isinstance(getattr(run, "pending_ritual", None), Tower):
+        run.note("Ritual | awaiting a confirmed vacancy before the final Max check")
+        return watch_match(run, post_max_abilities)
+    if open_placements(run):
+        return RESUME
     missing = confirmed_copies(run) - Counter(t.slot for t in towers)
     if placement_pending(run) and not missing:
         run.note("Saved towers at Max. Continuing placement until the counters are full")
@@ -876,6 +943,8 @@ def watch_match(run, abilities, *, recheck=False):
             continue
         if getattr(run, "mode", None) in ("play", "repeat") and run.jump_due(obs):
             continue
+        if not obs.panel and not obs.placement_hint and not obs.feedback and ritual_due(run):
+            return RESUME
         if (
             retry_at is not None
             and run.clock() >= retry_at

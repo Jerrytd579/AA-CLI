@@ -15,6 +15,15 @@ from aa_cli.vision.reading import is_reference_frame, read_key, supports_lines
 from aa_cli.vision.signals import confirmed_lobby
 
 
+def recheck_interrupted_input(run):
+    """Discard a stale preview, keeping each delivered press for a fresh counter read."""
+    run.preview_base = run.preview_count = None
+    run.recheck_preview = True
+    run.retry_receipts.update(run.held_clicks)
+    if run.unresolved_click:
+        run.retry_receipts.add(run.unresolved_click[0])
+
+
 def resume_field_window(run, change):
     """Keep tower receipts through a move, resize or temporary switch to another app.
 
@@ -46,8 +55,7 @@ def resume_field_window(run, change):
             stable = 0
     run.rescan = True
     run.words = []
-    run.preview_base = run.preview_count = None
-    run.recheck_preview = True
+    recheck_interrupted_input(run)
     run.note("Roblox ready. Reading the field again")
 
 
