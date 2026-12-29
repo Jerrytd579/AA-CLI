@@ -44,8 +44,10 @@ class QueueRecovery(unittest.TestCase):
         from aa_cli.config.tasks import TaskBook
 
         book = TaskBook(self.root, self.levels)
-        first_plan = Plan().edit(["commander-spa", "0"]).edit(["windsong-spa", "5"])
-        second_plan = Plan().edit(["commander-spa", "9"]).edit(["windsong-spa", "-2"])
+        first_plan = Plan.from_commands(
+            [["commander-spa", "0"], ["windsong-spa", "5"], ["elfy-spa", "+3.5"]]
+        )
+        second_plan = Plan.from_commands([["commander-spa", "9"], ["windsong-spa", "-2"]])
         book.save(
             [
                 Task.parse("daily challenge", self.levels, first_plan),
@@ -56,12 +58,15 @@ class QueueRecovery(unittest.TestCase):
         first = self.start()
         self.assertEqual(first.manager.commander.cooldown, 60)
         self.assertEqual(first.manager.windsong.cooldown, 63)
+        self.assertEqual(first.manager.elfy.cooldown, 62.1)
         first.checkpoint.begin(first)
         complete_match(first, MatchOver("Victory"))
         resumed = self.start(resume=True)
         self.assertEqual(resumed.queue_position, (2, 2))
         self.assertEqual(resumed.manager.commander.offsets, (0, 5, 32.7, 37.7))
         self.assertEqual(resumed.manager.windsong.offsets, (0, 5, 29.4, 34.4))
+        # An older saved task with no Elfy override must start with no curse.
+        self.assertEqual(resumed.manager.elfy.offsets, (0, 5, 30, 35))
 
     def test_restore_second_task_and_resume_toward_remaining_goals(self):
         first = self.start()

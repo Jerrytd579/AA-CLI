@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.83.0
+
+- Keep the character on the stage pad. Failed menu reads, recovery waits and a stuck minimap marker no longer trigger jumps. Once the team is placed, upgraded and verified, Space requires ten minutes without gameplay or operator input. Pending ability work, menus, votes and results block the press. Repeat Dungeon Keys also waits for a clear lobby after completed scans.
+- Keep walking through clear minimap turns. Misty Village, Summer Hunt and Raid entrances can change direction without pausing to read the whole screen. Pause, lost focus and obstructions release the movement keys. Recordings keep the images used to choose each turn.
+- Recognize the named Legend rows for Virtual Dungeon, Fabled Kingdom and Ruined City. Keep the requested mode and act checks.
+- Clear event invitations and verify the Misty stage, party setting and host before starting. Check the Night countdown and Day clearance. Recognize the opening vote twice even when it covers the title of a stage AA-CLI just launched. Repeat clears the previous stage and checks availability from the lobby.
+- Add Elfy (Sylph) to **Settings → SPA curses** and `plan elfy-spa`. With no curse, four distinct nearby copies switch Auto on at 0, 5, 30 and 35 seconds. Base Elfy stays outside the rotation. Elfy and Windsong have separate groups and share the same Summer vote safeguards. **Upgrade supports last** covers all three coordinated supports.
+
+The private Misty Day route reached a match and returned after a defeat. The revised movement and next entry were checked with saved game frames. Elfy's timing and recognition logic were tested offline. Her in-game recognition and buff uptime still need a live check.
+
 ## 0.82.1
 
 - Recheck Commander and Windsong spacing immediately before placing a copy. A late hotbar update now credits the previous position first. If the next spot no longer fits, the worker cancels that preview and chooses another. A vote cannot put a confirmed placement back on the pending list. The log explains why a recorded group cannot start Auto.

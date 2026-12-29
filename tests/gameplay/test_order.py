@@ -184,16 +184,16 @@ class Order(unittest.TestCase):
         r.walk_to_road = MagicMock()
         self.assertFalse(r.approach_lane(road))
         r.desktop.capture.assert_not_called()
-        # With Click to Move off, a stuck arrow may still use keys and a
-        # jump. It must never open Roblox settings to escape the obstacle.
+        # A stationary arrow can be a late minimap update. Retry the same
+        # direction once on foot, without jumping or opening Roblox settings.
         view = prompt()
         r.desktop.capture.return_value = view
         r.covered_view = MagicMock(return_value=False)
         step = Approach(0.5, (0.5, 0.27), (133, 75), 2, 15, goal=0.72)
         with patch("aa_cli.gameplay.positioning.map_approach", return_value=step):
             r.follow_minimap(view, step)
-        self.assertEqual(r.desktop.walk.call_count, 2)
-        r.desktop.jump.assert_called_once()
+        self.assertEqual([call.args[0] for call in r.desktop.walk.call_args_list], ["W", "W"])
+        r.desktop.jump.assert_not_called()
         r.walk_to_road.assert_not_called()
         self.assertIn("target 72% not reached", r.lane_summary)
 
@@ -203,6 +203,7 @@ class Order(unittest.TestCase):
         self.assertFalse(r.approach_lane(road, step=step, before_vote=True))
         self.assertFalse(r.approach_lane(road))
         r.desktop.walk.assert_not_called()
+        r.desktop.jump.assert_not_called()
         r.walk_to_road.assert_not_called()
 
     def test_only_named_farms(self):

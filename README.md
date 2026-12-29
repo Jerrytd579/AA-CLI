@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.82.1](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.83.0](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -22,7 +22,7 @@ AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan
 
 </details>
 
-The setup screens show 0.82.0. The gameplay is a time-lapse from a recorded solo Summer Hunt on Walled City, with an earlier Navy Bay session illustrating the live controls. The written guide uses Planet Greenie so you can follow it outside the event.
+The video shows 0.82.0. The SPA editor now includes Elfy (Sylph). The gameplay is a time-lapse from a recorded solo Summer Hunt on Walled City, with an earlier Navy Bay session illustrating the live controls. The written guide uses Planet Greenie so you can follow it outside the event.
 
 > [!IMPORTANT]
 > **F7 pauses or resumes the macro. F8 stops it, even while paused.** Roblox keeps playing. AA-CLI uses your mouse and keyboard, including on a second monitor. Keep the game visible and supervise your first run. Some modes spend keys, portals or shop currency. Check the game and platform rules before using automation.
@@ -541,7 +541,7 @@ stats export 7d
 
 Open **Console → Stats → Recovery** when idle. Select a period and a level to see failures, retries, active downtime and why the worker stopped. The last 20 incidents appear in order, newest on the right. Green means resumed, red means blocked, gray means stopped and the accent color means the match ended while recovery was pending.
 
-During a recovery the live panel and `status` show the original problem, the number of retries and the running downtime. Each new field attempt or entry attempt counts as a retry. Screen checks do not count. Several failed retries before progress count as one incident. Deployment must resume, a placement must be confirmed or the placement plan must be complete before the worker counts a recovery. The rate is resumed divided by resumed plus blocked. Stops and results affect neither side. A terminal jump-only wait counts as blocked when the worker exits. Completed F7 pauses and pointer handoffs are excluded from downtime.
+During a recovery the live panel and `status` show the original problem, the number of retries and the running downtime. Each new field attempt or entry attempt counts as a retry. Screen checks do not count. Several failed retries before progress count as one incident. Deployment must resume, a placement must be confirmed or the placement plan must be complete before the worker counts a recovery. The rate is resumed divided by resumed plus blocked. User stops and results affect neither side. If the worker exits because it cannot recover, the incident counts as blocked. Completed F7 pauses and pointer handoffs are excluded from downtime.
 
 ```text
 recovery
