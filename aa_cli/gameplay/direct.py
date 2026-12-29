@@ -205,6 +205,7 @@ def select_panel(run, tower, *, spending=False):
     slot = tower.slot
     run.note(f"Slot {slot} | selecting saved tower")
     probes = UPGRADE_PROBES if spending else BASE_PROBES
+    prior_vote = getattr(run, "last_summer_vote", None)
     # Rotate past a wrong neighbor, but return to a point that actually
     # upgraded this unit. A second Max confirmation still uses another point.
     start = (
@@ -245,6 +246,10 @@ def select_panel(run, tower, *, spending=False):
             close_selected(run, f)
             return None
         run.observe()
+        if getattr(run, "last_summer_vote", None) is not prior_vote:
+            # A card ballot closed the panel during the field read. Let
+            # the scheduler check the time before probing another tower.
+            return None
     run.note(f"Slot {slot} | saved tower not visible, retrying later")
     return None
 

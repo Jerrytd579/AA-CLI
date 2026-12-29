@@ -15,7 +15,7 @@ from aa_cli.vision.field import Card, Hud, hud, placement_feedback, reported_lim
 from aa_cli.vision.reading import Word
 from aa_cli.vision.scene import scene
 from aa_cli.vision.signals import feedback_lines, horizon_visible, selection_count
-from tests.support.events import EventDesktop
+from tests.support.events import EventDesktop, summer_ballot
 from tests.support.files import FIXTURES, gameplay_image
 from tests.support.overview import Drawer
 from tests.support.screens import Lines, game, prompt
@@ -105,6 +105,29 @@ class SupportReceipts(unittest.TestCase):
                     self.preview(r, stale, None, (2, 6))
                     self.assertEqual(r.used, {SITE, NEAR})
                     self.assertFalse(r.desktop.presses)
+
+    def test_vote_after_receipt_keeps_the_tower_and_releases_the_unsent_preview(self):
+        from aa_cli.gameplay.errors import BallotInterrupted
+
+        for name in ("Windsong", "Commander"):
+            with self.subTest(name=name):
+                r = self.worker(name)
+                card = next(c for c in r.initial if c.slot == 4)
+                r._remember_press(4, SITE, (0, 6))
+                prior = r.pending_attempt
+                r._begin_attempt(4, card)
+                r.pending_attempt = (4, NEAR, r.clock())
+                with patch("aa_cli.gameplay.placement.selection_count", return_value=(1, 6)):
+                    r.check_counter(4, NEAR, r.frame, r.frame)
+                r.desktop.hover.append(summer_ballot())
+                with self.assertRaises(BallotInterrupted):
+                    r._commit_preview(4, card, NEAR, r.frame, Hud(None, r.initial, "", False, True), prior)
+                self.assertEqual(r.used, {SITE})
+                self.assertIsNone(r.unresolved_click)
+                self.assertIsNone(r.pending_attempt)
+                self.assertEqual(r.placement_stalls[4], 0)
+                self.assertFalse(r.desktop.presses)
+                self.assertFalse(r.unverified[4])
 
     def test_fourth_receipt_during_hover_waits_for_confirmation_and_never_clicks_a_fifth(self):
         for name in ("Windsong", "Commander"):

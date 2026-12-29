@@ -254,6 +254,9 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.placed = Counter()
         self.audited_max = Counter()
         self.preview_base = None
+        # A card vote can consume a scheduled Auto press even while upgrades
+        # own the mouse. Keep its real start and end times for this match only.
+        self.last_summer_vote = None
         self.preview_count = None
         self.red_skips = Counter()
         self.rejected = defaultdict(set)

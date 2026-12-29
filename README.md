@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.82.0](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.82.1](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -357,6 +357,8 @@ The fields accept up to two decimal places and an optional percent sign. **Defau
 | Windsong | +6.7% | 64.02 s | 0.00 s | 5.00 s | 32.01 s | 37.01 s |
 
 Each group waits for four confirmed copies within mutual range. Its cooldown in seconds is `60 × (1 + SPA / 100)`. Measured from its first press, the four targets are `0`, `5`, `cooldown / 2` and `cooldown / 2 + 5`. With no curse, the targets are 0, 5, 30 and 35 seconds. Auto stays enabled after the fourth press.
+
+**During a Summer vote**, the macro handles the cards first. If a vote hides the result of an Auto click, the macro reopens that copy to check the switch. If the vote runs past the one-second allowance for a scheduled press, confirmed switches stay on and the remaining copies wait one full cooldown from their original targets. For example, Windsong's second switch moves from 5.00 to 69.02 seconds at the default SPA. Placement and upgrades continue while it waits.
 
 **Buff coverage depends on the game.** If the full buff needs two simultaneous 30-second effects, four copies can supply at most 120 seconds of combined effects per cycle. A cooldown over 60 seconds leaves gaps under that assumption. The editor flags this possibility. Game response and other modifiers also affect actual coverage.
 

@@ -221,12 +221,22 @@ def vote_ready(frame, reader):
 
 
 def vote(run, frame):
-    """Service the whole ballot on the gameplay worker, then reacquire the field."""
-    r, d = run.reader, run.desktop
-    if not prompt(frame, r):
+    """Record when a verified card ballot occupied the single gameplay worker."""
+    if not prompt(frame, run.reader):
         return False
+    opened = run.clock()
+    _cast_vote(run, frame)
+    # A fresh tuple also tells a caller that a nested field read voted and
+    # closed its tower panel. A timer-like patch alone never sets this marker.
+    run.last_summer_vote = (opened, run.clock())
+    return True
+
+
+def _cast_vote(run, frame):
+    """Choose a readable card, confirm Vote and wait for the field to return."""
     from aa_cli.gameplay.direct import close_selected, selected_panel
 
+    r, d = run.reader, run.desktop
     preview = getattr(run, "preview_base", None) is not None
     if preview:
         d.deselect()
@@ -313,11 +323,10 @@ def vote(run, frame):
                         recording.remember("summer-missed", last_offer, selected=sent)
                     reason = "no Vote press" if sent else "no readable pick"
                     run.note(f"Summer | {reason} before ballot closed")
-                return True
+                return
     # Re-enter through the regular observation loop so results take
     # precedence even if the vote stayed on screen beyond its countdown.
     run.note("Summer | ballot still visible. Rechecking the match")
-    return True
 
 
 def private(f, r):

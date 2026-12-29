@@ -18,7 +18,8 @@ from aa_cli.vision.text import key
 # Keep the original public names for tools that inspect the default rotation.
 ACTIVATION_OFFSETS = COMMANDER.offsets
 WINDSONG_OFFSETS = WINDSONG.offsets
-MAX_LATENESS = 1.0  # Recover a missed Commander deadline, never shift the offsets.
+MAX_LATENESS = 1.0  # Keep the same press tolerance for both supports.
+PANEL_LEAD = 1.65  # Seconds reserved to select a tower before its switch is due.
 MAX_SPAN = 110  # conservative diameter in the normalized 800 x 600 view
 AUTO = normalized((305, 270))
 
@@ -187,9 +188,34 @@ def support_matches(run, frame, family, tower=None):
     return family == "magic" and windsong_portrait(frame)
 
 
+def _switch_click(run, point, verify, **options):
+    """Let a card ballot veto an Auto press, including one that turns Auto off.
+
+    The desktop checks the hovered image while it owns the pointer. Save a
+    blocking frame and finish that check before giving the mouse to Vote.
+    """
+    from .direct import service_ballot, summer_timer
+
+    ballot = None
+
+    def clear(frame):
+        """Check the countdown before trusting a panel still visible behind the cards."""
+        nonlocal ballot
+        if summer_timer(run, frame):
+            ballot = frame
+            return False
+        return verify(frame)
+
+    sent = run.desktop.confirmed_click(point, clear, **options)
+    if ballot is not None:
+        service_ballot(run, ballot)
+        return None
+    return sent
+
+
 def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
     """Return the monotonic press time and whether On was confirmed."""
-    from .direct import panel
+    from .direct import panel, service_ballot
 
     if not panel(frame):
         return None, False
@@ -243,8 +269,8 @@ def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
         pressed = run.clock()
         return True
 
-    if not run.desktop.confirmed_click(
-        normalized((299, 245)) if offset else AUTO, verify, settle=0.02, before_capture=wait_until_due
+    if not _switch_click(
+        run, normalized((299, 245)) if offset else AUTO, verify, settle=0.02, before_capture=wait_until_due
     ):
         return None, False
     tower.automatic = False
@@ -253,7 +279,7 @@ def enable(run, tower, frame, deadline=None, *, family=None, expected=None):
     for delay in (0.14, 0.18, 0.22):
         run.wait(delay)
         fresh = run.desktop.capture()
-        if not panel(fresh):
+        if service_ballot(run, fresh) or not panel(fresh):
             break
         if switch_state(run, fresh) == "on":
             if (family and not support_matches(run, fresh, family, tower)) or not identity_ok(fresh):
@@ -275,6 +301,8 @@ class SupportChain:
         self.status = f"Waiting for four {self.name} units"
         self.group = ()
         self.started = None
+        self.cycles = 0
+        self.verifying = False
         self.index = 0
         self.stopped = False
         self.reset_index = None
@@ -320,10 +348,12 @@ class SupportChain:
         self.reset_used = True
         self.index = self.failures = 0
         self.started = None
+        self.cycles = 0
+        self.verifying = False
 
     def reset_switch(self, run, frame, tower):
         """Inspect one member of a partial sequence and turn off an active switch."""
-        from .direct import panel
+        from .direct import panel, service_ballot
 
         offset = switch_offset(run, frame)
 
@@ -341,8 +371,13 @@ class SupportChain:
             run.desktop.nudge()
             run.wait(0.18)
             frame = run.desktop.capture()
+            if service_ballot(run, frame):
+                return
         if on(frame):
-            if not run.desktop.confirmed_click(normalized((340, 275 + offset)), on):
+            sent = _switch_click(run, normalized((340, 275 + offset)), on)
+            if sent is None:
+                return
+            if not sent:
                 return self.retry(run, "Auto changed before reset")
             run.desktop.aim((0.54, 0.30))
             run.desktop.nudge()
@@ -352,6 +387,8 @@ class SupportChain:
             if delay:
                 run.wait(delay)
                 frame = run.desktop.capture()
+            if service_ballot(run, frame):
+                return
             if not panel(frame) or not support_matches(run, frame, self.family, tower):
                 state = "panel changed"
                 break
@@ -376,21 +413,63 @@ class SupportChain:
             self.status = f"All four Off. Waiting {seconds(self.cooldown)}s before {self.name} restart"
             run.note(self.status)
 
+    def target(self):
+        """Return elapsed seconds from the first press, including whole missed cycles."""
+        return round(self.offsets[self.index] + self.cycles * self.cooldown, 3)
+
+    def deadline(self):
+        """Use the same absolute time for selecting, ordering and pressing a switch."""
+        return None if self.started is None or self.index == 4 else self.started + self.target()
+
+    def missed(self, run, deadline):
+        """Handle an expired, unsent press, including one that expired during selection."""
+        if self.verifying or deadline is None:
+            return False
+        now = run.clock()
+        late = now - deadline
+        if late <= MAX_LATENESS:
+            return False
+        vote = getattr(run, "last_summer_vote", None)
+        # A recent vote must overlap this copy's selection or press window.
+        # A long pause after voting still calls for ordinary recovery.
+        if (
+            run.level == "Summer Hunt"
+            and vote is not None
+            and vote[0] <= deadline + MAX_LATENESS
+            and vote[1] >= deadline - PANEL_LEAD
+            and now - vote[1] <= PANEL_LEAD + MAX_LATENESS
+            and late < self.cooldown
+            and all(t.automatic for t in self.group[: self.index])
+        ):
+            # Roblox keeps casting the earlier copies. The next matching
+            # opportunity is one whole SPA-adjusted cooldown from the missed
+            # target. Adding the time spent voting would drift every cast.
+            self.cycles += 1
+            self.status = (
+                f"{self.name} {self.index + 1} | Summer vote blocked Auto by {late:.2f}s. "
+                f"Keeping earlier switches On | next target={seconds(self.target())}s "
+                f"| monotonic={self.deadline():.3f}"
+            )
+            run.note(self.status)
+        else:
+            self.recover(run, f"Missed deadline by {late:.2f}s")
+        return True
+
     def upcoming(self, run, lead=None):
         """Decide when to reserve input time for the next scheduled switch."""
         if lead is None:
             # A Stadium placement transaction can take over three seconds.
             # Reserve the mouse early. enable still waits for the deadline.
-            lead = 4.0 if getattr(run, "level", "") in ("Dungeon", "Heaven's Stadium Climb") else 1.65
+            lead = 4.0 if getattr(run, "level", "") in ("Dungeon", "Heaven's Stadium Climb") else PANEL_LEAD
         if not self.group or self.stopped or self.index == 4:
             return False
         if self.ready_at and run.clock() < self.ready_at:
             return False
-        return self.started is None or run.clock() + lead >= self.started + self.offsets[self.index]
+        return self.started is None or run.clock() + lead >= self.deadline()
 
     def service(self, run):
         """Called only between input transactions on the live worker."""
-        from .direct import close_selected, select_panel
+        from .direct import close_selected, select_panel, service_ballot
 
         if not self.upcoming(run):
             return False
@@ -398,11 +477,15 @@ class SupportChain:
         tower = self.group[i]
         # Opening the next panel early saves time. The deadline remains tied to the first
         # press, so the time spent selecting unit two cannot shift unit three.
-        deadline = None if self.started is None else self.started + self.offsets[i]
-        if deadline is not None and run.clock() > deadline + MAX_LATENESS:
-            self.recover(run, f"Missed deadline by {run.clock() - deadline:.2f}s")
+        deadline = self.deadline()
+        if self.missed(run, deadline):
             return True
+        prior_vote = getattr(run, "last_summer_vote", None)
+        probe = getattr(tower, "ability_probe", 0)
         frame = select_panel(run, tower)
+        if getattr(run, "last_summer_vote", None) is not prior_vote:
+            tower.ability_probe = probe
+            return True
         if frame is None:
             self.retry(run, "tower panel unavailable")
             return True
@@ -416,6 +499,8 @@ class SupportChain:
                 run.desktop.nudge()
                 run.wait(0.14)
                 frame = run.desktop.capture()
+            if service_ballot(run, frame):
+                return True
             if not support_matches(run, frame, self.family, tower):
                 # The same pixel can select a neighboring damage unit.
                 # Keep a successful probe, advance only after a mismatch.
@@ -436,8 +521,25 @@ class SupportChain:
             if self.reset_index is not None:
                 self.reset_switch(run, frame, tower)
                 return True
+            if self.verifying:
+                # A vote covered the reply to a delivered toggle. Read the
+                # same copy again. A second toggle could switch it back off.
+                if switch_state(run, frame) != "on":
+                    self.retry(run, "Auto On unconfirmed after Summer vote")
+                    return True
+                tower.automatic = True
+                self.activations[-1]["confirmed"] = True
+                self.verifying = False
+                self.index += 1
+                self.failures = 0
+                self.status = f"{self.name} {i + 1} Auto ON verified after Summer vote"
+                run.note(self.status)
+                return True
             pressed, confirmed = enable(run, tower, frame, deadline, family=self.family)
+            interrupted = getattr(run, "last_summer_vote", None) is not prior_vote
             if pressed is None:
+                if interrupted:
+                    return True
                 if confirmed:
                     if i and self.failures < 2:
                         tower.ability_probe = getattr(tower, "ability_probe", 0) + 1
@@ -449,35 +551,43 @@ class SupportChain:
                     self.begin_reset("Unexpected Auto On")
                     run.note(self.status)
                 else:
-                    self.retry(run, "Support panel changed before press")
+                    # The deadline may have passed while reading the title
+                    # on the freshly reopened panel after a vote.
+                    if not self.missed(run, deadline):
+                        self.retry(run, "Support panel changed before press")
                 return True
             # A delivered toggle is one-shot. Repeating an unreadable
             # activation can undo it. Keep confirmation separate in the log.
             if i == 0:
                 self.started = pressed
             elapsed = pressed - self.started
+            target = self.target()
             self.activations.append(
                 dict(
                     copy=i + 1,
-                    target=self.offsets[i],
+                    target=target,
                     elapsed=round(elapsed, 3),
                     confirmed=bool(confirmed),
                     restart=self.reset_used,
                 )
             )
-            self.index += 1
+            self.verifying = interrupted and not confirmed
+            if not self.verifying:
+                self.index += 1
             self.failures = 0
             self.status = (
                 f"{self.name} {i + 1} Auto {'ON' if confirmed else 'press unconfirmed'} "
-                f"| t={elapsed:.3f}s | target={seconds(self.offsets[i])}s "
+                f"| t={elapsed:.3f}s | target={seconds(target)}s "
                 f"| monotonic={pressed:.3f}"
             )
             run.note(self.status)
             print(self.status, flush=True)
             if deadline is not None and pressed > deadline + MAX_LATENESS:
                 self.recover(run, f"Late press by {pressed - deadline:.2f}s")
-            elif not confirmed and (
-                getattr(run, "level", "") == "Dungeon" or getattr(run, "multiplayer", False) is True
+            elif (
+                not confirmed
+                and not self.verifying
+                and (getattr(run, "level", "") == "Dungeon" or getattr(run, "multiplayer", False) is True)
             ):
                 self.recover(run, "Unconfirmed support switch")
         finally:
@@ -570,6 +680,6 @@ class SupportSchedule:
             """Compare absolute times while allowing an unstarted group to begin."""
             if chain.started is None:
                 return float("inf")
-            return chain.started + chain.offsets[chain.index]
+            return chain.deadline()
 
         return min(due, key=deadline).service(run)

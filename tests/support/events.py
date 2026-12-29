@@ -10,7 +10,7 @@ from PIL import ImageDraw
 from aa_cli.config.commands import RunOptions
 from aa_cli.gameplay.live import Run
 from aa_cli.vision.ballot import pair
-from tests.support.screens import game, prompt, word
+from tests.support.screens import ability_panel, game, prompt, word
 
 
 def screen(labels=None, *, words=(), vote=None, wave=None, private=None):
@@ -71,6 +71,30 @@ def gem_result(amount="+150", *, wave=15, room=1, button="Next Room"):
     return frame
 
 
+def support_panel(name, state):
+    """Pair the slider pixels with the support title the worker reads from this panel."""
+    frame = ability_panel(state)
+    frame.info["labels"] = {(10, 228, 139, 249): name}
+    return frame
+
+
+def summer_ballot(frame=None, *, selected=False):
+    """Overlay a settled, three-card vote on a field or an open tower panel."""
+    if frame is None:
+        frame = game()
+    frame.paste("black", (184, 441, 616, 451))
+    frame.paste("white", (330, 156, 450, 164))
+    labels = frame.info.setdefault("labels", {})
+    for x, name in zip((222, 400, 578), ("Enemy Shield", "Enemy Health", "Enemy Speed")):
+        frame.paste("white", (x - 3, 418, x + 3, 431))
+        labels[x - 74, 210, x + 74, 243] = name
+        labels[x - 74, 246, x + 74, 273] = "+30% Summer Pearls"
+    if selected:
+        frame.paste((65, 220, 0), (281, 483, 397, 511))
+        frame.paste((220, 0, 0), (412, 483, 528, 511))
+    return frame
+
+
 class EventReader:
     """Supply the labels visible on the specific frame passed by the caller."""
 
@@ -119,6 +143,8 @@ class EventDesktop:
 
     def confirmed_click(self, point, verify, **kwargs):
         """Verify the hover picture before accepting a press, recorded in reference pixels."""
+        if before_capture := kwargs.get("before_capture"):
+            before_capture()
         if self.hover:
             self.current = self.hover.popleft()
         if not verify(self.capture()):

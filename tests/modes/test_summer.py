@@ -293,16 +293,14 @@ class SummerCards(unittest.TestCase):
         from unittest.mock import Mock
 
         from aa_cli.modes.summer import CONFIRM_VOTE, timer_visible, vote_ready
+        from tests.support.events import summer_ballot
 
         frame = Image.new("RGB", (800, 600))
         frame.paste((65, 220, 0), (281, 483, 397, 511))
         frame.paste((220, 0, 0), (412, 483, 528, 511))
         reader = Mock()
         self.assertFalse(vote_ready(frame, reader))
-        # Black countdown, white heading, then three settled counters.
-        frame.paste("white", (330, 156, 450, 164))
-        for x in (222, 400, 578):
-            frame.paste("white", (x - 3, 418, x + 3, 431))
+        summer_ballot(frame)
         self.assertTrue(timer_visible(frame))
         self.assertTrue(vote_ready(frame, reader))
         self.assertTrue(285 < CONFIRM_VOTE[0] * 800 < 303 and 488 < CONFIRM_VOTE[1] * 600 < 507)

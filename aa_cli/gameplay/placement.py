@@ -1099,9 +1099,12 @@ class PlacementMixin:
         return True
 
     def _interrupt_placement(self, slot, prior_attempt):
-        """An interruption preceded the world press. Keep the previous pending receipt."""
-        self.pending_attempt = prior_attempt
-        self.placement_stalls[slot] -= 1
+        """Undo the unsent preview without undoing a receipt confirmed during it."""
+        # record_tower clears the pending press and resets this slot's
+        # misses. Restoring that press could give it a second late response.
+        if self.pending_attempt is not None:
+            self.pending_attempt = prior_attempt
+        self.placement_stalls[slot] = max(0, self.placement_stalls[slot] - 1)
 
     def _commit_preview(self, slot, card, site, before_select, selected, prior_attempt):
         """Recheck the exact preview, then request one map press and look for a receipt.

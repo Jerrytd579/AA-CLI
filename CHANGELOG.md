@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.82.1
+
+- Recheck Commander and Windsong spacing immediately before placing a copy. A late hotbar update now credits the previous position first. If the next spot no longer fits, the worker cancels that preview and chooses another. A vote cannot put a confirmed placement back on the pending list. The log explains why a recorded group cannot start Auto.
+- Give a Summer card vote priority during tower selection, Auto activation and reset. When a vote hides the result of a switch press, reopen that copy and check that Auto is on before advancing.
+- Keep earlier confirmed switches on when a ballot blocks the next deadline. Retry the missed copy in order at the same point in the next SPA-adjusted cooldown. Continue placements and upgrades in the meantime. Other missed deadlines still use the existing recovery checks.
+
 ## 0.82.0
 
 - Open **Settings → SPA curses** to change Commander and Windsong independently. Preview the cooldown and four Auto switch times before saving. Use zero for no curse. The editor warns when half the cooldown exceeds the assumed 30-second buff duration.

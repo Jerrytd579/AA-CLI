@@ -27,6 +27,7 @@ CHECKS = (
     "vision.test_minimap",
     "gameplay.test_resume",
     "gameplay.test_receipts.SupportReceipts",
+    "gameplay.test_support_votes",
     "gameplay.test_ritual",
     *cases(
         "gameplay.test_crowded_placement.CrowdedPlacement",
