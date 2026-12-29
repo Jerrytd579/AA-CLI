@@ -245,7 +245,14 @@ class MistyRouteTests(TestCase):
                 self.assertFalse(desk.following)
 
     def test_late_locks_and_ambiguous_hover(self):
-        for locked in (stages(locked=True), stages("Night Stage Locked"), stages("Night unavailable")):
+        for locked in (
+            stages(locked=True),
+            stages("Night Stage Locked"),
+            stages("Night unavailable"),
+            stages("Night falls in", "16:42"),
+            stages("Night falls in 16:42"),
+            stages("Clear the Day Stage first"),
+        ):
             with self.subTest(labels=locked.info["words"]):
                 desk = EventDesktop(NIGHT, locked)
                 with self.assertRaisesRegex(ValueError, "unavailable"):
@@ -257,6 +264,12 @@ class MistyRouteTests(TestCase):
                 choice = misty.stage_choice(desk.current, desk.run.reader, AUTO)
                 self.assertFalse(misty.select_stage(desk.run, choice))
                 self.assertFalse(desk.presses)
+
+    def test_unrelated_countdown_does_not_lock_the_night_stage(self):
+        self.assertEqual(
+            misty.stage_choice(stages("Daily rewards", "16:42"), EventReader(), AUTO)[0],
+            "nightstage",
+        )
 
     def test_wrong_menu_or_purchase_never_authorizes_a_selection(self):
         desk = EventDesktop(DAY, stages("Purchase"))
@@ -346,6 +359,28 @@ class MistyRouteTests(TestCase):
             self.assertTrue(desk.run.prestart)
             self.assertEqual(desk.run.misty_stage, stage)
             self.assertFalse(desk.presses)
+
+    def test_named_launch_skips_full_reads_during_loading_and_two_start_votes(self):
+        class TitleReader(EventReader):
+            def __call__(self, frame):
+                raise AssertionError("A full-frame read would waste the opening countdown")
+
+        opening = screen({(15, 391, 161, 419): "Village Defenses"}, vote="0/1")
+        desk = EventDesktop(DAY, opening)
+        desk.run.reader = TitleReader()
+        desk.capture = Mock(side_effect=[screen(), screen(), opening, opening])
+        misty.wait_stage(desk.run, "daystage")
+        self.assertEqual(desk.capture.call_count, 4)
+        self.assertTrue(desk.run.prestart)
+        self.assertEqual(desk.run.misty_stage, "daystage")
+        self.assertFalse(desk.presses)
+
+    def test_wide_night_title_overrides_day_launch_even_with_village_defenses(self):
+        other = screen({(134, 15, 666, 49): NIGHT, (15, 391, 161, 419): "Village Defenses"}, vote="0/1")
+        desk = EventDesktop(DAY, other)
+        with self.assertRaisesRegex(ValueError, "Wrong Misty stage"):
+            misty.wait_stage(desk.run, "daystage")
+        self.assertFalse(desk.presses)
 
     def test_two_readings_before_attaching_to_an_existing_wave(self):
         first = field(DAY, wave=3)

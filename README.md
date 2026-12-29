@@ -451,7 +451,9 @@ Start in the lobby or at **Misty Village Stages**. The macro can also continue f
 | `repeat misty day --runs 3` | Play Day three times. |
 | `repeat misty night` | Play Night only. If it is locked, the macro stops before entering Day. |
 
-The default route checks Friends Only and a one-player host room. Add `--multiplayer` to use Find Match. Both routes check the arriving stage twice. A conflicting or unreadable title holds back gameplay. The live panel shows the confirmed stage. Repeat returns through the lobby and checks availability again. These checks have been exercised with simulated screens. Live labels and timing may differ.
+The default route checks Friends Only and a one-player host room. Add `--multiplayer` to use Find Match. Both routes check the arriving stage twice. During the opening vote, the game can hide the title. If AA-CLI just launched a named stage, the **Village Defenses** panel and the start vote can confirm arrival. A conflicting title blocks play.
+
+Repeat returns through the lobby and checks the stages again. **Night falls in** means Night is still closed. Use `repeat misty day` to keep playing Day without a run limit. The private Day route reached the match and returned to the lobby after a defeat in a live test. The updated movement and next entry were checked with saved frames.
 
 ## Summer Hunt
 

@@ -61,7 +61,7 @@ The [panel text reader](../aa_cli/vision/reading.py) keeps one set of detected w
 
 [misty.py](../aa_cli/modes/misty.py) resolves the catalog command separately from the stage visible on screen. The event marker can correct the next short walk. A late stage menu, selector, portal or host can end a pre-launch recovery after two matching views. The party helper treats a window move after mouse-down as a submitted request. The next panel must confirm its effect.
 
-The named stage and opening vote or active match must agree twice before gameplay. Only then does `Run.misty_stage` feed the status label and subsequent recovery checks. The original command stays intact for queue checkpoints. After a confirmed result the route returns through the lobby, honors Finish and clears the selected stage for the next run.
+The named stage and opening vote or active match must agree twice before gameplay. After a verified launch, `wait_stage` skips loading screens and reads two title strips on each new field. If the game hides that title, a start ballot plus the Village Defenses label can tie the field to the stage that just launched. A conflicting name still blocks play. A late join can fall back to a full read after the vote. Only then does `Run.misty_stage` feed the status label and subsequent recovery checks. The original command stays intact for queue checkpoints. After a confirmed result the route returns through the lobby, honors Finish and clears the selected stage for the next run.
 
 ### From a queue row to the next match
 

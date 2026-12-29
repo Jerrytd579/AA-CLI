@@ -26,7 +26,7 @@ from aa_cli.navigation.selector import chooser, require_clear
 from aa_cli.navigation.spawn import field_wave, panel_visible
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import MatchOver, blackout, loading_text
-from aa_cli.vision.reading import PanelText, read_key, supports_lines
+from aa_cli.vision.reading import PanelText, Word, read_key, supports_lines
 from aa_cli.vision.results import result_sheet, results_controls
 from aa_cli.vision.signals import central_notice, confirmed_lobby, invitation
 from aa_cli.vision.signals import mode_dialog as shared_dialog
@@ -61,6 +61,11 @@ def requested(level):
 
 def unavailable(mode, labels):
     """Distinguish a named lock from unrelated timers, other stages and shop offers."""
+    if mode == "nightstage" and any(
+        label in {"nightfallsin", "clearthedaystagefirst"} or re.fullmatch(r"nightfallsin[0-9]{3,6}", label)
+        for label in labels
+    ):
+        return True
     day = mode.removesuffix("stage")
     return any(
         label in {day + suffix, mode + suffix, mode + "is" + suffix, suffix + day, suffix + mode}
@@ -483,7 +488,20 @@ def launch(run, mode):
     raise ValueError("Misty Village solo host unconfirmed")
 
 
-def confirm_field(run, frame, words, expected=None):
+def arrival_words(frame, reader):
+    """Read the wide title strip after a named launch, without scanning the entire map.
+
+    The start countdown runs during recognition. The fixed title, vote,
+    party size and Village Defenses panel still have their own checks in
+    stage_view. A second, wider title catches a conflicting stage name.
+    """
+    if not supports_lines(reader) or getattr(frame, "size", None) != SIZE:
+        return reader(frame)
+    title = reader.line(frame, (134, 15, 666, 49), 0.55)
+    return [Word(title, 0.5, 0.05)] if title else []
+
+
+def confirm_field(run, frame, words, expected=None, *, quick=False):
     """Bind the field only after two independent observations of the same stage."""
     first = stage_view(run, frame, words, launched=expected)
     if not first or first[0] not in STAGES:
@@ -492,7 +510,7 @@ def confirm_field(run, frame, words, expected=None):
     fresh = capture(run)
     if blackout(fresh):
         return False
-    current = run.reader(fresh)
+    current = arrival_words(fresh, run.reader) if quick else run.reader(fresh)
     second = stage_view(run, fresh, current, launched=expected)
     if not second or second[0] != first[0]:
         return False
@@ -508,10 +526,21 @@ def confirm_field(run, frame, words, expected=None):
 def wait_stage(run, mode):
     """Verify the named field after either the local or public join finishes."""
     deadline = active_time(run) + 115
+    field_since = None
     while active_time(run) < deadline:
         frame = entry_frame(run)
-        if not blackout(frame) and confirm_field(run, frame, run.reader(frame), mode):
-            return
+        # Loading scenes have no usable field. Reading chat and the entire
+        # lobby here consumed much of the opening vote in the Day recording.
+        if not blackout(frame):
+            voting = pair(frame)
+            if voting or field_wave(frame, run.reader):
+                if field_since is None:
+                    field_since = active_time(run)
+                # A joined wave may need a wider text search for a split title.
+                quick = bool(voting) or active_time(run) - field_since < 3
+                words = arrival_words(frame, run.reader) if quick else run.reader(frame)
+                if confirm_field(run, frame, words, mode, quick=quick):
+                    return
         run.wait(0.5)
     raise ValueError("Misty Village stage was not confirmed")
 

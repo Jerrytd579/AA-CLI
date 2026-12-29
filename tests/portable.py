@@ -89,6 +89,12 @@ CHECKS = (
         "test_dismiss_only_a_misty_mode_dialog_then_verify_the_underlying_stage",
         "test_selector_and_party_must_survive_hover",
         "test_whole_private_route",
+        "test_repeat_resets_auto_but_stops_at_goal",
+        "test_hidden_title_only_after_verified_launch_with_two_misty_start_votes",
+        "test_named_launch_skips_full_reads_during_loading_and_two_start_votes",
+        "test_wide_night_title_overrides_day_launch_even_with_village_defenses",
+        "test_late_locks_and_ambiguous_hover",
+        "test_unrelated_countdown_does_not_lock_the_night_stage",
         "test_two_readings_before_attaching_to_an_existing_wave",
     ),
     *cases(
