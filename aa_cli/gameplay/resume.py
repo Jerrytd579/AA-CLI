@@ -84,7 +84,8 @@ def same_event(run, frame, words=None):
 
         stage = getattr(run, "misty_stage", None)
         if stage:
-            return field_title(frame, run.reader, run.reader(frame) if words is None else words) == stage
+            text = run.reader(frame) if words is None else words
+            return field_title(frame, run.reader, text, launched=stage) == stage
     if run.level == "Heaven's Stadium Climb":
         from aa_cli.vision.stadium import active_floor
 

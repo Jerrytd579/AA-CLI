@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image, ImageDraw
 
-from aa_cli.config.levels import Levels
+from aa_cli.config.levels import MISTY_ROUTES, Levels
 from aa_cli.config.plan import Plan
 from aa_cli.config.settings import Settings
 from aa_cli.config.tasks import Task
@@ -77,6 +77,31 @@ class JumpFallback(unittest.TestCase):
         self.assertIn("Hotbar readings changed", run.click_report.call_args.args[0])
         self.assertIn("test diagnostic", run.message)
         self.assertEqual(run.completed, 0)
+
+    def test_misty_pad_recovers_without_a_jump_even_after_a_bad_capture(self):
+        run = self.m.run
+        run.level = MISTY_ROUTES["misty day"]
+        run.message = "Waiting for the selector"
+        run.desktop = self.m.d
+        resumed = ("misty", ("selector", "daystage"))
+        probe = Mock(side_effect=[OSError("Temporary capture failure"), None, resumed])
+        self.assertEqual(keep_alive(run, probe=probe), resumed)
+        self.assertEqual(probe.call_count, 3)
+        self.assert_jumps(0)
+
+    def test_misty_stage_mismatch_stops_on_the_pad(self):
+        run = self.m.run
+        run.level = MISTY_ROUTES["misty"]
+        run.mode = "repeat"
+        run.frame = self.m.frame
+        with (
+            patch("aa_cli.modes.misty.farm", side_effect=ValueError("Stage changed")),
+            self.assertLogs(level="ERROR"),
+        ):
+            self.live._worker()
+        self.assertIn("Stage changed", run.message)
+        self.assertFalse(run.jump_fallback)
+        self.assert_jumps(0)
 
     def test_repeat_walk_failure_before_first_board_uses_walk_report(self):
         run = self.m.run

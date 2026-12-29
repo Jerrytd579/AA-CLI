@@ -25,7 +25,7 @@ from aa_cli.desktop.driver import Desktop, WindowChanged
 from aa_cli.desktop.viewport import describe, proportional
 from aa_cli.gameplay.errors import CameraMismatch, LobbyReturn, PlacementBlocked, ReplayReturn
 from aa_cli.gameplay.goals import FarmProgress
-from aa_cli.gameplay.idle import STALL_LIMIT
+from aa_cli.gameplay.idle import STALL_LIMIT, misty_entry
 from aa_cli.gameplay.observation import ObservationMixin
 from aa_cli.gameplay.placement import PlacementMixin
 from aa_cli.gameplay.positioning import PositioningMixin
@@ -1022,7 +1022,9 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             result = str(exc)
         except Exception as exc:
             logger.exception("Live session halted")
-            self.jump_fallback = self.can_wait()
+            # Recoverable Misty entry reads already retry on the event pad.
+            # A hard stop (such as the wrong stage) must not jump off it.
+            self.jump_fallback = self.can_wait() and not misty_entry(self)
             if self.jump_fallback:
                 self.recovery_stats.begin(self, exc)
             result = self.blocked_report(exc)

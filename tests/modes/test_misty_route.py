@@ -119,6 +119,13 @@ class MistyRouteTests(TestCase):
             del frame.info["labels"][box]
             frame.info["words"] = [word("MistyVillage(Unit Level:80+)", 360 / 800, 187 / 600)]
             self.assertEqual(misty.menu_state(frame, reader), expected)
+            # The Day hover capture used a wide opening bracket. A second,
+            # shorter crop also rescued the title when the border glowed.
+            frame.info["words"] = [word("Misty Village（Unit Level:100+)", 0.45, 0.31)]
+            self.assertEqual(misty.selector(frame, reader), expected[1])
+            frame.info["words"] = []
+            frame.info["labels"][(232, 174, 491, 201)] = "Misty Village (Unit Level: 100+)"
+            self.assertEqual(misty.selector(frame, reader), expected[1])
         for title in ("Misty Village Shop", "Misty Village (Unit Level: 100+) Buy", "Unit Level: 100+"):
             frame = selection("Day")
             frame.info["labels"][box] = title
@@ -206,7 +213,7 @@ class MistyRouteTests(TestCase):
         desk.confirmed_click = move
         misty.enter(desk.run)
         desk.run.recover_window.assert_called_once()
-        self.assertEqual(desk.presses, [(335, 336), (400, 465)])
+        self.assertEqual(desk.presses, [(335, 336), (466, 465)])
 
     def test_whole_private_route(self):
         for level, stage, locked in (
@@ -230,7 +237,7 @@ class MistyRouteTests(TestCase):
                 misty.enter(desk.run)
                 x = 335 if stage == "Day" else 465
                 self.assertEqual(
-                    desk.presses, [(x, 336), (475, 438), (400, 438), (286, 326), (400, 351), (400, 465)]
+                    desk.presses, [(x, 336), (475, 438), (436, 443), (286, 326), (450, 361), (466, 465)]
                 )
                 self.assertTrue(desk.run.prestart)
                 self.assertIs(desk.run.frame, ready)
@@ -263,6 +270,29 @@ class MistyRouteTests(TestCase):
             misty.enter(desk.run)
         self.assertFalse(desk.presses)
 
+    def test_misty_invitation_uses_only_the_small_close_badge_then_reads_day(self):
+        frame = selection("Day")
+        draw = ImageDraw.Draw(frame)
+        draw.rectangle((590, 208, 771, 330), fill="#202020")
+        draw.rectangle((608, 222, 729, 230), fill="yellow")
+        draw.rectangle((617, 295, 743, 320), fill="lime")
+        draw.rectangle((747, 204, 774, 228), fill="#ff1010")
+        for y1, y2 in ((209, 223), (223, 209)):
+            draw.line((753, y1, 767, y2), fill="white", width=5)
+        desk = EventDesktop(DAY, frame, selection("Day"))
+        clean = misty.entry_frame(desk.run)
+        self.assertEqual(desk.presses, [(760, 216)])
+        self.assertEqual(desk.run.invites_closed, 1)
+        self.assertEqual(misty.selector(clean, desk.run.reader), "daystage")
+
+    def test_dimmed_checkmark_still_needs_its_red_background(self):
+        frame = selection("Day")
+        draw = ImageDraw.Draw(frame)
+        for fill, expected in (("#a00f1d", True), ("#14101a", None)):
+            draw.rectangle((466, 429, 483, 446), fill=fill)
+            draw.line([(469, 438), (474, 443), (481, 432)], fill="white", width=3)
+            self.assertIs(misty.friends_only(frame, EventReader()), expected)
+
     def test_selector_and_party_must_survive_hover(self):
         for changed in (selection("Night"), selection("Day", None), selection("Day", False)):
             desk = EventDesktop(DAY, selection("Day"))
@@ -283,7 +313,7 @@ class MistyRouteTests(TestCase):
             desk = EventDesktop(DAY, selection("Day"), after)
             with self.assertRaisesRegex(ValueError, "stage changed|host unconfirmed"):
                 misty.enter(desk.run)
-            self.assertEqual(desk.presses, [(400, 438)])
+            self.assertEqual(desk.presses, [(436, 443)])
 
     def test_public_queue_requires_named_arrival_and_never_opens_a_portal(self):
         for title in (NIGHT, DAY):
@@ -297,7 +327,25 @@ class MistyRouteTests(TestCase):
                 else:
                     with self.assertRaisesRegex(ValueError, "Wrong Misty stage"):
                         misty.enter(desk.run)
-            self.assertEqual(desk.presses, [(400, 438), (400, 326)])
+            self.assertEqual(desk.presses, [(436, 443), (400, 326)])
+
+    def test_hidden_title_only_after_verified_launch_with_two_misty_start_votes(self):
+        panel = {(15, 391, 161, 419): "Village Defenses"}
+        for level, stage, multiplayer, count in (
+            (DAY, "daystage", False, "0/1"),
+            (NIGHT, "nightstage", True, "0/4"),
+        ):
+            opening = screen(panel, vote=count)
+            desk = EventDesktop(level, opening, multiplayer=multiplayer)
+            self.assertFalse(misty.confirm_field(desk.run, opening, []))
+            for other in (screen(vote=count), screen(panel, wave=1), screen(panel)):
+                desk.current = other
+                self.assertFalse(misty.confirm_field(desk.run, opening, [], stage))
+            desk.current = opening
+            self.assertTrue(misty.confirm_field(desk.run, opening, [], stage))
+            self.assertTrue(desk.run.prestart)
+            self.assertEqual(desk.run.misty_stage, stage)
+            self.assertFalse(desk.presses)
 
     def test_two_readings_before_attaching_to_an_existing_wave(self):
         first = field(DAY, wave=3)
@@ -342,7 +390,7 @@ class MistyRouteTests(TestCase):
 
         enter_with_recovery(run, enter)
         self.assertEqual(attempts, 2)
-        self.assertEqual(desk.presses, [(400, 465)])
+        self.assertEqual(desk.presses, [(466, 465)])
         self.assertEqual(run.misty_stage, "nightstage")
 
     def test_repeat_resets_auto_but_stops_at_goal(self):
@@ -374,7 +422,7 @@ class MistyRouteTests(TestCase):
         self.assertEqual(seen, ["daystage", "nightstage"])
         self.assertEqual(run.completed, 2)
         self.assertEqual(run.save_match.call_count, 2)
-        self.assertEqual(desk.presses, [(335, 336), (400, 465), (465, 336), (400, 465)])
+        self.assertEqual(desk.presses, [(335, 336), (466, 465), (465, 336), (466, 465)])
 
     def test_finish_on_lobby_return_never_launches_again(self):
         desk = EventDesktop(NIGHT, field(NIGHT, wave=2))

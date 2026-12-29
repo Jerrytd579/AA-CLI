@@ -351,6 +351,36 @@ class ObservationMixin:
             self.frame = frame
             raise MatchOver(result)
 
+    def dismiss_invitation(self, frame, close, attempt):
+        """Close a verified event ad and return a fresh view for the caller.
+
+        Both the lobby and the field show this ad. The colored Accept button
+        is only evidence of the panel. Input always targets its small X.
+        """
+        self.frame = frame
+        if attempt > 3:
+            raise ValueError("The event invitation stayed open after three close attempts.")
+        previous = self.message
+        self.note("Closing the event invitation")
+
+        def same_ad(fresh):
+            """The pointer may hide the X, so also compare the ad body on hover."""
+            updated = invitation(fresh)
+            return bool(updated and dist(close, updated) < 0.008) or invitation_hover(frame, fresh, close)
+
+        sent = self.desktop.confirmed_click(close, same_ad, settle=0.07)
+        self.desktop.aim((0.51, 0.32))
+        self.desktop.nudge()
+        self.wait(0.35)
+        check = self.desktop.capture()
+        if not invitation(check) and not invitation_hover(frame, check, close):
+            if sent and not blackout(check):
+                self.invites_closed += 1
+        elif attempt >= 3:
+            raise ValueError("Event invitation still visible. Stage selection withheld.")
+        self.note(previous)
+        return check
+
     def read(self, scan=None, *, expect_settings=False):
         """Read a usable frame. An intentional Settings visit owns its own controls."""
         deadline = active_time(self, time.monotonic()) + 90
@@ -421,38 +451,8 @@ class ObservationMixin:
                     ):
                         close = invitation(frame)
                         if close:
-                            self.frame = frame
-                            if ad_attempts >= 3:
-                                raise ValueError(
-                                    "The event invitation stayed open after three close attempts."
-                                )
                             ad_attempts += 1
-                            self.note("Closing the event invitation")
-
-                            def same_ad(fresh, point=close, prior=frame):
-                                """Require the same invitation after hovering over its close
-                                button.
-                                """
-                                updated = invitation(fresh)
-                                return bool(updated and dist(point, updated) < 0.008) or invitation_hover(
-                                    prior, fresh, point
-                                )
-
-                            sent = self.desktop.confirmed_click(close, same_ad, settle=0.07)
-                            # A hovering pointer hides the X. Clear it even if
-                            # the click was withheld before testing dismissal.
-                            self.desktop.aim((0.51, 0.32))
-                            self.desktop.nudge()
-                            self.wait(0.35)
-                            check = self.desktop.capture()
-                            if not invitation(check) and not invitation_hover(frame, check, close):
-                                if sent and not blackout(check):
-                                    self.invites_closed += 1
-                            elif ad_attempts >= 3:
-                                raise ValueError(
-                                    "Event invitation still visible. Stage selection withheld."
-                                )
-                            self.note(previous_step)
+                            self.dismiss_invitation(frame, close, ad_attempts)
                             visible = 0
                             continue
                     if (

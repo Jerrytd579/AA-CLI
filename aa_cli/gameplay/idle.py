@@ -1,5 +1,6 @@
 """Keep a blocked live session active using only the original player's jump action."""
 
+from aa_cli.config.levels import MISTY_ROUTES
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.navigation.spawn import gear_visible, panel_visible
 from aa_cli.vision.field import blackout
@@ -9,6 +10,11 @@ JUMP_INTERVAL = 10 * 60
 PROBE_INTERVAL = 15
 # Give normal jumps time to yield to a placement receipt or scheduled ability.
 STALL_LIMIT = JUMP_INTERVAL + 2 * 60
+
+
+def misty_entry(run):
+    """Space can move the player off the event pad even with the stage menu open."""
+    return run.level in MISTY_ROUTES.values() and run.phase == "entry"
 
 
 def can_jump(frame):
@@ -29,14 +35,20 @@ def keep_alive(run, *, probe=None):
     blocked = run.message
     desktop = run.desktop
     original = desktop.window
+    stationary = misty_entry(run)
+    if stationary and not probe:
+        return
     run.navigating = False
     run.phase = "recovering" if probe else "jump only"
-    label = f"Anti-AFK | Checking every {PROBE_INTERVAL}s" if probe else "Jump only"
+    interval = 3 if stationary else PROBE_INTERVAL
+    label = f"Anti-AFK | Checking every {interval}s" if probe else "Jump only"
+    if stationary:
+        label = f"Misty Village | Rechecking entry every {interval}s without moving"
     run.note(f"{label} | F8 stops | {blocked}")
     status = ""
     end = "Jump fallback stopped"
-    due = max(run.clock(), run.next_recovery_jump)
-    check = run.clock() + PROBE_INTERVAL if probe else float("inf")
+    due = float("inf") if stationary else max(run.clock(), run.next_recovery_jump)
+    check = run.clock() + interval if probe else float("inf")
     while not run.cancel.is_set() and not run.progress.finish_requested:
         delay = 5
         try:
@@ -56,7 +68,7 @@ def keep_alive(run, *, probe=None):
                 resume = probe()
                 if resume is not None:
                     return resume
-                check = run.clock() + PROBE_INTERVAL
+                check = run.clock() + interval
                 continue
             if desktop.jump(verify=can_jump):
                 delay = JUMP_INTERVAL
@@ -84,6 +96,9 @@ def keep_alive(run, *, probe=None):
         if step != status or delay == JUMP_INTERVAL:
             status = step
             run.note(f"{label} | F8 stops | {step} | {blocked}")
+        if stationary:
+            check = run.clock() + interval
+            continue
         due = run.clock() + delay
         if delay == JUMP_INTERVAL:
             run.next_recovery_jump = due

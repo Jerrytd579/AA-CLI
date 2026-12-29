@@ -54,11 +54,18 @@ def friends_only(frame, reader):
         return None
     box = np.asarray(frame.crop((466, 429, 484, 447)).convert("RGB"))
     red = (box[:, :, 0] > 180).sum()
-    white = (box.min(2) > 170).sum()
     check = box.min(2) > 170
+    white = check.sum()
     tick = check[7:14, 3:9].sum() >= 5 and check[2:9, 9:16].sum() >= 5
-    if (red > 200 and white > 12) or (red >= 135 and white >= 20 and tick):
+    if red > 200 and white > 12:
         return True
+    if white >= 20 and tick:
+        # The glow beside Select dims the red fill during hover. Count
+        # saturated red separately from white so a cursor on a dark,
+        # unchecked box cannot stand in for the red background.
+        fill = (box[:, :, 0] > 145) & (box[:, :, 1:].max(2) < 75)
+        if red >= 135 or fill.sum() >= 135:
+            return True
     # Current Walled City selector uses a dim red outline while unchecked.
     outline = (box[:, :, 0] > 75) & (box[:, :, 1] < 45) & (box[:, :, 2] < 45)
     dark_center = box[4:14, 4:14].max(2) < 60
