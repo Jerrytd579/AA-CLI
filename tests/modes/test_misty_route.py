@@ -370,7 +370,10 @@ class MistyRouteTests(TestCase):
         forward.paste("orange", (565, 90, 615, 130))
         desk.capture = Mock(side_effect=[dark, screen(words=[word("Loading")]), forward, dark, stages()])
         misty.approach_event(desk.run)
-        desk.walk.assert_called_once_with("WD", 1.3)
+        desk.walk.assert_called_once()
+        self.assertEqual(desk.walk.call_args.args, ("WD", 1.3))
+        self.assertTrue(desk.walk.call_args.kwargs["stop_when"](dark))
+        self.assertIsNone(desk.walk.call_args.kwargs["next_leg"](dark, 1.3))
         self.assertFalse(desk.presses)
 
     def test_late_event_room_resumes_after_walk_failure(self):

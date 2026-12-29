@@ -382,6 +382,8 @@ Use `plan commander-spa reset`, `plan windsong-spa reset` or `plan elfy-spa rese
 
 ### Movement preferences
 
+On a clear minimap, the character keeps walking through turns while the macro reads the player arrow. The walk stops to check a missing marker, a blocked route, a closing vote or a covered view. Misty Village, Summer Hunt and Raid entrances also keep moving between directions until a menu or interruption appears. Use **F7** to release the keys and pause.
+
 For live Play, Repeat and queue runs, `routes` shows the next Regular Stages route order and how often the last 12 verified walks reached the selector. The routes share the same hall across worlds. A recent success gets more weight and a failed route moves to the back on the next try. AA-CLI still returns through Play before taking a different route. Interrupted walks, unconfirmed key holds and unclear views do not update `route-memory.json`.
 
 With Click to Move disabled, an opening walk that stalls twice can try one keyboard sidestep of up to 0.32 seconds. The vote must still be open and the minimap arrow visible. Type `routes off` to disable learning, learned ordering and the sidestep. Type `routes on` to enable them again or `routes clear` to forget saved walks. Make changes while idle.

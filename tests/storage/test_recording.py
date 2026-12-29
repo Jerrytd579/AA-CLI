@@ -153,6 +153,34 @@ class ReplayTests(unittest.TestCase):
         device.scroll.assert_called_once_with(point, -1)
         device.interact.assert_called_once_with()
 
+    def test_walk_replays_turn_frame_before_the_next_leg_and_keeps_old_tapes(self):
+        device = Mock(box=Screen.box, last_walk={"pressed": ["S", "D"]})
+        source = RecordDesktop(device, self.tape)
+        marker = start_image()
+
+        def walk(keys, seconds, next_leg):
+            self.assertEqual(next_leg(marker, 1.6), ("D", 0.95, 0))
+
+        def steer(frame, elapsed):
+            self.assertEqual(elapsed, 1.6)
+            self.assertEqual(frame.tobytes(), marker.tobytes())
+            return "D", 0.95, 0
+
+        device.walk.side_effect = walk
+        source.walk("SD", 1.8, next_leg=steer)
+        device.walk.side_effect = None
+        device.walk.return_value = None
+        source.walk("W", 0.5)
+        with ZipFile(self.tape.save("Stopped")) as archive:
+            meta = json.loads(archive.read("run.json"))
+            backend = Playback(archive, meta)
+            backend.walk("SD", 1.8, next_leg=steer)
+            self.assertEqual(backend.last_walk, device.last_walk)
+            backend.walk("W", 0.5, next_leg=self.fail)
+            self.assertEqual(backend.inputs, 3)
+            with self.assertRaisesRegex(ReplayEnd, "before recorded turn"):
+                Playback(archive, meta).walk("SD", 1.8)
+
     def test_older_archives_skip_only_previously_unrecorded_inputs(self):
         self.source.capture()
         path = self.tape.save("Stopped")

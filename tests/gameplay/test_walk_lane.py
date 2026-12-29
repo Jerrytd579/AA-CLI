@@ -252,6 +252,45 @@ class LaneWalkTests(TestCase):
             self.assertFalse(Run.field_shift(run, battle))
             self.assertTrue(Run.field_shift(run, ImageChops.offset(battle, 12, 0)))
 
+    def test_two_navy_bay_markers_steer_one_hold_until_the_vote_disappears(self):
+        from threading import Event
+        from unittest.mock import Mock, patch
+
+        from aa_cli.gameplay.live import Run
+        from aa_cli.vision.minimap import approach
+        from tests.support.screens import game, prompt
+
+        def waypoint(name, frame):
+            # Keep the original 160 x 160 minimap pixels. The center needs
+            # a visible edge so it doesn't look like the inside of a tree.
+            frame.paste(minimap_view(name).crop((640, 440, 800, 600)), (640, 440))
+            frame.paste("white", (360, 260, 405, 281))
+            return frame
+
+        opening = waypoint("navy-open", prompt())
+        next_point = waypoint("navy-stop", prompt())
+        playing = waypoint("navy-stop", game())
+        run = Run(None, "Summer Hunt", Event())
+        run.desktop = Mock()
+        run.wait = Mock()
+        run.desktop.capture.return_value = playing
+
+        def walk(*args, stop_when, next_leg, **kwargs):
+            self.assertFalse(stop_when(opening))
+            self.assertTrue(stop_when(next_point))
+            self.assertIn("A", next_leg(next_point, 1.25)[0])
+            self.assertAlmostEqual(run.lane_reading.progress, 0.59, delta=0.02)
+            run.wait.assert_not_called()
+            self.assertTrue(stop_when(playing))
+            self.assertIsNone(next_leg(playing, 0.2))
+
+        run.desktop.walk.side_effect = walk
+        with patch("aa_cli.gameplay.positioning.missed_walk"):
+            self.assertIs(run.follow_minimap(opening, approach(opening)), playing)
+        run.desktop.walk.assert_called_once()
+        run.wait.assert_called_once_with(0.18)
+        run.desktop.jump.assert_not_called()
+
     def test_keys_release_on_two_misses_then_recheck_while_stationary(self):
         from threading import Event
         from unittest.mock import Mock, patch
@@ -272,6 +311,7 @@ class LaneWalkTests(TestCase):
         def walk(*args, stop_when, **kwargs):
             # A fresh reading in the middle cancels the first miss.
             self.assertEqual([stop_when(frame) for _ in range(4)], [False, False, False, True])
+            self.assertIsNone(kwargs["next_leg"](frame, 0.8))
 
         run.desktop.walk.side_effect = walk
         with patch(

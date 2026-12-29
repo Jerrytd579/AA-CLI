@@ -38,11 +38,11 @@ from aa_cli.vision.reading import (
     words_from_crop,
 )
 from aa_cli.vision.ryn import STORY_WALKS, locate
-from aa_cli.vision.signals import field_visible, invitation, lobby_icons, lobby_surface
+from aa_cli.vision.signals import central_notice, field_visible, invitation, lobby_icons, lobby_surface
 from aa_cli.vision.text import letters
 
 from .movement import WalkBlocked, checked_walk
-from .spawn import field_wave, gear_visible
+from .spawn import field_wave, gear_visible, panel_visible
 
 
 class LobbyScan:
@@ -163,6 +163,56 @@ def center_modal(frame):
     a = np.asarray(frame.crop((226, 166, 574, 419)).convert("RGB"))[::5, ::5]
     hi, lo = a.max(axis=2), a.min(axis=2)
     return ((hi < 103) & (hi - lo < 29)).mean() > 0.39
+
+
+def walk_approach(run, steps, index, frame, *, heading=None):
+    """Follow consecutive lobby directions until a menu needs a closer look.
+
+    Each step is a pair of movement keys and seconds. The returned index
+    identifies the first unused step. Old recordings have one hold per
+    step, so the caller can also resume from an intermediate stop.
+
+    Only look for visual changes while the keys are down. The caller
+    reads the actual menu and decides what to click after release.
+    """
+    from .results import continuing
+
+    # Raid doors hide the two lobby icon columns and put the world
+    # selector at the far right. There may be no central dialog at all.
+    had_icons = lobby_icons(frame)
+
+    def interrupted(f):
+        """Any one of these is enough to stop walking, never enough to click."""
+        return (
+            not continuing(run)
+            or blackout(f)
+            or (had_icons and not lobby_icons(f))
+            or center_modal(f)
+            or central_notice(f)
+            or panel_visible(f)
+            or bool(invitation(f))
+        )
+
+    def direction(f):
+        """A visible sign may refine the next direction after the first hold."""
+        nonlocal index
+        keys, seconds = steps[index]
+        if index and heading and (correction := heading(f)):
+            keys, seconds = correction, min(seconds, 0.75)
+        index += 1
+        return keys, seconds
+
+    def turn(f, elapsed):
+        """Continue on a clear view. A popup at a waypoint also ends the hold."""
+        if index < len(steps) and not interrupted(f):
+            keys, seconds = direction(f)
+            return keys, seconds, 0.0
+
+    if not continuing(run):
+        raise InterruptedError("Finished before the next lobby walk")
+    keys, seconds = direction(frame)
+    checked_walk(run, keys, seconds, stop_when=interrupted, next_leg=turn if index < len(steps) else None)
+    return index
 
 
 def expect(run, stage):

@@ -3,7 +3,7 @@
 import numpy as np
 
 from aa_cli.config.fixed import normalized
-from aa_cli.navigation.movement import WalkBlocked, checked_walk
+from aa_cli.navigation.movement import WalkBlocked
 from aa_cli.vision.reading import is_reference_frame, read_key
 from aa_cli.vision.text import key
 
@@ -73,7 +73,7 @@ def selector(f, r):
 
 def approach(run):
     """Walk from the verified landing until the raid selector opens."""
-    from aa_cli.navigation.lobby import travel_area
+    from aa_cli.navigation.lobby import travel_area, walk_approach
     from aa_cli.vision.signals import confirmed_lobby
 
     d, r = run.desktop, run.reader
@@ -89,13 +89,15 @@ def approach(run):
     else:
         raise ValueError("Raid landing not recognized at the initial lobby angle. Camera unchanged.")
     run.note("Raid entrance aligned. Approaching the right door")
-    for keys, seconds in [("W", 1.58), ("WA", 0.79), ("W", 0.79), ("W", 0.79), ("W", 0.79), ("W", 0.45)]:
+    steps = (("W", 1.58), ("WA", 0.79), ("W", 0.79), ("W", 0.79), ("W", 0.79), ("W", 0.45))
+    index = 0
+    while index < len(steps):
         f = d.capture()
         if selector(f, r):
             return
         if not confirmed_lobby(f, r):
             break
-        checked_walk(run, keys, seconds)
+        index = walk_approach(run, steps, index, f)
         run.wait(0.3)
     run.wait(0.55)
     if not selector(d.capture(), r):

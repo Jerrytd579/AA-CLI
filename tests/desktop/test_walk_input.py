@@ -12,8 +12,9 @@ from prompt_toolkit.document import Document
 
 from aa_cli.cli import Shell
 from aa_cli.config.settings import Settings
+from aa_cli.desktop.control import MovementHeld
 from aa_cli.desktop.driver import Input, KeyboardInput
-from aa_cli.navigation.lobby import check_walk, fixed_hall, walk_to_room
+from aa_cli.navigation.lobby import check_walk, fixed_hall, walk_approach, walk_to_room
 from aa_cli.navigation.movement import WalkBlocked, WalkMonitor, scene_changes
 from aa_cli.terminal import Menu
 from aa_cli.vision.ryn import STORY_WALKS
@@ -71,6 +72,73 @@ class Walking(unittest.TestCase):
         with self.assertRaises(InterruptedError):
             m.d.walk("WD", 4.8, lead=0.3)
         self.assertEqual(m.d.last_walk["pressed"], ["W"])
+        self.assertFalse(m.held)
+
+    def test_continuous_turns_do_not_lift_the_shared_key_or_restart_it(self):
+        m = self.m
+        packets, turns = [], []
+        route = iter([("D", 0.35, 0), ("DW", 0.45, 0.15), None])
+
+        def send(count, ptr, size):
+            m.keyboard(count, ptr, size)
+            packets.append(set(m.held))
+            return 1
+
+        def next_leg(frame, elapsed):
+            turns.append((elapsed, set(m.held)))
+            return next(route)
+
+        m.ui.SendInput.side_effect = send
+        m.d.walk("SD", 0.4, next_leg=next_leg)
+        self.assertEqual(turns, [(0.4, {"S", "D"}), (0.35, {"D"}), (0.45, {"D", "W"})])
+        self.assertEqual(packets, [{"S"}, {"S", "D"}, {"D"}, {"D", "W"}, {"D"}, set()])
+        self.assertEqual(m.d.last_walk["pressed"], list("SDW"))
+        self.assertEqual(m.d.last_walk["released"], list("SWD"))
+        self.assertEqual(m.d.last_walk["hold_ms"], 1200)
+
+    def test_right_side_room_selector_stops_the_approach_before_another_turn(self):
+        from tests.support.events import lobby, screen
+
+        m = self.m
+        landing, selector = lobby(), screen()
+        m.on_frame = lambda: landing if m.time < 0.45 else selector
+        steps = (("W", 0.4), ("WA", 0.75), ("W", 0.4))
+        used = walk_approach(m.run, steps, 0, landing)
+        self.assertEqual(used, 2)
+        self.assertLess(m.time, 0.8)
+        self.assertEqual(m.d.last_walk["pressed"], ["W", "A"])
+        self.assertFalse(m.held)
+
+    def test_turn_stops_when_player_owns_next_key_or_frame_check_fails(self):
+        m = self.m
+
+        def turn(frame, elapsed):
+            m.held.add("A")
+            return ("WA", 0.4, 0)
+
+        with self.assertRaises(MovementHeld):
+            m.d.walk("W", 0.3, next_leg=turn)
+        self.assertEqual(m.held, {"A"})
+        self.assertEqual(m.d.last_walk["released"], ["W"])
+        m.held.clear()
+
+        def failed(frame, elapsed):
+            raise ValueError("Marker disappeared")
+
+        with self.assertRaisesRegex(ValueError, "Marker disappeared"):
+            m.d.walk("SD", 0.3, next_leg=failed)
+        self.assertFalse(m.held)
+
+    def test_stopping_while_reading_a_turn_sends_no_new_key(self):
+        m = self.m
+
+        def turn(frame, elapsed):
+            m.cancelled = True
+            return ("A", 0.4, 0)
+
+        with self.assertRaises(InterruptedError):
+            m.d.walk("D", 0.4, next_leg=turn)
+        self.assertEqual(m.d.last_walk["pressed"], ["D"])
         self.assertFalse(m.held)
 
     def test_abi_and_both_down_together(self):

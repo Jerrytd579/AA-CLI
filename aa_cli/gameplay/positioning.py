@@ -107,6 +107,82 @@ def _read_marker(run, frame, reference, *, deadline=None):
     return frame, step
 
 
+def _measured_speed(previous, current, seconds, speed):
+    """Estimate map pixels per second, or return None for a stalled arrow.
+
+    A correction close to the goal can be shorter than two pixels. Count
+    it as progress, but only change speed on a large enough measurement.
+    """
+    travel = dist(previous.marker, current.marker)
+    if travel < min(2.0, previous.stride * 0.35):
+        return None
+    if travel >= 3 and seconds > 0:
+        return min(35.0, max(4.0, travel / seconds))
+    return speed
+
+
+class _LaneHold:
+    """Steer one uninterrupted walk using the icon on the bottom-right minimap.
+
+    The desktop calls check during a stride and turn at its end. These
+    methods only inspect the current frame. Release the keys before
+    waiting for another image, reading text or trying a detour.
+    """
+
+    def __init__(self, run, step, command, speed, deadline, remaining):
+        self.run = run
+        self.step = step
+        self.command = command
+        self.speed = speed
+        self.deadline = deadline
+        self.remaining = remaining
+        self.misses = 0
+        self.early = None
+
+    def check(self, frame):
+        """Finish early at the waypoint, after two hidden arrows or when the vote closes."""
+        if not _walk_open(frame) or self.run.clock() >= self.deadline:
+            return True
+        live = map_approach(frame, reference=self.step)
+        if live is None:
+            # One passing effect should not interrupt a long stride.
+            self.misses += 1
+            return self.misses >= 2
+        self.misses = 0
+        if not live.target or dist(self.step.marker, live.marker) >= self.step.stride:
+            self.early = live
+            return True
+        return False
+
+    def turn(self, frame, elapsed):
+        """Change direction without lifting shared keys on a clear, moving route."""
+        if (
+            not self.remaining
+            or self.misses >= 2
+            or self.run.clock() >= self.deadline
+            or not _walk_open(frame)
+            or self.run.covered_view(frame)
+        ):
+            return None
+        # The early-turn signal and this callback receive the same image.
+        # A time-based turn instead needs a fresh marker reading here.
+        live = self.early or map_approach(frame, reference=self.step)
+        if not live or not live.target:
+            return None
+        speed = _measured_speed(self.step, live, elapsed, self.speed)
+        if speed is None:
+            return None
+        command = _walk_command(live, speed)
+        if self.run.clock() + command[1] > self.deadline:
+            return None
+        self.step = self.run.lane_reading = live
+        self.speed, self.command = speed, command
+        self.remaining -= 1
+        self.early, self.misses = None, 0
+        self.run.lane_summary = f"Minimap | {live.progress:.1%} from heart → {live.goal:.0%}"
+        return command
+
+
 class PositioningMixin:
     """Methods of Run that establish and verify the field coordinate system."""
 
@@ -482,9 +558,11 @@ class PositioningMixin:
         stalled = retried = clicked = sidestepped = False
         memory = getattr(self, "route_memory", None)
         obscured_steps = []
-        for index in range(18):
+        remaining = 18
+        while remaining:
             if not step or not step.target or not _walk_open(current) or self.clock() >= deadline:
                 break
+            remaining -= 1
             previous = step
             self.lane_reading = step
             detour = stalled and retried and not self.plan.click_to_move
@@ -524,23 +602,21 @@ class PositioningMixin:
                 self.note("Minimap | marker stalled twice. Trying one keyboard sidestep")
             self.lane_summary = f"Minimap | {step.progress:.1%} from heart → {step.goal:.0%}"
             self.note(f"{self.lane_summary} | {keys} for {stride:.2f}s")
-            misses = 0
-
-            def stop_at_turn(frame):
-                """The driver checks during a hold, too. Release early on a fast map."""
-                nonlocal misses
-                if not _walk_open(frame):
-                    return True
-                live = map_approach(frame, reference=previous)
-                if live is None:
-                    # Release before walking any farther with a hidden marker.
-                    # A single animation frame should not break a long stride.
-                    misses += 1
-                    return misses >= 2
-                misses = 0
-                return not live.target or dist(previous.marker, live.marker) >= previous.stride
-
-            checked_walk(self, keys, stride, lead=lead, stop_when=stop_at_turn)
+            # A normal route can flow through many waypoints. Keep a retry,
+            # sidestep or canopy crossing to one stride so a stationary
+            # observation can confirm that the obstruction has cleared.
+            hold = _LaneHold(self, step, (keys, stride, lead), speed, deadline, remaining)
+            continuous = remaining and not (stalled or detour or obscured_steps)
+            checked_walk(
+                self,
+                keys,
+                stride,
+                lead=lead,
+                stop_when=hold.check,
+                next_leg=hold.turn if continuous else None,
+            )
+            previous, speed, remaining = hold.step, hold.speed, hold.remaining
+            keys, stride, lead = hold.command
             self.wait(0.18)
             current, step = _read_marker(self, self.desktop.capture(), previous, deadline=deadline)
             if not _walk_open(current):
@@ -552,7 +628,7 @@ class PositioningMixin:
                     and step
                     and step.target
                     and abs(step.progress - step.goal) < abs(previous.progress - step.goal) - 0.02
-                    and index < 17
+                    and remaining
                     and self.clock() + 1.6 < deadline
                 ):
                     self.note("Minimap | crossing obstruction toward clear ground")
@@ -570,16 +646,11 @@ class PositioningMixin:
             obscured_steps.clear()
             if not step or not step.target:
                 break
-            travel = dist(previous.marker, step.marker)
-            # A two-pixel correction can be a successful final step. Judge
-            # stalls relative to the request, not the size of a full stride.
-            stalled = travel < min(2.0, previous.stride * 0.35)
+            measured = _measured_speed(previous, step, stride, speed)
+            stalled = measured is None
             if not stalled:
                 retried = False
-                # A turn that passes the target is corrected from the other
-                # side. Never assume the intended key duration was achieved.
-                if travel >= 3:
-                    speed = min(35.0, max(4.0, travel / stride))
+                speed = measured
         self.lane_reading = step
         self.lane_summary = _walk_summary(step)
         if not step or not step.centered:

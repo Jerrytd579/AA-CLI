@@ -125,8 +125,15 @@ class Playback(RecordedActions):
         return result
 
     def walk(self, keys, seconds, **kwargs):
-        """Compare the requested movement and restore the key observations used by the caller."""
+        """Recompute turns from saved frames. Older walks end after one event."""
         item = self._event("walk", walk_args(keys, seconds, kwargs))
+        while "turn_after" in item:
+            decide = kwargs.get("next_leg")
+            turn = decide(self._frame(item), item["turn_after"]) if decide else None
+            if not turn:
+                raise ReplayEnd(f"Walk stopped before recorded turn at event {self.n}")
+            keys, seconds, kwargs["lead"] = turn
+            item = self._event("walk", walk_args(keys, seconds, kwargs))
         self.last_walk = item.get("keys_seen")
         return item["result"]
 

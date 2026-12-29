@@ -37,7 +37,7 @@ class MistyTests(TestCase):
             self.assertTrue(misty.in_stage(run, frame, []))
 
     def test_default_heading_walk_only(self):
-        from unittest.mock import call
+        from unittest.mock import ANY, call
 
         root = REPORTS
         if not all((root / f"misty-{name}.png").exists() for name in ("base", "stages")):
@@ -51,16 +51,24 @@ class MistyTests(TestCase):
                 run.desktop.method_calls,
                 [
                     call.capture(),
-                    call.walk("SD", 1.8),
+                    call.walk("SD", 1.8, stop_when=ANY, next_leg=ANY),
                     call.capture(),
-                    call.walk("D", 0.95),
+                    call.walk("D", 0.95, stop_when=ANY, next_leg=None),
                     call.capture(),
                 ],
             )
             run.desktop.reset_mock()
             run.desktop.capture.side_effect = [spawn, menu]
             misty.approach_event(run)
-            run.desktop.walk.assert_called_once_with("SD", 1.8)
+            run.desktop.walk.assert_called_once_with("SD", 1.8, stop_when=ANY, next_leg=ANY)
+            # The same decisions on a driver which can turn without releasing.
+            # Both saved frames come from the actual Misty event entrance.
+            options = run.desktop.walk.call_args.kwargs
+            self.assertFalse(options["stop_when"](spawn))
+            self.assertTrue(options["stop_when"](menu))
+            self.assertIsNone(options["next_leg"](menu, 1.8))
+            self.assertEqual(options["next_leg"](spawn, 1.8), ("D", 0.95, 0))
+            self.assertIsNone(options["next_leg"](spawn, 0.95))
 
     def test_wrong_stage_never_launches(self):
         run = Mock(level="Misty Village Day Stage")

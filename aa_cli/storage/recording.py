@@ -371,14 +371,27 @@ class RecordDesktop(RecordedActions):
         return result
 
     def walk(self, keys, seconds, **kwargs):
-        """Record the requested keys and the key state Windows actually reported."""
+        """Save each accepted turn as a logical walk without lifting the keys.
+
+        Only decision frames are kept. The tape holds references in memory
+        and encodes pictures later, after the live movement has ended.
+        """
+        args = walk_args(keys, seconds, kwargs)
+        if decide := kwargs.get("next_leg"):
+
+            def record_turn(frame, elapsed):
+                """Save the observation which led to the next direction."""
+                nonlocal args
+                turn = decide(frame, elapsed)
+                if turn:
+                    self.tape.event("walk", args, frame=frame, turn_after=elapsed)
+                    new_keys, duration, lead = turn
+                    args = walk_args(new_keys, duration, {**kwargs, "lead": lead})
+                return turn
+
+            kwargs["next_leg"] = record_turn
         result = self.backend.walk(keys, seconds, **kwargs)
-        self.tape.event(
-            "walk",
-            walk_args(keys, seconds, kwargs),
-            result,
-            keys_seen=self.backend.last_walk,
-        )
+        self.tape.event("walk", args, result, keys_seen=self.backend.last_walk)
         return result
 
 

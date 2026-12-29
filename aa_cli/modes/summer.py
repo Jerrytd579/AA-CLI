@@ -14,7 +14,6 @@ from aa_cli.config.plan import CARD_NAMES, CARD_ORDER
 from aa_cli.desktop.control import active_time
 from aa_cli.gameplay.recovery import complete_match
 from aa_cli.gameplay.resume import enter_with_recovery
-from aa_cli.navigation.movement import checked_walk
 from aa_cli.navigation.party import solo_vote
 from aa_cli.vision.ballot import button_padding
 from aa_cli.vision.field import MatchOver
@@ -353,7 +352,7 @@ def active(f, r):
 
 def enter(run):
     """Follow the appropriate route from an event tile, room prompt or active match."""
-    from aa_cli.navigation.lobby import click_play
+    from aa_cli.navigation.lobby import click_play, walk_approach
     from aa_cli.navigation.party import join_public, public
     from aa_cli.navigation.spawn import field_wave
     from aa_cli.vision.signals import confirmed_lobby, mode_dialog
@@ -368,10 +367,13 @@ def enter(run):
             raise ValueError("Open Play in the lobby or the Summer Hunt portal.")
         run.note("Summer | walking to the event portal")
         run.wait(1.7)
-        for keys, duration in (("W", 1.4), ("WA", 1.2), ("W", 1.25), ("W", 0.45)):
-            if mode_dialog(d.capture(), r):
+        steps = (("W", 1.4), ("WA", 1.2), ("W", 1.25), ("W", 0.45))
+        index = 0
+        while index < len(steps):
+            landing = d.capture()
+            if mode_dialog(landing, r):
                 break
-            checked_walk(run, keys, duration)
+            index = walk_approach(run, steps, index, landing)
             run.wait(0.3)
     opened = started = selected = False
     deadline = active_time(run) + 100

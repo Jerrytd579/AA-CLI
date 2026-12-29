@@ -11,8 +11,8 @@ from aa_cli.config.levels import MISTY_ROUTES
 from aa_cli.desktop.control import active_time
 from aa_cli.gameplay.recovery import complete_match
 from aa_cli.gameplay.resume import enter_with_recovery
-from aa_cli.navigation.lobby import click_play, travel_area
-from aa_cli.navigation.movement import WalkBlocked, checked_walk
+from aa_cli.navigation.lobby import click_play, travel_area, walk_approach
+from aa_cli.navigation.movement import WalkBlocked
 from aa_cli.navigation.party import (
     await_public,
     event_press,
@@ -165,9 +165,9 @@ def in_stage(run, frame, words):
     return True
 
 
-def village_tile(frame, reader):
+def village_tile(frame, reader, panel=None):
     """Locate the event destination in the lobby picker."""
-    panel = PanelText(frame, reader)
+    panel = panel or PanelText(frame, reader)
     if not chooser(panel.words()):
         return False
     return bool(panel.label((185, 397, 389, 444), 0.62, "mistyvillage"))
@@ -238,8 +238,7 @@ def village_prompt(frame, reader, panel=None):
 
 def event_direction(frame):
     """Use the horizontal event marker to choose forward or diagonal movement."""
-    a = np.asarray(frame.convert("RGB"))
-    r, g, b = a[70:185, 100:690].transpose(2, 0, 1)
+    r, g, b = np.asarray(frame.crop((100, 70, 690, 185)).convert("RGB")).transpose(2, 0, 1)
     _, xs = np.nonzero((r > 230) & (g > 140) & (g < 230) & (b < 90))
     if len(xs) < 1400:
         return None
@@ -289,13 +288,10 @@ def approach_event(run):
         # Default Roblox heading faces away from the entrance.
         steps = [("SD", 1.8), ("D", 0.95)]
     run.note("Misty Village | walking to Play Event | " + " then ".join(k for k, _ in steps))
-    for index, (keys, seconds) in enumerate(steps):
-        if index and (heading := event_direction(panel.frame)):
-            keys, seconds = heading, min(seconds, 0.75)
-        if not continuing(run):
-            raise InterruptedError("Finished before the next event walk")
-        checked_walk(run, keys, seconds)
-        run.wait(0.35)
+    index = 0
+    while index < len(steps):
+        index = walk_approach(run, steps, index, panel.frame, heading=event_direction)
+        run.wait(0.22)
         panel = settled()
         if arrived(panel):
             return
@@ -550,7 +546,7 @@ def enter(run):
         frame = entry_frame(run)
         panel = PanelText(frame, r)
         ready = menu_state(frame, r, panel)
-    if not ready and village_tile(frame, r):
+    if not ready and village_tile(frame, r, panel):
         if not event_press(run, normalized((287, 384)), lambda f: village_tile(f, r)):
             raise ValueError("Misty Village teleport changed")
         run.note("Misty Village | Play teleport selected")

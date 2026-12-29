@@ -23,7 +23,7 @@ from aa_cli.config.fixed import SIZE as CLIENT_SIZE
 from aa_cli.vision.field import blackout
 from aa_cli.vision.signals import lobby_surface
 
-from .control import MovementHeld, PauseBeforeInput, PointerMoved, buttons_up
+from .control import PauseBeforeInput, PointerMoved, buttons_up
 from .viewport import (
     analysis_frame,
     choose_size,
@@ -32,6 +32,7 @@ from .viewport import (
     proportional,
     screen_point,
 )
+from .walking import WalkKeys
 from .windows import ClientPixels, WindowsCapture
 
 MOVE = 0x0001
@@ -46,8 +47,6 @@ ABSOLUTE = 0x8000
 INPUT_KEYBOARD = 1
 KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_SCANCODE = 0x0008
-# Windows scan set 1, non-extended keys. Use physical positions for movement.
-WALK_SCANS = {"W": 0x11, "A": 0x1E, "S": 0x1F, "D": 0x20}
 
 
 class PressRejected(OSError):
@@ -803,7 +802,7 @@ class Desktop(WindowsCapture):
         if verify is not None:
             if not verify(self.capture()):
                 return False
-            # Do not turn a fallback jump into a Windows shortcut, release
+            # Do not turn an idle jump into a Windows shortcut, release
             # the operator's Space key or interrupt a drag.
             if not self.controls_released():
                 return False
@@ -960,92 +959,62 @@ class Desktop(WindowsCapture):
             self.send_walk_key(key, scan, release=True, mode=mode)
 
     @docked_action
-    def walk(self, keys, seconds, stop_when=None, mode="scan", lead=0.0):
-        """Hold the first key throughout, optionally adding a second after lead seconds."""
-        if lead and (len(keys) != 2 or not 0 < lead < seconds):
-            raise ValueError("Invalid diagonal lead time.")
-        if not keys or any(k not in WALK_SCANS for k in keys) or len(set(keys)) != len(keys):
-            raise ValueError("Invalid movement combination.")
-        if mode not in ("scan", "virtual"):
-            raise ValueError("Unknown movement input mode.")
-        held = []
-        scans = {
-            k: WALK_SCANS[k] if mode == "scan" else (self.user.MapVirtualKeyW(ord(k), 0) or WALK_SCANS[k])
-            for k in keys
-        }
-        state_keys = {
-            k: (self.user.MapVirtualKeyW(scans[k], 3) or ord(k)) if mode == "scan" else ord(k) for k in keys
-        }
-        trace = self.last_walk = {
-            "keys": keys,
-            "mode": mode,
-            "scans": scans,
-            "requested_ms": round(seconds * 1000),
-            "lead_ms": round(lead * 1000),
-            "pressed": [],
-            "released": [],
-            "state_samples": 0,
-            "seen_down": [],
-            "all_down": False,
-            "hold_ms": 0,
-        }
-        self.guard()
-        if any(self.user.GetAsyncKeyState(vk) & 0x8000 for vk in state_keys.values()):
-            raise MovementHeld(f"Release {keys} before the macro starts moving.")
+    def walk(self, keys, seconds, stop_when=None, mode="scan", lead=0.0, next_leg=None):
+        """Walk with optional mid-leg checks and continuous turns.
 
-        def press_key(key):
-            """Keep track of accepted presses so cleanup releases each held key."""
-            self.guard()
-            self.send_walk_key(key, scans[key], release=False, mode=mode)
-            held.append(key)
-            trace["pressed"].append(key)
-
+        At a waypoint next_leg receives the fresh frame and elapsed seconds.
+        It may return (keys, seconds, lead) or None to release. This runs
+        with keys down, so only use quick image checks here. The caller does
+        any text reading or obstruction recovery after the final release.
+        """
+        movement = WalkKeys(self, mode)
+        trace = movement.trace
         start = None
         try:
-            for key in keys[:1] if lead else keys:
-                press_key(key)
-            start = time.monotonic()
-            end = start + seconds
+            movement.prepare(keys, seconds, lead)
+            start = leg_start = time.monotonic()
             next_check = start + 0.20
             while True:
                 if self.pause_pending or self.companion_focused():
                     break
                 self.guard()
                 now = time.monotonic()
-                if now >= end:
+                elapsed = now - leg_start
+                end = leg_start + seconds
+                if now >= end and next_leg is None:
                     break
-                if lead and len(held) == 1 and now >= start + lead:
-                    if self.user.GetAsyncKeyState(state_keys[keys[1]]) & 0x8000:
-                        raise MovementHeld(f"Release {keys[1]} before the turn.")
-                    press_key(keys[1])
-                    trace["turn_ms"] = round((now - start) * 1000)
-                if now - start >= 0.035 and not trace["all_down"]:
-                    down = [k for k, vk in state_keys.items() if self.user.GetAsyncKeyState(vk) & 0x8000]
-                    trace["state_samples"] += 1
-                    trace["seen_down"] = sorted(set(trace["seen_down"]).union(down))
-                    trace["all_down"] = len(down) == len(keys)
-                if stop_when is not None and now >= next_check:
-                    if stop_when(self.capture()):
+                if lead and len(movement.held) == 1 and leg_start + lead <= now < end:
+                    movement.transition(keys)
+                    trace["turn_ms"] = round(elapsed * 1000)
+                if elapsed >= 0.035 and not trace["all_down"]:
+                    movement.sample(keys)
+                if now >= end or (stop_when is not None and now >= next_check):
+                    frame = self.capture()
+                    if now < end and not stop_when(frame):
+                        next_check = now + 0.20
+                        continue
+                    if next_leg is None:
                         return True
-                    next_check = time.monotonic() + 0.20
+                    if self.pause_pending or self.companion_focused():
+                        break
+                    self.guard()
+                    turn = next_leg(frame, round(elapsed, 3))
+                    if not turn or self.pause_pending or self.companion_focused():
+                        break
+                    keys, seconds, lead = turn
+                    movement.prepare(keys, seconds, lead)
+                    leg_start = time.monotonic()
+                    next_check = leg_start + 0.20
                     continue
-                wake = start + lead if lead and len(held) == 1 else end
+                wake = leg_start + lead if lead and len(movement.held) == 1 else end
+                if stop_when is not None:
+                    wake = min(wake, next_check)
                 if self.cancel.wait(min(0.05, wake - now)):
                     raise InterruptedError("Stopped")
         finally:
             if start is not None:
                 trace["hold_ms"] = round((time.monotonic() - start) * 1000)
-            # Even if one release fails, still release the other key in a diagonal.
-            failures = []
-            for key in reversed(held):
-                try:
-                    self.release_walk_key(key, scans[key], mode)
-                except OSError as exc:
-                    failures.append(exc)
-                else:
-                    trace["released"].append(key)
-            if failures:
-                raise failures[0]
+            movement.finish()
 
     @docked_action
     def upgrade(self):
