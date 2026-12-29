@@ -225,8 +225,7 @@ class LivePanel(tk.Frame):
             name = unit.display_name if unit else ""
             for cell, value in zip(cells, (s, name or "-", placed, min(count, maxed[s]))):
                 cell.config(text=value)
-        chains = (session.manager.commander, session.manager.windsong)
-        active = [c for c in chains if c.group]
+        active = [c for c in session.manager.schedule.chains if c.group]
         stats = f"Runs {session.completed}    •    Attempts {sum(session.attempts.values())}"
         if session.level == "Dungeon":
             depth = getattr(session, "dungeon_depth", None) or "?"
@@ -253,7 +252,7 @@ class LivePanel(tk.Frame):
             activity = getattr(session, "room_selection", "")
         elif active:
             activity = " / ".join(
-                c.status.split(" | monotonic")[0][: 40 if len(active) > 1 else 84] for c in active
+                c.status.split(" | monotonic")[0][: 87 // len(active) - 3] for c in active
             )
         else:
             activity = getattr(session, "lane_summary", "")

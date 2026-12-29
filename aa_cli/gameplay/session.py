@@ -277,12 +277,11 @@ class Live:
                 else "",
                 session.overview.status,
                 "Highest panel buff observed: " + peak if peak else "",
-                "Windsong: " + session.manager.windsong.status
-                if any(u.rotation == "magic" for u in list(session.units.values()))
-                else "",
-                "Commander: " + session.manager.commander.status
-                if any(u.support == "physical" for u in list(session.units.values()))
-                else "",
+                *(
+                    f"{chain.name}: {chain.status}"
+                    for chain in session.manager.schedule.chains
+                    if any(u.rotation == chain.family for u in list(session.units.values()))
+                ),
             )
             if line
         )

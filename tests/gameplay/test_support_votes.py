@@ -11,7 +11,7 @@ from aa_cli.modes.summer import CONFIRM_VOTE, vote
 from tests.support.events import EventDesktop, summer_ballot, support_panel
 from tests.support.screens import game
 
-FAMILIES = ("Commander", "Windsong")
+FAMILIES = ("Commander", "Windsong", "Elfy (Sylph)")
 CARD = (222, 354)
 
 
@@ -32,7 +32,7 @@ class SupportVotes(unittest.TestCase):
         for x in (0.5, 0.54, 0.58, 0.62):
             r.record_tower(4, (x, 0.55))
         d.time = 100
-        return d, getattr(r.manager, name.lower())
+        return d, next(c for c in r.manager.schedule.chains if c.name == name)
 
     def activate(self, d, chain):
         """Select one tower, enable its switch and confirm it before closing."""
@@ -44,15 +44,17 @@ class SupportVotes(unittest.TestCase):
 
     def test_two_missed_votes_preserve_the_original_clock_and_confirmed_copies(self):
         # The recorded delays occurred at copy two and then copy three.
-        # Also check a different signed SPA percentage on both families.
-        custom = Plan().edit(["commander-spa", "-4.25"]).edit(["windsong-spa", "+8.2"])
+        # Also check a different signed SPA percentage on each family.
+        custom = Plan.from_commands(
+            [["commander-spa", "-4.25"], ["windsong-spa", "+8.2"], ["elfy-spa", "+5.5"]]
+        )
         for name in FAMILIES:
             for plan in (None, custom):
                 with self.subTest(name=name, custom=bool(plan)):
                     d, chain = self.worker(name, plan)
                     self.activate(d, chain)
                     start = chain.started
-                    cooldown = getattr(plan or Plan(), f"{name.lower()}_spa").cooldown
+                    cooldown = (plan or Plan()).support_timings[name].cooldown
                     targets = [0, 5 + cooldown, 2.5 * cooldown, 2.5 * cooldown + 5]
                     for index, lag in enumerate((3.44, 1.02), 1):
                         missed = chain.deadline()
@@ -127,7 +129,7 @@ class SupportVotes(unittest.TestCase):
                 self.activate(d, chain)
 
     def test_deferred_group_yields_to_the_other_familys_earlier_deadline(self):
-        for name, other in (FAMILIES, FAMILIES[::-1]):
+        for name, other in zip(FAMILIES, FAMILIES[1:] + FAMILIES[:1]):
             with self.subTest(deferred=name):
                 d, chain = self.worker(name)
                 self.activate(d, chain)
@@ -141,7 +143,7 @@ class SupportVotes(unittest.TestCase):
                 d.run.units[6] = printed_unit(other)
                 for x in (0.5, 0.54, 0.58, 0.62):
                     d.run.record_tower(6, (x, 0.65))
-                second = getattr(d.run.manager, other.lower())
+                second = next(c for c in d.run.manager.schedule.chains if c.name == other)
                 d.time = chain.deadline() - 5.7
                 self.activate(d, second)
                 d.time = second.deadline() - 0.6

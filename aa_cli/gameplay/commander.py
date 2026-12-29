@@ -12,13 +12,13 @@ import numpy as np
 from aa_cli.config.fixed import MIN_TOWER_GAP, PIXEL_EPSILON, SIZE, normalized
 from aa_cli.config.fixed import reference_distance as distance
 from aa_cli.config.plan import Plan
-from aa_cli.config.support import COMMANDER, WINDSONG, seconds
+from aa_cli.config.support import COMMANDER, ELFY, WINDSONG, seconds
 from aa_cli.vision.text import key
 
 # Keep the original public names for tools that inspect the default rotation.
 ACTIVATION_OFFSETS = COMMANDER.offsets
 WINDSONG_OFFSETS = WINDSONG.offsets
-MAX_LATENESS = 1.0  # Keep the same press tolerance for both supports.
+MAX_LATENESS = 1.0  # Keep the same press tolerance for every support.
 PANEL_LEAD = 1.65  # Seconds reserved to select a tower before its switch is due.
 MAX_SPAN = 110  # conservative diameter in the normalized 800 x 600 view
 AUTO = normalized((305, 270))
@@ -183,8 +183,11 @@ def support_matches(run, frame, family, tower=None):
         ((12, 230, 115, 248), 0.60),
     ):
         title = run.reader.line(frame, box, confidence)
-        if Unit(title).rotation == family:
-            return True
+        identified = Unit(title).rotation
+        if identified:
+            # A different named support takes precedence over a weaker
+            # portrait match, even when both units deal magic damage.
+            return identified == family
     return family == "magic" and windsong_portrait(frame)
 
 
@@ -652,6 +655,18 @@ class WindsongChain(SupportChain):
     default_timing = WINDSONG
 
 
+class ElfyChain(SupportChain):
+    """Only evolved Elfy copies can pass Verdant Enchantment to each other.
+
+    Both Windsong and Elfy buff magic damage. Their copies, panel checks
+    and clocks must remain separate even when both are in the hotbar.
+    """
+
+    name = "Elfy (Sylph)"
+    family = "elfy"
+    default_timing = ELFY
+
+
 class SupportSchedule:
     """The live worker handles one panel at a time, earliest deadline first."""
 
@@ -659,7 +674,8 @@ class SupportSchedule:
         """Keep one independent activation history and timeline per family."""
         self.commander = CommanderChain(plan.commander_spa)
         self.windsong = WindsongChain(plan.windsong_spa)
-        self.chains = (self.commander, self.windsong)
+        self.elfy = ElfyChain(plan.elfy_spa)
+        self.chains = (self.commander, self.windsong, self.elfy)
 
     def register(self, towers, units, *, note=None):
         """Offer the same confirmed towers to each chain for filtering."""

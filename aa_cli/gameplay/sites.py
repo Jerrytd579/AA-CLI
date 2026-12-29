@@ -163,7 +163,7 @@ def closest_group(candidates, allies):
 
 
 def support_anchor(run, candidates):
-    """Favor defenders when starting a Commander or Windsong group."""
+    """Favor defenders when starting a group of four coordinated supports."""
     damage = [t.point for t in run.manager.towers if run.units[t.slot].covers_lane]
     if not damage:
         # The team may place its farms before its first damage unit.

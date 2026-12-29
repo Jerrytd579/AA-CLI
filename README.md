@@ -106,7 +106,7 @@ Open Roblox and double-click **Start-GUI.cmd** in the same extracted folder. To 
 
 ## Reference
 
-[Game modes](#game-modes) · [Farming goals](#farming-goals) · [Queue](#farming-queue) · [Team priorities](#team-priorities) · [Movement](#opening-position-and-theme) · [Support timing](#commander-and-windsong-spa-curses) · [Summer Hunt](#summer-hunt) · [Dungeon](#dungeon-farming) · [Development](#development) · [Code walkthrough](docs/architecture.md)
+[Game modes](#game-modes) · [Farming goals](#farming-goals) · [Queue](#farming-queue) · [Team priorities](#team-priorities) · [Movement](#opening-position-and-theme) · [Support timing](#commander-windsong-and-elfy-sylph-spa-curses) · [Summer Hunt](#summer-hunt) · [Dungeon](#dungeon-farming) · [Development](#development) · [Code walkthrough](docs/architecture.md)
 
 <details>
 <summary>Optional terminal and Git setup</summary>
@@ -253,8 +253,8 @@ Use **Priority** to enable slots, change placement order, cap copies, or reorder
 <summary>Set the placement and upgrade order using the mouse</summary>
 
 1. While the macro is idle, open **Priority → Placement**. Match the slot numbers to your hotbar from left to right.
-2. Drag a row by its dotted grip or click its arrows. Move your first defender up. Untick a slot to skip it. Leave **Cap** blank for the game limit, or type a lower number. A Commander or Windsong rotation needs at least four copies.
-3. Open **Upgrade**. Move the unit you want to upgrade first to the top of its group. The two switches below the rows put income units first and Commander and Windsong last. Click either switch to change it.
+2. Drag a row by its dotted grip or click its arrows. Move your first defender up. Untick a slot to skip it. Leave **Cap** blank for the game limit, or type a lower number. Allow at least four copies for a Commander, Windsong or Elfy (Sylph) rotation.
+3. Open **Upgrade**. Move the unit you want to upgrade first to the top of its group. The two switches below the rows put income units first and coordinated supports last. Click either switch to change it.
 4. After an edit, **Save priorities** changes to **Save changes**. Click it, then **Back to run**. To keep a named copy, open **Profiles**, enter a name and choose **Save as**. Equip the corresponding units in Roblox yourself.
 
 | Placement | Upgrade |
@@ -275,7 +275,7 @@ plan
 
 This plan places one copy of slot 2 first, then fills slots 1, 4, and 5 up to their game limits. **Slots omitted from a placement plan are disabled.** An upgrade order works differently. It puts the listed slots first within their groups and keeps remaining towers eligible. Focus mode works on one damage tower until it reaches Max or stalls.
 
-By default, AA-CLI tries to fill all detected slots before upgrading. With **Max CEO and Bulby first** on, every placed copy the macro has identified and located must reach Max before the team can spend on upgrades. This includes Dungeons and custom upgrade orders. If a farm is unaffordable or hard to select, the worker retries it while continuing to process abilities, votes, placement retries and results. Turn the rule off to allow team upgrades during those waits. **Commander and Windsong last** works independently. Use `plan reset` to clear the entire plan, including card and room preferences.
+By default, AA-CLI tries to fill all detected slots before upgrading. With **Max CEO and Bulby first** on, every placed copy the macro has identified and located must reach Max before the team can spend on upgrades. This includes Dungeons and custom upgrade orders. If a farm is unaffordable or hard to select, the worker retries it while continuing to process abilities, votes, placement retries and results. Turn the rule off to allow team upgrades during those waits. **Upgrade supports last** works independently. Use `plan reset` to clear the entire plan, including card and room preferences.
 
 ### Unit rules that follow the hotbar
 
@@ -329,34 +329,41 @@ All three switches start on. Replace `off` with `on` to re-enable one. `plan` di
 ### Placement, upgrades, and abilities
 
 1. The worker checks Spawn and positions the camera before voting. On a readable minimap, it follows the track toward the selected percentage. The sidebar shows progress from the heart and distance to the lane. With an unclear map, the fallback can only aim for nearby road. The opening walk stops if the vote disappears. The worker never walks after placing a unit.
-2. Placement uses the hotbar, placement preview, visible limits, and confirmation signals. Hill units need eligible terrain. On crowded maps the planner checks gaps beside occupied circles, keeps damage units near the lane and tries to keep supports within mutual range. A late low-funds notice frees the proposed spot for another attempt while the worker verifies the previous counter. CEO and Bulby use space without claiming defensive coverage. Commander and Windsong start near damage units when the cluster fits.
+2. Placement uses the hotbar, placement preview, visible limits, and confirmation signals. Hill units need eligible terrain. On crowded maps the planner checks gaps beside occupied circles, keeps damage units near the lane and tries to keep supports within mutual range. A late low-funds notice frees the proposed spot for another attempt while the worker verifies the previous counter. CEO and Bulby use space without claiming defensive coverage. Commander, Windsong and Elfy (Sylph) start near damage units when the cluster fits.
 3. When a slot repeatedly fails, confirmed towers get an upgrade turn before another short placement search. After Max, unfinished slots rotate continuously until deployment is complete or the match ends. A new tower goes back into the upgrade queue.
    - Shadow Sorcerer casts Ritual once per match. Two matching counter readings must confirm a vacancy before the macro releases the old position. It tries that spot first, then resumes the normal search.
    - If focus changes after the press, the macro checks the counter again. A replacement still needs its own placement confirmation and upgrades. The final Max check waits for that work. Votes, results and scheduled abilities retain priority.
 4. Upgrades revisit saved tower positions. A dim green button puts that copy on hold. The first change in funds can trigger a retry right away. After repeated unaffordable visits, the macro groups small payouts for up to 3.5 seconds (1.25 for CEO and Bulby). A newly detected wave releases the hold early. A copy becomes eligible again after five seconds even with an unchanged balance. Multiple copies need Max from two different click points with matching titles. A clear selection arrow over a neighbor invalidates the reading. A final Unit Overview check can finish missed copies, including towers already present when starting mid-match.
-5. A clear marker on another copy also prevents spending on that panel and toggling the wrong support. Ordinary active abilities use the unit panel. Four confirmed copies are required for a coordinated Commander or Windsong sequence. These units continue through normal upgrades.
+5. A clear marker on another copy also prevents spending on that panel and toggling the wrong support. Ordinary active abilities use the unit panel. Four confirmed copies are required for a coordinated Commander, Windsong or Elfy (Sylph) sequence. These units continue through normal upgrades.
 
-### Commander and Windsong SPA curses
+<a name="commander-and-windsong-spa-curses"></a>
 
-Between runs, open **Settings → SPA curses**. Enter the signed seconds-per-attack (SPA) change shown on each unit. Use `0` for no curse. A positive percentage lengthens the cooldown. A negative percentage shortens it. The preview shows the cooldown and all four Auto times as you type. Choose **Save timings** to keep both values, or **Cancel** to discard the draft.
+### Commander, Windsong and Elfy (Sylph) SPA curses
+
+Between runs, open **Settings → SPA curses**. Enter the signed seconds-per-attack (SPA) change shown on each unit. Use `0` for no curse. A positive percentage lengthens the cooldown. A negative percentage shortens it. The preview shows the cooldown and all four Auto times as you type. Choose **Save timings** to keep the three values, or **Cancel** to discard the draft.
 
 <details>
-<summary>See the Settings tab and both timing previews</summary>
+<summary>See the Settings tab and all three timing previews</summary>
 
 | Settings on a narrow screen | SPA curses |
 | :---: | :---: |
-| ![Settings tab with the 50 percent track target, movement switches and SPA curses button](docs/images/settings.png) | ![Commander at plus 6.4 percent and Windsong at plus 6.7 percent with their four Auto times and the Save timings button](docs/images/support-timings.png) |
+| ![Settings tab with the 50 percent track target, movement switches and SPA curses button](docs/images/settings.png) | ![Commander, Windsong and Elfy (Sylph) with signed SPA values, their four Auto times and Save timings](docs/images/support-timings.png) |
 
 </details>
 
-The fields accept up to two decimal places and an optional percent sign. **Defaults** restores the two original values in the editor. Save them to apply the change. Old profiles and recordings use these defaults.
+The fields accept up to two decimal places and an optional percent sign. **Defaults** restores all three starting values in the editor. Save them to apply the change. Old profiles and recordings use these defaults.
 
 | Support | Default SPA | Cooldown | First | Second | Third | Fourth |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Commander | +6.4% | 63.84 s | 0.00 s | 5.00 s | 31.92 s | 36.92 s |
 | Windsong | +6.7% | 64.02 s | 0.00 s | 5.00 s | 32.01 s | 37.01 s |
+| Elfy (Sylph) | 0% | 60.00 s | 0.00 s | 5.00 s | 30.00 s | 35.00 s |
 
 Each group waits for four confirmed copies within mutual range. Its cooldown in seconds is `60 × (1 + SPA / 100)`. Measured from its first press, the four targets are `0`, `5`, `cooldown / 2` and `cooldown / 2 + 5`. With no curse, the targets are 0, 5, 30 and 35 seconds. Auto stays enabled after the fourth press.
+
+**Elfy needs the Sylph evolution.** The [unit guide](https://anime-adventures.info/unit/elfy-sylph) lists a global limit of six. AA-CLI targets four close copies for the rotation. Verdant Enchantment boosts magic damage by 50% for 30 seconds. Another buffed Sylph can raise that to 100%. The [unit stats](https://wikistshub.com/en/aa/elfy-sylph) list hybrid placement and a range of 25. A hotbar label that reads only **Elfy** cannot start the rotation. Check for **Elfy (Sylph) 1 Auto ON** in the log after four placements.
+
+Use one magic buffer if you can. [Players report that Windsong and Elfy do not stack](https://discord.com/topics/994219170101219408/1583610630571823298). Each has an independent four-copy counter and clock. The [community guidance on SPA curses](https://discord.com/topics/994219170101219408/1580554264265228290) concerns the signed curse value. Leave Elfy at `0` if she has no curse. Her switch times have been tested offline. Continuous 100% coverage has not been verified in a match.
 
 **During a Summer vote**, the macro handles the cards first. If a vote hides the result of an Auto click, the macro reopens that copy to check the switch. If the vote runs past the one-second allowance for a scheduled press, confirmed switches stay on and the remaining copies wait one full cooldown from their original targets. For example, Windsong's second switch moves from 5.00 to 69.02 seconds at the default SPA. Placement and upgrades continue while it waits.
 
@@ -367,10 +374,11 @@ The terminal uses the same settings. Run `plan` to inspect the calculated target
 ```text
 plan commander-spa +6.4
 plan windsong-spa -2.5
+plan elfy-spa 0
 plan
 ```
 
-Use `plan commander-spa reset` or `plan windsong-spa reset` to restore one default. A running match keeps the settings it started with. Update a named profile or reassign a saved queue task to change its stored values.
+Use `plan commander-spa reset`, `plan windsong-spa reset` or `plan elfy-spa reset` to restore one default. A running match keeps the settings it started with. Update a named profile or reassign a saved queue task to change its stored values.
 
 ### Movement preferences
 
@@ -588,7 +596,7 @@ If the macro is running, press **F7** before taking the mouse. Use **F8** to sto
 | **Solo start requires a 0/1 opening vote** | Return to the lobby and start again. Check **Solo** and let AA-CLI handle the opening vote. |
 | **F7** or **F8** does nothing | Use **Pause** or **Stop** in the companion. On a laptop, try **Fn** with the function key. Close any duplicate copies of the macro. |
 | A unit cannot be placed | Check its slot, terrain, copy cap and available money. Check for a game menu covering the field. |
-| Commander or Windsong shows **4/4** without an Auto message | Check that four distinct copies are close together. The macro can withhold Auto if a pair is too far apart. Changing the SPA value only changes timing. |
+| Commander, Windsong or Elfy (Sylph) shows **4/4** without an Auto message | Check that four distinct copies are close together. The macro can withhold Auto if a pair is too far apart. Changing the SPA value only changes timing. |
 | A run is blocked | Bring Roblox to the front. See [automatic recovery](#automatic-recovery). A terminal error stops the worker and leaves the current screen in place. |
 | An event or stage cannot be found | Check the stage unlock, available inventory, language and event availability. Type `levels` in **Console** to see supported routes. |
 

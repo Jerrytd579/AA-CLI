@@ -45,12 +45,13 @@ HELP = """Level selection and live match placement (Windows)
   plan place 2:1 1 4 5               Place one slot 2, then fill 1, 4 and 5 only
   plan unit Carrot --terrain hill    Follow a card by name, also accepts --cap, --place and --upgrade
   plan unit remove Carrot            Remove its rule, plan unit reset clears all unit rules
-  plan upgrade 2 1                   Order within groups. Income first, Commander and Windsong last
+  plan upgrade 2 1                   Order within groups. Income first, supports last
   plan upgrade --focus 2 1           Prioritize one damage tower until Max or stalled
   plan economy-first on|off          Max CEO and Bulby before other upgrades
-  plan supports-last on|off          Upgrade Commander and Windsong last
+  plan supports-last on|off          Upgrade Commander, Windsong and Elfy (Sylph) last
   plan commander-spa +6.4            Set Commander SPA change in percent, or use reset
   plan windsong-spa +6.7             Set Windsong SPA change in percent, or use reset
+  plan elfy-spa 0                    Set Elfy (Sylph) SPA change in percent, or use reset
   plan lane 50                       Target 0–100% along the track from the heart
   plan walk-to-lane on|off           Walk before placement when the lane is visible
   plan click-to-move on|off          Allow Roblox's movement setting as a fallback

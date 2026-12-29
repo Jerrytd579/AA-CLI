@@ -27,7 +27,7 @@ from aa_cli.vision.text import key
 from .commander import auto_state, enable, switch_offset, switch_state
 from .errors import PlacementBlocked
 from .recovery import resume_field_window
-from .squad import DANGEROUS, Tower, Unit, confirmed_copies, currency_slots, is_income_unit
+from .squad import DANGEROUS, Tower, Unit, confirmed_copies, currency_slots, is_income_unit, is_sylph
 from .watchdog import FieldWatch
 
 UPGRADE = normalized((210, 382))
@@ -256,7 +256,7 @@ def select_panel(run, tower, *, spending=False):
 
 def ability_on_panel(run, tower, frame, name):
     """Handle ordinary Auto controls while leaving coordinated supports to their scheduler."""
-    if is_income_unit(name) or "shadowsorcerer" in name or "ritual" in name:
+    if is_income_unit(name) or name == "elfy" or "shadowsorcerer" in name or "ritual" in name:
         return
     if tower.automatic or not panel(frame):
         return
@@ -282,6 +282,8 @@ def ability_on_panel(run, tower, frame, name):
 
 def panel_rotation(name):
     """Map a recognized panel title to its scheduled support family when applicable."""
+    if is_sylph(name):
+        return "elfy"
     base = key(name.partition("(")[0])
     if base in ("windsong", "windsongshiny"):
         return "magic"
@@ -418,6 +420,8 @@ def same_unit(expected, actual):
     """Allow a close spelling match while rejecting ambiguous or incompatible names."""
     if expected == actual:
         return True
+    if is_sylph(expected) or is_sylph(actual):
+        return is_sylph(expected) and is_sylph(actual)
     if expected in {"zombiorisan", "zombiorison"}:
         return actual == "zombierisen"
     # Allow small OCR errors in long names, but require the complete

@@ -43,7 +43,7 @@ class PriorityEditor(tk.Frame):
                 button(self, "", lambda: self.toggle_rule("economy_first"), size=13),
             ),
             "supports_last": (
-                "Commander and Windsong last",
+                "Upgrade supports last",
                 button(self, "", lambda: self.toggle_rule("supports_last"), size=13),
             ),
         }
@@ -118,7 +118,7 @@ class PriorityEditor(tk.Frame):
                 control.place_forget()
             self.note.place(x=0, width=318, y=368, height=76)
             self.note.config(
-                text="Caps are 1–99. Keep at least four copies for Commander and Windsong rotations. Names are reminders only.",
+                text="Caps are 1–99. Allow four copies for Commander, Windsong or Elfy (Sylph). Names are reminders only.",
                 fg=colors.muted,
             )
         else:

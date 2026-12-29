@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass, replace
 
-from .support import COMMANDER, SPA_DEFAULTS, WINDSONG, SupportTiming, seconds
+from .support import COMMANDER, ELFY, SPA_DEFAULTS, SPA_LABELS, WINDSONG, SupportTiming, seconds
 from .unit_rules import MAX_RULES, edit_rules, find_rule, ranked
 
 ROOM_ORDER = ("rarechest", "shop", "chest", "hoard", "shrine", "relic")
@@ -94,6 +94,12 @@ class Plan:
     unit_rules: tuple = ()
     commander_spa: SupportTiming = COMMANDER
     windsong_spa: SupportTiming = WINDSONG
+    elfy_spa: SupportTiming = ELFY
+
+    @property
+    def support_timings(self):
+        """Use the same order for the settings button, plan output and signed SPA editor."""
+        return {SPA_LABELS[key]: getattr(self, key.replace("-", "_")) for key in SPA_DEFAULTS}
 
     @classmethod
     def from_commands(cls, commands):
@@ -215,7 +221,7 @@ class Plan:
             + "\n"
             + "".join(
                 f"{name} SPA {timing.signed}% | cooldown {seconds(timing.cooldown)}s | Auto (s) {timing.targets()}\n"
-                for name, timing in (("Commander", self.commander_spa), ("Windsong", self.windsong_spa))
+                for name, timing in self.support_timings.items()
             )
             + "".join("Unit | " + " ".join(rule.command()[1:]) + "\n" for rule in self.unit_rules)
             + f"Place only | {place or 'all detected slots to game limits'}\n"
@@ -223,7 +229,7 @@ class Plan:
             + ("max CEO and Bulby first, then " if self.economy_first else "")
             + f"{order or 'saved order'}"
             + (", then remaining towers" if order else "")
-            + (". Commander and Windsong upgrade last." if self.supports_last else ".")
+            + (". Commander, Windsong and Elfy (Sylph) upgrade last." if self.supports_last else ".")
             + (" Focus one damage tower at a time until Max or stalled." if self.focus else "")
         )
 

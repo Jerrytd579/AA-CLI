@@ -60,6 +60,8 @@ CHECKS = (
         "test_signed_spa_drives_real_switch_deadlines_and_the_other_groups_reset",
         "test_placement_quota_separate_from_game_cap",
         "test_windsong_absolute_times_and_no_extra_casts",
+        "test_sylph_uses_four_of_six_and_only_switches_each_copy_once",
+        "test_sylph_cannot_borrow_a_windsong_or_base_elfy",
         "test_mixed_team_reserves_each_group_and_checks_title",
         "test_counter_without_positions_does_not_start",
         "test_late_second_press_does_not_move_later_deadlines",

@@ -5,8 +5,8 @@ from threading import Event
 from unittest.mock import Mock, call
 
 from aa_cli.gameplay.live import Run
-from aa_cli.gameplay.roster import opening_unit
-from aa_cli.gameplay.squad import Unit, currency_slots, is_income_unit
+from aa_cli.gameplay.roster import opening_unit, printed_unit, priority_unit
+from aa_cli.gameplay.squad import Unit, currency_slots, identify, is_income_unit
 from aa_cli.vision.field import Card
 from tests.support.screens import Lines, game
 
@@ -32,6 +32,23 @@ class RosterTests(unittest.TestCase):
             run.reader.line.call_args_list,
             [call(run.frame, (406, 559, 461, 571), 0.83), call(run.frame, (534, 559, 589, 571), 0.83)],
         )
+
+    def test_sylph_needs_the_evolution_on_one_card(self):
+        r = self.run
+        for title in ("Elfy (Sylph)", "Elfy Sylph", "Elfy (Sylph) (Shiny)"):
+            unit = printed_unit(title)
+            self.assertEqual((unit.rotation, unit.terrain, unit.support), ("elfy", "hybrid", "magic"))
+        for title in ("Elfy", "Elfy (Shiny)", "Sylph", "Elfy (Spirit)", "Elfysylph2"):
+            self.assertIsNone(printed_unit(title).rotation)
+        r.reader.line.side_effect = ["Elfy", "Elfy", "(Sylph)"]
+        self.assertEqual(opening_unit(r.frame, r.reader, 4, "").rotation, "elfy")
+        r.reader.line.side_effect = ["(Sylph)", "Elfy", "(Sylph)"]
+        self.assertEqual(priority_unit(r.frame, r.reader, 4, allow_ritual=False).rotation, "elfy")
+        r.reader.line.side_effect = ["Elfy", "Elfy", ""]
+        self.assertEqual(opening_unit(r.frame, r.reader, 4, ""), Unit("Elfy", "hybrid"))
+        hover = [Mock(text="Name: Elfy", y=0.2), Mock(text="(Sylph)", y=0.3)]
+        self.assertEqual(identify(hover).rotation, "elfy")
+        self.assertIsNone(identify(hover[:1]).rotation)
 
     def test_priority_recheck_uses_the_same_strip_for_an_uncertain_card(self):
         run = self.run

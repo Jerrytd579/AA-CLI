@@ -10,11 +10,13 @@ import re
 from aa_cli.config.fixed import hotbar_center
 from aa_cli.vision.text import letters
 
-from .squad import Unit, identify, is_income_unit
+from .squad import Unit, identify, is_income_unit, is_sylph
 
 # Names provide initial hints only. Actual price and placement feedback
 # always come from the current match.
 PRINTED_UNITS = {
+    "elfy": "Elfy",
+    "elfy(sylph)": "Elfy (Sylph)",
     "windsong": "Windsong",
     # Compact hotbar lettering on the Shibuya portal. Panel titles are
     # still verified independently before switching Auto.
@@ -48,13 +50,15 @@ def ritual_card(frame, reader, slot):
 
 def printed_unit(name):
     """Interpret a likely card name, preserving uncertainty when its spelling is implausible."""
+    if is_sylph(name):
+        return Unit("Elfy (Sylph)", "hybrid")
     if re.sub(r"\s+", "", name.casefold()) == "cerret(ultra)":
         return Unit("Carrot (Ultra)", "hill")
     if not re.fullmatch(r"[A-Za-z][A-Za-z .’'()0-9-]{1,42}", name):
         return Unit()
     known = PRINTED_UNITS.get(re.sub(r"[.\s]+", "", name.casefold()))
     if known:
-        return Unit(known, "hybrid" if known == "Windsong" else "ground")
+        return Unit(known, "hybrid" if known in {"Windsong", "Elfy"} else "ground")
     return identify([], name)
 
 
@@ -63,15 +67,29 @@ def name_left(slot):
     return hotbar_center(slot)[0] - 25
 
 
+def card_unit(frame, reader, left, name):
+    """Read both lines only when a crop showed one half of Elfy's name.
+
+    Adjacent cards may belong to other units. Keep both reads inside
+    this slot and require the complete title before starting a rotation.
+    """
+    if letters(name) in {"elfy", "sylph"}:
+        first = reader.line(frame, (left, 558, left + 55, 566), 0.65)
+        second = reader.line(frame, (left, 564, left + 55, 573), 0.65)
+        if is_sylph(first + second):
+            return printed_unit("Elfy (Sylph)")
+    return printed_unit(name)
+
+
 def opening_unit(frame, reader, slot, portrait):
     """Use a known portrait first, then try the name strip and narrower text crops."""
     if portrait and portrait != "unknown":
-        return printed_unit(portrait)
+        return card_unit(frame, reader, name_left(slot), portrait)
     left = name_left(slot)
     name = reader.line(frame, (left, 559, left + 55, 571), 0.83)
     if not name:
         name = reader.line(frame, (left + 2, 560, left + 54, 571), 0.83)
-    guess = printed_unit(name)
+    guess = card_unit(frame, reader, left, name)
     if guess.support or guess.name in PRINTED_UNITS.values():
         return guess
     if ritual_card(frame, reader, slot):
@@ -80,8 +98,8 @@ def opening_unit(frame, reader, slot, portrait):
     # recover a known title, but a partial unknown name cannot replace it.
     for inset, top in ((6, 559), (20, 558), (14, 559), (11, 558), (17, 558)):
         tight = reader.line(frame, (left + inset, top, left + 55, 572), 0.80)
-        if re.sub(r"[.\s]", "", tight.lower()) in PRINTED_UNITS:
-            return printed_unit(tight)
+        if re.sub(r"[.\s]", "", tight.lower()) in PRINTED_UNITS or is_sylph(tight):
+            return card_unit(frame, reader, left, tight)
     return printed_unit(name)
 
 
@@ -98,7 +116,8 @@ def priority_unit(frame, reader, slot, *, allow_ritual):
         (0, 557, 572),
         (0, 560, 572),
     ):
-        unit = printed_unit(reader.line(frame, (left + inset, y, left + 55, bottom), 0.78))
+        name = reader.line(frame, (left + inset, y, left + 55, bottom), 0.78)
+        unit = card_unit(frame, reader, left, name)
         if unit.rotation or is_income_unit(unit.name):
             return unit
     return None

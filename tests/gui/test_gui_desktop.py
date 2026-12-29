@@ -36,6 +36,9 @@ class DesktopTest(unittest.TestCase):
                 panel.spa_button.invoke()
                 commander = spa.values["commander-spa"]
                 windsong = spa.values["windsong-spa"]
+                elfy = spa.values["elfy-spa"]
+                self.assertEqual(elfy.get(), "0")
+                self.assertEqual(spa.previews["elfy-spa"][1]["text"], "0.00 / 5.00 / 30.00 / 35.00")
                 self.assertEqual((commander.get(), windsong.get()), ("+6.4", "+6.7"))
                 self.assertIn("31.92", spa.previews["commander-spa"][1]["text"])
                 self.assertIn("32.01", spa.previews["windsong-spa"][1]["text"])
@@ -51,18 +54,22 @@ class DesktopTest(unittest.TestCase):
                 self.assertEqual(app.tab, 5)
                 self.assertFalse(app.file.exists())
                 windsong.set("+7.25%")
+                elfy.set("+3")
+                self.assertIn("30.90", spa.previews["elfy-spa"][1]["text"])
                 with patch("aa_cli.gui.app.save_priorities", side_effect=OSError("disk full")):
                     spa.apply.invoke()
                 self.assertIn("disk full", app.status["text"])
                 self.assertTrue(spa.winfo_manager())
                 self.assertEqual(windsong.get(), "+7.25%")
                 self.assertEqual(shell.live.plan.windsong_spa.spa, 6.7)
+                self.assertEqual(shell.live.plan.elfy_spa.spa, 0)
                 spa.apply.invoke()
                 self.assertFalse(spa.winfo_manager())
                 saved, _ = load_priorities(app.file)
                 self.assertEqual(saved, shell.live.plan)
                 self.assertEqual(saved.commander_spa.cooldown, 57.45)
                 self.assertEqual(saved.windsong_spa.cooldown, 64.35)
+                self.assertEqual(saved.elfy_spa.cooldown, 61.8)
                 panel.reset.invoke()
                 self.assertEqual(shell.live.plan, saved)
 
@@ -88,8 +95,13 @@ class DesktopTest(unittest.TestCase):
                 for pair in spa.previews.values():
                     for widget in pair:
                         self.assertLessEqual(widget.winfo_reqwidth(), 216)
-                self.assertLessEqual(spa.hint.winfo_reqheight(), 84)
+                self.assertLessEqual(spa.hint.winfo_reqheight(), spa.hint.winfo_height())
+                # A withdrawn Tk root may give the editor a nominal height of
+                # one pixel. Use the tighter of the two actual body heights.
+                cutoff = min(500, 626 - 84) + int(spa.apply.place_info()["y"])
+                self.assertLessEqual(spa.hint.winfo_y() + spa.hint.winfo_height(), cutoff)
                 spa.defaults.invoke()
+                self.assertEqual(elfy.get(), "0")
                 self.assertEqual((commander.get(), windsong.get()), ("+6.4", "+6.7"))
                 spa.cancel.invoke()
                 self.assertEqual(shell.live.plan, saved)

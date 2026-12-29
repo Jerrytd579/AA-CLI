@@ -214,14 +214,10 @@ class SettingsPanel(tk.Frame):
         colors = theme.current
         previous = self.plan
         self.plan = plan
-        if self.spa.winfo_manager() and (plan.commander_spa, plan.windsong_spa) != (
-            previous.commander_spa,
-            previous.windsong_spa,
-        ):
+        if self.spa.winfo_manager() and plan.support_timings != previous.support_timings:
             self.spa.fill(plan)
-        self.spa_button.configure(
-            text=f"SPA curses   {plan.commander_spa.signed}% / {plan.windsong_spa.signed}%"
-        )
+        values = " / ".join(f"{t.signed}%" for t in plan.support_timings.values())
+        self.spa_button.configure(text=f"SPA curses   {values}" if len(values) <= 20 else "Edit SPA curses")
         self.preview(plan.lane_percent)
         self.slider.value = plan.lane_percent
         self.slider.enabled = not self.locked and plan.walk_to_lane

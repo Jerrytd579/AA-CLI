@@ -8,8 +8,8 @@ from PIL import Image
 
 from aa_cli.config.fixed import reference_distance as distance
 from aa_cli.config.plan import Plan
-from aa_cli.gameplay.commander import ACTIVATION_OFFSETS, AUTO, MAX_SPAN, auto_state
-from aa_cli.gameplay.direct import ability_on_panel
+from aa_cli.gameplay.commander import ACTIVATION_OFFSETS, AUTO, MAX_SPAN, auto_state, support_matches
+from aa_cli.gameplay.direct import ability_on_panel, panel_rotation, same_unit, upgrade_groups
 from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.roster import printed_unit
 from aa_cli.gameplay.squad import Tower, Unit
@@ -126,6 +126,48 @@ class Commander(unittest.TestCase):
         r.reset_match()
         self.assertFalse(r.manager.commander.group)
         self.assertFalse(r.commander_targets)
+
+    @patch("aa_cli.gameplay.direct.close_selected")
+    @patch("aa_cli.gameplay.direct.select_panel", return_value=panel("off"))
+    def test_sylph_uses_four_of_six_and_only_switches_each_copy_once(self, select, close):
+        r = self.run_game
+        r.units[6] = printed_unit("Elfy (Sylph)")
+        self.chain = r.manager.elfy
+        r.reader.line.return_value = "Elfy (Sylph)"
+        self.place_four()
+        self.assertTrue(r.deployed())
+        self.assertFalse(r.capped)
+        self.assertEqual(upgrade_groups(r.units, Plan()), (set(), {6}))
+        self.assertFalse(r.manager.due(self.chain.group[0], 100))
+        for now in (100, 105.2, 129, 134):
+            self.state = "off"
+            self.now = now
+            self.assertTrue(r.manager.schedule.service(r))
+        self.assertEqual([a["target"] for a in self.chain.activations], [0, 5, 30, 35])
+        self.assertEqual(self.clicks, [100, 105.2, 130, 135])
+        self.assertTrue(all(t.automatic for t in self.chain.group))
+        self.now += 600
+        self.assertFalse(r.manager.schedule.service(r))
+        r.reset_match()
+        self.assertFalse(r.manager.elfy.group)
+
+    def test_sylph_cannot_borrow_a_windsong_or_base_elfy(self):
+        r = self.run_game
+        r.units = {1: printed_unit("Elfy"), 2: printed_unit("Windsong"), 6: printed_unit("Elfy (Sylph)")}
+        for slot, x in ((6, 0.5), (6, 0.53), (6, 0.56), (2, 0.59), (1, 0.62)):
+            r.record_tower(slot, (x, 0.53))
+        self.assertFalse(r.manager.schedule.upcoming(r))
+        self.assertEqual(upgrade_groups(r.units, Plan()), (set(), {2, 6}))
+        self.assertIsNone(panel_rotation("Elfy"))
+        self.assertEqual(panel_rotation("Elfy (Sylph) (Shiny)"), "elfy")
+        self.assertFalse(same_unit("elfysylph", "elfy"))
+        self.assertTrue(same_unit("elfysylph", "elfysylphshiny"))
+        for title in ("Elfy", "Windsong", "Commander"):
+            r.reader.line.return_value = title
+            self.assertFalse(support_matches(r, panel("off"), "elfy"))
+        r.reader.line.return_value = "Elfy (Sylph)"
+        with patch("aa_cli.gameplay.commander.windsong_portrait", return_value=True):
+            self.assertFalse(support_matches(r, panel("off"), "magic"))
 
     def test_first_field_and_repeat_keep_the_snapshot_but_clear_activations(self):
         from aa_cli.gameplay.session import Live

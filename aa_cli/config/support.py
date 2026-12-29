@@ -61,4 +61,6 @@ class SupportTiming:
 # Keep the timings used by older profiles and recordings that omit these settings.
 COMMANDER = SupportTiming(6.4)
 WINDSONG = SupportTiming(6.7)
-SPA_DEFAULTS = {"commander-spa": COMMANDER, "windsong-spa": WINDSONG}
+ELFY = SupportTiming(0.0)
+SPA_DEFAULTS = {"commander-spa": COMMANDER, "windsong-spa": WINDSONG, "elfy-spa": ELFY}
+SPA_LABELS = {"commander-spa": "Commander", "windsong-spa": "Windsong", "elfy-spa": "Elfy (Sylph)"}

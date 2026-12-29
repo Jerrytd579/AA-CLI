@@ -29,7 +29,12 @@ NAMED_CASTS = {
     "physical": ("dedicate your hearts", "dedicate your hearts!", "sasageyo"),
     "magic": ("sky enchantment", "sky enchantment!"),
 }
-KNOWN_TERRAIN = {"honey": "hill", "carrot": "hill", "player": "ground"}
+KNOWN_TERRAIN = {"honey": "hill", "carrot": "hill", "player": "ground", "elfy": "hybrid"}
+
+
+def is_sylph(title):
+    """Require the evolution on both the hotbar and the panel. Plain Elfy has no active buff."""
+    return key(title) in {"elfysylph", "elfysylphshiny", "elfysylphskin"}
 
 
 def is_income_unit(name):
@@ -44,6 +49,8 @@ def currency_slots(units):
 
 def known_terrain(title):
     """Use a recognized base name to suggest ground, hill or another placement rule."""
+    if is_sylph(title):
+        return "hybrid"
     base = title.partition("(")[0].strip().casefold()
     return KNOWN_TERRAIN.get(base, "unknown")
 
@@ -78,16 +85,22 @@ class Unit:
     @property
     def support(self):
         """Identify units that strengthen allies, ignoring cosmetic suffixes."""
+        if is_sylph(self.name):
+            return "magic"
         name = re.sub(r"\s*\((?:shiny|skin)\)$", "", self.name.strip().casefold())
         return "physical" if name in ("commander (erwin)", "erwin (commander)") else SUPPORTS.get(name)
 
     @property
     def rotation(self):
         """Restrict the coordinated four-unit schedule to the supported families."""
-        if self.support == "physical":
+        support = self.support
+        if support == "physical":
             return "physical"
-        if self.support == "magic" and self.name.partition("(")[0].lower().replace(" ", "") == "windsong":
-            return "magic"
+        if support == "magic":
+            if is_sylph(self.name):
+                return "elfy"
+            if self.name.partition("(")[0].lower().replace(" ", "") == "windsong":
+                return "magic"
         return None
 
 
@@ -102,6 +115,16 @@ def identify(words, fallback=""):
     )
     name = re.search(r"^(?:unit|name)\s*:\s*([^\n]{2,50})$", text, re.I | re.M)
     title = name[1] if name else fallback
+    # A short unit name and the parenthesized evolution may occupy two
+    # adjacent lines. Never infer the evolution from the name alone.
+    if not title or key(title) == "elfy":
+        for i, line in enumerate(lines):
+            base = re.sub(r"^(?:unit|name)\s*:\s*", "", line, flags=re.I)
+            if is_sylph(base) or (
+                key(base) == "elfy" and i + 1 < len(lines) and is_sylph(base + lines[i + 1])
+            ):
+                title = "Elfy (Sylph)"
+                break
     if not title:
         for s in lines:
             if s.casefold() in SUPPORTS or known_terrain(s) != "unknown":
@@ -314,6 +337,7 @@ class Manager:
         self.schedule = SupportSchedule(plan) if isinstance(plan, Plan) else SupportSchedule()
         self.commander = self.schedule.commander
         self.windsong = self.schedule.windsong
+        self.elfy = self.schedule.elfy
         self.towers = []
         self.next_group = defaultdict(float)
         self.casts = defaultdict(int)
@@ -387,11 +411,18 @@ class Manager:
         run.note(f"Auto ability {desired} unconfirmed. Waiting before another check")
         return None
 
+    def reserved_ability(self, unit):
+        """Keep four-copy switches out of the ordinary one-tower Auto path.
+
+        The older text-only mode can still cast Windsong's named spell.
+        It has no equivalent control for Commander or evolved Elfy.
+        """
+        rotation = unit.rotation
+        return bool(rotation) and (rotation != "magic" or getattr(self.run, "visual_mode", False) is True)
+
     def due(self, tower, now):
         """Decide whether this copy is eligible for another ability check."""
-        if getattr(self.run, "visual_mode", False) is True and self.run.units[tower.slot].rotation:
-            return False
-        if self.run.units[tower.slot].support == "physical":
+        if self.reserved_ability(self.run.units[tower.slot]):
             return False
         if tower.automatic or tower.ability_check > now:
             return False
@@ -401,9 +432,7 @@ class Manager:
     def ability(self, tower, now):
         """Inspect the available ability and update this tower's next eligible time."""
         run = self.run
-        if getattr(run, "visual_mode", False) is True and run.units[tower.slot].rotation:
-            return
-        if run.units[tower.slot].support == "physical":
+        if self.reserved_ability(run.units[tower.slot]):
             return
         tower.ability_check = now + 7
         panel = self.open(tower)
@@ -414,7 +443,7 @@ class Manager:
         if not unit.name or any(DANGEROUS.search(w.text) for w in words):
             return
         family = unit.support
-        if family == "physical":
+        if self.reserved_ability(unit):
             return
         on, off = auto_button(words, "on"), auto_button(words, "off")
         if on and off:
