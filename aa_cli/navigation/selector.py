@@ -7,6 +7,7 @@ The selected title and act provide the evidence needed before launch.
 """
 
 import re
+from unicodedata import normalize
 
 import numpy as np
 from PIL import Image, ImageChops, ImageStat
@@ -22,11 +23,26 @@ from aa_cli.vision.ryn import first_page_point, locate
 from aa_cli.vision.signals import invitation
 from aa_cli.vision.text import letters
 
+# The Legend list adds subtitles on some rows. Limit the extra spellings to
+# observed name/subtitle pairs so a Story choice cannot match a Legend row.
+LEGEND_TITLES = {
+    "Fabled Kingdom": "Fabled Kingdom (Generals)",
+    "Ruined City": "Ruined City (Midnight)",
+    "Virtual Dungeon": "Virtual Dungeon (Bosses)",
+}
+
+
+def world_labels(name, mode):
+    """Translate one catalog name into the exact titles Roblox can show."""
+    if mode == "Legend" and name in LEGEND_TITLES:
+        return name, LEGEND_TITLES[name]
+    return (name,)
+
 
 def label(words, *names):
     """Return one unambiguous label, allowing the reader to split or join spaces."""
     names = {"".join(n.casefold().split()) for n in names}
-    matches = [w for w in words if "".join(w.text.casefold().split()) in names]
+    matches = [w for w in words if "".join(normalize("NFKC", w.text).casefold().split()) in names]
     return matches[0] if len(matches) == 1 else None
 
 
@@ -98,25 +114,27 @@ def vote_button(words, frame):
     return None
 
 
-def world_heading(words, name):
+def world_heading(words, name, mode=None):
     """Look for the selected world on the details side of the menu."""
     # The right-hand list always contains world names, even for other selections.
-    pattern = re.escape(name).replace(r"\ ", r"\s*")
+    pattern = "|".join(re.escape(text).replace(r"\ ", r"\s*") for text in world_labels(name, mode))
     return any(
         0.08 < w.x < 0.58
         and 0.08 < w.y < 0.74
         and re.fullmatch(
-            r"(?:world\s*:\s*)?" + pattern + r"(?:\s*(?:\(unit level|\[).*)?",
-            w.text.strip(),
+            r"(?:world\s*:\s*)?(?:" + pattern + r")(?:\s*(?:\(unit\s*level|\[).*)?",
+            normalize("NFKC", w.text).strip(),
             re.IGNORECASE,
         )
         for w in words
     )
 
 
-def world_confirmed(run, words, name):
+def world_confirmed(run, words, target):
     """Retry the details region alone if the first text pass missed the title."""
-    return world_heading(words, name) or world_heading(run.read_region((0.08, 0.12, 0.58, 0.55)), name)
+    return world_heading(words, target.name, target.mode) or world_heading(
+        run.read_region((0.08, 0.12, 0.58, 0.55)), target.name, target.mode
+    )
 
 
 def act_coords(target):
@@ -142,7 +160,7 @@ def selector_view(run, target, require_world=False):
         words = run.read(scan=lambda f: selector_scan(f, run.reader))
         require_clear(words)
         if not chooser(words):
-            if require_world and world_confirmed(run, words, target.name):
+            if require_world and world_confirmed(run, words, target):
                 return words
             if not require_world and room_menu(words, run.frame):
                 return words
@@ -168,7 +186,7 @@ def _visible_rows(run, words, target, world, *, enlarge=True):
         inner = [w for w in source if box[0] < w.x < box[2] and box[1] < w.y < box[3]]
         matches = {}
         for name in names:
-            row = label(inner, name) if world else act_row(inner, name)
+            row = label(inner, *world_labels(name, target.mode)) if world else act_row(inner, name)
             if name == "Infinite":
                 row = row or label(inner, "Infinity", "Infinite Mode", "Infinity Mode")
             if row:
@@ -218,7 +236,7 @@ def scroll_selector(run, point, direction, *, rows=None, world=True, target=None
                 anchored and any(abs(w.x - point[0]) < 0.18 and abs(w.y - point[1]) < 0.15 for w in words)
             )
         if not world:
-            anchored = world_heading(words, target.name)
+            anchored = world_heading(words, target.name, target.mode)
         if not anchored:
             return False
         _, now = _visible_rows(run, words, target, world, enlarge=False)
@@ -529,12 +547,12 @@ def select_rows(run, target):
         run.desktop.click((tab.x, tab.y))
         run.wait(0.22)
         words = selector_view(run, target)
-    if not world_heading(words, target.name):
+    if not world_heading(words, target.name, target.mode):
         words = choose_world(run, target, words)
         if (
             target.act == "Infinite"
             and selected_act(words) == "Infinite"
-            and world_heading(words, target.name)
+            and world_heading(words, target.name, target.mode)
         ):
             run.note(f"Verified {target.name}. Infinite already selected")
             return
@@ -571,8 +589,8 @@ def check_selection(words, target):
         actual = selected_act(words)
         if actual and actual != target.act:
             raise ValueError(f"Selected {actual} instead of {target.act}. Launch withheld.")
-    if not world_heading(words, target.name) and any(
-        name != target.name and world_heading(words, name) for name in MAP_ROWS[target.mode]
+    if not world_heading(words, target.name, target.mode) and any(
+        name != target.name and world_heading(words, name, target.mode) for name in MAP_ROWS[target.mode]
     ):
         raise ValueError(f"The selected world changed before launching {target.name}.")
     for w in words:

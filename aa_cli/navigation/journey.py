@@ -47,6 +47,7 @@ from aa_cli.navigation.selector import (
     selector_title,
     vote_button,
     world_heading,
+    world_labels,
     world_thumb,
 )
 from aa_cli.vision.ballot import pair
@@ -390,7 +391,7 @@ class StageEntry:
     def selector_visible(self, words):
         """Check the list title and controls and remember a verified world heading."""
         cancel = cancel_control(words)
-        heading = self.world_requested and world_heading(words, self.target.name)
+        heading = self.world_requested and world_heading(words, self.target.name, self.target.mode)
         if heading:
             self.world_verified = True
         select = selector_title(words)
@@ -425,10 +426,11 @@ class StageEntry:
                 self.mode_chosen = True
                 return
         if not self.world_requested:
-            if world_heading(words, target.name) and act_row(words, target.act):
+            if world_heading(words, target.name, target.mode) and act_row(words, target.act):
                 self.world_requested = self.world_verified = True
                 return
-            row = label([w for w in words if w.x >= 0.58], target.name) or label(words, target.name)
+            names = world_labels(target.name, target.mode)
+            row = label([w for w in words if w.x >= 0.58], *names) or label(words, *names)
             if row:
                 self.click(row, "Select " + target.name)
                 self.world_requested = True

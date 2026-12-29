@@ -12,13 +12,38 @@ from aa_cli.gameplay.live import Run
 from aa_cli.navigation.journey import CHOOSE_PARTY, StageEntry, launch_scan
 from aa_cli.navigation.lobby import doorway, fixed_hall
 from aa_cli.navigation.results import replay_match
-from aa_cli.navigation.selector import Target, check_selection, selected_act
+from aa_cli.navigation.selector import Target, check_selection, seek_row, selected_act, world_heading
 from aa_cli.vision.field import blackout
 from tests.support.screens import Lines, marker, word
 from tests.support.transitions import Screens
 
 
 class Teleport(unittest.TestCase):
+    def test_legend_titles_from_the_scrolled_virtual_dungeon_list(self):
+        # These five labels appeared together in the blocked recording.
+        # A row authorizes a world click, never the subsequent act click.
+        words = [
+            word(text, 0.87, y / 600)
+            for text, y in (
+                ("Space Center", 228),
+                ("Fabled Kingdom(Generals)", 280),
+                ("Ruined City (Midnight)", 332),
+                ("Virtual Dungeon(Bosses)", 383),
+                ("Dungeon Throne", 435),
+            )
+        ]
+        run = SimpleNamespace(frame=Image.new("RGB", (800, 600)))
+        for title, y in (("Fabled Kingdom", 280), ("Ruined City", 332), ("Virtual Dungeon", 383)):
+            with self.subTest(title=title):
+                target = Target(title, "Legend", "Act 1")
+                self.assertEqual(seek_row(run, target, True, words), (0.87, y / 600))
+                self.assertFalse(world_heading(words, title, "Legend"))
+        details = [word("Virtual Dungeon（Bosses） (Unit Level: 100+)", 0.45, 0.31)]
+        self.assertTrue(world_heading(details, "Virtual Dungeon", "Legend"))
+        self.assertFalse(world_heading(details, "Virtual Dungeon", "Story"))
+        other = [word("Virtual Dungeon (Shop)", 0.45, 0.31)]
+        self.assertFalse(world_heading(other, "Virtual Dungeon", "Legend"))
+
     def test_launch_ignores_an_old_dialog_and_immediate_duplicate(self):
         ui = Screens()
         ui.run.clock = lambda: ui.time
