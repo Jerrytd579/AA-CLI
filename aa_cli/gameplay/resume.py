@@ -62,6 +62,8 @@ def has_positions(run):
 def allowed_views(run, attempts, *, entry, selector):
     """Limit recovery to transitions the interrupted route can already handle."""
     if entry:
+        if run.level == "Summer Hunt":
+            return {"lobby", "summer"}
         if run.level in MISTY_ROUTES.values():
             return {"lobby", "misty"}
         if run.level == "Heaven's Stadium Climb":
@@ -109,6 +111,13 @@ def read_view(run, frame, allowed):
             run.check_match_end(frame)
         except MatchOver as result:
             return "result", str(result)
+    if "summer" in allowed:
+        from aa_cli.vision.signals import mode_dialog
+
+        # The menu can finish opening just after the walk timed out.
+        # Confirm it twice and let the usual entry code recheck the choice.
+        if mode_dialog(frame, run.reader):
+            return "summer", None
     if "misty" in allowed:
         from aa_cli.modes.misty import menu_state
 

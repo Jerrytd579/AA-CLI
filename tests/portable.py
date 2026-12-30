@@ -42,6 +42,7 @@ CHECKS = (
     "gameplay.test_walk_lane.LaneWalkTests.test_keys_release_on_two_misses_then_recheck_while_stationary",
     "vision.test_minimap",
     "gameplay.test_resume",
+    "modes.test_summer_route",
     *cases(
         "gameplay.test_idle.Inactivity",
         "test_misty_pad_recovers_without_a_jump_even_after_a_bad_capture",

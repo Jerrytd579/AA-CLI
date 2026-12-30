@@ -43,6 +43,18 @@ def lobby():
     return frame
 
 
+def event_mode():
+    """Display the shared Select Mode heading and the two party choices."""
+    return screen(
+        {
+            (278, 211, 536, 265): "Select Mode",
+            (236, 344, 337, 377): "Play Here",
+            (236, 343, 337, 377): "Play Here",
+            (350, 343, 450, 377): "Find Match",
+        }
+    )
+
+
 def gem_result(amount="+150", *, wave=15, room=1, button="Next Room"):
     """Draw only the reference-color swatches and result labels needed to test a payout.
 

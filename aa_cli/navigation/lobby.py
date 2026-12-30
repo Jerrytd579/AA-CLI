@@ -169,8 +169,8 @@ def mark_route(run, step=None):
         scan.times.setdefault(step, round(active_time(run, time.monotonic()) - scan.started, 2))
 
 
-def center_modal(frame):
-    """Detect a large dark panel that might be covering the intended controls."""
+def center_modal(frame, *, on_path=False):
+    """Look for a dark dialog, allowing a verified entrance on a shadowed path."""
     # A dark neutral body over the playfield, including purchase dialogs.
     import numpy as np
 
@@ -178,17 +178,24 @@ def center_modal(frame):
     # similar red, green and blue values.
     a = np.asarray(frame.crop((226, 166, 574, 419)).convert("RGB"))[::5, ::5]
     hi, lo = a.max(axis=2), a.min(axis=2)
-    return ((hi < 103) & (hi - lo < 29)).mean() > 0.39
+    dark = (hi < 103) & (hi - lo < 29)
+    if dark.mean() <= 0.39:
+        return False
+    # The Summer pier can be dark behind the avatar. Real menus also
+    # have wide, uninterrupted horizontal bands across their background.
+    # Only an identified landmark can clear the weaker darkness signal.
+    return not on_path or (dark.mean(axis=1) > 0.8).sum() >= 4
 
 
-def walk_approach(run, steps, index, frame, *, heading=None):
+def walk_approach(run, steps, index, frame, *, heading=None, landmark=None):
     """Follow consecutive lobby directions until a menu needs a closer look.
 
     Each step is a pair of movement keys and seconds. The returned index
     identifies the first unused step. Old recordings have one hold per
     step, so the caller can also resume from an intermediate stop.
 
-    Only look for visual changes while the keys are down. The caller
+    Only look for visual changes while the keys are down. A landmark
+    returns a visible destination's horizontal position or None. The caller
     reads the actual menu and decides what to click after release.
     """
     from .results import continuing
@@ -203,7 +210,7 @@ def walk_approach(run, steps, index, frame, *, heading=None):
             not continuing(run)
             or blackout(f)
             or (had_icons and not lobby_icons(f))
-            or center_modal(f)
+            or center_modal(f, on_path=landmark is not None and landmark(f) is not None)
             or central_notice(f)
             or panel_visible(f)
             or bool(invitation(f))

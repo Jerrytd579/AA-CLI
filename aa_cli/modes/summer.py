@@ -350,10 +350,88 @@ def active(f, r):
     return "summerhunt" in read_key(r, f, (184, 15, 619, 50), 0.48)
 
 
+def portal_center(frame):
+    """Locate the Summer sign above its gold entrance in the 800 × 600 lobby.
+
+    At night the ground is as dark as a menu. Look for the pale bottom
+    edge of the sign and a strip of gold directly below it. A real panel
+    covers that strip even when the sign is still visible above the panel.
+    Only use this after choosing the Summer tile.
+    """
+    from aa_cli.vision.signals import groups
+
+    if frame.size != SIZE:
+        return None
+    left, top = 106, 55
+    red, green, blue = np.moveaxis(np.asarray(frame.crop((left, top, 694, 360)).convert("RGB")), 2, 0)
+    rim = (red > 207) & (green > 198) & (blue > 130) & (red > blue)
+    # Start with the lowest long edge. The smaller Forecast sign above
+    # the entrance can have an identical border.
+    rows = np.flatnonzero(rim[:156].sum(axis=1) >= 40)
+    for band in reversed(list(groups(rows, 3))):
+        y = int(band[-1])
+        columns = np.flatnonzero(rim[max(0, y - 8) : y + 2].sum(axis=0) >= 2)
+        for edge in groups(columns, 5):
+            if len(edge) < 74:
+                continue
+            x = (int(edge[0]) + int(edge[-1])) // 2
+            box = np.s_[y + 20 : y + 160, edge[0] : edge[-1] + 1]
+            floor = (red[box] > 192) & (green[box] > 114) & (blue[box] > 26) & (blue[box] < 128)
+            if (floor.sum(axis=1) >= max(36, len(edge) // 4)).sum() >= 3:
+                return left + x
+
+
+def approach(run):
+    """Reach Select Mode from the verified Summer teleport, keeping the camera still."""
+    from aa_cli.navigation.lobby import center_modal, walk_approach
+    from aa_cli.navigation.movement import WalkBlocked
+    from aa_cli.navigation.party import entry_frame
+    from aa_cli.navigation.results import continuing
+    from aa_cli.navigation.spawn import panel_visible
+    from aa_cli.vision.field import blackout
+    from aa_cli.vision.signals import central_notice, confirmed_lobby, mode_dialog
+
+    # Keep the established route continuous. At night, the shared walk
+    # checks the entrance before treating a dark stretch of pier as a menu.
+    steps = (("W", 1.4), ("WA", 1.2), ("W", 1.25), ("W", 0.45))
+    index = corrections = 0
+    run.wait(1.0)
+    deadline = active_time(run) + 14
+    while active_time(run) < deadline:
+        if not continuing(run):
+            raise InterruptedError("Finished before the Summer portal")
+        frame = entry_frame(run)
+        if blackout(frame) or central_notice(frame) or panel_visible(frame):
+            run.wait(0.25)
+            continue
+        if mode_dialog(frame, run.reader):
+            run.note("Summer | Select Mode confirmed")
+            return
+        x = portal_center(frame)
+        if x is None or center_modal(frame, on_path=True) or not confirmed_lobby(frame, run.reader):
+            run.wait(0.25)
+            continue
+        if index < len(steps):
+            run.note(f"Summer | entrance at x={x} | walking from leg {index + 1}")
+            index = walk_approach(run, steps, index, frame, landmark=portal_center)
+        elif corrections < 3:
+            # A pause or an invitation can cut a hold short. Aim the next
+            # short step from the current sign, never from the last key sent.
+            direction = "WA" if x < 346 else "WD" if x > 454 else "W"
+            corrections += 1
+            run.note(f"Summer | entrance at x={x} | correcting {direction} ({corrections}/3)")
+            walk_approach(run, ((direction, 0.5),), 0, frame, landmark=portal_center)
+        else:
+            break
+        # Give a late menu time to expand before considering another step.
+        run.wait(0.45)
+    raise WalkBlocked("Summer entrance not confirmed. Rechecking the lobby before another walk.")
+
+
 def enter(run):
     """Follow the appropriate route from an event tile, room prompt or active match."""
-    from aa_cli.navigation.lobby import click_play, walk_approach
-    from aa_cli.navigation.party import join_public, public
+    from aa_cli.navigation.lobby import click_play
+    from aa_cli.navigation.party import event_press, join_public, public
     from aa_cli.navigation.spawn import field_wave
     from aa_cli.vision.signals import confirmed_lobby, mode_dialog
 
@@ -363,18 +441,10 @@ def enter(run):
         if not tile(f, r) and confirmed_lobby(f, r):
             click_play(run)
             run.wait(0.4)
-        if not d.confirmed_click((0.645, 0.403), lambda fresh: tile(fresh, r)):
+        if not event_press(run, (0.645, 0.403), lambda fresh: tile(fresh, r)):
             raise ValueError("Open Play in the lobby or the Summer Hunt portal.")
         run.note("Summer | walking to the event portal")
-        run.wait(1.7)
-        steps = (("W", 1.4), ("WA", 1.2), ("W", 1.25), ("W", 0.45))
-        index = 0
-        while index < len(steps):
-            landing = d.capture()
-            if mode_dialog(landing, r):
-                break
-            index = walk_approach(run, steps, index, landing)
-            run.wait(0.3)
+        approach(run)
     opened = started = selected = False
     deadline = active_time(run) + 100
     while active_time(run) < deadline:

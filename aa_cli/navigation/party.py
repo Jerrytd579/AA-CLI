@@ -18,10 +18,26 @@ from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import blackout
 from aa_cli.vision.reading import PanelText, is_reference_frame, read_letters, supports_lines
 from aa_cli.vision.ryn import locate
+from aa_cli.vision.signals import invitation
 from aa_cli.vision.text import letters
 
 from .popup import locate_popup, solve_popup
 from .spawn import field_wave
+
+
+def entry_frame(run):
+    """Give an event route a fresh view after clearing any verified invitation."""
+    from .results import capture, continuing
+
+    run.frame = capture(run)
+    run.desktop.last_lobby_click = None
+    attempts = 0
+    while not blackout(run.frame) and (close := invitation(run.frame)):
+        if not continuing(run):
+            raise InterruptedError("Finished before event invitation dismissal")
+        attempts += 1
+        run.frame = run.dismiss_invitation(run.frame, close, attempts)
+    return run.frame
 
 
 def event_press(run, point, verify, **options):

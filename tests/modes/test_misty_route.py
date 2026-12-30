@@ -14,6 +14,7 @@ from aa_cli.vision.field import MatchOver
 from aa_cli.vision.reading import Reader
 from tests.support.clock import navigation_clock
 from tests.support.events import EventDesktop, EventReader, lobby, screen
+from tests.support.events import event_mode as prompt
 from tests.support.screens import word
 
 AUTO, DAY, NIGHT = (MISTY_ROUTES[name] for name in ("misty", "misty day", "misty night"))
@@ -36,18 +37,6 @@ def selection(stage, private=True):
             (358, 420, 443, 456): "Select",
         },
         private=private,
-    )
-
-
-def prompt():
-    """The event-specific Play Here and Find Match labels."""
-    return screen(
-        {
-            (278, 211, 536, 265): "Select Mode",
-            (236, 344, 337, 377): "Play Here",
-            (236, 343, 337, 377): "Play Here",
-            (350, 343, 450, 377): "Find Match",
-        }
     )
 
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.89.1
+
+- Follow the Summer Event sign and gold entrance through the dark pier. Wait for teleport fades, release movement on menus and verify Select Mode before starting party setup.
+- Use fresh views for up to three short corrections if a walk ends early. A missed entrance or late selector now goes through verified entry recovery. Summer and Misty Village share the existing invitation close check.
+
 ## 0.89.0
 
 - Start walking after four opening frames when the minimap already has a verified target. Keep the full observation window for hidden markers, stationary placement and disabled walking. Recheck direction before the first key and map the new ground before voting Yes.

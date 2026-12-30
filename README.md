@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.89.0](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.89.1](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -462,6 +462,8 @@ The default route checks Friends Only and a one-player host room. Add `--multipl
 Repeat returns through the lobby and checks the stages again. **Night falls in** means Night is still closed. Use `repeat misty day` to keep playing Day without a run limit. The private Day route reached the match and returned to the lobby after a defeat in a live test. The updated movement and next entry were checked with saved frames.
 
 ## Summer Hunt
+
+From the lobby, keep the default camera facing the Summer Event entrance. After teleporting, AA-CLI checks the sign and gold ring before walking. If a pause or invitation interrupts the approach, it can take up to three short steps toward the visible sign. Look for **Select Mode confirmed** in the log. A missed entrance goes back through lobby recovery.
 
 Choose **Run → Summer Event → Summer Hunt**. Use `summer` for one solo run or `repeat summer` for solo replays. `repeat summer --multiplayer` uses Find Match for entry and rejoining. At the end of a match it checks for the Find Match label beside Replay on both three- and four-button result screens.
 

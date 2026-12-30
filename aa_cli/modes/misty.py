@@ -15,6 +15,7 @@ from aa_cli.navigation.lobby import click_play, travel_area, walk_approach
 from aa_cli.navigation.movement import WalkBlocked
 from aa_cli.navigation.party import (
     await_public,
+    entry_frame,
     event_press,
     friends_only,
     public,
@@ -34,19 +35,6 @@ from aa_cli.vision.text import key
 
 STAGES = ("nightstage", "daystage")
 HEADING = (232, 174, 568, 201)
-
-
-def entry_frame(run):
-    """Read the menu after clearing any event ad that masks the stage or room."""
-    run.frame = capture(run)
-    run.desktop.last_lobby_click = None
-    attempts = 0
-    while not blackout(run.frame) and (close := invitation(run.frame)):
-        if not continuing(run):
-            raise InterruptedError("Finished before Misty invitation dismissal")
-        attempts += 1
-        run.frame = run.dismiss_invitation(run.frame, close, attempts)
-    return run.frame
 
 
 def requested(level):

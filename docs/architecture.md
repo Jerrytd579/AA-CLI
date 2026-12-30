@@ -55,6 +55,12 @@ assert options == {"solo": True, "wave_goal": 50}
 
 The opening holds the central spawn used by the placement rings. Placement, upgrades and the wait for results share one optional Auto Hordes check. It yields to timed abilities, stops after five observations or one delivered press, and resets per match.
 
+### Summer Hunt lobby approach
+
+After a verified tile click, [summer.approach](../aa_cli/modes/summer.py) waits for the sign border, gold entrance and lobby controls. The sign center is a horizontal position in the 800 × 600 reference image. During a continuous walk, [walk_approach](../aa_cli/navigation/lobby.py) accepts that landmark as evidence that a shadow can be ground. Wide dark bands, a fade, lost lobby icons or an invitation still release the keys. The shared [entry_frame](../aa_cli/navigation/party.py) clears a verified invitation with the small close button while stationary.
+
+On a fresh view, the Select Mode heading and Play Here label confirm arrival. A visible entrance permits limited correction. If neither is clear, [entry recovery](../aa_cli/gameplay/resume.py) can confirm a late menu twice or retry from the lobby. The worker keeps the original party choice.
+
 ### Misty Village entry and repeat
 
 The [panel text reader](../aa_cli/vision/reading.py) keeps one set of detected words per picture. If a padded line crop is unclear, the reader can use an exact label centered inside the same reference rectangle. The private room count retains its slash. The three-button public prompt uses the center Find Match control only.
