@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.92.1](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.92.2](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -312,6 +312,8 @@ Choose **Midnight** (the original), **Forest**, **Ember**, or **Rose** under **T
 </details>
 
 Use a whole number from **0% at the heart** to **100% at the enemy entrance**. The default is **50%**. A lower percentage keeps the character closer to the base. The percentage follows the length of the green track around bends.
+
+**Teleport to Spawn** runs before the lane walk. AA-CLI keeps the pointer in the Settings list while scrolling. Once it finds the Spawn arrow, it checks the name again on hover. If the list moves too far, it reads the new position once before closing Settings. An unverified row leaves your current position unchanged. The lane walk still runs if enabled.
 
 When Spawn covers the heart with your arrow, AA-CLI checks the same map from before teleport and reads your position again. At 50% it can also use a partly visible heart beside the arrow if the full road is clear. A nearby road alone leaves progress unknown. If the walk falls short, `captures/last-missed-walk.png` in the local data folder keeps just the two minimaps from the latest missed walk.
 

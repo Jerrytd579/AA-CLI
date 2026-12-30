@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.92.2
+
+- Keep the pointer in Settings between scrolls and let the list settle before reading Teleport to Spawn. Once the row appears, recheck it in place if the first hover misses. Stop scrolling past it toward Return to Lobby.
+- Check the button outline and full Spawn name again on hover. Allow a small shift inside the same button and a brighter blue highlight. Trim empty space when scaling makes the label hard to read.
+
 ## 0.92.1
 
 - Keep W down as Summer Hunt approaches the yellow circle. After the opening turns, steer toward the visible entrance without stopping between corrections. Follow the circle if the sign scrolls out of view during the walk.

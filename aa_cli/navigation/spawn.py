@@ -15,6 +15,7 @@ from aa_cli.vision.text import letters
 
 GEAR = normalized((28, 574))
 SETTINGS = (0.245, 0.17, 0.77, 0.78)
+SPAWN_ACTIONS = {"teleportbacktospawn", "teleporttospawn", "returntospawn"}
 
 
 def wave_number(words):
@@ -112,8 +113,30 @@ def _action_rows(strip, rim, threshold):
     return found
 
 
+def action_label(frame, center, reader):
+    """Read a Settings row in reference pixels, trimming empty space for small text."""
+    label = reader.line(frame, (233, center - 15, 467, center + 5), 0.81)
+    name = letters(label)
+    if name in SPAWN_ACTIONS or (name and not name.endswith("spawn")):
+        return label
+    # After scaling, a short title in a wide crop can lose whole words.
+    # Include all the lettering on this line and keep the same confidence.
+    area = (229, center - 16, 467, center + 6)
+    text = np.asarray(frame.crop(area).convert("L"))
+    columns = np.flatnonzero((text > 145).sum(axis=0) >= 2)
+    if len(columns) < 18:
+        return label
+    right = min(area[2], area[0] + int(columns[-1]) + 8)
+    return reader.line(frame, (area[0], area[1], right, area[3]), 0.81) or label
+
+
 def same_spawn_action(before, fresh, y, reader):
-    """Revalidate the exact Spawn row after scroll easing and cursor glow."""
+    """Check that the pointer is still inside the measured Spawn action.
+
+    Coordinates are 800 × 600 reference pixels. A 25–34 pixel button can
+    move a little as the list settles. Align its label independently of
+    the cursor, then require the matching action at that height.
+    """
     if not panel_body(fresh) or y not in gray_actions(before):
         return False
     original = before.crop((233, y - 15, 467, y + 6))
@@ -123,29 +146,34 @@ def same_spawn_action(before, fresh, y, reader):
         current = fresh.crop((233, center - 15, 467, center + 6))
         return ImageStat.Stat(ImageChops.difference(original, current).convert("L")).mean[0]
 
-    for center in gray_actions(fresh):
-        if abs(center - y) <= 2 and difference(center) < 16:
-            return True
-    # A hovered return arrow turns blue and disappears from gray_actions.
-    # The adjacent Lobby button has the same icon. Require the exact text
-    # on the shifted row, the same outline and the Settings panel itself.
-    if not close_point(fresh) or not supports_lines(reader):
+    rows = [row for row in gray_actions(fresh) if abs(row - y) <= 7]
+    # A hovered arrow can turn blue and disappear from the gray row list.
+    # Prefer the original position when several offsets look identical.
+    delta, _, center = min((difference(row), abs(row - y), row) for row in rows or range(y - 7, y + 8))
+    stable = bool(rows) and abs(center - y) <= 2 and delta < 16
+    if not supports_lines(reader):
+        return stable
+    if not stable and (delta >= 8 or not close_point(fresh)):
         return False
-    center = min(range(y - 2, y + 3), key=difference)
-    if difference(center) >= 8:
+    if not rows and not hovered_arrow(fresh, center):
         return False
+    # Lobby uses the same arrow as Spawn. Even a gray button can have a
+    # different name once the next row has scrolled under the pointer.
+    return letters(action_label(fresh, center, reader)) in SPAWN_ACTIONS
+
+
+def hovered_arrow(fresh, center):
+    """Check both rims of the Settings button around a dark or blue hover fill."""
     icon = np.asarray(fresh.crop((488, center - 17, 553, center + 18)).convert("RGB"), dtype=float)
     interior = icon[9:25, 6:16].mean(axis=(0, 1))
-    # The cursor glow varies with exposure. Compare the pill edges
-    # against their own interior and re-read the full action name.
-    if interior.max() > 130:
+    red, green, blue = interior
+    if interior.max() > 130 and not (blue > green and blue > red + 40):
         return False
     for edge in (icon[:6], icon[-6:]):
         contrast = edge[:, 15:50].mean(axis=1) - interior
         if contrast.max() < 22:
             return False
-    label = reader.line(fresh, (233, center - 15, 467, center + 5), 0.81)
-    return letters(label) in {"teleportbacktospawn", "teleporttospawn", "returntospawn"}
+    return True
 
 
 def close_point(frame):
@@ -181,7 +209,7 @@ def fast_panel(frame, reader, *, closing=False):
     if not has_settings(words):
         return None
     for center in gray_actions(frame):
-        text = reader.line(frame, (233, center - 15, 467, center + 5), 0.81)
+        text = action_label(frame, center, reader)
         if text:
             words.append(Word(text, 0.436, (center - 5) / 600))
     return words
@@ -276,9 +304,7 @@ def spawn_button(words, frame):
         in {
             "spawn",
             "tospawn",
-            "teleporttospawn",
-            "teleportbacktospawn",
-            "returntospawn",
+            *SPAWN_ACTIONS,
             "backtospawn",
             "teleporttospawnteleport",
             "teleportbacktospawnteleport",
@@ -461,6 +487,7 @@ def search_settings(run, words):
     scans = 18
     reversed_once = False
     hover_misses = 0
+    in_list = False
     for tick in range(scans):
         if not has_settings(words):
             if panel_visible(run.frame):
@@ -498,10 +525,10 @@ def search_settings(run, words):
                     run.spawn_sent = False
                     hover_misses += 1
                     run.note("Spawn row changed while aiming. Click withheld")
-                    if hover_misses >= 3:
+                    if hover_misses >= 2:
                         break
                     run.desktop.aim(normalized((400, 273)))
-                    run.wait(0.14)
+                    run.wait(0.24)
                     words = settings_words(run)
                     continue
             else:
@@ -511,6 +538,10 @@ def search_settings(run, words):
             run.wait(0.17)
             close_settings(run, settings_words(run, closing=True))
             return True
+        # We already found Spawn. If it disappeared on the stationary
+        # recheck, scrolling farther would carry us past it toward Lobby.
+        if hover_misses:
+            break
         panel = run.frame.crop((240, 178, 558, 420)).convert("L").resize((96, 74))
         if tick == scans - 1:
             break
@@ -531,12 +562,19 @@ def search_settings(run, words):
                     and has_settings(fast_panel(fresh, run.reader, closing=True) or [])
                 )
 
-            if not run.desktop.confirmed_menu_tick(point, direction, settings_visible):
+            # After the first tick the pointer is already inside the list.
+            # Keep both the position check and menu check on every tick.
+            send = run.desktop.confirmed_menu_tick
+            if in_list and hasattr(type(run.desktop), "continue_list"):
+                send = run.desktop.continue_list
+            if not send(point, direction, settings_visible):
                 words = settings_words(run)
                 break
+            in_list = True
         else:
             run.desktop.menu_tick(point, direction)
-        run.wait(0.20)
+        # Wait for scroll easing before locating the action row.
+        run.wait(0.32)
         words = settings_words(run)
     if has_settings(words) or panel_visible(run.frame):
         close_settings(run, words)

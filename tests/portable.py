@@ -18,6 +18,7 @@ def cases(group, *methods):
 # Include complete groups whenever all of their cases work on a clean checkout.
 CHECKS = (
     "navigation.test_legend",
+    "navigation.test_spawn",
     *cases(
         "navigation.test_teleport.Teleport",
         "test_oversized_and_closing_picker_use_small_crops_without_a_full_read",
