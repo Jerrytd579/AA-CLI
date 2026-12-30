@@ -220,11 +220,25 @@ A disabled button with zero clicks increments that copy's `dim_streak`. `INCOME_
 | `LobbyReturn` | Two lobby views agree. In supported Repeat modes, save the interruption and clear the old field before re-entering. Only `complete_match` counts a result and resets the retry budget. | [recovery.py](../aa_cli/gameplay/recovery.py) |
 | `MatchOver` | Leave the gameplay loop, even partway through a placement. Let the selected route handle results. | [screen recognition](../aa_cli/vision/results.py), [results actions](../aa_cli/navigation/results.py) |
 
+### How does the macro time four supports?
+
 Commander, Windsong and Elfy (Sylph) use separate groups of four confirmed towers. The [SPA editor](../aa_cli/gui/support.py) and terminal pass signed seconds-per-attack percentages into `Plan.edit`. [SupportTiming](../aa_cli/config/support.py) converts each percentage into a 60-second base cooldown adjusted by the curse, then spaces two pairs of presses half a cooldown apart. Only the percentages travel with a profile, queue task or recording.
 
 Suppose Elfy has +8% SPA. Half her estimated cycle is 32.4 seconds. With the old five-second spacing, the last 30-second buff would expire at 67.4 seconds, just 2.6 seconds after copy one's expected recast. A 6.8-second gap moves that expiry to 69.2 seconds and leaves 4.4 seconds. This gives the same 2.4 seconds of tolerance on both sides even with a two-second late recast. The gap stays between five and seven seconds. [Switch order](../aa_cli/gameplay/commander.py) also compares the three possible loops through the four positions to reduce the longest pass. These are distances in the 800 × 600 reference picture, not measurements of the actual buff radius.
 
-Run `python -m tests.gameplay.test_support_cycles` to compare both schedules with the same 580 delay scenarios per unit. The [offline model](../tests/gameplay/test_support_cycles.py) gives each copy its own timer, skips recipients that still have an effect and checks whether the next buff applied to a damage unit stays at maximum strength after the first 100% application. A gap without any effect does not count as a weaker application. These stress cases do not predict match success rates.
+#### Support timing checks
+
+Run `python -m tests.gameplay.test_support_cycles` to compare the old five-second spacing with the calculated spacing. The [offline model](../tests/gameplay/test_support_cycles.py) gives each copy its own timer. It assumes all five units are in range and skips recipients that still have an effect. A case passes if the damage unit reaches a 100% bonus and every later application has that strength. The table counts cases out of 580 at each duration. These are deliberately uneven delays and single interruptions, so the counts cannot predict a match success rate.
+
+| Support | 12 cycles, old → new | 100 cycles, old → new | Gap between effects with equal timers and no extra delay |
+| --- | ---: | ---: | ---: |
+| Commander +6.4% | 333 → 359 | 103 → 100 | 1.92 s |
+| Windsong +6.7% | 367 → 408 | 113 → 120 | 2.01 s |
+| Elfy (Sylph) +8% | 356 → 432 | 113 → 120 | 2.40 s |
+
+With equal timers, all three sustained full-strength applications after warming up for the rest of a 100-cycle test. The last column shows the time between one effect expiring and the next application. When copies two and four fell another 250 ms behind each cycle, the larger gap inside each pair eventually hurt. In five long tests per support the old spacing lasted to the cutoff and the new one did not. Adjusting the first four presses cannot prevent unbounded drift after the game takes over.
+
+#### Live ability controls
 
 [Hotbar recognition](../aa_cli/gameplay/roster.py) accepts a complete Sylph title or reads its two lines inside the same slot. [Unit.support](../aa_cli/gameplay/squad.py) describes the damage type being buffed. `Unit.rotation` identifies which copies can form a group. This distinction keeps Windsong and Elfy separate even though both boost magic. Their groups use the same spacing, timing and Summer vote checks. A partial name or an edited slot label cannot authorize an Elfy switch.
 

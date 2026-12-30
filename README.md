@@ -371,6 +371,8 @@ Use one magic buffer if you can. [Players report that Windsong and Elfy do not s
 
 **Why a buff can drop.** A support can pass on a stronger effect while it is buffed. The [four-unit guide](https://www.destructoid.com/how-to-100-buff-with-erwin-wendy-leafy-anime-adventures/) describes the 30-second expiry and the delay before Auto casts again. If a cast comes too late, the next caster may lose its own buff first. The [Commander](https://anime-adventures.info/unit/commander) and [Windsong](https://anime-adventures.info/unit/windsong) guides also report drift during long matches. The new spacing gives that handoff more time. A log entry of **Auto ON** confirms the switch. Later cast times and buff strength are controlled by the game.
 
+**What 100% means.** A full-strength cast doubles the relevant damage. A 30-second effect can still expire between casts. For example, the [offline model](docs/architecture.md#support-timing-checks) predicts a 2.4-second gap for +8% Elfy even when every later cast is strong. The new timing helped all three units in short tests. If individual copies keep slipping out of sync, weaker casts can still return.
+
 The terminal uses the same settings. Run `plan` to inspect the calculated targets.
 
 ```text
