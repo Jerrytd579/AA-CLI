@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.85.0
+
+- Reuse a single small yen reading across waiting copies after repeated disabled upgrade visits. A lower balance after another purchase no longer sends the worker straight back to a waiting tower. Tiny gains can accumulate after three misses.
+- Keep immediate first checks, farm priority, new-wave wakeups, fallback timeouts and the independent button and unit checks. No price table or additional screen capture is required.
+
 ## 0.84.0
 
 - Save the version and match timings with local performance counts, including full-screen reads, line reads, upgrade visits, clicks, income waits and identity disagreements. Reuse the active worker and existing history writes.

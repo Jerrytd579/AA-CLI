@@ -207,6 +207,8 @@ The [direct upgrade loop](../aa_cli/gameplay/direct.py) distinguishes a dim gree
 
 A disabled button with zero clicks increments that copy's `dim_streak`. `INCOME_CHECKS` defines the minimum interval before another balance change can reopen it. The first miss has no delay. CEO and Bulby stop at 1.25 seconds, other units at 3.5 seconds. The existing wave reader can release a wait without extra text recognition. A click burst or correction resets the streak. `awaiting_income` returns control immediately so the worker can still service cards, supports and other eligible towers.
 
+After two disabled visits, [BalanceProbe](../aa_cli/vision/match_hud.py) reads the small yen strip. All waiting copies can share one reading. Spending money elsewhere cannot make this tier affordable. From the third miss, small gains accumulate toward a 10% increase. No price table is needed. A new wave still releases the hold. The fallback is five seconds, or up to nine after four consecutive misses on a copy with readable funds. A real purchase resets the delay. This information only decides when to look again. The actual button, title and selected copy still decide whether to click.
+
 ### What can interrupt a click?
 
 | Signal or event | Response | Code to read |

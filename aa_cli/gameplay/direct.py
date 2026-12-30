@@ -19,6 +19,7 @@ from aa_cli.config.plan import Plan
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.storage.performance import count
 from aa_cli.storage.recording import read_frame, read_manifest
+from aa_cli.vision.match_hud import BalanceProbe
 from aa_cli.vision.reading import read_key
 from aa_cli.vision.results import result_strip_hint
 from aa_cli.vision.scene import BALANCE_BOX, balance_changed
@@ -139,23 +140,42 @@ def wait_for_income(run, tower, frame, *, bought, farm):
     tower.clear_max()
     tower.dim_streak = streak
     tower.income_wave = getattr(run, "last_wave_number", None)
-    tower.income_wait = run.clock() + INCOME_TIMEOUT, frame.crop(BALANCE_BOX)
+    now = run.clock()
+    probe = getattr(run, "balance_probe", None)
+    if streak >= 2 and isinstance(probe, BalanceProbe):
+        tower.income_balance = probe.read(frame, run.reader, now, baseline=True)
+    tower.income_wait = now + INCOME_TIMEOUT, frame.crop(BALANCE_BOX)
 
 
 def awaiting_income(run, tower):
-    """Recheck on a new wave, a changed balance after a short wait, or timeout."""
+    """Wake the first eligible copy on a payout, a new wave or a bounded retry."""
     if tower.income_wait is None:
         return False
     until, previous = tower.income_wait
     now = run.clock()
     wave = getattr(run, "last_wave_number", None)
     next_wave = tower.income_wave is not None and wave is not None and wave != tower.income_wave
-    if now < until and not next_wave and getattr(run.frame, "size", None) == SIZE:
+    # The initial five-second fallback stays short for farms, new tiers
+    # and unreadable digits. A repeatedly dim damage unit can wait up to
+    # four extra seconds if we know what balance already failed.
+    baseline = tower.income_balance
+    deadline = until + (4 if baseline is not None and tower.dim_streak >= 4 else 0)
+    if now < deadline and not next_wave and getattr(run.frame, "size", None) == SIZE:
         if now < until - INCOME_TIMEOUT + INCOME_CHECKS[tower.dim_streak]:
             return True
         if not balance_changed(previous, run.frame.crop(BALANCE_BOX)):
             return True
+        if baseline is not None:
+            current = run.balance_probe.read(run.frame, run.reader, now)
+            # A purchase by a different copy also changes the digits. Only
+            # wake on growth. Group tiny payouts after several failed visits.
+            if current is None:
+                if now < until:
+                    return True
+            elif current <= baseline or (tower.dim_streak >= 3 and current * 10 < baseline * 11):
+                return True
     tower.income_wait = None
+    tower.income_balance = None
     return False
 
 

@@ -59,7 +59,7 @@ from aa_cli.navigation.spawn import (
 from aa_cli.storage.diagnostics import diagnostic
 from aa_cli.vision.field import HudPending, MatchOver, blackout, menu_target
 from aa_cli.vision.hotbar import portrait_templates
-from aa_cli.vision.match_hud import CompactHUD
+from aa_cli.vision.match_hud import BalanceProbe, CompactHUD
 from aa_cli.vision.minimap import green_route
 from aa_cli.vision.reading import Reader, is_reference_frame, supports_lines
 from aa_cli.vision.signals import FIELD
@@ -225,6 +225,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.platforms = {}
         self.funds_until = 0.0
         self.funds_watch = None
+        self.balance_probe = BalanceProbe()
         # A click can be sent before the game displays a new counter. Retain the slot,
         # location and previous count until the outcome is known.
         self.unresolved_click = None

@@ -128,6 +128,65 @@ class Direct(unittest.TestCase):
         self.assertIsNone(unit.income_wait)
         self.assertEqual(unit.dim_streak, 0)
 
+    def test_repeated_income_checks_share_digits_and_ignore_spending(self):
+        """A different tower spent money. A real payout or timeout can still wake each copy."""
+        from aa_cli.gameplay.direct import awaiting_income, wait_for_income
+        from aa_cli.vision.match_hud import BalanceProbe
+
+        class Cash:
+            def __init__(self):
+                self.calls = 0
+                self.value = "3,000￥"
+
+            def line(self, frame, rect, threshold):
+                self.calls += 1
+                return self.value
+
+        run = MagicMock(last_wave_number=3, balance_probe=BalanceProbe(), reader=Cash())
+        before = Image.new("RGB", (800, 600))
+        before.paste("gold", (380, 492, 397, 506))
+        run.clock.return_value = 0
+        team = [Tower(2, (x, 0.5)) for x in (0.4, 0.5)]
+        for unit in team:
+            unit.dim_streak = 3
+            wait_for_income(run, unit, before, bought=False, farm=False)
+        self.assertEqual(run.reader.calls, 1)
+        for tick, value in enumerate(("2700y", "3000", "3,001", "3500"), 4):
+            run.clock.return_value = tick
+            run.frame = before.copy()
+            run.frame.paste("gold", (400, 492, 400 + tick, 506))
+            run.reader.value = value
+            for unit in team:
+                self.assertEqual(awaiting_income(run, unit), tick < 7)
+        self.assertEqual(run.reader.calls, 5)
+        wait_for_income(run, team[0], run.frame, bought=False, farm=False)
+        run.clock.return_value = 16
+        self.assertFalse(awaiting_income(run, team[0]))
+        wait_for_income(run, team[1], run.frame, bought=False, farm=False)
+        run.last_wave_number += 1
+        self.assertFalse(awaiting_income(run, team[1]))
+
+    def test_unreadable_cash_cannot_extend_the_retry(self):
+        """A cut-off currency label or a darkened screen must still permit a later probe."""
+        from aa_cli.gameplay.direct import awaiting_income, wait_for_income
+        from aa_cli.vision.match_hud import BalanceProbe
+
+        class Cash:
+            def line(self, frame, rect, threshold):
+                return "unclear"
+
+        run = MagicMock(last_wave_number=3, balance_probe=BalanceProbe(), reader=Cash())
+        run.clock.return_value = 0
+        run.frame = Image.new("RGB", (800, 600))
+        run.frame.paste("gold", (380, 492, 397, 506))
+        unit = Tower(2, (0.43, 0.48))
+        unit.dim_streak = 4
+        wait_for_income(run, unit, run.frame, bought=False, farm=False)
+        run.clock.return_value = 4
+        self.assertTrue(awaiting_income(run, unit))
+        run.clock.return_value = 5
+        self.assertFalse(awaiting_income(run, unit))
+
     def test_dim_button_keeps_the_useful_point_and_rechecks_on_income(self):
         from aa_cli.gameplay.direct import UPGRADE_PROBES, awaiting_income, dim_upgrade
         from aa_cli.vision.scene import BALANCE_BOX

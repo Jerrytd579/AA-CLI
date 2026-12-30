@@ -190,6 +190,7 @@ class Tower:
     income_wait: tuple[float, Image.Image] | None = field(default=None, repr=False, compare=False)
     dim_streak: int = 0
     income_wave: int | None = None
+    income_balance: int | None = None
 
     def clear_max(self):
         """Forget provisional or disputed Max evidence while keeping the location and Auto state."""
@@ -199,6 +200,7 @@ class Tower:
         self.income_wait = None
         self.dim_streak = 0
         self.income_wave = None
+        self.income_balance = None
 
 
 def confirmed_copies(run):

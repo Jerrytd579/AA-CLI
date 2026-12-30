@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 from aa_cli.config.fixed import hotbar_center
-from aa_cli.vision.reading import is_reference_frame
+from aa_cli.vision.reading import is_reference_frame, supports_lines
 
 from .field import Card, HudPending, amount
 
@@ -157,6 +157,34 @@ def _local_amount(text):
     # The yen sign sometimes looks like a Latin Y to OCR. Only accept that
     # spelling in the verified currency strip, never on the general UI.
     return amount(re.sub(r"(?<=\d)\s*[Yy]$", "", text.strip()))
+
+
+class BalanceProbe:
+    """Share one optional yen reading across towers waiting for an income increase."""
+
+    def __init__(self):
+        """Retain only a small strip above the cards, in 800 by 600 reference pixels."""
+        self.pixels = self.value = None
+        self.next_read = 0
+
+    def read(self, frame, reader, now, *, baseline=False):
+        """Read changed digits at most twice per second while watching the field.
+
+        A freshly disabled panel needs its own baseline. A blurred or too
+        recent change returns None so it can never authorize an upgrade.
+        """
+        if not is_reference_frame(frame) or not supports_lines(reader):
+            return None
+        box = (364, 486, 441, 510)
+        pixels = frame.crop(box).tobytes()
+        if pixels == self.pixels:
+            return self.value
+        if not baseline and now < self.next_read:
+            return None
+        self.pixels = pixels
+        self.value = _local_amount(reader.line(frame, box, 0.80))
+        self.next_read = now + 0.5
+        return self.value
 
 
 def _cash(words, frame, reader):
