@@ -216,14 +216,18 @@ class Tower:
         self.income_balance = None
 
 
-def confirmed_copies(run):
+def confirmed_copies(run, *, towers=None):
     """Count known copies per slot, including units already on the field at attachment.
 
     The hotbar gives the number deployed. The saved list gives positions
     we can click. They describe the same units, so take the larger count
     for each slot. A requested limit or failed click never adds a copy.
     """
-    counts = Counter(t.slot for t in list(run.manager.towers))
+    # The companion reads Max and placed counts together. Reuse the
+    # same list when its caller already captured the worker's towers.
+    if towers is None:
+        towers = list(run.manager.towers)
+    counts = Counter(t.slot for t in towers)
     counts |= Counter(dict(run.placed))
     # A placement-limit message describes capacity. In a public match
     # it can appear at 1/6 when teammates have used the remaining spaces.

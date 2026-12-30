@@ -51,6 +51,29 @@ class LogFeed(logging.Handler):
         self.events.put(("log", self.format(record)))
 
 
+def console_events(events):
+    """Group consecutive log lines into one insert, keeping replies in order.
+
+    Limit each refresh to 60 original messages so an active worker cannot
+    keep Tk from checking the timer, handling Stop or moving the window.
+    """
+    logs = []
+    for _ in range(60):
+        try:
+            tag, value = events.get_nowait()
+        except queue.Empty:
+            break
+        if tag == "log":
+            logs.append(value)
+            continue
+        if logs:
+            yield "log", "\n".join(logs)
+            logs.clear()
+        yield tag, value
+    if logs:
+        yield "log", "\n".join(logs)
+
+
 class Console(tk.Frame):
     """Maintain local input history around the same shell used in terminal mode."""
 
@@ -104,8 +127,12 @@ class Console(tk.Frame):
         at_end = self.output.yview()[1] >= 0.995
         self.output.config(state="normal")
         self.output.insert("end", line + "\n", tag)
-        if int(self.output.index("end-1c").split(".")[0]) > 1800:
-            self.output.delete("1.0", "300.0")
+        extra = int(self.output.index("end-1c").split(".")[0]) - 1800
+        if extra > 0:
+            # The previous trim from line 1 to line 300 removed 299
+            # lines. One batch can cross more than one such boundary.
+            blocks = (extra + 298) // 299
+            self.output.delete("1.0", f"{1 + blocks * 299}.0")
         if at_end or tag != "log":
             self.output.see("end")
         self.output.config(state="disabled")
@@ -149,6 +176,9 @@ class LivePanel(tk.Frame):
         """Build the status view that occupies the form area during a match."""
         colors = theme.current
         super().__init__(parent, bg=colors.panel)
+        self.displayed = {}
+        self.finish_visible = None
+        self.team = None
         self.level = label(self, "", 19, colors.text, True, wraplength=318, justify="left")
         self.level.place(x=20, y=12, width=318, height=54)
         self.summary = label(self, "", 14, colors.good, True)
@@ -184,48 +214,78 @@ class LivePanel(tk.Frame):
         self.earned = label(self, "", 12, colors.accent, True)
         self.earned.place(x=20, y=535, width=318, height=16)
 
+    def display(self, widget, **values):
+        """Send only changed values across the Python to Tk boundary.
+
+        Each widget here has one owner and one complete set of dynamic
+        options. Compare values in Python without asking Tk for them
+        every 120 milliseconds. A failed write is eligible for retry.
+        """
+        if self.displayed.get(widget) != values:
+            widget.config(**values)
+            self.displayed[widget] = values
+
     def refresh(self, session):
         """Update progress from a session snapshot without issuing game inputs."""
-        self.level.config(text=match_label(session).replace("Infinity Castle", "Infinity Mansion"))
         progress = getattr(session, "progress", None)
-        self.goal.config(text=progress.summary(session.completed, include_pearls=False) if progress else "")
-        self.earned.configure(text=progress.earnings(session.level) if progress else "")
+        self.display(
+            self.goal, text=progress.summary(session.completed, include_pearls=False) if progress else ""
+        )
+        self.display(self.earned, text=progress.earnings(session.level) if progress else "")
         position = getattr(session, "queue_position", None)
-        if (session.mode == "repeat" or position) and session.level != "Dungeon Keys" and progress:
-            self.level.place_configure(width=215)
-            self.level.config(wraplength=215)
-            self.finish.place(x=240, y=20, width=98, height=32)
-            self.finish.config(
+        show = bool((session.mode == "repeat" or position) and session.level != "Dungeon Keys" and progress)
+        width = 215 if show else 318
+        self.display(
+            self.level,
+            text=match_label(session).replace("Infinity Castle", "Infinity Mansion"),
+            wraplength=width,
+        )
+        if show != self.finish_visible:
+            self.level.place_configure(width=width)
+            if show:
+                self.finish.place(x=240, y=20, width=98, height=32)
+            else:
+                self.finish.place_forget()
+            self.finish_visible = show
+        if show:
+            self.display(
+                self.finish,
                 text="Finishing…"
                 if progress.finish_requested
                 else ("Finish queue" if position else "Finish run"),
                 state="disabled" if progress.finish_requested else "normal",
             )
-        else:
-            self.finish.place_forget()
-            self.level.config(wraplength=318)
-            self.level.place_configure(width=318)
         wave = getattr(session, "last_wave_number", None)
         mode = f"Task {position[0]}/{position[1]}" if position else session.mode.title()
-        self.summary.config(text=f"{mode}    /    {session.phase.title()}    /    Wave {wave or '–'}")
+        self.display(
+            self.summary, text=f"{mode}    /    {session.phase.title()}    /    Wave {wave or '–'}"
+        )
         # Take one snapshot for all six rows. The worker can confirm a
         # placement or upgrade while the GUI paints the next row.
-        maxed = Counter(t.slot for t in list(session.manager.towers) if t.maxed)
+        manager = session.manager
+        towers = list(manager.towers)
+        maxed = Counter(t.slot for t in towers if t.maxed)
         maxed |= getattr(session, "audited_max", Counter())
-        copies = confirmed_copies(session)
-        limits = dict(session.plan.for_team(dict(session.units)).placement)
+        copies = confirmed_copies(session, towers=towers)
+        units = dict(session.units)
+        # The worker can improve a card name in place. Remember the
+        # actual names, never a reference to the mutable Unit objects.
+        team = session.plan, tuple((slot, unit.name) for slot, unit in units.items())
+        if team != self.team:
+            self.limits = dict(session.plan.for_team(units).placement)
+            self.team = team
         for s, cells in zip(SLOTS, self.items):
-            unit = session.units.get(s)
+            unit = units.get(s)
             count = copies[s]
-            known = [n for n in (limits.get(s), session.reported_limits.get(s)) if n]
+            known = [n for n in (self.limits.get(s), session.reported_limits.get(s)) if n]
             target = min(known) if known else None
             if unit and unit.rotation:
                 target = min(target or 4, 4)
             placed = f"{count}/{target}" if target else str(count)
             name = unit.display_name if unit else ""
             for cell, value in zip(cells, (s, name or "-", placed, min(count, maxed[s]))):
-                cell.config(text=value)
-        active = [c for c in session.manager.schedule.chains if c.group]
+                self.display(cell, text=value)
+        active = [c for c in manager.schedule.chains if c.group]
         stats = f"Runs {session.completed}    •    Attempts {sum(session.attempts.values())}"
         if session.level == "Dungeon":
             depth = getattr(session, "dungeon_depth", None) or "?"
@@ -234,18 +294,15 @@ class LivePanel(tk.Frame):
                 f"Depth {depth}   •   Try {attempt}/2   •   Keys {session.dungeon_keys_used}/{session.key_limit}"
                 f"   •   Buys {getattr(session, 'dungeon_purchases', 0)}"
             )
-        self.stats.config(text=stats)
         if session.level == "Dungeon" and session.phase == "entry" and session.chest_counts is not None:
             rare, regular = session.chest_counts
-            self.stats.config(
-                text=f"Chests {rare} rare, {regular} regular  |  Spent {session.dungeon_spent}"
-            )
+            stats = f"Chests {rare} rare, {regular} regular  |  Spent {session.dungeon_spent}"
         colors = theme.current
         tracker = getattr(session, "recovery_stats", None)
         if tracker and tracker.pending:
-            self.stats.config(text=tracker.current(session), fg=colors.accent)
+            self.display(self.stats, text=tracker.current(session), fg=colors.accent)
         else:
-            self.stats.config(fg=colors.good)
+            self.display(self.stats, text=stats, fg=colors.good)
         if session.phase == "recovering":
             activity = "Checking for recovery without moving. F7 pauses checks. F8 stops."
         elif session.phase == "entry":
@@ -256,8 +313,8 @@ class LivePanel(tk.Frame):
             )
         else:
             activity = getattr(session, "lane_summary", "")
-        self.activity.config(text=activity[:84])
-        self.detail.config(text=session.message[:118])
+        self.display(self.activity, text=activity[:84])
+        self.display(self.detail, text=session.message[:118])
 
 
 class Companion:
@@ -285,6 +342,7 @@ class Companion:
         self.borderless = False
         self.native_border = (0, 0)
         self.last_message = None
+        self.last_dock_display = None
         self.stop_at = None
         self.started = None
         self.elapsed = 0
@@ -890,6 +948,11 @@ class Companion:
             dock.sync(active, self.drag_origin is not None)
         except (OSError, ValueError) as exc:
             self.dock_error(exc)
+        # Always synchronize the actual player above. Only the companion
+        # labels and idle picture can be left alone when nothing changed.
+        state = self.attach, active, dock.enabled, bool(dock.opening), dock.message, theme.current
+        if state == self.last_dock_display:
+            return
         if dock.opening:
             self.idle.place_forget()
         elif not self.idle.winfo_manager():
@@ -909,6 +972,7 @@ class Companion:
                 else "Roblox moves independently. Select Dock player to link it again."
             ),
         )
+        self.last_dock_display = state
 
     def tick(self):
         """Run one scheduled GUI refresh and arrange the next one."""
@@ -936,12 +1000,7 @@ class Companion:
     def refresh(self):
         """Drain queued messages, update elapsed time and follow pending window moves."""
         colors = theme.current
-        # Process messages in bounded batches. A busy log should not prevent Tk from
-        # handling the Stop button, a drag or the next redraw.
-        for _ in range(60):
-            if self.events.empty():
-                break
-            tag, value = self.events.get_nowait()
+        for tag, value in console_events(self.events):
             if tag == "log":
                 self.console.write(value, tag)
             else:
@@ -988,10 +1047,9 @@ class Companion:
                     self.stop_at = None
                     self.console.write("Repeat timer expired.")
                     self.stop()
-            self.timer.config(text=f"{seconds // 60:02}:{seconds % 60:02}")
-            self.live.remaining.config(
-                text=f"{seconds // 60:02}:{seconds % 60:02} left" if self.stop_at else ""
-            )
+            clock = f"{seconds // 60:02}:{seconds % 60:02}"
+            self.live.display(self.timer, text=clock)
+            self.live.display(self.live.remaining, text=f"{clock} left" if self.stop_at else "")
         if self.dock and (self.dock.link.pending or now - self.last_sync > 0.36):
             self.update_dock(active or self.busy)
             self.last_sync = now

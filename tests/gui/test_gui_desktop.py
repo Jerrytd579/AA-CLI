@@ -12,6 +12,58 @@ from unittest.mock import patch
     os.name == "nt" and os.getenv("AA_TEST_UI") == "1", "Set AA_TEST_UI=1 on a visible Windows desktop"
 )
 class DesktopTest(unittest.TestCase):
+    def test_live_panel_updates_changes_and_console_preserves_order(self):
+        """Use hidden widgets to count writes and inspect the actual on-screen values."""
+        import tkinter as tk
+        from queue import SimpleQueue
+        from threading import Event
+
+        from aa_cli.gameplay.live import Run
+        from aa_cli.gameplay.squad import Tower, Unit
+        from aa_cli.gui.app import LivePanel, console_events
+
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        panel = LivePanel(root)
+        run = Run(None, "Summer Hunt", Event(), "repeat")
+        run.units = {1: Unit("Zombie")}
+        run.plan = run.plan.edit(["unit", "Zombie", "--cap", "2"])
+        run.manager.towers.append(Tower(1, (0.4, 0.5)))
+        panel.refresh(run)
+        _, name, placed, maxed = panel.items[0]
+        self.assertEqual(placed["text"], "1/2")
+        with (
+            patch.object(panel.level, "place_configure") as layout,
+            patch.object(tk.Label, "config", side_effect=AssertionError("Unchanged label rewritten")),
+        ):
+            panel.refresh(run)
+            layout.assert_not_called()
+        run.units[1].name = "Windsong"
+        run.manager.towers[0].maxed = True
+        run.queue_position = (2, 3)
+        run.last_wave_number = 12
+        panel.refresh(run)
+        self.assertEqual((name["text"], placed["text"], str(maxed["text"])), ("Windsong", "1/4", "1"))
+        self.assertIn("Wave 12", panel.summary["text"])
+        self.assertEqual(panel.finish["text"], "Finish queue")
+        run.progress.finish_requested = True
+        panel.refresh(run)
+        self.assertEqual(str(panel.finish["state"]), "disabled")
+        panel.refresh(Run(None, "Summer Hunt", Event()))
+        self.assertFalse(panel.finish.winfo_manager())
+        self.assertEqual((name["text"], placed["text"]), ("-", "0"))
+
+        queue = SimpleQueue()
+        for i in range(62):
+            queue.put(("log", str(i)))
+        queue.put(("result", "done"))
+        queue.put(("log", "later"))
+        self.assertEqual(list(console_events(queue)), [("log", "\n".join(map(str, range(60))))])
+        self.assertEqual(
+            list(console_events(queue)), [("log", "60\n61"), ("result", "done"), ("log", "later")]
+        )
+
     def test_spa_editor_preview_save_rollback_and_next_launch(self):
         """Exercise real controls in an unshown window without connecting to a game."""
         import tkinter as tk

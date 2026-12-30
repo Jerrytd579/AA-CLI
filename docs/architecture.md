@@ -85,6 +85,12 @@ The Run form supplies a command preview. `config/tasks.py` parses that command w
 
 `Live.start_queue` validates saved progress against the full editor snapshot before preparing the player. A resumed row opens a new device and reader even when the row number is greater than one. `gameplay/handoff.py` checks the lobby twice and excludes known overlays. Later rows reuse that device. Neither reading progress nor opening the Queue tab sends input.
 
+### How the live panel stays current
+
+The [companion](../aa_cli/gui/app.py) checks its worker every 120 milliseconds. It takes one tower list for the placed and Max counts, and matches placement limits to the plan and the actual hotbar names. A clearer title from an upgrade panel can improve the displayed name without changing a rule. Each widget remembers its last successful update. Changed text, layout and colors still reach Tk on the next refresh.
+
+The console groups consecutive log records within its 60-message budget and flushes them before a reply or error. Timer expiration and docking still run on schedule, even if no label needs repainting.
+
 ### Who controls the mouse?
 
 [FarmProgress](../aa_cli/gameplay/goals.py) lives on the session, outside the match data that gets reset on replay. Every route sends a completed result through `complete_match`. This is the one place that checks an unclear title, counts a match and evaluates the stop conditions. A reached limit changes the final result handling to Play before any route can request another round. A reconnect clears the field without incrementing the match count.

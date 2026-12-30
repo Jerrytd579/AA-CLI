@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.91.0
+
+- Refresh only live panel values that changed. Keep pause, stop, timer and player docking checks at their existing frequency. Compute the displayed placement limits again when the plan or recognized names change.
+- Draw each burst of consecutive log lines together, keeping replies and errors in order. Read placed and Max counts from the same list of towers.
+
 ## 0.90.0
 
 - Reuse the opening map's terrain features during camera recovery. Rotation and signed movement are calculated once per comparison. A new screenshot, reference or match cannot reuse a previous motion reading.
