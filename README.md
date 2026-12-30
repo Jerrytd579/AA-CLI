@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.92.0](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.92.1](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -463,7 +463,7 @@ Repeat returns through the lobby and checks the stages again. **Night falls in**
 
 ## Summer Hunt
 
-From the lobby, keep the default camera facing the Summer Event entrance. After teleporting, AA-CLI checks the sign and gold ring before walking. If a pause or invitation interrupts the approach, it can take up to three short steps toward the visible sign. Look for **Select Mode confirmed** in the log. A missed entrance goes back through lobby recovery.
+From the lobby, keep the default camera facing the Summer Event entrance. After teleporting, AA-CLI checks the sign and yellow circle, then holds W and steers toward the entrance until a menu appears. It can follow the circle as the sign moves out of view. A pause or invitation releases the keys and requires a fresh check of the sign before walking again. Look for **Select Mode confirmed** in the log. If the path stays blocked, the walk times out and lobby recovery takes over.
 
 Choose **Run → Summer Event → Summer Hunt**. Use `summer` for one solo run or `repeat summer` for solo replays. `repeat summer --multiplayer` uses Find Match for entry and rejoining. At the end of a match it checks for the Find Match label beside Replay on both three- and four-button result screens.
 

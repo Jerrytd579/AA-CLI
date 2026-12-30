@@ -3,7 +3,7 @@
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from aa_cli.gameplay.resume import allowed_views, enter_with_recovery, stable_view
 from aa_cli.modes import summer
@@ -23,7 +23,107 @@ def pier(x=318):
     return frame
 
 
+def near_ring(x=400):
+    """Show the gold circle lower in the 800 × 600 view, with the sign above the camera."""
+    frame = lobby()
+    frame.paste((14, 17, 24), (226, 166, 400, 419))
+    ImageDraw.Draw(frame).ellipse((x - 126, 280, x + 126, 359), outline=(250, 200, 40), width=12)
+    return frame
+
+
 class SummerRoute(TestCase):
+    def walk_to_menu(self, scene, distance):
+        """Advance the avatar only while W is down. Keep text reads outside the hold."""
+        m = Machine()
+        m.run.level = "Summer Hunt"
+        reader, dialog = EventReader(), event_mode()
+        traveled = previous = 0.0
+
+        def advance():
+            nonlocal traveled, previous
+            if "W" in m.held:
+                traveled += m.time - previous
+            previous = m.time
+
+        def read(*args):
+            self.assertFalse(m.held)
+            return reader.line(*args)
+
+        m.run.reader.line.side_effect = read
+        m.on_tick = advance
+        m.on_frame = lambda: dialog if traveled >= distance else scene(traveled)
+        with (
+            navigation_clock(lambda: m.time),
+            patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture),
+            patch.object(m.d, "walk", wraps=m.d.walk) as walk,
+        ):
+            summer.approach(m.run)
+        walk.assert_called_once()
+        self.assertFalse(m.held)
+        self.assertEqual(m.d.last_walk["pressed"].count("W"), 1)
+        self.assertEqual(m.d.last_walk["released"].count("W"), 1)
+        self.assertGreaterEqual(traveled, distance)
+        self.assertLessEqual(traveled, distance + 0.201)
+        self.assertAlmostEqual(m.time, 1 + traveled)
+        return m.d.last_walk
+
+    def test_slow_arrival_steers_without_stopping_at_the_old_endpoint(self):
+        left, right, ahead = pier(290), pier(482), pier(400)
+
+        def scene(distance):
+            if distance < 4.6:
+                return left
+            return right if distance < 5.1 else ahead
+
+        walk = self.walk_to_menu(scene, 6.25)
+        self.assertEqual(walk["pressed"], ["W", "A", "A", "D"])
+        self.assertEqual(walk["released"], ["A", "A", "D", "W"])
+
+    def test_circle_stays_in_view_when_the_sign_scrolls_off_the_top(self):
+        landing, circle = pier(400), near_ring()
+        self.assertIsNone(summer.portal_center(circle))
+        self.assertTrue(center_modal(circle))
+        walk = self.walk_to_menu(lambda distance: landing if distance < 3.6 else circle, 5.15)
+        self.assertEqual(walk["pressed"], ["W", "A"])
+
+    def test_one_obscured_sign_on_the_dark_pier_does_not_split_the_diagonal(self):
+        landing, obscured = pier(), lobby()
+        obscured.paste((14, 17, 24), (226, 166, 400, 419))
+        self.assertTrue(center_modal(obscured))
+        self.assertIsNone(summer.portal_center(obscured, near=318))
+        walk = self.walk_to_menu(lambda d: obscured if 1.55 < d < 1.7 else landing, 3.85)
+        self.assertEqual(walk["pressed"], ["W", "A"])
+
+    def test_menu_during_extra_distance_releases_even_with_sign_and_icons_visible(self):
+        landing = pier(400)
+        overlay = landing.copy()
+        overlay.paste("black", (226, 260, 574, 403))
+        m = Machine()
+        m.run.reader = EventReader()
+        m.on_frame = lambda: landing if m.time < 6 else overlay if m.held else event_mode()
+        with (
+            navigation_clock(lambda: m.time),
+            patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture),
+        ):
+            summer.approach(m.run)
+        self.assertEqual(m.d.last_walk["hold_ms"], 5000)
+        self.assertFalse(m.held)
+
+    def test_stuck_at_a_visible_sign_has_one_bounded_hold(self):
+        m = Machine()
+        m.frame = pier(400)
+        m.run.reader = EventReader()
+        with (
+            navigation_clock(lambda: m.time),
+            patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture),
+            patch.object(m.d, "walk", wraps=m.d.walk) as walk,
+            self.assertRaises(WalkBlocked),
+        ):
+            summer.approach(m.run)
+        walk.assert_called_once()
+        self.assertLessEqual(m.time, 15)
+        self.assertFalse(m.held)
+
     def test_dark_pier_keeps_forward_down_through_the_turn_until_a_real_panel(self):
         landing, dialog = pier(), event_mode()
         self.assertTrue(center_modal(landing))
@@ -53,20 +153,27 @@ class SummerRoute(TestCase):
             partial = pier()
             partial.paste("black", (185, y, 475, y + 12))
             self.assertIsNone(summer.portal_center(partial))
+        self.assertIsNone(summer.portal_center(near_ring(545), near=290))
         desk = EventDesktop("Summer Hunt", blocked)
-        desk.capture = Mock(side_effect=[Image.new("RGB", (800, 600)), blocked, partial, event_mode()])
+        desk.capture = Mock(
+            side_effect=[Image.new("RGB", (800, 600)), blocked, partial, near_ring(), event_mode()]
+        )
         summer.approach(desk.run)
         desk.walk.assert_not_called()
         self.assertFalse(desk.presses)
 
-    def test_a_short_walk_corrects_from_the_current_sign_then_stops(self):
+    def test_interrupted_holds_resume_from_the_current_sign(self):
         desk = EventDesktop("Summer Hunt", pier())
         desk.capture = Mock(side_effect=[pier(), pier(290), pier(482), event_mode()])
+        obscured = lobby()
+        obscured.paste((14, 17, 24), (226, 166, 400, 419))
 
         def finish_steps(keys, seconds, *, next_leg, stop_when):
-            if next_leg:
-                while next_leg(pier(), seconds):
-                    pass
+            # A recording keeps only accepted turns, even if a player
+            # briefly crossed the sign at two different waypoints.
+            if seconds == 1.4:
+                for frame in (obscured, obscured, pier()):
+                    keys, seconds, _lead = next_leg(frame, seconds)
 
         desk.walk.side_effect = finish_steps
         summer.approach(desk.run)

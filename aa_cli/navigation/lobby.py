@@ -187,7 +187,7 @@ def center_modal(frame, *, on_path=False):
     return not on_path or (dark.mean(axis=1) > 0.8).sum() >= 4
 
 
-def walk_approach(run, steps, index, frame, *, heading=None, landmark=None):
+def walk_approach(run, steps, index, frame, *, heading=None, landmark=None, follow=None):
     """Follow consecutive lobby directions until a menu needs a closer look.
 
     Each step is a pair of movement keys and seconds. The returned index
@@ -195,30 +195,42 @@ def walk_approach(run, steps, index, frame, *, heading=None, landmark=None):
     step, so the caller can also resume from an intermediate stop.
 
     Only look for visual changes while the keys are down. A landmark
-    returns a visible destination's horizontal position or None. The caller
-    reads the actual menu and decides what to click after release.
+    returns a visible destination's horizontal position or None. After the
+    fixed steps, follow can turn that position into another (keys, seconds)
+    pair or return None to stop. The caller reads menu text after release.
     """
     from .results import continuing
 
     # Raid doors hide the two lobby icon columns and put the world
     # selector at the far right. There may be no central dialog at all.
     had_icons = lobby_icons(frame)
+    obscured = False
+
+    def observe(f):
+        """Use one landmark reading for both the shadow check and the next turn."""
+        nonlocal obscured
+        if not continuing(run) or blackout(f) or (had_icons and not lobby_icons(f)):
+            return True, None
+        x = landmark(f) if landmark else None
+        # A player can cross the sign for a single sample on the dark pier.
+        # Ignore only weak shadows then. A wide panel still stops at once,
+        # and only a fresh position may extend the walk beyond its route.
+        on_path = landmark is not None and (x is not None or not obscured)
+        obscured = x is None
+        blocked = center_modal(f, on_path=on_path) or central_notice(f) or panel_visible(f)
+        return blocked or bool(invitation(f)), x
 
     def interrupted(f):
-        """Any one of these is enough to stop walking, never enough to click."""
-        return (
-            not continuing(run)
-            or blackout(f)
-            or (had_icons and not lobby_icons(f))
-            or center_modal(f, on_path=landmark is not None and landmark(f) is not None)
-            or central_notice(f)
-            or panel_visible(f)
-            or bool(invitation(f))
-        )
+        """A possible obstruction is enough to release the keys, never enough to click."""
+        blocked, _ = observe(f)
+        return blocked
 
     def direction(f):
         """A visible sign may refine the next direction after the first hold."""
-        nonlocal index
+        nonlocal index, obscured
+        # Limit the shadow allowance to one sample per leg. Recordings
+        # retain the turn frames but omit the checks between them.
+        obscured = False
         keys, seconds = steps[index]
         if index and heading and (correction := heading(f)):
             keys, seconds = correction, min(seconds, 0.75)
@@ -227,14 +239,21 @@ def walk_approach(run, steps, index, frame, *, heading=None, landmark=None):
 
     def turn(f, elapsed):
         """Continue on a clear view. A popup at a waypoint also ends the hold."""
-        if index < len(steps) and not interrupted(f):
-            keys, seconds = direction(f)
-            return keys, seconds, 0.0
+        if index == len(steps) and follow is None:
+            return None
+        blocked, x = observe(f)
+        if blocked:
+            return None
+        if index < len(steps):
+            return *direction(f), 0.0
+        if x is not None and (step := follow(x)):
+            return *step, 0.0
 
     if not continuing(run):
         raise InterruptedError("Finished before the next lobby walk")
     keys, seconds = direction(frame)
-    checked_walk(run, keys, seconds, stop_when=interrupted, next_leg=turn if index < len(steps) else None)
+    next_leg = turn if index < len(steps) or follow is not None else None
+    checked_walk(run, keys, seconds, stop_when=interrupted, next_leg=next_leg)
     return index
 
 

@@ -350,13 +350,15 @@ def active(f, r):
     return "summerhunt" in read_key(r, f, (184, 15, 619, 50), 0.48)
 
 
-def portal_center(frame):
+def portal_center(frame, *, near=None):
     """Locate the Summer sign above its gold entrance in the 800 × 600 lobby.
 
     At night the ground is as dark as a menu. Look for the pale bottom
     edge of the sign and a strip of gold directly below it. A real panel
     covers that strip even when the sign is still visible above the panel.
-    Only use this after choosing the Summer tile.
+    Only use this after choosing the Summer tile. During a verified walk,
+    near gives the last known entrance x in reference pixels. The ring can
+    then remain visible below the avatar as the sign leaves the camera.
     """
     from aa_cli.vision.signals import groups
 
@@ -379,6 +381,21 @@ def portal_center(frame):
             floor = (red[box] > 192) & (green[box] > 114) & (blue[box] > 26) & (blue[box] < 128)
             if (floor.sum(axis=1) >= max(36, len(edge) // 4)).sum() >= 3:
                 return left + x
+    if near is None:
+        return None
+
+    # A close ring has a wide gold arc lower in the view. Require several
+    # rows of it near the verified entrance, away from the side controls.
+    red, green, blue = np.moveaxis(np.asarray(frame.crop((left, 220, 694, 460)).convert("RGB")), 2, 0)
+    gold = (red > 205) & (green > 145) & (green <= red) & (blue < 128)
+    for band in groups(np.flatnonzero(gold.sum(axis=1) >= 72), 2):
+        if len(band) < 4:
+            continue
+        columns = np.flatnonzero(gold[band].sum(axis=0) >= 3)
+        if len(columns) >= 80:
+            x = left + int(np.median(columns))
+            if abs(x - near) <= 130:
+                return x
 
 
 def approach(run):
@@ -394,12 +411,30 @@ def approach(run):
     # Keep the established route continuous. At night, the shared walk
     # checks the entrance before treating a dark stretch of pier as a menu.
     steps = (("W", 1.4), ("WA", 1.2), ("W", 1.25), ("W", 0.45))
-    index = corrections = 0
+    index = 0
     run.wait(1.0)
     deadline = active_time(run) + 14
+    # Allow up to eight more seconds of travel within the original search
+    # timeout. A frozen view or frequent interruptions cannot renew the walk.
+    remaining = 16
+
+    def entrance(f):
+        """Only an uninterrupted walk may use the ring without its sign."""
+        return portal_center(f, near=target)
+
+    def follow(x):
+        """Steer in half-second legs, sharing one movement budget across interruptions."""
+        nonlocal remaining, target
+        if not remaining or active_time(run) >= deadline:
+            return None
+        target = x
+        remaining -= 1
+        return ("WA" if x < 346 else "WD" if x > 454 else "W"), 0.5
+
     while active_time(run) < deadline:
         if not continuing(run):
             raise InterruptedError("Finished before the Summer portal")
+        # As soon as a hold ends, read the possible menu with the keys up.
         frame = entry_frame(run)
         if blackout(frame) or central_notice(frame) or panel_visible(frame):
             run.wait(0.25)
@@ -407,24 +442,20 @@ def approach(run):
         if mode_dialog(frame, run.reader):
             run.note("Summer | Select Mode confirmed")
             return
-        x = portal_center(frame)
-        if x is None or center_modal(frame, on_path=True) or not confirmed_lobby(frame, run.reader):
+        target = portal_center(frame)
+        if target is None or center_modal(frame, on_path=True) or not confirmed_lobby(frame, run.reader):
             run.wait(0.25)
             continue
         if index < len(steps):
-            run.note(f"Summer | entrance at x={x} | walking from leg {index + 1}")
-            index = walk_approach(run, steps, index, frame, landmark=portal_center)
-        elif corrections < 3:
-            # A pause or an invitation can cut a hold short. Aim the next
-            # short step from the current sign, never from the last key sent.
-            direction = "WA" if x < 346 else "WD" if x > 454 else "W"
-            corrections += 1
-            run.note(f"Summer | entrance at x={x} | correcting {direction} ({corrections}/3)")
-            walk_approach(run, ((direction, 0.5),), 0, frame, landmark=portal_center)
+            run.note(f"Summer | entrance at x={target} | walking from leg {index + 1}")
+            index = walk_approach(run, steps, index, frame, landmark=entrance, follow=follow)
+        elif step := follow(target):
+            # A pause or invitation released the keys. Resume only from
+            # the freshly verified sign, using the same remaining budget.
+            run.note(f"Summer | entrance at x={target} | resuming {step[0]}")
+            walk_approach(run, (step,), 0, frame, landmark=entrance, follow=follow)
         else:
             break
-        # Give a late menu time to expand before considering another step.
-        run.wait(0.45)
     raise WalkBlocked("Summer entrance not confirmed. Rechecking the lobby before another walk.")
 
 

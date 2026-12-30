@@ -59,7 +59,9 @@ The opening holds the central spawn used by the placement rings. Placement, upgr
 
 After a verified tile click, [summer.approach](../aa_cli/modes/summer.py) waits for the sign border, gold entrance and lobby controls. The sign center is a horizontal position in the 800 × 600 reference image. During a continuous walk, [walk_approach](../aa_cli/navigation/lobby.py) accepts that landmark as evidence that a shadow can be ground. Wide dark bands, a fade, lost lobby icons or an invitation still release the keys. The shared [entry_frame](../aa_cli/navigation/party.py) clears a verified invitation with the small close button while stationary.
 
-On a fresh view, the Select Mode heading and Play Here label confirm arrival. A visible entrance permits limited correction. If neither is clear, [entry recovery](../aa_cli/gameplay/resume.py) can confirm a late menu twice or retry from the lobby. The worker keeps the original party choice.
+One obscured sample can still clear a weak shadow. Only a fresh sign or a broad gold arc near the verified entrance can extend the initial 4.3-second route. Every half second the route picks W, WA or WD from that position while the driver keeps W held and checks for interruptions between turns. A shared limit of eight extra seconds and the 14-second search deadline bound the approach. A new hold requires both the sign and ring again.
+
+After release the worker immediately checks a fresh view for the Select Mode heading and Play Here label. If arrival stays unclear, [entry recovery](../aa_cli/gameplay/resume.py) can confirm a late menu twice or retry from the lobby. The worker keeps the original party choice.
 
 ### Misty Village entry and repeat
 
