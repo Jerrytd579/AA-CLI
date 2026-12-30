@@ -496,6 +496,7 @@ def recover_field(run, error, *, mapped):
     run.refused_sites.clear()
     run.unverified.clear()
     run.crowded_sites.clear()
+    run.site_misses.clear()
     run.extra_sites.clear()
     run.platforms.clear()
     run.ritual_site = None

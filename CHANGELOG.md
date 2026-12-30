@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.87.0
+
+- Look for fresh terrain inside the overlap of every placed Commander, Windsong or Elfy (Sylph) before spending more turns on a crowded cluster. The preview, minimum spacing, range and placement counter checks still apply.
+- Prefer less-tried gaps after an unchanged counter. Retry earlier spots when alternatives run out and reset the count after a confirmed copy. Share one fresh counter check between ordinary caps and coordinated support groups.
+
 ## 0.86.0
 
 - Give the hotbar, upgrade reader and support switches one set of Commander, Windsong and Elfy (Sylph) names. Plain Elfy stays outside the rotation.

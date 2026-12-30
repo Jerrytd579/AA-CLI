@@ -183,6 +183,8 @@ For Commander, Windsong and Elfy (Sylph), the previous placement can become visi
 
 ### Distinguishing occupied ground from defensive coverage
 
+When the same slot returns an unchanged placement counter, the worker remembers the miss at that location. [Site ranking](../aa_cli/gameplay/sites.py) gives less-tried points a turn and forgets the counts after the next confirmed copy. After several misses with a partial support group, [open_ground](../aa_cli/vision/board.py) samples a finer grid and checks mutual range before ranking the available ground. This is a way to find suggestions. Only a counter increase can credit the pending press.
+
 The placement worker pairs a specific terrain refusal with a delivered point and the card's prior count. `reconcile_click` keeps it only when the next reading of the same card is unchanged. A camera translation or fresh map discards this tentative evidence. At a match result, [site memory](../aa_cli/storage/site_memory.py) merges nearby refusals once per patch. Only a repeated refusal can influence the current lane shortlist. A negative weight never creates a new candidate or removes the only available position. A later placement nearby clears the warning.
 
 `Run.used` reserves the position of every confirmed copy. `Unit.covers_lane` determines whether to add its nearby road cells to `LaneCoverage.covered`. The cells are an estimate of reach for placement, independent of the actual upgrade tier. They guide both ordinary terrain choices and the gaps just outside red preview circles. If a later title identifies a farm or a caster is consumed, `rebuild_coverage` recomputes the union from the remaining defenders so overlaps still count.

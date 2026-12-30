@@ -7,6 +7,7 @@ method here runs on the same worker that requested the observation.
 """
 
 import time
+from collections import Counter
 from math import dist
 
 from PIL import Image
@@ -738,6 +739,9 @@ class ObservationMixin:
         self.sites, self.hills = sites, hills
         self.used = set(map(shift, self.used))
         self.crowded_sites = set(map(shift, self.crowded_sites))
+        # A measured translation keeps the relative history of failed spots.
+        for slot, counts in self.site_misses.items():
+            self.site_misses[slot] = Counter({shift(p): n for p, n in counts.items()})
         # Do not train negative preferences from a previous camera view.
         self.terrain_checks.clear()
         self.refused_sites.clear()
@@ -1088,6 +1092,7 @@ class ObservationMixin:
                 self.rejected.clear()
                 self.unverified.clear()
                 self.crowded_sites.clear()
+                self.site_misses.clear()
                 self.ritual_site = None
                 self.extra_sites.clear()
                 self.platforms.clear()

@@ -323,6 +323,21 @@ class PlacementMixin:
         else:
             raise ValueError("Unexpected placement response. Upgrades withheld.")
 
+    def _confirmed_counter(self, slot, count):
+        """Read a second clean preview before retiring a slot or a four-copy group."""
+        self.wait(0.08)
+        fresh = self.desktop.capture()
+        if (
+            blackout(fresh)
+            or panel_visible(fresh)
+            or tower_close_visible(fresh)
+            or invitation(fresh)
+            or selection_count(fresh, self.reader, slot) != count
+        ):
+            return False
+        self.frame = fresh
+        return True
+
     def check_counter(self, slot, site, before, frame):
         """A full hotbar card needs no clear ground and authorizes no map click."""
         if not self.visual_mode or not isinstance(frame, Image.Image):
@@ -355,18 +370,9 @@ class PlacementMixin:
                 self.note(f"Slot {slot} | requested {limit} reached")
             return True
         if rotating and 4 <= count[0] < count[1]:
-            self.wait(0.08)
-            fresh = self.desktop.capture()
-            if (
-                blackout(fresh)
-                or panel_visible(fresh)
-                or tower_close_visible(fresh)
-                or invitation(fresh)
-                or selection_count(fresh, self.reader, slot) != count
-            ):
+            if not self._confirmed_counter(slot, count):
                 return False
-            self.frame = fresh
-            self.reconcile_click(slot, count, proof=fresh)
+            self.reconcile_click(slot, count, proof=self.frame)
             self.commander_targets.add(slot)
             self.note(
                 f"{self.units[slot].name} target reached | {count[0]}/{count[1]} | {self.placed[slot]} positions confirmed"
@@ -403,17 +409,8 @@ class PlacementMixin:
                     )
                     return True
             return False
-        self.wait(0.08)
-        fresh = self.desktop.capture()
-        if (
-            blackout(fresh)
-            or panel_visible(fresh)
-            or tower_close_visible(fresh)
-            or invitation(fresh)
-            or selection_count(fresh, self.reader, slot) != count
-        ):
+        if not self._confirmed_counter(slot, count):
             return False
-        self.frame = fresh
         self.reconcile_click(slot, count)
         self.note(f"Slot {slot} | confirmed counter {count[0]}/{count[1]} twice")
         self.refusal(slot, site, "cap", counter_limit=count[1])
@@ -741,6 +738,10 @@ class PlacementMixin:
         # went down would leave phantom towers after rejected placements.
         self.used.add(site)
         self.crowded_sites.discard(site)
+        self.site_misses.pop(slot, None)
+        if self.rotation_slot(slot):
+            # The next copy has a smaller area in mutual range.
+            self.extra_sites.pop(slot, None)
         if self.ritual_site and self.ritual_site[0] == slot:
             self.ritual_site = None
         # Confirmed copies already live in used. Counting them as misses
@@ -809,6 +810,7 @@ class PlacementMixin:
         _, point, old = outstanding
         if count == old and point in self.unverified[slot]:
             self.crowded_sites.add(point)
+            self.site_misses[slot][point] += 1
             if self.placement_stalls[slot] >= 3:
                 self.note(
                     f"Slot {slot} | no counter change at {round(point[0] * 800)}, {round(point[1] * 600)} | {count[0]}/{count[1]}"
@@ -1023,9 +1025,19 @@ class PlacementMixin:
             return True
         return False
 
-    def _extend_ground(self):
+    def _extend_ground(self, slot):
         """Add candidate points to both the search list and the lane coverage model."""
-        extra = open_ground(self.frame, self.sites, self.used)
+        allowed = None
+        if self.rotation_slot(slot) and self.placed[slot]:
+            from .commander import fits_cluster
+
+            group = [t.point for t in self.manager.towers if t.slot == slot]
+
+            def allowed(point):
+                """Only suggest ground that can reach every earlier support."""
+                return all(fits_cluster(point, other) for other in group)
+
+        extra = open_ground(self.frame, self.sites, self.used, allowed=allowed)
         self.sites.extend(extra)
         if self.coverage:
             self.coverage.extend(extra)
@@ -1037,9 +1049,13 @@ class PlacementMixin:
             self.visual_mode
             and slot not in self.extra_sites
             and self.units[slot].terrain != "hill"
-            and (len(self.unverified[slot]) >= 4 or self.placement_stalls[slot] >= 5)
+            and (
+                len(self.unverified[slot]) >= 4
+                or self.placement_stalls[slot] >= 5
+                or (self.rotation_slot(slot) and len(self.site_misses[slot]) >= 3)
+            )
         ):
-            extra = self._extend_ground()
+            extra = self._extend_ground(slot)
             self.extra_sites[slot] = extra
             self.note(f"Slot {slot} | checking {len(extra)} more open ground sites")
         site = self.next_site(slot, set(self.unverified[slot]))
@@ -1363,7 +1379,7 @@ class PlacementMixin:
             except NoPlacementSite:
                 if not self.visual_mode:
                     raise
-                self._extend_ground()
+                self._extend_ground(slot)
                 self.postpone_placement(slot)
                 continue
 

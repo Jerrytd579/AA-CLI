@@ -3,6 +3,8 @@
 import unittest
 from threading import Event
 
+from PIL import Image
+
 from aa_cli.config.fixed import normalized
 from aa_cli.gameplay.commander import CommanderChain, WindsongChain, fits_cluster
 from aa_cli.gameplay.live import Run
@@ -12,6 +14,49 @@ from aa_cli.vision.board import LaneCoverage
 
 
 class SiteSelection(unittest.TestCase):
+    def test_fourth_support_scans_inside_the_overlap_before_retrying_bad_points(self):
+        """Three confirmed positions and six repeated misses from Walled City."""
+        for name in ("Windsong", "Commander", "Elfy (Sylph)"):
+            run = Run(None, "Walled City Infinite", Event())
+            run.visual_mode = True
+            run.units = {4: Unit(name)}
+            run.sites = []
+            run.frame = Image.new("RGB", (800, 600), "gray")
+            group = [normalized(p) for p in ((142.31, 257.69), (159, 366), (169.31, 304.46))]
+            for site in group:
+                run.record_tower(4, site)
+            run.sites = [
+                normalized(p)
+                for p in ((189, 285), (228, 284), (170, 274), (140, 300), (210, 297), (231, 309))
+            ]
+            for site in run.sites:
+                run.unresolved_click = (4, site, (3, 6))
+                run.defer_site(4, site)
+                run.reconcile_click(4, (3, 6))
+            self.assertEqual(len(run.site_misses[4]), 6)
+            site = run._starting_site(4)
+            self.assertIn(site, run.extra_sites[4])
+            self.assertNotIn(site, run.unverified[4])
+            self.assertTrue(all(fits_cluster(p, q) for p in run.extra_sites[4] for q in group))
+            self.assertEqual(run.placed[4], 3)
+            run.record_tower(4, site)
+            self.assertNotIn(4, run.site_misses)
+            self.assertEqual(run.placed[4], 4)
+
+    def test_exhausted_locations_get_another_turn_without_claiming_a_cap(self):
+        """A spot with fewer failures gets a turn before the same crowded spot."""
+        run = Run(None, "Summer Hunt", Event())
+        run.visual_mode = True
+        run.units = {1: Unit("C.E.O.")}
+        a, b = run.sites = [normalized(p) for p in ((240, 345), (316, 345))]
+        run.crowded_sites.update(run.sites)
+        run.site_misses[1].update({a: 3, b: 1})
+        self.assertEqual(run.next_site(1), b)
+        self.assertEqual(run.next_site(1, {b}), a)
+        self.assertNotIn(1, run.capped)
+        run.reset_match()
+        self.assertFalse(run.site_misses)
+
     def test_farms_occupy_ground_without_defending_a_lane(self):
         run = Run(None, "Summer Hunt", Event())
         run.visual_mode = True

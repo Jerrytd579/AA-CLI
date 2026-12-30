@@ -221,6 +221,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.card_counts = {}
         self.counter_misses = Counter()
         self.crowded_sites = set()
+        self.site_misses = defaultdict(Counter)
         self.extra_sites = {}
         self.platforms = {}
         self.funds_until = 0.0

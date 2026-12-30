@@ -117,6 +117,12 @@ def prefer_spacing(run, slot, candidates):
             # A neighboring grid cell may still lie on the same blocked footprint.
             clear = spaced_points(candidates, run.crowded_sites, 20)
             candidates = clear or candidates
+        # Once every usable gap has failed, spread retries over the least
+        # tried locations. A temporary obstruction never bans a spot forever.
+        misses = run.site_misses.get(slot)
+        if misses and candidates:
+            fewest = min(misses[p] for p in candidates)
+            candidates = [p for p in candidates if misses[p] == fewest]
     if run.rotation_slot(slot):
         candidates = cluster_options(candidates, 3 - run.placed[slot])
         # Keep the selected-unit arrow clear of the ability switch where possible.

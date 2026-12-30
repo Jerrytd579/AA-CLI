@@ -418,7 +418,7 @@ def rank_sites(small, lane, bounds):
     return ground, hills, lane, size
 
 
-def open_ground(frame, tried, anchors):
+def open_ground(frame, tried, anchors, *, allowed=None):
     """Find extra sites after repeated misses on a crowded or misread lane."""
     if not is_reference_frame(frame):
         return []
@@ -428,21 +428,27 @@ def open_ground(frame, tried, anchors):
     avoid = [(800 * x, 600 * y) for x, y in tried]
     group = [(800 * x, 600 * y) for x, y in anchors] or [(400, 300)]
     scores = []
-    for y in range(124, 465, 16):
-        for x in range(140 + (y // 16 % 2) * 8, 663, 16):
+    # A partially filled support group may have only a thin lens of
+    # reachable ground. Sample that area more closely. Apply the caller's
+    # range rule before the global shortlist can fill with unrelated points.
+    step = 8 if allowed else 16
+    for y in range(124, 465, step):
+        for x in range(140 + (y // step % 2) * (step // 2), 663, step):
             if (x > 620 and y >= 414) or (x > 542 and y < 180) or (x < 265 and y < 160):
                 continue
-            if dist((x, y), (400, 300)) < 32 or any(dist((x, y), q) < 16 for q in avoid):
+            if allowed and not allowed(normalized((x, y))):
+                continue
+            if dist((x, y), (400, 300)) < 32 or any(dist((x, y), q) < step for q in avoid):
                 continue
             gap = min(dist((x, y), q) for q in group)
-            if gap < 31:
+            if gap < (24 if allowed else 31):
                 continue
             patch = gray[y - 12 : y + 12, x - 12 : x + 12]
             score = float(patch.std()) + 0.10 * gap
             scores.append((score, x, y))
     result = []
     for _, x, y in sorted(scores):
-        if all(dist((x, y), p) >= 30 for p in result):
+        if all(dist((x, y), p) >= (14 if allowed else 30) for p in result):
             result.append((x, y))
             if len(result) == 36:
                 break
