@@ -248,6 +248,8 @@ The [Summer vote handler](../aa_cli/modes/summer.py) records the interval it spe
 
 ## From results to statistics
 
+The worker keeps one counter for a match. [Reader](../aa_cli/vision/reading.py) measures time spent recognizing lines, cropped regions and complete reference screens. [Direct upgrades](../aa_cli/gameplay/direct.py) count completed panel visits, clicks and identity disagreements. [History](../aa_cli/storage/history.py) copies the totals and setup times before Repeat clears them. Each queue task binds its own counter even when it reuses the text reader. A visit with no clicks can be a necessary affordability check. The ratio helps compare runs of the same level and team.
+
 A normal `complete_match` marks the result confirmed before `storage/history.py` appends the record. A stop or disconnect can still write useful evidence, but it does not count as a completed result. A random local session ID survives replays and is shared by tasks in the same queue. No account name is required.
 
 `storage/statistics.py` scans the local log on demand. It groups each eligible record once for the overview and once for its destination, retaining only the last twenty outcomes per group. The companion filters these totals in memory. The CSV and console use the same groups and the same title classifier as farming goals. Nothing reads the history file while deciding where to click.

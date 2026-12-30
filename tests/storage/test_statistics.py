@@ -58,6 +58,27 @@ class FarmingStats(unittest.TestCase):
         self.assertEqual(s.names, ["Dungeon", "Summer Hunt"])
         self.assertEqual(s.levels["Dungeon"].win_rate, "—")
 
+    def test_measured_visits_only_include_completed_observations(self):
+        """Old history, bad values and interrupted attempts cannot dilute the ratio."""
+        self.append(
+            "Victory",
+            performance={
+                "upgrade_visits": 4,
+                "income_misses": 3,
+                "screen_ms": 1234,
+                "screen_reads": 3,
+                "identity_misses": 2,
+            },
+        )
+        self.append("Defeat", performance={"upgrade_visits": 2, "screen_reads": -4})
+        self.append("Stopped", performance={"upgrade_visits": 20})
+        self.append("Victory", performance="invalid")
+        self.append("Victory")
+        text = stats_command(self.root, ["all"])
+        self.assertIn("3/6 (50.0%)", text)
+        self.assertIn("Name mismatches 2", text)
+        self.assertIn("Full screens 3 in 1.2s", text)
+
     def test_local_calendar_boundaries_and_same_destination(self):
         self.append("Victory", "Infinity Castle", time="2026-08-03T00:00:01")
         self.append("Victory", "Infinity Mansion")

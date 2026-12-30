@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.84.0
+
+- Save the version and match timings with local performance counts, including full-screen reads, line reads, upgrade visits, clicks, income waits and identity disagreements. Reuse the active worker and existing history writes.
+- Show measured results in `stats session` and other period reports. Completed older games remain in farming totals. Optional recordings keep their existing replay format.
+
 ## 0.83.1
 
 - Calculate the delay between support partners from the saved SPA curse. Commander +6.4% uses 5.84 seconds, Windsong +6.7% uses 6.02 seconds and Elfy (Sylph) +8% uses 6.80 seconds. The second pair still starts halfway through the estimated cooldown. The GUI previews all four targets and the worker logs them when it confirms the group. Saved percentages stay intact.

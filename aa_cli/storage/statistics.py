@@ -55,6 +55,11 @@ class Totals:
     wins: int = 0
     defeats: int = 0
     interrupted: int = 0
+    upgrade_visits: int = 0
+    income_misses: int = 0
+    identity_misses: int = 0
+    screen_reads: int = 0
+    screen_ms: int = 0
     seconds: float = 0
     placements: int = 0
     attempts: int = 0
@@ -102,6 +107,10 @@ class Totals:
             return
         self.recent.append(outcome)
         self.completed += 1
+        metrics = row.get("performance")
+        if isinstance(metrics, dict):
+            for name in ("upgrade_visits", "income_misses", "identity_misses", "screen_reads", "screen_ms"):
+                setattr(self, name, getattr(self, name) + int(number(metrics, name)))
         self.wins += outcome == "Victory"
         self.defeats += outcome == "Defeat"
         seconds = number(row, "seconds")
@@ -193,6 +202,13 @@ class Report:
         if not self.levels:
             return f"No records for {PERIODS[self.period].lower()}."
         lines = [f"{PERIODS[self.period]} | {self.total.describe()}"]
+        t = self.total
+        if isinstance(t, Totals) and (t.upgrade_visits or t.identity_misses or t.screen_reads):
+            lines.append(
+                f"Measured results | Income waits without clicks {t.income_misses}/{t.upgrade_visits} "
+                f"({fraction(t.income_misses, t.upgrade_visits)}) | Name mismatches {t.identity_misses} "
+                f"| Full screens {t.screen_reads} in {t.screen_ms / 1000:.1f}s"
+            )
         lines.extend(f"{name} | {self.levels[name].describe()}" for name in self.names)
         if self.skipped:
             lines.append(f"Skipped {self.skipped} unreadable records.")

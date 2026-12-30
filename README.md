@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.83.1](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.84.0](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -540,6 +540,8 @@ stats export 7d
 ```
 
 `stats` keeps the ten most recent records. A session includes the whole queue or one standalone command and its replays. Older logs work with calendar and all-time views. Calendar filters use local dates. CSV export writes one row per level for the selected period to `stats-7d.csv` or the corresponding period file in the data directory, replacing the previous export for that period. It excludes player identifiers, diagnostic text and screenshots.
+
+Use `stats session` in the terminal or GUI console to compare completed matches. The measured results line shows how many direct upgrade visits ended with an income wait and zero clicks, how often a selected title disagreed with the expected unit, and how much time the text reader spent on whole screens. Older records without measurements still count toward your farming totals.
 
 ### Recovery dashboard
 

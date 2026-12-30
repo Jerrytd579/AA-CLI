@@ -18,8 +18,10 @@ from datetime import datetime
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
+from aa_cli import __version__
 from aa_cli.config.fixed import SIZE
 from aa_cli.storage.files import atomic_writer, read_png
+from aa_cli.storage.performance import snapshot
 
 # Pixel-exact PNGs allow the detector to see the actual colors and small text.
 # Keep memory bounded even during a long match. Do not compress on the input path.
@@ -149,6 +151,8 @@ class Recording:
         entries = self.early + list(self.tail)
         meta = dict(
             format=FORMAT,
+            version=__version__,
+            performance=snapshot(self.run),
             navigation_inputs=True,
             level=self.run.level,
             mode=self.mode,

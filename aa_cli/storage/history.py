@@ -4,6 +4,9 @@ import json
 from collections import deque
 from datetime import datetime, timezone
 
+from aa_cli import __version__
+from aa_cli.storage.performance import snapshot
+
 
 def outcome_kind(result):
     """Only explicit result titles establish a win or a defeat."""
@@ -27,6 +30,9 @@ def match_record(run, result):
         counts["tracked"] += 1
         counts["maxed"] += int(bool(tower.maxed))
     entry = dict(
+        version=__version__,
+        performance=snapshot(run),
+        setup=dict(getattr(run, "setup_times", {}) or {}),
         slots=slots,
         session=getattr(run, "session_id", ""),
         complete=getattr(run, "result_confirmed", None),

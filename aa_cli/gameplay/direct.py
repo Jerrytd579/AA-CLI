@@ -17,6 +17,7 @@ import numpy as np
 from aa_cli.config.fixed import SIZE, normalized
 from aa_cli.config.plan import Plan
 from aa_cli.desktop.driver import WindowChanged
+from aa_cli.storage.performance import count
 from aa_cli.storage.recording import read_frame, read_manifest
 from aa_cli.vision.reading import read_key
 from aa_cli.vision.results import result_strip_hint
@@ -509,6 +510,7 @@ def upgrade(run, tower, *, retry_summon=True):
             return upgrade(run, tower, retry_summon=False)
         return
     if expected and not same_unit(expected, name):
+        count(run, "identity_misses")
         run.note(
             f"Slot {slot} | expected {expected}, saw {name or 'unreadable'} at {tower.selected_probe}. Trying another point"
         )
@@ -656,6 +658,10 @@ def upgrade(run, tower, *, retry_summon=True):
             f"direct-{slot}", f, point=tower.point, clicks=sent, maxed=tower.maxed, label=name
         )
     state = "Max" if tower.maxed else "waiting for income" if tower.income_wait else "retry later"
+    count(run, "upgrade_visits")
+    count(run, "upgrade_clicks", sent)
+    if not sent and tower.income_wait:
+        count(run, "income_misses")
     run.note(f"Slot {slot} at {tower.point} | {sent} direct upgrade clicks | {state}")
     close_selected(run, f)
     return deferred

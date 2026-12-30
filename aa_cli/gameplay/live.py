@@ -96,6 +96,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.resuming_queue = False
         # This local identifier groups replays and queue tasks without recording a player name.
         self.session_id = uuid4().hex
+        self.metrics = Counter()
         self.task_complete = False
         self.recovering = False
         self.summer_result = None
@@ -169,6 +170,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         session totals.
         """
         self.match_started = time.monotonic()
+        self.metrics.clear()
         self.match_saved = False
         self.currency_gains = None
         self.result_confirmed = False
@@ -670,6 +672,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
 
             self.desktop = RecordDesktop(self.desktop, self.recording)
         self.reader = reader if reader is not None else Reader()
+        # Queued tasks can reuse the recognition model. Attach this task's
+        # counters even when the previous task used the same reader.
+        if isinstance(getattr(self.reader, "metrics", None), Counter):
+            self.reader.metrics = self.metrics
         if self.checkpoint:
             if self.resuming_queue:
                 from .handoff import verify_resume_lobby

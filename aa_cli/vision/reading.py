@@ -6,7 +6,9 @@ stores fractions of the image that the reader actually saw. If that image
 was a crop, region_words translates the centers back to full-frame positions.
 """
 
+from collections import Counter
 from dataclasses import dataclass
+from time import perf_counter
 
 from PIL import Image
 
@@ -47,6 +49,15 @@ class Reader:
         from rapidocr_onnxruntime import RapidOCR
 
         self.ocr = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
+        self.metrics = Counter()
+
+    def _recognize(self, image, kind):
+        """Measure optical character recognition (OCR) separately from game waits."""
+        start = perf_counter()
+        result, _ = self.ocr(image, use_det=kind != "line", use_cls=False)
+        self.metrics[f"{kind}_reads"] += 1
+        self.metrics[f"{kind}_ms"] += round((perf_counter() - start) * 1000)
+        return result
 
     def line(self, frame, rect, threshold=0.82):
         """Recognize an already localized text line without running a detector."""
@@ -55,7 +66,7 @@ class Reader:
         # Pillow gives red, green, blue. The OCR model expects blue, green, red, so reverse
         # just the channel axis and give the model contiguous memory.
         image = np.asarray(frame.crop(rect).convert("RGB"))[:, :, ::-1].copy()
-        items, _ = self.ocr(image, use_det=False, use_cls=False)
+        items = self._recognize(image, "line")
         if not items or len(items) != 1 or float(items[0][1]) < threshold:
             return ""
         return items[0][0].strip()
@@ -66,7 +77,8 @@ class Reader:
 
         # Average the four pixel corners for the text center and divide by the image
         # dimensions so 0.5 always means halfway across.
-        result, _ = self.ocr(np.asarray(frame)[:, :, ::-1].copy(), use_cls=False)
+        kind = "screen" if frame.size == SIZE else "region"
+        result = self._recognize(np.asarray(frame)[:, :, ::-1].copy(), kind)
         return [
             Word(
                 text,
