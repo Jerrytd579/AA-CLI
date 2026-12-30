@@ -59,6 +59,40 @@ class WindowRecovery(unittest.TestCase):
         self.assertEqual(m.run.window_resumes, 1)
         m.ui.SetWindowPos.assert_not_called()
 
+    @patch("aa_cli.navigation.party.ballot")
+    def test_solo_map_title_then_window_move_before_the_opening_ballot(self, ballot):
+        # The recorded Act 2 start showed the map title first. The window
+        # moved just before the next capture, while the vote was loading.
+        m = self.m
+        m.run.frame = m.frame.copy()
+        m.on_tick = lambda: setattr(m, "box", (827, 411, 800, 600))
+        ballot.side_effect = [None, ("start", None)]
+        m.run.reader.line.return_value = "0/1"
+        m.run.confirm_solo_opening()
+        self.assertEqual(m.run.window_resumes, 1)
+        self.assertEqual(m.grabs, [(827, 411, 1627, 1011)])
+        self.assertTrue(m.run.prestart and m.run.launched_match)
+        m.ui.SendInput.assert_not_called()
+
+    @patch("aa_cli.navigation.party.ballot", return_value=("start", None))
+    def test_solo_rechecks_a_vote_that_moved_during_the_count_read(self, ballot):
+        m = self.m
+        m.run.frame = m.frame
+
+        def count(*args):
+            if not m.grabs:
+                m.box = (320, 140, 800, 600)
+                return "0/1"
+            return "0/2"
+
+        m.run.reader.line.side_effect = count
+        with self.assertRaisesRegex(ValueError, "0/1 opening vote"):
+            m.run.confirm_solo_opening()
+        self.assertEqual(m.run.window_resumes, 1)
+        self.assertEqual(len(m.grabs), 20)
+        self.assertFalse(m.run.prestart)
+        m.ui.SendInput.assert_not_called()
+
     def test_resize_refits_before_observation(self):
         m = self.m
         m.box = (140, 110, 1024, 700)

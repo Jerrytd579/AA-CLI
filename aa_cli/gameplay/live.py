@@ -785,19 +785,42 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 self.phase = "entry"
                 self.entering = False
 
+    def confirm_solo_opening(self):
+        """Wait for a fresh single-player ballot without repeating the host click.
+
+        The map title can appear before the vote. A move during this gap
+        invalidates the old picture. Only count readable frames toward the
+        ballot limit and share one recovery deadline across all moves.
+        """
+        deadline = active_time(self, time.monotonic()) + 90
+        frame = self.frame
+        polls = 0
+        while polls < 20:
+            try:
+                if frame is None:
+                    frame = self.desktop.capture()
+                confirmed = solo_vote(frame, self.reader)
+                self.desktop.guard()
+            except WindowChanged as change:
+                self.recover_window(change, deadline, field=not self.navigating)
+                frame = None
+                continue
+            self.frame = frame
+            if confirmed:
+                self.words = [FIELD]
+                self.prestart = self.launched_match = True
+                self.note("Solo match confirmed at opening vote")
+                return
+            polls += 1
+            frame = None
+            if polls < 20:
+                self.wait(0.24)
+        raise ValueError("Solo start requires a 0/1 opening vote. Gameplay withheld.")
+
     def play_field(self):
         """Run one match from opening checks through placement and upgrade management."""
         if self.solo:
-            for _ in range(20):
-                if solo_vote(self.frame, self.reader):
-                    self.words = [FIELD]
-                    self.prestart = self.launched_match = True
-                    self.note("Solo match confirmed at opening vote")
-                    break
-                self.wait(0.24)
-                self.frame = self.desktop.capture()
-            else:
-                raise ValueError("Solo start requires a 0/1 opening vote. Gameplay withheld.")
+            self.confirm_solo_opening()
         if self.mode in ("play", "repeat"):
             self.setup_start = time.monotonic()
             self.visual_mode = is_reference_frame(self.frame) and supports_lines(self.reader)
