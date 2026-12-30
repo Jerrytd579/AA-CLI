@@ -545,6 +545,7 @@ class PositioningMixin:
         self.frame = frames[-1]
         self.reference = scene(self.frame)
         self.map_frame = self.frame.copy()
+        self.terrain_pair = None
         self.field_backup = self.verified_field = None
         self.next_field_sample = 0
         self.lane_overlay = (lane, (w, h))

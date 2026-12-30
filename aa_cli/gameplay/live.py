@@ -185,6 +185,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         # References belong to one camera view. A replay may spawn somewhere else even on
         # the same map, so start without any usable world coordinates.
         self.map_frame = None
+        self.terrain_pair = None
         self.field_backup = self.verified_field = None
         self.next_field_sample = 0
         self.camera_recoveries = 0

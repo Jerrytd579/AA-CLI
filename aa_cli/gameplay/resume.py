@@ -29,6 +29,7 @@ from aa_cli.navigation.selector import chooser, require_clear, room_menu
 from aa_cli.navigation.spawn import gear_visible, panel_visible
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import MatchOver, blackout
+from aa_cli.vision.reading import FrameReader, supports_lines
 from aa_cli.vision.signals import (
     central_notice,
     confirmed_lobby,
@@ -111,37 +112,43 @@ def read_view(run, frame, allowed):
             run.check_match_end(frame)
         except MatchOver as result:
             return "result", str(result)
+        if len(allowed) == 1:
+            return None
+    # A missing event label can already trigger a full text pass. Give
+    # the lobby checks those same words without sharing anything with
+    # the independent second capture in stable_view.
+    reader = FrameReader(frame, run.reader) if supports_lines(run.reader) else run.reader
     if "summer" in allowed:
         from aa_cli.vision.signals import mode_dialog
 
         # The menu can finish opening just after the walk timed out.
         # Confirm it twice and let the usual entry code recheck the choice.
-        if mode_dialog(frame, run.reader):
+        if mode_dialog(frame, reader):
             return "summer", None
     if "misty" in allowed:
         from aa_cli.modes.misty import menu_state
 
-        menu = menu_state(frame, run.reader)
+        menu = menu_state(frame, reader)
         if menu:
             return "misty", menu
     if "stadium" in allowed:
         from aa_cli.modes.stadium import menu_state as stadium_menu
 
-        menu = stadium_menu(frame, run.reader)
+        menu = stadium_menu(frame, reader)
         if menu:
             return "stadium", menu
     if (
         panel_visible(frame)
         or invitation(frame)
         or tower_close_visible(frame)
-        or player_profile(frame, run.reader)
+        or player_profile(frame, reader)
     ):
         return None
     if pair(frame):
         # A minimap walk can fail before the first Ready vote. Only the
         # ordinary opening handler may re-read and answer that same prompt.
         if "opening" in allowed and gear_visible(frame) and not lobby_surface(frame):
-            prompt = ballot(frame, run.reader)
+            prompt = ballot(frame, reader)
             if prompt and prompt[0] == "start" and same_event(run, frame):
                 return "opening", prompt[1]
         return None
@@ -154,35 +161,39 @@ def read_view(run, frame, allowed):
         and same_event(run, frame)
     )
     if stadium_field or field_visible(frame, gear_visible(frame)):
-        if "field" not in allowed or overview_visible(frame, run.reader):
+        if "field" not in allowed or overview_visible(frame, reader):
             return None
-        words = run.reader(frame)
+        # Reject a frozen picture or wrong team before expensive text or
+        # terrain work. Repeat can still recognize the disconnect dialog
+        # even when it covers the hotbar or the game stops drawing.
+        slots = tuple(card.slot for card in visible_cards(frame))
+        usable = (
+            bool(slots)
+            and (not run.initial or slots == tuple(card.slot for card in run.initial))
+            and not (run.field_watch.frozen and fingerprint(frame) == run.field_watch.picture)
+        )
+        if not usable and "reconnect" not in allowed:
+            return None
+        words = reader(frame)
         point = reconnect_target(words)
         if point:
             return ("reconnect", point) if "reconnect" in allowed else None
         require_clear(words)
-        if not stadium_field and not same_event(run, frame, words):
-            return None
-        slots = tuple(card.slot for card in visible_cards(frame))
-        if not slots or (run.initial and slots != tuple(card.slot for card in run.initial)):
+        if not usable or (not stadium_field and not same_event(run, frame, words)):
             return None
         if has_positions(run) and (run.map_frame is None or run.field_shift(frame)):
-            return None
-        # Rescanning the same frozen picture proves nothing. Keep watching
-        # for a new field view, result or eligible lobby return instead.
-        if run.field_watch.frozen and fingerprint(frame) == run.field_watch.picture:
             return None
         return "field", slots
     if "lobby" not in allowed:
         return None
-    words = run.reader(frame)
+    words = reader(frame)
     point = reconnect_target(words)
     if point:
         return ("reconnect", point) if "reconnect" in allowed else None
     require_clear(words)
     if room_menu(words, frame):
         return ("selector", None) if "selector" in allowed else None
-    if not chooser(words) and lobby_surface(frame, words) and lobby_ready(run, frame):
+    if not chooser(words) and lobby_surface(frame, words) and lobby_ready(frame, reader):
         return "lobby", None
     return None
 

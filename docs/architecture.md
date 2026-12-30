@@ -170,6 +170,12 @@ Moving the desktop window changes its physical rectangle. [driver.py](../aa_cli/
 
 Moving the in-game camera changes the position of the terrain inside the image. [pose.py](../aa_cli/vision/pose.py) compares multiple patches against a single reference frame. Two fresh images must agree on the offset. If one coordinate rounds a pixel differently, a third independent image must match the first. [Observation](../aa_cli/gameplay/observation.py) checks rotation, scale and every committed point before moving the lane, towers and pending receipts together. Screen controls such as the hotbar stay fixed.
 
+### How recovery reuses a screenshot
+
+The worker saves one [TerrainPair](../aa_cli/vision/pose.py) for the current map and picture. It computes rotation and signed movement only if needed. A new capture can reuse the opening picture's distinctive ground points. It must measure its own movement, even if it looks identical. A replacement map invalidates the old reference. A backup comparison stays separate, so two different sources cannot confirm a shift.
+
+During [recovery](../aa_cli/gameplay/resume.py), menu and lobby checks can share a [FrameReader](../aa_cli/vision/reading.py) for one picture. Each new observation starts with an empty reader cache. A frozen picture or a changed team cannot authorize input. Results keep priority and an eligible disconnect still needs a complete dialog and a fresh hover check.
+
 ## Follow one placement into upgrades
 
 [SiteMemory](../aa_cli/storage/site_memory.py) loads once per live task. A new lane object triggers an overlap check against saved grids for the destination. [Site selection](../aa_cli/gameplay/sites.py) passes matching hints to `LaneCoverage.best` after the terrain and spacing checks. Its choice is always a member of the current shortlist. Only a confirmed match result saves positions from the current tower list. Replay and recording never load these preferences.

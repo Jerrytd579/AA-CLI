@@ -25,6 +25,7 @@ from aa_cli.gameplay.resume import (
     MAX_RETRIES,
     allowed_views,
     enter_with_recovery,
+    read_view,
     recover_field,
     replay_eligible,
     replay_interrupted,
@@ -98,6 +99,66 @@ class Resume(unittest.TestCase):
         self.m.ui.SetForegroundWindow.assert_not_called()
         self.m.ui.SetCursorPos.assert_not_called()
         self.assertFalse(self.m.held)
+
+    def test_event_recovery_reads_each_lobby_picture_once_and_rechecks_the_next(self):
+        frame = self.lobby()
+        for level in ("Misty Village", "Heaven's Stadium Climb", "Summer Hunt"):
+            with self.subTest(level=level):
+                run = self.run
+                run.level = level
+                run.reader.full.reset_mock()
+                allowed = allowed_views(run, 0, entry=True, selector=False)
+                self.assertEqual(read_view(run, frame, allowed), ("lobby", None))
+                run.reader.full.assert_called_once_with(frame)
+                other = frame.copy()
+                run.reader.full.return_value = [word("Purchase", 0.45, 0.4)]
+                with self.assertRaisesRegex(ValueError, "purchase"):
+                    read_view(run, other, allowed)
+                self.assertEqual(run.reader.full.call_count, 2)
+                frame = self.lobby()
+
+    def test_frozen_view_skips_matching_but_a_result_or_disconnect_still_wins(self):
+        from aa_cli.gameplay.watchdog import fingerprint
+
+        run = self.run
+        run.field_watch.frozen = True
+        run.field_watch.picture = fingerprint(self.field)
+        run.used.add((0.4, 0.5))
+        run.field_shift = Mock()
+        self.assertIsNone(read_view(run, self.field, {"result", "field"}))
+        run.reader.full.assert_not_called()
+        run.field_shift.assert_not_called()
+        self.disconnect()
+        self.assertEqual(read_view(run, self.field, {"field", "reconnect"}), ("reconnect", (0.62, 0.64)))
+        run.check_match_end = Mock(side_effect=MatchOver("Victory"))
+        self.assertEqual(read_view(run, self.field, {"result", "field"}), ("result", "Victory"))
+        run.field_shift.assert_not_called()
+
+    def test_scenery_features_belong_to_one_map_and_measurements_to_one_capture(self):
+        from aa_cli.gameplay.observation import terrain_pair
+
+        run = self.run
+        with (
+            patch("aa_cli.vision.pose._features") as features,
+            patch("aa_cli.vision.pose._fit", return_value=None) as fit,
+            patch("aa_cli.vision.pose.stable_patches", return_value=False),
+            patch("aa_cli.vision.pose.fixed_edges", return_value=False),
+            patch("aa_cli.vision.pose.field_offset", side_effect=[None, (0, 0), (8, 4)]) as offset,
+        ):
+            first = terrain_pair(run, self.field)
+            self.assertFalse(first.close())
+            self.assertIsNone(terrain_pair(run, self.field).offset)
+            self.assertIsNone(first.pose)
+            self.assertEqual((features.call_count, fit.call_count, offset.call_count), (2, 1, 1))
+            other = self.field.copy()
+            self.assertTrue(terrain_pair(run, other).close())
+            self.assertEqual(features.call_count, 3)
+            run.map_frame = self.field.copy()
+            self.assertFalse(terrain_pair(run, other).close())
+            self.assertEqual((features.call_count, fit.call_count, offset.call_count), (5, 3, 3))
+        run.reset_match()
+        self.assertIsNone(run.terrain_pair)
+        self.jumps(0)
 
     def test_three_empty_passes_rebuild_from_new_field_and_finish_same_task(self):
         self.worker()

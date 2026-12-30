@@ -22,7 +22,7 @@ from aa_cli.vision.ballot import ballot, pair, unchanged_ballot
 from aa_cli.vision.board import LaneCoverage, detect_board
 from aa_cli.vision.field import HudPending, MatchOver, blackout, hud, loading_text
 from aa_cli.vision.minimap import green_route, opening_approach, route_issue
-from aa_cli.vision.pose import close_view, field_offset, stable_offset, terrain_pose
+from aa_cli.vision.pose import TerrainPair, stable_offset
 from aa_cli.vision.preview import landmarks_match
 from aa_cli.vision.reading import Word, is_reference_frame, region_words, supports_lines
 from aa_cli.vision.results import replay_strip, result_sheet, result_strip_hint, results_controls
@@ -45,6 +45,14 @@ from aa_cli.vision.signals import (
 from .overview import DrawerUnavailable, overview_visible
 from .recovery import close_field_settings, handle_disconnect, repeat_field
 from .squad import Unit, panel_evidence
+
+
+def terrain_pair(run, frame):
+    """Share measurements only for the identical opening map and current capture."""
+    previous = getattr(run, "terrain_pair", None)
+    if previous is None or previous.source is not run.map_frame or previous.frame is not frame:
+        run.terrain_pair = TerrainPair(run.map_frame, frame, previous)
+    return run.terrain_pair
 
 
 class ObservationMixin:
@@ -683,8 +691,7 @@ class ObservationMixin:
         # Compare with the just-verified clean field, not the empty arena.
         if landmarks_match(before, after, require_tint=False):
             return True
-        pose = terrain_pose(before, after)
-        return close_view(before, after, pose)
+        return TerrainPair(before, after).close()
 
     def field_shift(self, frame):
         """Test whether fixed terrain has moved far enough to invalidate stored click points."""
@@ -699,8 +706,7 @@ class ObservationMixin:
 
             if dark_landmarks(self.map_frame, frame) or dim_edge_match(self.map_frame, frame):
                 return False
-        pose = terrain_pose(self.map_frame, frame)
-        return not close_view(self.map_frame, frame, pose)
+        return not terrain_pair(self, frame).close()
 
     def translate_field(self, frame, delta):
         """Move only world-space points. Keep tower objects shared with the scheduler."""
@@ -802,6 +808,7 @@ class ObservationMixin:
             x, y = min(shifted_lane, key=lambda p: dist((p[0] / cols, p[1] / rows), (0.62, 0.52)))
             self.neutral = ((x + 0.5) / cols, (y + 0.5) / rows)
         self.map_frame = frame.copy()
+        self.terrain_pair = None
         self.field_backup = self.verified_field = None
         self.next_field_sample = 0
         self.reference = scene(frame)
@@ -820,9 +827,10 @@ class ObservationMixin:
         for step in range(4):
             if landmarks_match(self.map_frame, self.frame, require_tint=False):
                 return True
-            pose = terrain_pose(self.map_frame, self.frame)
-            if close_view(self.map_frame, self.frame, pose):
+            check = terrain_pair(self, self.frame)
+            if check.close():
                 return True
+            pose = check.pose
             if (
                 not pose
                 or abs(pose[0]) < 0.8
@@ -838,7 +846,7 @@ class ObservationMixin:
             self.desktop.orbit(drag, 0)
             self.wait(0.65)
             self.read(scan=self.placement_scan)
-            updated = terrain_pose(self.map_frame, self.frame)
+            updated = terrain_pair(self, self.frame).pose
             if updated and drag:
                 measured = (updated[0] - angle) / drag
                 if -0.9 < measured < -0.035:
@@ -916,7 +924,7 @@ class ObservationMixin:
         self.next_field_sample = self.clock() + 8
         # Never chain observations. Otherwise small errors can accumulate until
         # an adjacent tower occupies a saved point.
-        if field_offset(self.map_frame, self.frame) == (0, 0):
+        if terrain_pair(self, self.frame).offset == (0, 0):
             self.field_backup = self.frame.copy()
 
     def recheck_field(self, attempts, delay):
@@ -952,16 +960,15 @@ class ObservationMixin:
                 samples.clear()
                 continue
 
-            source = self.map_frame
-            delta = field_offset(source, fresh)
-            if delta is None and self.field_backup is not None:
+            check = terrain_pair(self, fresh)
+            if check.offset is None and self.field_backup is not None:
                 # The occupied field may share more terrain with this view.
                 # A positive movement reading from the original takes priority.
-                if terrain_pose(self.map_frame, fresh) is None:
-                    source = self.field_backup
-                    delta = field_offset(source, fresh)
-            if stable_offset(samples, source, fresh, delta):
-                pose = terrain_pose(source, fresh)
+                if check.pose is None:
+                    check = TerrainPair(self.field_backup, fresh)
+            delta = check.offset
+            if stable_offset(samples, check.source, fresh, delta):
+                pose = check.pose
                 pure = pose is None or (
                     abs(pose[0]) < 0.4
                     and abs(pose[1] - 1) < 0.009
@@ -1053,10 +1060,8 @@ class ObservationMixin:
 
             def obscured(view):
                 """Check whether both the shift and rotation measurements lack enough terrain."""
-                return (
-                    field_offset(self.map_frame, view) is None
-                    and terrain_pose(self.map_frame, view) is None
-                )
+                check = terrain_pair(self, view)
+                return check.offset is None and check.pose is None
 
             # A failed measurement tells us nothing about the direction of motion. Blind
             # camera input at this point could cause the very shift we are trying to

@@ -7,20 +7,55 @@ comparison was inconclusive. It must never be treated as a measured zero.
 """
 
 import math
+from functools import cached_property
 
 import numpy as np
 
 from aa_cli.vision.reading import same_reference_size
 
 
-def terrain_pose(before, after):
-    """Estimate rotation in degrees, zoom ratio and center displacement in pixels, or return
-    None when the terrain evidence is weak.
+class TerrainPair:
+    """Compute each expensive measurement once for two immutable screenshots.
+
+    The opening terrain stays fixed until a remap or verified translation.
+    Its list of distinctive points can serve the next comparison. A new
+    capture always needs new points, a new pose and a new signed offset.
     """
+
+    def __init__(self, source, frame, previous=None):
+        self.source, self.frame = source, frame
+        # Keep only the original features. Linking entire pairs would retain
+        # a full image for every recovery attempt in a long game.
+        self._original = previous._original if previous is not None and previous.source is source else None
+
+    @cached_property
+    def pose(self):
+        """Estimate rotation, zoom and displacement. Cache inconclusive readings too."""
+        if not same_reference_size(self.source, self.frame):
+            return None
+        if self._original is None:
+            self._original = _features(self.source)
+        return _fit(self._original, _features(self.frame))
+
+    @cached_property
+    def offset(self):
+        """Measure signed horizontal and vertical movement in 800 × 600 pixels on demand."""
+        return field_offset(self.source, self.frame)
+
+    def close(self):
+        """Use the same limits as a single comparison while sharing the offset fallback."""
+        return _close(self, self.pose)
+
+
+def terrain_pose(before, after):
+    """Return rotation in degrees, zoom ratio and center displacement in pixels, or None."""
+    return TerrainPair(before, after).pose
+
+
+def _features(frame):
+    """Describe distinctive points on the fixed ground of one reference-sized frame."""
     import cv2
 
-    if not same_reference_size(before, after):
-        return None
     # White pixels allow matching. Exclude the moving avatar, combat effects and fixed
     # controls because none reliably follows the ground.
     mask = np.zeros((600, 800), np.uint8)
@@ -30,11 +65,17 @@ def terrain_pose(before, after):
     mask[120:201, 245:555] = 0
     mask[180:357, :110] = 0
     mask[:, 625:] = 0
-    # SIFT describes distinctive corners and textures using nearby brightness changes. A
-    # point should resemble its best match much more than its second best, or a repeating
-    # floor pattern can pair with the wrong tile.
+    # Scale-Invariant Feature Transform (SIFT) describes corners and textures using
+    # brightness changes around them. Require a much better match to the
+    # first candidate than the second to rule out repeated floor tiles.
     detector = cv2.SIFT_create(nfeatures=2400)
-    a, b = [detector.detectAndCompute(np.asarray(f.convert("L")), mask) for f in (before, after)]
+    return detector.detectAndCompute(np.asarray(frame.convert("L")), mask)
+
+
+def _fit(a, b):
+    """Fit corresponding points from two views, rejecting sparse or localized agreement."""
+    import cv2
+
     if min(len(a[0]), len(b[0])) < 12:
         return None
     pairs = [m for m, n in cv2.BFMatcher().knnMatch(a[1], b[1], k=2) if m.distance < 0.72 * n.distance]
@@ -221,6 +262,12 @@ def fixed_edges(before, after):
 
 def close_view(before, after, pose):
     """Accept small differences only when terrain or edge checks support alignment."""
+    return _close(TerrainPair(before, after), pose)
+
+
+def _close(pair, pose):
+    """Allow callers with a measured pose to use the same fallback checks as recovery."""
+    before, after = pair.source, pair.frame
     if aligned(pose):
         return True
     if pose is not None and (abs(pose[0]) >= 0.8 or abs(pose[1] - 1) >= 0.016 or pose[2] > 7):
@@ -230,7 +277,7 @@ def close_view(before, after, pose):
     # Strong lighting can hide texture on one flank. Compare local edges
     # before declaring motion. Larger translations need a second observation.
     if pose is None:
-        delta = field_offset(before, after)
+        delta = pair.offset
         return delta is not None and math.hypot(*delta) <= 2
     return False
 

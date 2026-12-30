@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.90.0
+
+- Reuse the opening map's terrain features during camera recovery. Rotation and signed movement are calculated once per comparison. A new screenshot, reference or match cannot reuse a previous motion reading.
+- Share text found on the same recovery screen between the event and lobby checks. Skip work on frozen or mismatched fields while continuing to check results and eligible reconnects.
+
 ## 0.89.1
 
 - Follow the Summer Event sign and gold entrance through the dark pier. Wait for teleport fades, release movement on menus and verify Select Mode before starting party setup.
