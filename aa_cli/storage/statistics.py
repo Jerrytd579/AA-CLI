@@ -10,12 +10,12 @@ import json
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from io import StringIO
+from io import StringIO, TextIOWrapper
 from math import isfinite
 
 from aa_cli.config.commands import CURRENCY_LEVELS
 
-from .files import write_bytes
+from .files import log_tail, write_bytes
 from .history import outcome_kind
 
 PERIODS = {
@@ -286,45 +286,84 @@ def report(root, period="all", *, today=None):
     return read_period(root / "matches.jsonl", period, Report, today=today)
 
 
+def _records(lines, report_type, period, today):
+    """Validate each row before it can change the active session. Keep bad rows as gaps."""
+    days = {"today": 1, "7d": 7, "30d": 30}.get(period)
+    for line in lines:
+        try:
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                raise ValueError
+            outcome = report_type.parse(row)
+            level = row["level"]
+            if (
+                not isinstance(level, str)
+                or not level.strip()
+                or not level.isprintable()
+                or len(level) > 160
+            ):
+                raise ValueError
+            if level == "Infinity Castle":
+                level = "Infinity Mansion"
+            if days:
+                when = datetime.fromisoformat(row["time"]).astimezone().date()
+                if not 0 <= (today - when).days < days:
+                    continue
+            if period == "session":
+                current = row.get("session")
+                if not isinstance(current, str) or not current:
+                    continue
+        except (ValueError, KeyError, TypeError, OverflowError, OSError, RecursionError):
+            yield None
+            continue
+        yield row, level, outcome
+
+
+def _period_records(stream, period, report_type, today):
+    """Use a short read only when the entire latest session is accounted for."""
+    if period == "session":
+        lines, complete = log_tail(stream)
+        session = None
+        records = []
+        for record in _records(reversed(lines), report_type, period, today):
+            if record is not None:
+                current = record[0]["session"]
+                if session is not None and current != session:
+                    # A different valid session proves the newest one
+                    # cannot extend into the unread part of the file.
+                    complete = True
+                    break
+                session = current
+            records.append(record)
+        if complete:
+            # Keep the original order for outcome strips and skipped counts.
+            yield from reversed(records)
+            return
+        stream.seek(0)
+
+    # Long queues and calendar reports still stream one row at a time.
+    with TextIOWrapper(stream, encoding="utf8", errors="replace") as text:
+        yield from _records(text, report_type, period, today)
+
+
 def read_period(path, period, report_type, *, today=None):
     """Stream one local log, sharing the time and level filters across both dashboards."""
     summary = report_type(period)
     if not path.exists():
         return summary
     today = today or date.today()
-    days = {"today": 1, "7d": 7, "30d": 30}.get(period)
     session = None
-    with path.open(encoding="utf8", errors="replace") as stream:
-        for line in stream:
-            try:
-                row = json.loads(line)
-                if not isinstance(row, dict):
-                    raise ValueError
-                outcome = report_type.parse(row)
-                level = row["level"]
-                if (
-                    not isinstance(level, str)
-                    or not level.strip()
-                    or not level.isprintable()
-                    or len(level) > 160
-                ):
-                    raise ValueError
-                if level == "Infinity Castle":
-                    level = "Infinity Mansion"
-                if days:
-                    when = datetime.fromisoformat(row["time"]).astimezone().date()
-                    if not 0 <= (today - when).days < days:
-                        continue
-                if period == "session":
-                    current = row.get("session")
-                    if not isinstance(current, str) or not current:
-                        continue
-                    if current != session:
-                        session = current
-                        summary = report_type(period)
-            except (ValueError, KeyError, TypeError, OverflowError, OSError, RecursionError):
+    with path.open("rb") as stream:
+        for record in _period_records(stream, period, report_type, today):
+            if record is None:
                 summary.skipped += 1
                 continue
+            row, level, outcome = record
+            if period == "session" and row["session"] != session:
+                # Discard invalid lines preceding the first valid row of
+                # this session, exactly as in the full chronological scan.
+                session = row["session"]
+                summary = report_type(period)
             summary.add(level, row, outcome)
     return summary
 

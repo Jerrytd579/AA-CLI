@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.92.0
+
+- Read the end of the local logs first for the ten most recent records and the last match or recovery session. Stop at the preceding valid session and keep results in their original order.
+- Use the full history when the end does not cover a long queue or ten rows. Calendar and all-time totals still include the entire requested period. Existing logs stay in place.
+
 ## 0.91.0
 
 - Refresh only live panel values that changed. Keep pause, stop, timer and player docking checks at their existing frequency. Compute the displayed placement limits again when the plan or recognized names change.

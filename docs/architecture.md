@@ -282,7 +282,11 @@ The worker keeps one counter for a match. [Reader](../aa_cli/vision/reading.py) 
 
 A normal `complete_match` marks the result confirmed before `storage/history.py` appends the record. A stop or disconnect can still write useful evidence, but it does not count as a completed result. A random local session ID survives replays and is shared by tasks in the same queue. No account name is required.
 
-`storage/statistics.py` scans the local log on demand. It groups each eligible record once for the overview and once for its destination, retaining only the last twenty outcomes per group. The companion filters these totals in memory. The CSV and console use the same groups and the same title classifier as farming goals. Nothing reads the history file while deciding where to click.
+[History](../aa_cli/storage/history.py) and [statistics](../aa_cli/storage/statistics.py) use [log_tail](../aa_cli/storage/files.py) to read up to the final 32 KiB on demand. A read that starts partway through a file drops the first fragment because it may start inside a character or a record. The ten-row view counts physical lines, including incomplete writes.
+
+For Last session, the reader checks records from newest to oldest until it finds a different valid session or reaches the start of the file. It then processes those records in chronological order to preserve the outcome strip and skipped counts. A malformed line cannot start a session. If the short read cannot establish the boundary or supply ten rows for the recent view, the reader streams the complete file. Calendar and all-time reports always stream the file.
+
+Each eligible record contributes once to the overview and once to its destination. Each group retains only the last twenty outcomes. The companion filters these totals in memory. The CSV and console use the same groups and the same title classifier as farming goals. Nothing reads the history file while deciding where to click.
 
 ### Recovery statistics
 

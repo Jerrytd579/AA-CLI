@@ -30,6 +30,7 @@ CHECKS = (
         "test_spa_rejects_incomplete_or_invalid_curses_without_changing_the_plan",
     ),
     "gameplay.test_checkpoints.QueueRecovery.test_queued_teams_use_their_own_spa_on_first_field_and_resume",
+    "storage.test_history_window",
     "storage.test_recording.ReplayTests.test_replay_restores_every_priority_the_gui_can_save",
     "storage.test_recording.ReplayTests.test_walk_replays_turn_frame_before_the_next_leg_and_keeps_old_tapes",
     *cases(

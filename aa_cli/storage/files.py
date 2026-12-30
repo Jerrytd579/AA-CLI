@@ -8,9 +8,23 @@ Logs and match history append entries instead of replacing the entire file.
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from io import StringIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import BinaryIO
+
+
+def log_tail(stream: BinaryIO, size: int = 32 * 1024) -> tuple[list[str], bool]:
+    """Read a bounded end of a local log. Return its lines and whether they cover the file."""
+    # Offsets count bytes. The first fragment can begin inside a UTF-8
+    # character or a Windows newline, so discard it whenever we seek ahead.
+    start = max(0, stream.seek(0, 2) - size)
+    stream.seek(start)
+    text = stream.read(size).decode("utf-8", errors="replace")
+    with StringIO(text, newline=None) as lines:
+        if start:
+            lines.readline()
+        return lines.readlines(), start == 0
 
 
 def read_json(path: Path):

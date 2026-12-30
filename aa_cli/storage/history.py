@@ -3,8 +3,10 @@
 import json
 from collections import deque
 from datetime import datetime, timezone
+from io import TextIOWrapper
 
 from aa_cli import __version__
+from aa_cli.storage.files import log_tail
 from aa_cli.storage.performance import snapshot
 
 
@@ -102,8 +104,14 @@ def recent(root):
     if not path.exists():
         return "No saved matches yet."
     lines = []
-    with path.open(encoding="utf8", errors="replace") as stream:
-        for raw in deque(stream, maxlen=10):
+    with path.open("rb") as stream:
+        rows, complete = log_tail(stream)
+        if not complete and len(rows) < 10:
+            # A detailed support timeline can span the whole window.
+            stream.seek(0)
+            with TextIOWrapper(stream, encoding="utf8", errors="replace") as text:
+                rows = list(deque(text, maxlen=10))
+        for raw in rows[-10:]:
             try:
                 row = json.loads(raw)
                 if not isinstance(row, dict):
@@ -152,6 +160,6 @@ def recent(root):
                     )
                     + detail
                 )
-            except (KeyError, ValueError, TypeError):
+            except (KeyError, ValueError, TypeError, RecursionError):
                 continue
     return "\n".join(lines) or "No readable matches."
