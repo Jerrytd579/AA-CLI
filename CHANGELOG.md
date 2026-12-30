@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.83.1
+
+- Calculate the delay between support partners from the saved SPA curse. Commander +6.4% uses 5.84 seconds, Windsong +6.7% uses 6.02 seconds and Elfy (Sylph) +8% uses 6.80 seconds. The second pair still starts halfway through the estimated cooldown. The GUI previews all four targets and the worker logs them when it confirms the group. Saved percentages stay intact.
+- Choose a shorter route around the four support positions for Auto, including the return to the first copy. Placement and upgrade order stay the same. All four switches stay on once enabled.
+- Click inside Regular Stages as the picker expands. Read the Story and Legend lists from the visible names, then check the correct list and scroll position before moving the wheel. Recognize Legend subtitles and verify the selected chapter separately from the available rows.
+- If Roblox moves between loading the map and the solo opening vote, read the ballot again in the settled window. A solo run still requires 0/1.
+
+The live solo test entered Virtual Dungeon Legend Stage 2 on the first Regular Stages press. The window then moved during the opening check. The final menu and window recovery changes were checked offline. The [support simulations](docs/architecture.md#support-timing-checks) improved all three short comparisons. Long runs with uneven recasts can still lose strength, and the new Commander timing did slightly worse in the 100-cycle comparison. In-game buff strength remains unverified.
+
 ## 0.83.0
 
 - Keep the character on the stage pad. Failed menu reads, recovery waits and a stuck minimap marker no longer trigger jumps. Once the team is placed, upgraded and verified, Space requires ten minutes without gameplay or operator input. Pending ability work, menus, votes and results block the press. Repeat Dungeon Keys also waits for a clear lobby after completed scans.
