@@ -18,7 +18,7 @@ from aa_cli.navigation.results import return_lobby
 from aa_cli.navigation.spawn import field_wave
 from aa_cli.storage.history import save_chest
 from aa_cli.vision.field import MatchOver, blackout
-from aa_cli.vision.reading import read_key, read_letters
+from aa_cli.vision.reading import FrameReader, read_key, read_letters
 from aa_cli.vision.results import result_lobby, results_controls, reward_prompt
 from aa_cli.vision.signals import confirmed_lobby, minimap_frame, red_cross
 from aa_cli.vision.text import key
@@ -338,6 +338,7 @@ def enter_room(run, after_battle):
                 return
             if any("infinite" in key(w.text) and w.y < 0.17 for w in words):
                 raise ValueError("Infinite match active. Dungeon entry withheld.")
+        menu = FrameReader(frame, run.reader)
         if awaiting_entry:
             # A second copy of the Finish dialog can linger during the
             # transition. Count the clear only when a new screen arrives.
@@ -365,7 +366,7 @@ def enter_room(run, after_battle):
                 run.wait(1.5)
             continue
         else:
-            choice = route(frame, run.reader, after_battle, skipped, run.note, order, on_board=on_board)
+            choice = route(frame, menu, after_battle, skipped, run.note, order, on_board=on_board)
         if choice and choice[0] in ("returnafterfinish", "closeentry"):
             # A worker can also start on the broken menu. Require the
             # completed field behind it before closing an unverified view.
@@ -425,7 +426,7 @@ def enter_room(run, after_battle):
                 run.note(f"Dungeon chest verified | {pending_chest} -> {choice[0]}")
                 pending_chest = None
         if choice == SHOP_EXIT:
-            ready, shop_checks = check_exit(frame, run.reader, skipped, shop_checks, run.note)
+            ready, shop_checks = check_exit(frame, menu, skipped, shop_checks, run.note)
             if not ready:
                 run.wait(0.5)
                 continue
@@ -490,18 +491,19 @@ def enter_room(run, after_battle):
             raise ValueError("Dungeon key limit reached. No new run started.")
         purchase = None
         if is_purchase(action):
-            purchase = Purchase.read(frame, run.reader, choice)
+            purchase = Purchase.read(frame, menu, choice)
             if purchase is None:
                 continue
 
         def unchanged(f):
             """Recheck the chosen action and any relevant balance after the pointer moves."""
+            hover = FrameReader(f, run.reader)
             if action == "opendungeon" and dungeon_reward(f, run.reader):
                 return False
-            if purchase and not purchase.unchanged(f, run.reader):
+            if purchase and not purchase.unchanged(f, hover):
                 return False
-            fresh = route(f, run.reader, after_battle, skipped, order=order)
-            if not same_choice(f, run.reader, choice, fresh):
+            fresh = route(f, hover, after_battle, skipped, order=order)
+            if not same_choice(f, hover, choice, fresh):
                 return False
             if on_board:
                 if getattr(run, "dungeon_retry", False):
@@ -510,7 +512,7 @@ def enter_room(run, after_battle):
             if choice == SHOP_EXIT:
                 # A tooltip or animation can hide an affordable offer during
                 # the hover. Recheck the visible balance and prices too.
-                return check_exit(f, run.reader, skipped, shop_checks, run.note, hover=True)[0]
+                return check_exit(f, hover, skipped, shop_checks, run.note, hover=True)[0]
             return True
 
         if is_room_card(action) and preview_room(run, choice, order):

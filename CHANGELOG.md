@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.88.0
+
+- Use the normal targeted field scan while waiting after Max and between upgrade rounds. Results, Summer votes and interrupted inputs keep priority. Unclear screens get a full read immediately. A periodic full read yields to support deadlines.
+- Reuse confirmed cards while a placement preview or the ability loop is active. Reuse Dungeon menu text and prices only within one screenshot. Hover checks and purchase receipts use fresh images.
+
 ## 0.87.0
 
 - Look for fresh terrain inside the overlap of every placed Commander, Windsong or Elfy (Sylph) before spending more turns on a crowded cluster. The preview, minimum spacing, range and placement counter checks still apply.

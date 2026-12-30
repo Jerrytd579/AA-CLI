@@ -7,11 +7,28 @@ from unittest.mock import Mock, patch
 from aa_cli.config.fixed import normalized
 from aa_cli.modes.dungeon.rooms import same_choice
 from aa_cli.modes.dungeon.shop import Purchase, check_exit, is_purchase
-from aa_cli.vision.reading import Word
+from aa_cli.vision.reading import FrameReader, Word
 from tests.support.screens import game
 
 
 class DungeonShop(unittest.TestCase):
+    def test_share_one_menu_but_never_a_hover_or_changed_price(self):
+        """A scaled crop can be rebuilt. Its text lasts only until the pointer moves."""
+        frame = game()
+        model = Mock()
+        model.line.side_effect = ["30", "50", "60", "90"]
+        first = FrameReader(frame, model)
+        box = (538, 217, 570, 237)
+        self.assertEqual(first.line(frame, box), "30")
+        self.assertEqual(first.line(frame, box), "30")
+        self.assertEqual(first.line(frame, box, 0.94), "50")
+        for _ in range(2):
+            scaled = frame.crop(box).resize((128, 80))
+            self.assertEqual(first.line(scaled, (0, 0, 128, 80), 0.60), "60")
+        hover = frame.copy()
+        self.assertEqual(FrameReader(hover, model).line(hover, box), "90")
+        self.assertEqual(model.line.call_count, 4)
+
     def setUp(self):
         self.frame = object()
         self.choice = ("shop100", normalized((583, 227)))

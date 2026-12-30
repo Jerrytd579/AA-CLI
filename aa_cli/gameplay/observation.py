@@ -580,6 +580,21 @@ class ObservationMixin:
             return None
         return [FIELD, *feedback_lines(frame, self.reader, self.preview_base)]
 
+    def watch_scan(self, frame):
+        """Use the normal field checks between upgrade turns and after Max.
+
+        read() already handles the result buttons, Summer ballots and
+        interrupted inputs before calling a scan. Return None to request
+        full text on any unclear view or periodically for new dialogs.
+        """
+        now = self.clock()
+        if self.next_field_detail is None:
+            self.next_field_detail = now + 15
+        if now >= self.next_field_detail and not self.manager.schedule.upcoming(self, 2.5):
+            self.next_field_detail = now + 15
+            return None
+        return self.placement_scan(frame)
+
     def detail_feedback(self):
         """Occasional larger read for an unclear selection, e.g. a white cap banner."""
         now = self.clock()
@@ -598,7 +613,12 @@ class ObservationMixin:
     def read_hud(self):
         """Combine text and card evidence, preserving the last known team during selection."""
         if self.visual_mode:
-            cards = visible_cards(self.frame)
+            # The preview and ability loops use the confirmed cards. Read
+            # portraits only on passes that can use or update the roster.
+            reuse = bool(self.initial) and (
+                self.phase == "abilities" or (self.phase == "placing" and self.preview_base is not None)
+            )
+            cards = self.initial if reuse else visible_cards(self.frame)
             if (
                 FIELD not in self.words
                 and not ready_view(self.words)
@@ -606,38 +626,33 @@ class ObservationMixin:
             ):
                 # Results and modal messages must still take precedence.
                 hud(self.words, visual_cards=[])
-            if self.initial and self.phase in ("placing", "abilities"):
-                # A selected or dimmed card may temporarily lose its label.
-                # Keep the confirmed roster until the preview ends.
-                if self.preview_base is not None or self.phase == "abilities":
-                    cards = self.initial
-                else:
-                    current = next(iter(self.remaining_slots()), None)
-                    seen = {c.slot for c in cards}
-                    extra = seen - {c.slot for c in self.initial}
-                    if extra and not extra <= self.new_portraits:
-                        self.new_portraits = extra
-                        raise HudPending("Checking newly visible hotbar portraits.")
-                    self.new_portraits.clear()
-                    if extra:
-                        for c in cards:
-                            if c.slot in extra:
-                                self.initial.append(c)
-                                self.units[c.slot] = Unit()
-                                self.deferred.add(c.slot)
-                        self.initial.sort(key=lambda c: c.slot)
-                        self.overview.remember(self.frame)
-                    # Stadium horde arrows can obscure one portrait for a
-                    # whole wave. Only reuse an already verified roster slot.
-                    covered = (
-                        self.level == "Heaven's Stadium Climb"
-                        and current in {c.slot for c in self.initial}
-                        and len(seen) >= 2
-                        and len(seen) == len(self.initial) - 1
-                    )
-                    if current is not None and current not in seen and not covered:
-                        raise HudPending(f"Waiting for the portrait in slot {current}.")
-                    cards = self.initial
+            if self.initial and self.phase == "placing" and not reuse:
+                current = next(iter(self.remaining_slots()), None)
+                seen = {c.slot for c in cards}
+                extra = seen - {c.slot for c in self.initial}
+                if extra and not extra <= self.new_portraits:
+                    self.new_portraits = extra
+                    raise HudPending("Checking newly visible hotbar portraits.")
+                self.new_portraits.clear()
+                if extra:
+                    for c in cards:
+                        if c.slot in extra:
+                            self.initial.append(c)
+                            self.units[c.slot] = Unit()
+                            self.deferred.add(c.slot)
+                    self.initial.sort(key=lambda c: c.slot)
+                    self.overview.remember(self.frame)
+                # Stadium horde arrows can obscure one portrait for a
+                # whole wave. Only reuse an already verified roster slot.
+                covered = (
+                    self.level == "Heaven's Stadium Climb"
+                    and current in {c.slot for c in self.initial}
+                    and len(seen) >= 2
+                    and len(seen) == len(self.initial) - 1
+                )
+                if current is not None and current not in seen and not covered:
+                    raise HudPending(f"Waiting for the portrait in slot {current}.")
+                cards = self.initial
             result = hud(self.words, visual_cards=cards)
         else:
             result = hud(self.words, lambda: self.compact_hud.read(self.frame, self.words, self.reader))
@@ -966,6 +981,8 @@ class ObservationMixin:
         for attempt in range(4):
             if self.visual_mode and (self.phase == "placing" or getattr(self, "direct_scan", False)):
                 self.read(scan=self.placement_scan)
+            elif self.visual_mode and self.phase == "abilities" and supports_lines(self.reader):
+                self.read(scan=self.watch_scan)
             else:
                 self.read()
             try:

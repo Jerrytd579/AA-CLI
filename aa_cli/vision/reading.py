@@ -120,6 +120,43 @@ def read_letters(reader, frame, box, threshold):
     return letters(reader.line(frame, box, threshold))
 
 
+class FrameReader:
+    """Share text between decisions about one still picture of a menu.
+
+    Construct a new reader for every capture, especially after a hover or
+    click. A confidence threshold belongs to the query, so a permissive
+    read cannot satisfy a stricter confirmation.
+    """
+
+    def __init__(self, frame, reader):
+        """Keep the original immutable screenshot and the existing recognition model."""
+        self.frame = frame
+        self.reader = reader
+        self.lines = {}
+        self.words = None
+
+    def line(self, frame, rect, threshold=0.82):
+        """Match rectangles on the original, or exact pixels for resized price strips."""
+        if frame is self.frame:
+            source = None
+        elif isinstance(frame, Image.Image) and frame.width * frame.height < 40_000:
+            source = (frame.size, frame.mode, frame.tobytes())
+        else:
+            return self.reader.line(frame, rect, threshold)
+        query = (source, tuple(rect), threshold)
+        if query not in self.lines:
+            self.lines[query] = self.reader.line(frame, rect, threshold)
+        return self.lines[query]
+
+    def __call__(self, frame):
+        """Share the expensive menu text only for the exact source screenshot."""
+        if frame is not self.frame:
+            return self.reader(frame)
+        if self.words is None:
+            self.words = self.reader(frame)
+        return list(self.words)
+
+
 class PanelText:
     """Read small panel labels without guessing a word from a partial spelling.
 

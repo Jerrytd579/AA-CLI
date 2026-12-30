@@ -198,6 +198,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.next_idle_jump = None
         self.idle_input_stamp = None
         self.direct_scan = False
+        self.next_field_detail = None
         self.entering = self.mode in ("play", "repeat")
         self.phase = "entry"
         self.prestart = False

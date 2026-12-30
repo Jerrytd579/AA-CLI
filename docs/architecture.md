@@ -136,6 +136,10 @@ The monitor is to the left of the primary display, so its desktop X coordinate c
 
 ### What a reader sees
 
+An ordinary field observation can answer whether a panel or feedback is present using small regions. [watch_scan](../aa_cli/gameplay/observation.py) reuses those checks between actions. If the field is unclear, returning `None` asks the caller to read the full frame. A periodic full scan checks for unfamiliar dialogs every 15 seconds when support timing permits. Result and Summer vote checks run first on every frame.
+
+Dungeon menu decisions pass one [FrameReader](../aa_cli/vision/reading.py) through the route and price checks. An enlarged strip is reusable only when its pixels and reading threshold match. The hover callback constructs a new reader on the new capture. Verification of the debit still reads later frames independently.
+
 - **Pixels and crops.** Pillow uses `(x, y)` with the origin at the top left. X increases rightward and Y downward. A crop `(left, top, right, bottom)` excludes the right and bottom edges. NumPy addresses rows before columns, so the same pixel is `pixels[y, x]`.
 - **Color and masks.** An RGB pixel holds red, green and blue intensities. A mask is a grid of yes/no answers to one question, such as whether a pixel is bright red. A large red region can help locate an occupied area. Other checks determine whether it belongs to the placement preview.
 - **Text.** Optical character recognition (OCR) estimates letters from pixels. [Reader.line](../aa_cli/vision/reading.py) reads a known rectangle and can return an empty string when confidence is low. `reader(frame)` searches the image for text and returns `Word` objects. The reader reverses RGB to the blue-first order the recognition model expects.
