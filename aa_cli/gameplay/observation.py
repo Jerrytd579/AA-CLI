@@ -127,6 +127,18 @@ class ObservationMixin:
                     return True
                 self.route_samples = [frame]
                 self.early_route = green_route(frame)
+
+                def walk_target():
+                    """Verify two live markers before following the requested fraction."""
+                    if self.plan.walk_to_lane:
+                        return opening_approach(
+                            self.route_samples,
+                            self.early_route,
+                            goal=self.plan.lane_percent / 100,
+                            before_spawn=self.before_spawn,
+                        )
+
+                step = None
                 for _ in range(9):
                     self.wait(0.13)
                     fresh = self.desktop.capture()
@@ -134,6 +146,14 @@ class ObservationMixin:
                         self.walk_checked = True
                         return True
                     self.route_samples.append(fresh)
+                    # The pre-walk view will be replaced. On a clear minimap
+                    # we can start soon after the arrow settles. Keep the full
+                    # sample window when standing still or the route is hidden.
+                    if len(self.route_samples) == 4 and self.early_route is not None:
+                        early = walk_target()
+                        if early and early.target:
+                            step = early
+                            break
                 report = {}
                 try:
                     road = detect_board(
@@ -145,19 +165,7 @@ class ObservationMixin:
                 except ValueError:
                     road = None
 
-                # Arrows can be between passes when Spawn finishes. Give
-                # them another sweep before relying on static terrain.
-                def walk_target():
-                    """The board scan still supplies placement sites when walking is disabled."""
-                    if self.plan.walk_to_lane:
-                        return opening_approach(
-                            self.route_samples,
-                            self.early_route,
-                            goal=self.plan.lane_percent / 100,
-                            before_spawn=self.before_spawn,
-                        )
-
-                step = walk_target()
+                step = step or walk_target()
                 field_known = report.get("source", "").startswith(("Opening arrows", "Minimap"))
                 if step is None and (self.plan.walk_to_lane or not field_known):
                     from aa_cli.vision.board import arrow_lane, rank_sites

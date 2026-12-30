@@ -289,6 +289,8 @@ def enter_room(run, after_battle):
         if blackout(frame):
             run.wait(0.5)
             continue
+        # A recorded or interrupted transition can still supply an older
+        # frame. Consume it so replay advances to the next observation.
         if launched and active_time(run) - entered_at < 3:
             run.wait(0.4)
             continue
@@ -553,7 +555,9 @@ def enter_room(run, after_battle):
             entered_at = active_time(run)
             deadline = min(hard_stop, entered_at + 100)
             after_battle = not launched
-            run.wait(1)
+            # During a battle launch we discard the first three seconds
+            # anyway. Wait once without repeatedly copying the old room.
+            run.wait(3 if launched else 1)
     raise ValueError("Dungeon room not confirmed. Check the board, keys and hearts.")
 
 

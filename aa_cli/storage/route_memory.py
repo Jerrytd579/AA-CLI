@@ -1,4 +1,4 @@
-"""Rank the three built-in Regular Stages walks using recent verified outcomes."""
+"""Rank Regular Stages walks and keep one verified minimap pace during Repeat."""
 
 import logging
 
@@ -10,7 +10,7 @@ ROUTES = (1, 2, 3)
 
 
 class RouteMemory:
-    """Keep only route numbers and whether each walk reached the shared selector."""
+    """Persist only route numbers and whether each walk reached the shared selector."""
 
     def __init__(self, root):
         """Start with the original route order and no failed walk in this session."""
@@ -18,6 +18,8 @@ class RouteMemory:
         self.enabled = True
         self.history = []
         self.last_attempt = None
+        # This route shape and measured speed stay in memory for this session.
+        self.last_lane = None
 
     @classmethod
     def load(cls, root):

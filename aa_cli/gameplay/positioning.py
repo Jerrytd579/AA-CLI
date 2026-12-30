@@ -10,6 +10,7 @@ import logging
 import re
 import time
 from math import dist
+from statistics import median
 
 from PIL import ImageStat
 
@@ -121,6 +122,15 @@ def _measured_speed(previous, current, seconds, speed):
     return speed
 
 
+def _initial_speed(memory, step):
+    """Seed only the first stride from a previous successful walk on this route."""
+    if isinstance(memory, RouteMemory) and memory.enabled and memory.last_lane is not None:
+        prior, speed = memory.last_lane
+        if step.trace is not None and prior.agrees(step.trace.pixels):
+            return speed
+    return 12.0
+
+
 class _LaneHold:
     """Steer one uninterrupted walk using the icon on the bottom-right minimap.
 
@@ -138,6 +148,7 @@ class _LaneHold:
         self.remaining = remaining
         self.misses = 0
         self.early = None
+        self.speeds = []
 
     def check(self, frame):
         """Finish early at the waypoint, after two hidden arrows or when the vote closes."""
@@ -172,6 +183,8 @@ class _LaneHold:
         speed = _measured_speed(self.step, live, elapsed, self.speed)
         if speed is None:
             return None
+        if elapsed >= 0.20 and dist(self.step.marker, live.marker) >= 3:
+            self.speeds.append(speed)
         command = _walk_command(live, speed)
         if self.run.clock() + command[1] > self.deadline:
             return None
@@ -552,11 +565,10 @@ class PositioningMixin:
         """Walk the opening lane using a fixed route and a fresh arrow at each turn."""
         start = current
         deadline = self.clock() + 20
-        # Navy Bay covered about 12 map pixels per second. Only the first
-        # stride uses that estimate. Smaller/larger maps supply their own scale.
-        speed = 12.0
         stalled = retried = clicked = sidestepped = False
         memory = getattr(self, "route_memory", None)
+        speed = _initial_speed(memory, step)
+        samples = []
         obscured_steps = []
         remaining = 18
         while remaining:
@@ -616,6 +628,7 @@ class PositioningMixin:
                 next_leg=hold.turn if continuous else None,
             )
             previous, speed, remaining = hold.step, hold.speed, hold.remaining
+            samples.extend(hold.speeds)
             keys, stride, lead = hold.command
             self.wait(0.18)
             current, step = _read_marker(self, self.desktop.capture(), previous, deadline=deadline)
@@ -653,6 +666,18 @@ class PositioningMixin:
                 speed = measured
         self.lane_reading = step
         self.lane_summary = _walk_summary(step)
+        if isinstance(memory, RouteMemory) and memory.enabled:
+            # Keep no marker or keyboard instructions. Two clear turns
+            # and a verified arrival are needed to remember the map scale.
+            memory.last_lane = None
+            if (
+                step
+                and step.centered
+                and step.trace is not None
+                and len(samples) >= 2
+                and not (clicked or sidestepped)
+            ):
+                memory.last_lane = step.trace, min(18.0, max(8.0, median(samples)))
         if not step or not step.centered:
             missed_walk(self.settings, start, current)
         self.note(self.lane_summary)

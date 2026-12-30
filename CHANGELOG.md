@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.89.0
+
+- Start walking after four opening frames when the minimap already has a verified target. Keep the full observation window for hidden markers, stationary placement and disabled walking. Recheck direction before the first key and map the new ground before voting Yes.
+- During Repeat, an enabled route memory can use the pace of a successful walk for the first stride on a matching minimap. This stays in memory and never reuses a player's position.
+- Skip unnecessary captures during the existing Dungeon room loading guard. Recorded transitions still consume early frames in order.
+
 ## 0.88.0
 
 - Use the normal targeted field scan while waiting after Max and between upgrade rounds. Results, Summer votes and interrupted inputs keep priority. Unclear screens get a full read immediately. A periodic full read yields to support deadlines.

@@ -205,6 +205,8 @@ Once the vacancy is confirmed, `Run.finish_placement_pass` takes over using the 
 
 ### Following a road across opening frames
 
+If the green route is already visible, the fourth frame can supply the second agreeing arrow and a destination. A stationary or unclear view still gets the full sweep. After a successful continuous walk, two or more measured turns can seed the first stride of a repeat on the same track. This estimate is bounded to 8–18 minimap pixels per second. A changed route or disabled memory restores the original estimate of 12. Only the current image supplies a marker or direction. No movement samples are stored on disk.
+
 `vision/minimap.py` separates the green road from white icons. A `LaneTrace` keeps the center of a fully identified heart beside evenly spaced samples of the road. When white icons touch, a stricter second pass can use that center to reject a leftover piece of the heart. This requires a current road matching the reference and one clear, current arrow. A partial heart cannot authorize the second pass.
 
 `gameplay/positioning.py` uses the arrow to steer. The desktop driver checks the frame during a key hold and releases the keys on lost visibility. `_read_marker` rechecks while stationary. It returns the frame with its own reading so a direction from an earlier view cannot drive the next stride. `Run.lane_reading` holds the latest measurement for the arrival check and resets with the field.

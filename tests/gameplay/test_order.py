@@ -172,6 +172,31 @@ class Order(unittest.TestCase):
         r.approach_lane.assert_called_once_with(road, before_vote=True, step=target)
         r.desktop.confirmed_click.assert_not_called()
 
+    def test_early_walk_only_saves_samples_when_the_player_has_a_target(self):
+        """Keep the whole opening sweep if we will use that view for placement."""
+        from aa_cli.vision.minimap import Approach
+
+        for point, captures in (((0.33, 0.44), 3), (None, 9)):
+            with self.subTest(point=point):
+                r = self.r
+                r.reset_match()
+                r.phase, r.entering, r.visual_mode = "opening", False, True
+                r.setup_times["Camera"] = 0
+                r.desktop.reset_mock()
+                r.desktop.capture.return_value = prompt()
+                r.reader.wave = ""
+                r.approach_lane = MagicMock(return_value=False)
+                target = Approach(0.50, point, (42, 48))
+                with (
+                    patch("aa_cli.gameplay.observation.green_route", return_value=object()),
+                    patch("aa_cli.gameplay.observation.detect_board", return_value=None),
+                    patch("aa_cli.gameplay.observation.opening_approach", return_value=target),
+                ):
+                    self.assertTrue(r.handle_ballot(prompt()))
+                self.assertEqual(r.desktop.capture.call_count, captures)
+                r.approach_lane.assert_called_once_with(None, before_vote=True, step=target)
+                r.desktop.confirmed_click.assert_not_called()
+
     def test_switches_cover_spawn_preview_walk_and_obstacle_fallback(self):
         from aa_cli.vision.minimap import Approach
 

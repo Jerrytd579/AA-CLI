@@ -154,6 +154,24 @@ class HallHistory(unittest.TestCase):
         self.assertEqual(data.order(), ROUTES)
         self.assertEqual(path.read_text(), bad)
 
+    def test_first_stride_pace_stays_local_to_this_session_and_track(self):
+        """An unrelated layout or disabled route memory must use the normal first stride."""
+        from aa_cli.gameplay.positioning import _initial_speed
+
+        trace = Mock()
+        step = Approach(0, (0.66, 0.52), (12, 9), trace=trace)
+        self.assertEqual(_initial_speed(self.memory, step), 12)
+        self.memory.last_lane = trace, 14.5
+        trace.agrees.return_value = True
+        self.assertEqual(_initial_speed(self.memory, step), 14.5)
+        trace.agrees.return_value = False
+        self.assertEqual(_initial_speed(self.memory, step), 12)
+        self.memory.save()
+        self.assertIsNone(RouteMemory.load(self.root).last_lane)
+        self.memory.enabled = False
+        trace.agrees.return_value = True
+        self.assertEqual(_initial_speed(self.memory, step), 12)
+
 
 class KeyboardDetour(unittest.TestCase):
     def setUp(self):
