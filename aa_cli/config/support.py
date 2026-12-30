@@ -9,8 +9,12 @@ import re
 from dataclasses import dataclass
 
 BASE_COOLDOWN = 60
-PAIR_DELAY = 5
 BUFF_DURATION = 30
+MIN_PAIR_DELAY = 5
+MAX_PAIR_DELAY = 7
+# Reserve this many seconds for a late automatic recast. The game
+# still controls each copy's actual cooldown once Auto is enabled.
+RECAST_ALLOWANCE = 2
 
 
 def seconds(value):
@@ -36,7 +40,7 @@ class SupportTiming:
         if not re.fullmatch(r"[+-]?(?:[0-9]{1,3}(?:\.[0-9]{1,2})?|\.[0-9]{1,2})", value):
             raise ValueError("Enter an SPA percentage with up to two decimals, like +6.4 or -2.5.")
         timing = cls(float(value) or 0.0)
-        if timing.cooldown / 2 <= PAIR_DELAY:
+        if timing.cooldown / 2 <= timing.pair_delay:
             raise ValueError(
                 "The third Auto switch must come after the second. Check the SPA sign and value."
             )
@@ -48,17 +52,33 @@ class SupportTiming:
         return round(BASE_COOLDOWN * (1 + self.spa / 100), 3)
 
     @property
+    def pair_delay(self):
+        """Give the fourth copy's buff time to reach the first on its next cast.
+
+        Let H be half the cycle and D the duration of one buff. Starting
+        copy three at H leaves H - D seconds after the old effect expires.
+        If the two pairs each have spacing G, copy four casts at H + G.
+        Its buff expires G - (H - D) seconds after copy one's next cast.
+        To keep at least H - D seconds on both sides even when that cast
+        is late by L, choose G = 2 * (H - D) + L. Stay in the established
+        five to seven second range for small or unusual curses.
+        """
+        gap = self.cooldown - 2 * BUFF_DURATION + RECAST_ALLOWANCE
+        return round(max(MIN_PAIR_DELAY, min(MAX_PAIR_DELAY, gap)), 3)
+
+    @property
     def offsets(self):
-        """Start the second pair half a cooldown after the first, preserving the five-second gap."""
+        """Measure every switch from the same first press, including after a vote."""
         half = self.cooldown / 2
-        return (0.0, float(PAIR_DELAY), half, round(half + PAIR_DELAY, 3))
+        gap = self.pair_delay
+        return (0.0, gap, half, round(half + gap, 3))
 
     def targets(self):
         """Show absolute seconds from copy one's first press, in copy order."""
         return " / ".join(map(seconds, self.offsets))
 
 
-# Keep the timings used by older profiles and recordings that omit these settings.
+# Keep the signed percentages used by profiles that omit these settings.
 COMMANDER = SupportTiming(6.4)
 WINDSONG = SupportTiming(6.7)
 ELFY = SupportTiming(0.0)

@@ -231,7 +231,7 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(restored.plan, self.run.plan)
         self.assertEqual(restored.manager.commander.offsets, (0, 5, 30, 35))
         self.assertEqual(restored.manager.windsong.offsets, (0, 5, 29.625, 34.625))
-        self.assertEqual(restored.manager.elfy.offsets, (0, 5, 31.65, 36.65))
+        self.assertEqual(restored.manager.elfy.offsets, (0, 5.3, 31.65, 36.95))
         self.assertIsInstance(start.call_args.kwargs["offline"], Playback)
 
     def test_saved_plan_reader_accepts_old_commands_and_rejects_malformed_data(self):

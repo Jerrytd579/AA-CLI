@@ -92,9 +92,11 @@ class SupportSettings(tk.Frame):
             field.configure(highlightbackground=theme.current.edge)
             cooldown.configure(text=f"Cooldown {seconds(timing.cooldown)}s   •   Auto (s)")
             targets.configure(text=timing.targets())
-        info = "Four copies start each rotation."
+        info = "Four nearby copies per unit."
         if long_cycle:
-            info += f" Cooldowns over {2 * BUFF_DURATION}s may leave gaps."
+            info += " The pair delay uses SPA. Late casts can still cause gaps."
+        else:
+            info += " A positive SPA curse helps sustain the buff."
         self.hint.configure(text=error or info, fg=theme.current.error if error else theme.current.muted)
         self.apply.configure(state="disabled" if error else "normal")
         return None if error else plan

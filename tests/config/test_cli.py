@@ -113,8 +113,8 @@ class CliTests(unittest.TestCase):
             [c.text for c in options], ["commander-spa +6.4", "commander-spa 0", "commander-spa reset"]
         )
         default = Plan.from_commands([])
-        self.assertEqual(default.commander_spa.offsets, (0, 5, 31.92, 36.92))
-        self.assertEqual(default.windsong_spa.offsets, (0, 5, 32.01, 37.01))
+        self.assertEqual(default.commander_spa.offsets, (0, 5.84, 31.92, 37.76))
+        self.assertEqual(default.windsong_spa.offsets, (0, 6.02, 32.01, 38.03))
         self.assertEqual(default.elfy_spa.offsets, (0, 5, 30, 35))
         self.assertEqual(default.commands(), [])
         self.cmd("plan lane 34")
@@ -126,9 +126,9 @@ class CliTests(unittest.TestCase):
         self.assertIn("Elfy (Sylph) SPA 0% | cooldown 60.00s", description)
         self.cmd("plan elfy-spa +5.5")
         plan = self.shell.live.plan
-        self.assertEqual(plan.elfy_spa.offsets, (0, 5, 31.65, 36.65))
+        self.assertEqual(plan.elfy_spa.offsets, (0, 5.3, 31.65, 36.95))
         self.assertEqual(plan.commander_spa.offsets, (0, 5, 29.25, 34.25))
-        self.assertEqual(plan.windsong_spa.offsets, (0, 5, 32.175, 37.175))
+        self.assertEqual(plan.windsong_spa.offsets, (0, 6.35, 32.175, 38.525))
         self.assertEqual(plan, Plan.from_commands(plan.commands()))
         self.cmd("plan commander-spa reset")
         self.assertEqual(self.shell.live.plan.elfy_spa, plan.elfy_spa)

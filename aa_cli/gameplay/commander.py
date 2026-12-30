@@ -29,6 +29,24 @@ def fits_cluster(a, b):
     return MIN_TOWER_GAP - PIXEL_EPSILON <= distance(a, b) <= MAX_SPAN + PIXEL_EPSILON
 
 
+def switch_order(group):
+    """Minimize the longest handoff, including the one back to copy one.
+
+    Placement order can leave the last support far from the first. There
+    are just three distinct ways around four positions once rotations and
+    reversed paths are ignored. Keep the same starter and break ties by
+    total distance in reference pixels, then by the original order.
+    """
+    a, b, c, d = group
+
+    def spans(order):
+        """Compare the four consecutive distances without changing any tower."""
+        legs = [distance(x.point, y.point) for x, y in zip(order, order[1:] + order[:1])]
+        return max(legs), sum(legs)
+
+    return min(((a, b, c, d), (a, b, d, c), (a, c, b, d)), key=spans)
+
+
 def cluster_options(candidates, remaining):
     """Prefer anchors that leave space for all remaining buff copies."""
     if remaining <= 0 or len(candidates) <= remaining:
@@ -337,12 +355,15 @@ class SupportChain:
             self.status = message
             return
         self.status = f"{self.name} confirmed 4/4"
-        self.group = tuple(group)
+        self.group = switch_order(group)
         if all(t.automatic for t in group):
             self.stopped = True
             self.status = f"Recorded {self.name} Auto already enabled. Leaving switches unchanged"
         elif any(t.automatic for t in group):
             self.begin_reset("Partial rotation restored")
+        elif note:
+            times = " / ".join(map(seconds, self.offsets))
+            note(f"{self.name} | four confirmed | Auto targets {times}s | cycle {seconds(self.cooldown)}s")
 
     def begin_reset(self, reason):
         """Start a bounded inspection of all four switches before trying the sequence again."""

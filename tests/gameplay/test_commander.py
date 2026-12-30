@@ -180,7 +180,7 @@ class Commander(unittest.TestCase):
         live.plan = Plan()
         for _ in range(2):
             self.assertEqual(run.manager.commander.offsets, (0, 5, 28.5, 33.5))
-            self.assertEqual(run.manager.windsong.offsets, (0, 5, 32.4, 37.4))
+            self.assertEqual(run.manager.windsong.offsets, (0, 6.8, 32.4, 39.2))
             self.assertIsNone(run.manager.commander.started)
             self.assertFalse(run.manager.windsong.reset_used)
             run.manager.commander.started = 123.0
@@ -222,11 +222,11 @@ class Commander(unittest.TestCase):
         self.assertTrue(r.manager.schedule.upcoming(r))
         self.assertFalse(self.chain.upcoming(r))
         r.reader.line.return_value = "Windsong"
-        for offset in (0, 4, 32, 37):
+        for offset in (0, 6, 32, 39):
             self.now = magic.ready_at + offset
             self.state = "off"
             self.assertTrue(r.manager.schedule.service(r))
-        self.assertEqual([a["elapsed"] for a in magic.activations], [0, 5, 32.46, 37.46])
+        self.assertEqual([a["elapsed"] for a in magic.activations], [0, 6.92, 32.46, 39.38])
         self.assertTrue(all(a["restart"] for a in magic.activations))
         self.now += 600
         self.assertFalse(r.manager.schedule.service(r))
@@ -244,14 +244,14 @@ class Commander(unittest.TestCase):
         self.assertFalse(r.manager.commander.group)
         self.assertEqual(self.chain.cooldown, 64.02)
         self.assertFalse(r.manager.due(self.chain.group[0], 100))
-        for now in (100, 105.25, 131, 136):
+        for now in (100, 106.25, 131, 137):
             self.state = "off"
             self.now = now
             self.assertTrue(r.manager.schedule.service(r))
         self.assertEqual(len(self.clicks), 4)
-        self.assertEqual([a["elapsed"] for a in self.chain.activations], [0, 5.25, 32.01, 37.01])
+        self.assertEqual([a["elapsed"] for a in self.chain.activations], [0, 6.25, 32.01, 38.03])
         self.assertTrue(all(a["confirmed"] for a in self.chain.activations))
-        for actual, target in zip(self.clicks, (100, 105.25, 132.01, 137.01)):
+        for actual, target in zip(self.clicks, (100, 106.25, 132.01, 138.03)):
             self.assertAlmostEqual(actual, target)
         self.now += 600
         self.assertFalse(r.manager.schedule.service(r))
@@ -345,13 +345,13 @@ class Commander(unittest.TestCase):
     def test_late_second_press_does_not_move_later_deadlines(self, select, close):
         self.place_four()
         r = self.run_game
-        self.assertEqual(ACTIVATION_OFFSETS, (0, 5, 31.92, 36.92))
-        for t in (100, 105.25, 131, 136):
+        self.assertEqual(ACTIVATION_OFFSETS, (0, 5.84, 31.92, 37.76))
+        for t in (100, 106.09, 131, 137):
             self.state = "off"
             self.now = t
             self.assertTrue(self.chain.service(r))
             self.assertFalse(self.chain.service(r))
-        for actual, expected in zip(self.clicks, [100, 105.25, 131.92, 136.92], strict=True):
+        for actual, expected in zip(self.clicks, [100, 106.09, 131.92, 137.76], strict=True):
             self.assertAlmostEqual(actual, expected)
         self.assertEqual([c.args[1] for c in select.call_args_list], list(self.chain.group))
         self.assertEqual(close.call_count, 4)

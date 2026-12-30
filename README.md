@@ -351,30 +351,32 @@ Between runs, open **Settings → SPA curses**. Enter the signed seconds-per-att
 
 </details>
 
-The fields accept up to two decimal places and an optional percent sign. **Defaults** restores all three starting values in the editor. Save them to apply the change. Old profiles and recordings use these defaults.
+The fields accept up to two decimal places and an optional percent sign. **Defaults** restores Commander at +6.4%, Windsong at +6.7% and Elfy at 0%. Save to apply the change. Profiles keep their own percentages. The screenshot shows an example with a +8% Elfy.
 
-| Support | Default SPA | Cooldown | First | Second | Third | Fourth |
+| Support | Example SPA | Cooldown | First | Second | Third | Fourth |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Commander | +6.4% | 63.84 s | 0.00 s | 5.00 s | 31.92 s | 36.92 s |
-| Windsong | +6.7% | 64.02 s | 0.00 s | 5.00 s | 32.01 s | 37.01 s |
-| Elfy (Sylph) | 0% | 60.00 s | 0.00 s | 5.00 s | 30.00 s | 35.00 s |
+| Commander | +6.4% | 63.84 s | 0.00 s | 5.84 s | 31.92 s | 37.76 s |
+| Windsong | +6.7% | 64.02 s | 0.00 s | 6.02 s | 32.01 s | 38.03 s |
+| Elfy (Sylph) | +8% | 64.80 s | 0.00 s | 6.80 s | 32.40 s | 39.20 s |
 
-Each group waits for four confirmed copies within mutual range. Its cooldown in seconds is `60 × (1 + SPA / 100)`. Measured from its first press, the four targets are `0`, `5`, `cooldown / 2` and `cooldown / 2 + 5`. With no curse, the targets are 0, 5, 30 and 35 seconds. Auto stays enabled after the fourth press.
+Each group waits for four confirmed copies within mutual range. The macro keeps the first copy and orders the other three to shorten the longest pass between supports, including the pass back to the first. This changes the Auto order only. Placement and upgrade priorities stay the same.
+
+The estimated cooldown is `60 × (1 + SPA / 100)` seconds. Copy three starts halfway through it. Copies two and four start after their partners by the same delay, calculated as `cooldown − 60 + 2` seconds and limited to 5–7 seconds. The two seconds allow for a late recast. With no curse the targets stay at 0, 5, 30 and 35 seconds. Auto stays on after the fourth press.
 
 **Elfy needs the Sylph evolution.** The [unit guide](https://anime-adventures.info/unit/elfy-sylph) lists a global limit of six. AA-CLI targets four close copies for the rotation. Verdant Enchantment boosts magic damage by 50% for 30 seconds. Another buffed Sylph can raise that to 100%. The [unit stats](https://wikistshub.com/en/aa/elfy-sylph) list hybrid placement and a range of 25. A hotbar label that reads only **Elfy** cannot start the rotation. Check for **Elfy (Sylph) 1 Auto ON** in the log after four placements.
 
 Use one magic buffer if you can. [Players report that Windsong and Elfy do not stack](https://discord.com/topics/994219170101219408/1583610630571823298). Each has an independent four-copy counter and clock. The [community guidance on SPA curses](https://discord.com/topics/994219170101219408/1580554264265228290) concerns the signed curse value. Leave Elfy at `0` if she has no curse. Her switch times have been tested offline. Continuous 100% coverage has not been verified in a match.
 
-**During a Summer vote**, the macro handles the cards first. If a vote hides the result of an Auto click, the macro reopens that copy to check the switch. If the vote runs past the one-second allowance for a scheduled press, confirmed switches stay on and the remaining copies wait one full cooldown from their original targets. For example, Windsong's second switch moves from 5.00 to 69.02 seconds at the default SPA. Placement and upgrades continue while it waits.
+**During a Summer vote**, the macro handles the cards first. If a vote hides the result of an Auto click, the macro reopens that copy to check the switch. If the vote runs past the one-second allowance for a scheduled press, confirmed switches stay on and the remaining copies wait one full cooldown from their original targets. For example, Windsong's second switch moves from 6.02 to 70.04 seconds at the default SPA. Placement and upgrades continue while it waits.
 
-**Buff coverage depends on the game.** If the full buff needs two simultaneous 30-second effects, four copies can supply at most 120 seconds of combined effects per cycle. A cooldown over 60 seconds leaves gaps under that assumption. The editor flags this possibility. Game response and other modifiers also affect actual coverage.
+**Why a buff can drop.** A support can pass on a stronger effect while it is buffed. The [four-unit guide](https://www.destructoid.com/how-to-100-buff-with-erwin-wendy-leafy-anime-adventures/) describes the 30-second expiry and the delay before Auto casts again. If a cast comes too late, the next caster may lose its own buff first. The [Commander](https://anime-adventures.info/unit/commander) and [Windsong](https://anime-adventures.info/unit/windsong) guides also report drift during long matches. The new spacing gives that handoff more time. A log entry of **Auto ON** confirms the switch. Later cast times and buff strength are controlled by the game.
 
 The terminal uses the same settings. Run `plan` to inspect the calculated targets.
 
 ```text
 plan commander-spa +6.4
-plan windsong-spa -2.5
-plan elfy-spa 0
+plan windsong-spa +6.7
+plan elfy-spa +8
 plan
 ```
 

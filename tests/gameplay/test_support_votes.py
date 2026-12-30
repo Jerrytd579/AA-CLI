@@ -54,8 +54,9 @@ class SupportVotes(unittest.TestCase):
                     d, chain = self.worker(name, plan)
                     self.activate(d, chain)
                     start = chain.started
-                    cooldown = (plan or Plan()).support_timings[name].cooldown
-                    targets = [0, 5 + cooldown, 2.5 * cooldown, 2.5 * cooldown + 5]
+                    timing = (plan or Plan()).support_timings[name]
+                    cooldown, gap = timing.cooldown, timing.pair_delay
+                    targets = [0, gap + cooldown, 2.5 * cooldown, 2.5 * cooldown + gap]
                     for index, lag in enumerate((3.44, 1.02), 1):
                         missed = chain.deadline()
                         d.time = missed + lag
@@ -103,7 +104,8 @@ class SupportVotes(unittest.TestCase):
                 self.assertFalse(chain.reset_used)
                 self.assertAlmostEqual(d.run.last_summer_vote[0], chain.deadline())
                 self.activate(d, chain)
-                self.assertTrue(5 < chain.activations[1]["elapsed"] <= 6)
+                gap = chain.offsets[1]
+                self.assertTrue(gap < chain.activations[1]["elapsed"] <= gap + 1)
                 self.assertAlmostEqual(chain.deadline(), chain.started + chain.offsets[2])
 
     def test_vote_during_tower_selection_keeps_the_same_probe_and_retry_budget(self):
@@ -144,14 +146,14 @@ class SupportVotes(unittest.TestCase):
                 for x in (0.5, 0.54, 0.58, 0.62):
                     d.run.record_tower(6, (x, 0.65))
                 second = next(c for c in d.run.manager.schedule.chains if c.name == other)
-                d.time = chain.deadline() - 5.7
+                d.time = chain.deadline() - second.offsets[1] - 0.7
                 self.activate(d, second)
                 d.time = second.deadline() - 0.6
                 self.assertTrue(chain.upcoming(d.run))
                 self.activate(d, second)
                 self.assertEqual(chain.index, 1)
                 self.activate(d, chain)
-                self.assertAlmostEqual(chain.activations[1]["elapsed"], chain.cooldown + 5)
+                self.assertAlmostEqual(chain.activations[1]["elapsed"], chain.cooldown + chain.offsets[1])
 
     def test_reopening_after_a_vote_can_use_up_the_last_fraction_of_a_second(self):
         d, chain = self.worker("Windsong")
@@ -189,7 +191,7 @@ class SupportVotes(unittest.TestCase):
                 self.assertTrue(chain.activations[0]["confirmed"] and chain.group[0].automatic)
                 self.assertEqual(d.presses.count(reference_pixel(AUTO)), 1)
                 self.assertFalse(chain.reset_used)
-                self.assertAlmostEqual(chain.deadline(), chain.started + 5)
+                self.assertAlmostEqual(chain.deadline(), chain.started + chain.offsets[1])
 
     def test_ballot_blocks_a_reset_press_without_consuming_a_reset_retry(self):
         for name in FAMILIES:

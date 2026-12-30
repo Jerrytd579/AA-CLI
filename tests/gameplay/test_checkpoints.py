@@ -63,7 +63,7 @@ class QueueRecovery(unittest.TestCase):
         complete_match(first, MatchOver("Victory"))
         resumed = self.start(resume=True)
         self.assertEqual(resumed.queue_position, (2, 2))
-        self.assertEqual(resumed.manager.commander.offsets, (0, 5, 32.7, 37.7))
+        self.assertEqual(resumed.manager.commander.offsets, (0, 7, 32.7, 39.7))
         self.assertEqual(resumed.manager.windsong.offsets, (0, 5, 29.4, 34.4))
         # An older saved task with no Elfy override must start with no curse.
         self.assertEqual(resumed.manager.elfy.offsets, (0, 5, 30, 35))
