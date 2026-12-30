@@ -29,7 +29,9 @@ from aa_cli.vision.text import key
 from .commander import auto_state, enable, switch_offset, switch_state
 from .errors import PlacementBlocked
 from .recovery import resume_field_window
-from .squad import DANGEROUS, Tower, Unit, confirmed_copies, currency_slots, is_income_unit, is_sylph
+from .roster import corroborated_title
+from .squad import DANGEROUS, Tower, Unit, confirmed_copies, currency_slots, is_income_unit
+from .squad import rotation_family as panel_rotation
 from .watchdog import FieldWatch
 
 UPGRADE = normalized((210, 382))
@@ -232,7 +234,16 @@ def select_panel(run, tower, *, spending=False):
     start = (
         tower.upgrade_probe % len(probes) if spending else getattr(tower, "ability_probe", 0) % len(probes)
     )
-    for dx, dy in (probes[start:] + probes[:start])[:3]:
+    ordered = probes[start:] + probes[:start]
+    if spending and tower.missed_points:
+        # Avoid a point that opened another title. When all useful offsets
+        # have been tried, let the next pass revisit the original set.
+        fresh = [p for p in ordered if p not in tower.missed_points and p != tower.max_probe]
+        if fresh:
+            ordered = fresh
+        else:
+            tower.missed_points.clear()
+    for dx, dy in ordered[:3]:
         x, y = tower.point
         if not spending:
             tower.ability_probe = (probes.index((dx, dy)) + 1) % len(probes)
@@ -271,6 +282,10 @@ def select_panel(run, tower, *, spending=False):
             # A card ballot closed the panel during the field read. Let
             # the scheduler check the time before probing another tower.
             return None
+    if spending:
+        # Positions that failed to open any panel can hide all remaining
+        # options. Let the next pass recheck older offsets after animation.
+        tower.missed_points.clear()
     run.note(f"Slot {slot} | saved tower not visible, retrying later")
     return None
 
@@ -288,7 +303,7 @@ def ability_on_panel(run, tower, frame, name):
     tower.auto_visible = True
     if unit.rotation:
         return
-    if unit.support or not name or Unit(name).support or name in ("commandererwin", "erwincommander"):
+    if unit.support or not name or Unit(name).support:
         return
     if unit.name and not same_unit(key(unit.name), name):
         return
@@ -299,17 +314,6 @@ def ability_on_panel(run, tower, frame, name):
             return
     _, confirmed = enable(run, tower, frame, expected=name)
     run.note(f"Slot {tower.slot} | Auto ability {'on' if confirmed else 'unconfirmed'}")
-
-
-def panel_rotation(name):
-    """Map a recognized panel title to its scheduled support family when applicable."""
-    if is_sylph(name):
-        return "elfy"
-    base = key(name.partition("(")[0])
-    if base in ("windsong", "windsongshiny"):
-        return "magic"
-    if base in ("commander", "erwin", "commandererwin", "erwincommander"):
-        return "physical"
 
 
 def ritual_ready(frame, reader):
@@ -441,8 +445,9 @@ def same_unit(expected, actual):
     """Allow a close spelling match while rejecting ambiguous or incompatible names."""
     if expected == actual:
         return True
-    if is_sylph(expected) or is_sylph(actual):
-        return is_sylph(expected) and is_sylph(actual)
+    family, opened = panel_rotation(expected), panel_rotation(actual)
+    if family or opened:
+        return family == opened
     if expected in {"zombiorisan", "zombiorison"}:
         return actual == "zombierisen"
     # Allow small OCR errors in long names, but require the complete
@@ -531,12 +536,39 @@ def upgrade(run, tower, *, retry_summon=True):
         return
     if expected and not same_unit(expected, name):
         count(run, "identity_misses")
+        if name and tower.selected_probe is not None:
+            if tower.missed_title != name:
+                tower.missed_points.clear()
+                tower.missed_title = name
+            tower.missed_points.add(tower.selected_probe)
+            if (
+                len(tower.missed_points) == 3
+                and not run.manager.schedule.upcoming(run, 2.0)
+                and not selected_neighbor(
+                    f, tower.point, [t.point for t in run.manager.towers if t is not tower]
+                )
+                and corroborated_title(run, slot, f, title)
+            ):
+                # Keep terrain learned from placements. Reopen on the next
+                # visit so this disagreement itself never authorizes spending.
+                replacement = Unit(title.strip(), run.units[slot].terrain)
+                replacement.panel_name = replacement.name
+                run.remember_unit(slot, replacement)
+                tower.clear_max()
+                tower.missed_points.clear()
+                count(run, "identity_corrections")
+                run.note(f"Slot {slot} | card and three selections confirmed {title}. Reopening")
+                close_selected(run, f)
+                return
         run.note(
             f"Slot {slot} | expected {expected}, saw {name or 'unreadable'} at {tower.selected_probe}. Trying another point"
         )
         close_selected(run, f)
         return
     rotation = panel_rotation(title)
+    if name:
+        tower.missed_points.clear()
+        tower.missed_title = ""
     if rotation and rotation != run.units[slot].rotation:
         run.note(f"Slot {slot} | opened {title} instead. Withholding upgrades")
         close_selected(run, f)

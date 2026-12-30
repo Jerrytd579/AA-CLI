@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.86.0
+
+- Give the hotbar, upgrade reader and support switches one set of Commander, Windsong and Elfy (Sylph) names. Plain Elfy stays outside the rotation.
+- Avoid points that opened a different unit. After the same unexpected title appears at three distinct offsets, check the original card for a matching name or a documented spelling error. Keep the confirmed terrain. Close and reopen before spending, and reject conflicting slots, summons and unrelated units.
+
 ## 0.85.0
 
 - Reuse a single small yen reading across waiting copies after repeated disabled upgrade visits. A lower balance after another purchase no longer sends the worker straight back to a waiting tower. Tiny gains can accumulate after three misses.

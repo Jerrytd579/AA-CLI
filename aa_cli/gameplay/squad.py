@@ -19,11 +19,12 @@ from .commander import SupportSchedule
 SUPPORTS = {
     "commander": "physical",
     "erwin": "physical",
+    "commandererwin": "physical",
+    "erwincommander": "physical",
     "wenda": "magic",
     "wendy": "magic",
-    "wind dragon": "magic",
+    "winddragon": "magic",
     "windsong": "magic",
-    "wind song": "magic",
 }
 NAMED_CASTS = {
     "physical": ("dedicate your hearts", "dedicate your hearts!", "sasageyo"),
@@ -35,6 +36,23 @@ KNOWN_TERRAIN = {"honey": "hill", "carrot": "hill", "player": "ground", "elfy": 
 def is_sylph(title):
     """Require the evolution on both the hotbar and the panel. Plain Elfy has no active buff."""
     return key(title) in {"elfysylph", "elfysylphshiny", "elfysylphskin"}
+
+
+def support_key(title):
+    """Normalize spacing and cosmetics the same way for cards, upgrades and Auto."""
+    return key(title).removesuffix("shiny").removesuffix("skin")
+
+
+def rotation_family(title):
+    """Return a schedule only for an explicitly recognized four-copy support."""
+    if is_sylph(title):
+        return "elfy"
+    name = support_key(title)
+    if name == "windsong":
+        return "magic"
+    if SUPPORTS.get(name) == "physical":
+        return "physical"
+    return None
 
 
 def is_income_unit(name):
@@ -87,21 +105,12 @@ class Unit:
         """Identify units that strengthen allies, ignoring cosmetic suffixes."""
         if is_sylph(self.name):
             return "magic"
-        name = re.sub(r"\s*\((?:shiny|skin)\)$", "", self.name.strip().casefold())
-        return "physical" if name in ("commander (erwin)", "erwin (commander)") else SUPPORTS.get(name)
+        return SUPPORTS.get(support_key(self.name))
 
     @property
     def rotation(self):
         """Restrict the coordinated four-unit schedule to the supported families."""
-        support = self.support
-        if support == "physical":
-            return "physical"
-        if support == "magic":
-            if is_sylph(self.name):
-                return "elfy"
-            if self.name.partition("(")[0].lower().replace(" ", "") == "windsong":
-                return "magic"
-        return None
+        return rotation_family(self.name)
 
 
 def identify(words, fallback=""):
@@ -127,7 +136,7 @@ def identify(words, fallback=""):
                 break
     if not title:
         for s in lines:
-            if s.casefold() in SUPPORTS or known_terrain(s) != "unknown":
+            if support_key(s) in SUPPORTS or known_terrain(s) != "unknown":
                 title = s
                 break
         else:
@@ -184,6 +193,10 @@ class Tower:
     # before treating this individual copy as complete.
     max_probe: tuple | None = None
     selected_probe: tuple | None = None
+    # A wrong title is evidence about this individual click position.
+    # Keep the latest disagreements local to this one placed copy.
+    missed_title: str = field(default="", compare=False)
+    missed_points: set = field(default_factory=set, compare=False, repr=False)
     max_title: str = ""
     # A disabled button applies to one copy at its current tier. Keep a
     # tiny balance crop and an expiry, never an assumed price for the slot.

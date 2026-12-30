@@ -8,7 +8,8 @@ not confirm a placement or authorize a special ability.
 import re
 
 from aa_cli.config.fixed import hotbar_center
-from aa_cli.vision.text import letters
+from aa_cli.vision.reading import is_reference_frame, supports_lines
+from aa_cli.vision.text import key, letters
 
 from .squad import Unit, identify, is_income_unit, is_sylph
 
@@ -65,6 +66,63 @@ def printed_unit(name):
 def name_left(slot):
     """The name strip starts 25 reference pixels left of the hotbar click point."""
     return hotbar_center(slot)[0] - 25
+
+
+# Verified tiny-card spellings from Summer, Legend and Dungeon captures.
+# Only use these when an independent wide panel repeatedly supplied the
+# full title. They never authorize an ability or a first panel purchase.
+_CARD_READINGS = {
+    "elyssiaabyssal": {"dlyssiaabysal", "elyssiaabysal"},
+    "zombierisen": {
+        "lombiorison",
+        "zombigrison",
+        "zombiorisep",
+        "zombiarison",
+        "zombiorison",
+        "zombiorisan",
+    },
+}
+
+
+def corroborated_title(run, slot, frame, title):
+    """Check an ordinary unit's own card before correcting a repeated panel disagreement."""
+    from difflib import SequenceMatcher
+
+    unit = run.units[slot]
+    candidate, original = key(title), key(unit.name)
+    # Never turn a different support, farm, summon or evolution into a
+    # correction. Keep a title already confirmed by successful input.
+    if (
+        unit.panel_name
+        or not unit.covers_lane
+        or not Unit(title).covers_lane
+        or not is_reference_frame(frame)
+        or not supports_lines(run.reader)
+        or min(len(candidate), len(original)) < 8
+        or any(
+            part in word
+            for word in (candidate, original)
+            for part in ("ritual", "shadowsorcerer", "elfy", "abyssaleel", "abyssaljelly")
+        )
+    ):
+        return False
+    accepted = {candidate, *_CARD_READINGS.get(candidate, ())}
+    if original not in accepted and SequenceMatcher(None, original, candidate).ratio() < 0.80:
+        return False
+    if any(
+        other != slot and (key(u.name) in accepted or key(u.display_name) in accepted)
+        for other, u in run.units.items()
+    ):
+        return False
+    # A panel can be opened by a neighbor. Require a new reading from
+    # inside the requested slot. For an unfamiliar typo only the full,
+    # exact panel name on that card counts as independent evidence.
+    left = name_left(slot)
+    for inset, top in ((0, 559), (2, 560), (1, 558)):
+        label = run.reader.line(frame, (left + inset, top, left + 55, 571), 0.80)
+        if key(label) in accepted:
+            return True
+    return False
 
 
 def card_unit(frame, reader, left, name):
