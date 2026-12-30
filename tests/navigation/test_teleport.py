@@ -19,6 +19,21 @@ from tests.support.transitions import Screens
 
 
 class Teleport(unittest.TestCase):
+    def test_oversized_and_closing_picker_use_small_crops_without_a_full_read(self):
+        ui = Screens()
+        scan = LobbyScan()
+        reader = Lines()
+        for phase, rect, y in (
+            ("chooser", (421, 421, 643, 463), 442),
+            ("hall", (410, 345, 496, 366), 356),
+        ):
+            with self.subTest(phase=phase):
+                scan.expect = phase
+                reader.line = lambda f, box, score: "Regular Stages" if box == rect else ""
+                (tile,) = scan.read(ui.scene, reader)
+                self.assertAlmostEqual(tile.y * 600, y, delta=1)
+                reader.full.assert_not_called()
+
     def test_expanding_regular_stages_card_uses_the_settled_tile_on_first_press(self):
         # In the recorded miss, the title was at y=359 while the picker
         # grew. By mouse-down the card began at y=330, below the old click.

@@ -18,14 +18,15 @@ from aa_cli.config.levels import Target as Target
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.vision.ballot import pair, purpose
 from aa_cli.vision.field import blackout, loading_text
-from aa_cli.vision.reading import Word, is_reference_frame, region_words, supports_lines
+from aa_cli.vision.reading import Word, is_reference_frame, read_key, region_words, supports_lines
 from aa_cli.vision.ryn import first_page_point, locate
-from aa_cli.vision.signals import invitation
+from aa_cli.vision.signals import central_notice, invitation
 from aa_cli.vision.text import letters
 
 # The Legend list adds subtitles on some rows. Limit the extra spellings to
 # observed name/subtitle pairs so a Story choice cannot match a Legend row.
 LEGEND_TITLES = {
+    "Magic Hills": "Magic Hills (Elf Invasion)",
     "Fabled Kingdom": "Fabled Kingdom (Generals)",
     "Ruined City": "Ruined City (Midnight)",
     "Virtual Dungeon": "Virtual Dungeon (Bosses)",
@@ -37,6 +38,13 @@ def world_labels(name, mode):
     if mode == "Legend" and name in LEGEND_TITLES:
         return name, LEGEND_TITLES[name]
     return (name,)
+
+
+# Build the lookup once. A list scan reads up to five captions per frame.
+WORLD_NAMES = {
+    mode: {title.casefold().replace(" ", ""): name for name in names for title in world_labels(name, mode)}
+    for mode, names in MAP_ROWS.items()
+}
 
 
 def label(words, *names):
@@ -70,16 +78,17 @@ def regular_button(words):
     return None
 
 
-def act_row(words, act):
+def act_row(words, act, mode=None):
     """Find a single matching chapter row, allowing a mode prefix and subtitle."""
+    pattern = re.escape(act).replace(r"\ ", r"\s*")
+    if mode == "Legend" and re.fullmatch(r"Act [1-6]", act):
+        pattern = rf"(?:{pattern}|legend\s*stage\s*{act[-1]})"
     found = [
         w
         for w in words
         if re.match(
-            r"^(?:(?:raid|legend|story)\s*:\s*)?"
-            + re.escape(act).replace(r"\ ", r"\s*")
-            + r"(?:\s*[-:–].*)?$",
-            w.text.strip(),
+            r"^(?:(?:raid|legend|story)\s*:\s*)?" + pattern + r"(?:\s*[-:–].*)?$",
+            normalize("NFKC", w.text).strip(),
             re.IGNORECASE,
         )
     ]
@@ -145,21 +154,79 @@ def act_coords(target):
     return rows[int(target.act.split()[-1]) - 1]
 
 
-def selector_scan(frame, reader):
-    """Read just enough of the menu to recognize a selector or request a full scan."""
+def legend_details(frame, reader, target, *, launch=False):
+    """Check the chosen world on the left, independently of the right-hand list.
+
+    Before the act click, read the requested row. Afterwards only the
+    selected title beside that row can authorize the green Select control.
+    A moving or locked panel gets the normal full read.
+    """
+    if not supports_lines(reader) or list_mode(frame, reader) != "Legend":
+        return None
+    title = reader.line(frame, (232, 174, 568, 201), 0.72)
+    heading = Word(title, 0.45, 0.31)
+    if not world_heading([heading], target.name, target.mode):
+        return None
+    if not launch:
+        x, y, ticks = act_coords(target)
+        if ticks:
+            return None
+        # The text sits just left of center inside a bright gold border.
+        # Excluding the border keeps the chapter number legible.
+        text = reader.line(frame, (x - 43, y - 9, x + 36, y + 10), 0.75)
+        row = Word(text, *normalized((x, y)))
+        return [heading, row] if act_row([row], target.act, target.mode) else None
+    mode = Word(reader.line(frame, (388, 215, 519, 246), 0.75), 0.56, 0.38)
+    if selected_act([mode]) != target.act or not select_enabled(frame, reader):
+        return None
+    return [heading, mode, Word("Select", 0.5, 0.73), Word("Main Stages", *normalized(LEGEND_TAB))]
+
+
+def select_enabled(frame, reader, *, caption_known=False):
+    """Require the Select caption and green fill, away from the label and checkbox."""
+    r, g, b = frame.getpixel((350, 437))[:3]
+    return (
+        g > 145
+        and max(r, b) < 135
+        and (caption_known or read_key(reader, frame, (358, 420, 443, 456), 0.75) == "select")
+    )
+
+
+def selector_scan(frame, reader, *, lists=False):
+    """Read the room. Limit the small row scan to callers looking for a list.
+
+    A wheel check on the left or a decision about the selected stage
+    needs the detail pane, which the right-hand list cannot confirm.
+    """
     if is_reference_frame(frame) and supports_lines(reader):
+        if lists:
+            mode = list_mode(frame, reader)
+            if mode:
+                rows = world_rows(frame, reader, mode)
+                if rows:
+                    tab = "Main Stages" if mode == "Legend" else "Legend Stages"
+                    return [Word("Select World", 0.875, 0.312), Word(tab, *normalized(LEGEND_TAB)), *rows]
         words = region_words(frame, reader, (87, 65, 788, 547))
         if words and (selector_title(words) or room_menu(words, frame) or chooser(words)):
             return words
     return None
 
 
-def selector_view(run, target, require_world=False):
+def wrong_list(words, target):
+    """The top button names the list the player can switch to, not the open one."""
+    switch = {"Legend": "Legend Stages", "Story": "Main Stages"}.get(target.mode)
+    return bool(switch and label(words, switch))
+
+
+def selector_view(run, target, require_world=False, *, before_switch=False):
     """A wheel event or a room animation can hide the selector temporarily."""
     for attempt in range(12):
-        words = run.read(scan=lambda f: selector_scan(f, run.reader))
+        words = run.read(scan=lambda f: selector_scan(f, run.reader, lists=not require_world))
         require_clear(words)
-        if not chooser(words):
+        # A late frame from before the click can have a perfectly
+        # readable world with the same name as the requested one.
+        old_list = not before_switch and wrong_list(words, target)
+        if not old_list and not chooser(words):
             if require_world and world_confirmed(run, words, target):
                 return words
             if not require_world and room_menu(words, run.frame):
@@ -186,7 +253,11 @@ def _visible_rows(run, words, target, world, *, enlarge=True):
         inner = [w for w in source if box[0] < w.x < box[2] and box[1] < w.y < box[3]]
         matches = {}
         for name in names:
-            row = label(inner, *world_labels(name, target.mode)) if world else act_row(inner, name)
+            row = (
+                label(inner, *world_labels(name, target.mode))
+                if world
+                else act_row(inner, name, target.mode)
+            )
             if name == "Infinite":
                 row = row or label(inner, "Infinity", "Infinite Mode", "Infinity Mode")
             if row:
@@ -226,7 +297,7 @@ def scroll_selector(run, point, direction, *, rows=None, world=True, target=None
         """Verify that the cursor is still over the intended list before scrolling."""
         if blackout(frame):
             return False
-        words = selector_scan(frame, run.reader) or run.reader(frame)
+        words = selector_scan(frame, run.reader, lists=world) or run.reader(frame)
         require_clear(words)
         if loading_text(words) or chooser(words):
             return False
@@ -235,6 +306,8 @@ def scroll_selector(run, point, direction, *, rows=None, world=True, target=None
             return bool(
                 anchored and any(abs(w.x - point[0]) < 0.18 and abs(w.y - point[1]) < 0.15 for w in words)
             )
+        if wrong_list(words, target):
+            return False
         if not world:
             anchored = world_heading(words, target.name, target.mode)
         if not anchored:
@@ -269,12 +342,44 @@ def world_thumb(frame):
     return None
 
 
-def quick_world(frame, reader, target, *, all_rows=False):
-    """Read only the cyan row labels and accept an unambiguous match."""
-    if target.mode != "Story" or world_thumb(frame) is None:
+def selector_covered(frame):
+    """Check for notices or the party dialog over an otherwise readable world list."""
+    if invitation(frame) or central_notice(frame):
+        return True
+    if not is_reference_frame(frame):
+        return False
+    # Join Matchmaking leaves the entire sidebar and the green Select
+    # visible. Check for its large red-and-white close control at the
+    # top right of the dialog, in the reference view.
+    close = np.asarray(frame.crop((567, 185, 615, 225)).convert("RGB"))
+    r, g, b = close.transpose(2, 0, 1)
+    return ((r > 160) & (g < 105) & (b < 115)).mean() > 0.38 and (close.min(axis=2) > 180).mean() > 0.13
+
+
+def list_mode(frame, reader, *, thumb=None):
+    """Identify the open list from its scrollbar, heading and opposite-mode button."""
+    if thumb is None and world_thumb(frame) is None:
         return None
-    if reader.line(frame, (610, 172, 783, 202), 0.75).replace(" ", "").lower() != "selectworld":
+    if selector_covered(frame):
         return None
+    if read_key(reader, frame, (610, 172, 783, 202), 0.75) != "selectworld":
+        return None
+    switch = read_key(reader, frame, (655, 128, 749, 153), 0.72)
+    if switch in ("mainstages", "legendstages"):
+        return "Legend" if switch == "mainstages" else "Story"
+    # The mouse stays over 'Stages' after switching tabs. Require both
+    # the unobscured first word and the matching background color in
+    # the upper-left corner of the button, in 800 x 600 reference pixels.
+    r, g, b = frame.getpixel((657, 130))[:3]
+    if b > 180 and g > 155 and r < 95 and read_key(reader, frame, (655, 128, 698, 153), 0.75) == "main":
+        return "Legend"
+    if r > 180 and g > 120 and b < 90 and read_key(reader, frame, (657, 130, 700, 151), 0.75) == "legend":
+        return "Story"
+    return None
+
+
+def world_rows(frame, reader, mode):
+    """Read the blue name in each visible row, skipping its stats and artwork."""
     rgb = np.asarray(frame.crop((622, 202, 738, 454)).convert("RGB"))
     r, g, b = rgb.transpose(2, 0, 1)
     # Cyan letters have much more green and blue than red. Count matching pixels on each
@@ -287,18 +392,26 @@ def quick_world(frame, reader, target, *, all_rows=False):
         y = round(float(group.mean()))
         # Artwork at the right of a row can read as extra letters.
         # Retry with a tighter crop, still requiring an exact world name.
-        for height, right in ((10, 768), (8, 722)):
+        # Legend subtitles extend to the edge of the row. Cutting one
+        # off can turn a different label into a plausible world name.
+        for height, right in ((10, 768), (8, 777 if mode == "Legend" else 722)):
             text = reader.line(frame, (621, y - height, right, y + height), 0.70)
-            key = text.lower().replace(" ", "").strip(".,")
-            name = next(
-                (n for n in (STORY if all_rows else (target.name,)) if key == n.lower().replace(" ", "")),
-                None,
-            )
+            key = normalize("NFKC", text).casefold().replace(" ", "").strip(".,")
+            name = WORLD_NAMES[mode].get(key)
             if name:
                 matches.append(Word(name, 0.85, y / 600))
                 break
+    return matches
+
+
+def quick_world(frame, reader, target, *, all_rows=False):
+    """Read the requested list without confusing identically named Story and Legend worlds."""
+    if list_mode(frame, reader) != target.mode:
+        return None
+    rows = world_rows(frame, reader, target.mode)
     if all_rows:
-        return matches
+        return rows
+    matches = [row for row in rows if row.text == target.name]
     return matches if len(matches) == 1 else None
 
 
@@ -311,7 +424,7 @@ def fast_seek(run, target, names, rows):
     indices = [names.index(n) for n in rows]
     goal = names.index(target.name)
     gap = max(goal - max(indices), min(indices) - goal)
-    if gap < 1 or target.mode != "Story":
+    if gap < 1 or target.mode not in ("Story", "Legend"):
         return None
     direction = -1 if goal > max(indices) else 1
     # One wheel notch moves roughly two rows. Use the measured table
@@ -321,20 +434,17 @@ def fast_seek(run, target, names, rows):
     thumb = world_thumb(run.frame)
     if thumb is None:
         return None
-    if thumb <= 3 and direction == -1:
-        ticks = max(1, MAP_ROWS["Story"][target.name][2])
-    if goal == len(names) - 1:
-        ticks = 11
+    if target.mode == "Story":
+        if thumb <= 3 and direction == -1:
+            ticks = max(1, MAP_ROWS["Story"][target.name][2])
+        if goal == len(names) - 1:
+            ticks = 11
 
     def verified(frame):
         """Require a recognizable selector during the scroll."""
         nonlocal thumb
         position = world_thumb(frame)
-        if (
-            position is None
-            or invitation(frame)
-            or run.reader.line(frame, (610, 172, 783, 202), 0.75).replace(" ", "").lower() != "selectworld"
-        ):
+        if position is None or list_mode(frame, run.reader, thumb=position) != target.mode:
             return False
         if (position - thumb) * direction > 1:
             return False
@@ -353,10 +463,13 @@ def fast_seek(run, target, names, rows):
             break
     # The list continues moving after the last wheel tick.
     run.wait(0.38)
-    words = run.read(scan=lambda f: quick_world(f, run.reader, target) or selector_scan(f, run.reader))
+    words = run.read(scan=lambda f: selector_scan(f, run.reader, lists=True))
     require_clear(words)
-    if not label(words, target.name) and not room_menu(words, run.frame):
+    if wrong_list(words, target) or not room_menu(words, run.frame):
         return selector_view(run, target)
+    match = label([w for w in words if w.x > 0.58], *world_labels(target.name, target.mode))
+    if match:
+        return [match]
     return words
 
 
@@ -488,11 +601,19 @@ def choose_world(run, target, words=None):
     point = seek_row(run, target, True, words)
     # The right-side tournament invitation overlaps the Walled City row.
     if hasattr(type(run.desktop), "confirmed_click"):
-        if not run.desktop.confirmed_click(point, lambda f: not blackout(f) and not invitation(f)):
+        if not run.desktop.confirmed_click(point, lambda f: not blackout(f) and not selector_covered(f)):
             raise ValueError("World list was covered before selection.")
     else:
         run.desktop.click(point)
     run.wait(0.12)
+    if target.mode == "Legend" and is_reference_frame(run.frame) and supports_lines(run.reader):
+        # Let the detail panel finish sliding up before picking a row.
+        run.wait(0.22)
+        frame = run.desktop.capture()
+        detail = legend_details(frame, run.reader, target)
+        if detail:
+            run.frame = frame
+            return detail
     if (
         target.mode == "Story"
         and target.act == "Infinite"
@@ -534,14 +655,17 @@ def select_rows(run, target):
     words = run.words
     if not selector_title(words) or chooser(words) or not room_menu(words, run.frame):
         run.wait(0.06)
-        words = selector_view(run, target)
+        words = selector_view(run, target, before_switch=True)
     run.ryn_selector = target.mode == "Story" and bool(locate(run.frame, "ModeCancel"))
-    tab = label(controls_in_menu(words), target.mode, target.mode + " stages", target.mode + " mode")
-    if target.mode == "Legend" and (
-        not tab
-        or (is_reference_frame(run.frame) and abs(tab.x * 800 - 701) < 50 and abs(tab.y * 600 - 140) < 18)
-    ):
-        tab = Word("Legend", *normalized(LEGEND_TAB))
+    # Re-entering a room can leave the Legend list open. On older
+    # layouts without a switch label the initial list is Story.
+    tab = None
+    if wrong_list(words, target):
+        tab = label(words, "Legend Stages", "Main Stages")
+    elif not label(words, "Legend Stages", "Main Stages"):
+        tab = label(controls_in_menu(words), target.mode, target.mode + " stages", target.mode + " mode")
+        if target.mode == "Legend" and not tab:
+            tab = Word("Legend", *normalized(LEGEND_TAB))
     if tab:
         run.note("Open " + target.mode + " stage list")
         run.desktop.click((tab.x, tab.y))
@@ -570,22 +694,26 @@ def select_rows(run, target):
     run.wait(0.36)
 
 
-def selected_act(words):
-    """Read the detail title or host summary, never the scrollable list."""
+def selected_act(words, *, detail_only=False):
+    """Read a chapter title. A host summary is only useful after selection."""
     for w in words:
-        if not (0.49 < w.x < 0.65 and 0.34 < w.y < 0.47 or 0.03 < w.x < 0.22 and 0.42 < w.y < 0.48):
+        detail = 0.49 < w.x < 0.65 and 0.34 < w.y < 0.47
+        host = 0.03 < w.x < 0.22 and 0.42 < w.y < 0.48
+        if not detail and (detail_only or not host):
             continue
-        key = re.sub(r"\s+", "", w.text.casefold())
+        key = re.sub(r"\s+", "", normalize("NFKC", w.text).casefold())
         if key in ("infinite", "infinity", "infinitemode", "infinitymode"):
             return "Infinite"
-        if re.fullmatch(r"act[1-6]", key):
+        if re.fullmatch(r"(?:act|legendstage)[1-6]", key):
             return "Act " + key[-1]
     return None
 
 
 def check_selection(words, target):
     """Reject a conflicting selected world or act before pressing Start."""
-    if target.mode == "Story" and (selector_title(words) or label(words, "Start", "Select")):
+    if wrong_list(words, target):
+        raise ValueError(f"The {target.mode} list is no longer open. Launch withheld.")
+    if target.mode in ("Story", "Legend") and (selector_title(words) or label(words, "Start", "Select")):
         actual = selected_act(words)
         if actual and actual != target.act:
             raise ValueError(f"Selected {actual} instead of {target.act}. Launch withheld.")

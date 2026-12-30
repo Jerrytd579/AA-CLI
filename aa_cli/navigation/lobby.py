@@ -76,9 +76,12 @@ class LobbyScan:
         # Pick Teleport expands during the first few frames. Its lower
         # right tile lies below the old chooser, including on hall retries.
         if lobby_icons(frame) or self.expect in ("chooser", "hall"):
-            w = line((420, 402, 605, 440))
-            if regular_button([w]):
-                return [w]
+            # The tile briefly expands past its final size. Both layouts
+            # include the same safe click inside the lower-right picture.
+            for rect in ((420, 402, 605, 440), (421, 421, 643, 463)):
+                w = line(rect)
+                if regular_button([w]):
+                    return [w]
         if self.expect == "chooser":
             # During expansion the same tile label passes through y=359.
             # Its current position cannot predict where a delayed click
@@ -89,6 +92,7 @@ class LobbyScan:
                     return [title]
         if self.expect in ("chooser", "hall"):
             for rect in (
+                (410, 345, 496, 366),  # Small again as the picker closes.
                 (410, 365, 539, 394),
                 (453, 304, 605, 335),
                 (452, 323, 610, 350),
@@ -538,7 +542,7 @@ def send_walk(run, keys, seconds, lead=0.0):
 
 def observe_walk(run, before, transitions, resumes, *, interrupted=False):
     """Link the before and after screenshots to the movement just attempted."""
-    words = run.read(scan=lambda f: selector_scan(f, run.reader))
+    words = run.read(scan=lambda f: selector_scan(f, run.reader, lists=True))
     require_clear(words)
     if chooser(words):
         raise ValueError("Stage chooser reopened during the room walk.")
@@ -676,7 +680,11 @@ def wait_for_selector(run):
     started = active_time(run, time.monotonic())
     for attempt in range(12):
         run.wait(0.09 if attempt < 4 else 0.25)
-        words = lobby_read(run) if attempt < 2 else run.read(scan=lambda f: selector_scan(f, run.reader))
+        words = (
+            lobby_read(run)
+            if attempt < 2
+            else run.read(scan=lambda f: selector_scan(f, run.reader, lists=True))
+        )
         require_clear(words)
         if room_menu(words, run.frame) or chooser(words):
             break

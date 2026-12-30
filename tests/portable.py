@@ -17,6 +17,13 @@ def cases(group, *methods):
 # Reference the ordinary tests so full discovery and this small run cannot drift.
 # Include complete groups whenever all of their cases work on a clean checkout.
 CHECKS = (
+    "navigation.test_legend",
+    *cases(
+        "navigation.test_teleport.Teleport",
+        "test_oversized_and_closing_picker_use_small_crops_without_a_full_read",
+        "test_expanding_regular_stages_card_uses_the_settled_tile_on_first_press",
+        "test_small_picker_uses_title_only_and_never_clicks_a_missing_card",
+    ),
     *cases(
         "config.test_cli.CliTests",
         "test_independent_spa_commands_preserve_defaults_and_report_exact_deadlines",

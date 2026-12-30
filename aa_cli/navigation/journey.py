@@ -39,11 +39,15 @@ from aa_cli.navigation.selector import (
     controls_in_menu,
     empty_room,
     label,
+    legend_details,
+    list_mode,
     require_clear,
     room_menu,
     scroll_selector,
+    select_enabled,
     select_fixed,
     selected_act,
+    selector_covered,
     selector_title,
     vote_button,
     world_heading,
@@ -110,6 +114,8 @@ def launch_scan(run, frame, step, poll):
     reader = run.reader
     if not is_reference_frame(frame) or not supports_lines(reader):
         return None
+    if step == 0 and isinstance(getattr(run, "level", None), str) and " (Legend) Act " in run.level:
+        return legend_details(frame, reader, Target.parse(run.level), launch=True)
     if step == 0 and isinstance(getattr(run, "level", None), str) and run.level.endswith(" Infinite"):
         # Read the selected detail pane only when its title, act, enabled
         # Select control, and side list independently agree.
@@ -117,14 +123,10 @@ def launch_scan(run, frame, step, poll):
         if world_thumb(frame) is not None and not invitation(frame):
             title = reader.line(frame, (232, 174, 568, 201), 0.78).split("(")[0].strip()
             mode = reader.line(frame, (388, 215, 519, 246), 0.75)
-            button = reader.line(frame, (358, 420, 443, 456), 0.75)
-            r, g, b = frame.getpixel((350, 437))[:3]
             if (
                 title.casefold() == target.name.casefold()
                 and mode.lower().replace(" ", "") == "infinitemode"
-                and button.casefold() == "select"
-                and g > 145
-                and max(r, b) < 135
+                and select_enabled(frame, reader)
             ):
                 return [Word(title, 0.45, 0.31), Word(mode, 0.56, 0.38), Word("Select", 0.5, 0.73)]
     if (
@@ -317,15 +319,24 @@ class StageEntry:
             return True
         return False
 
-    def verify_infinite(self, words):
-        """A row in the list can say Infinite while the detail pane still says Act 1."""
+    def verify_details(self, words):
+        """A visible row does not mean the selected chapter changed."""
         run = self.run
-        if (
-            self.target.mode == "Story"
-            and self.target.act == "Infinite"
-            and is_reference_frame(run.frame)
-            and supports_lines(run.reader)
-        ):
+        if not is_reference_frame(run.frame) or not supports_lines(run.reader):
+            return
+        if self.target.mode == "Legend":
+            # A full-screen read can see Select behind a locked or moving
+            # panel. Confirm the chosen title and act even on this fallback.
+            if not (
+                world_heading(words, self.target.name, self.target.mode)
+                and selected_act(words, detail_only=True) == self.target.act
+                and label(words, "Select")
+                and select_enabled(run.frame, run.reader, caption_known=True)
+                and not selector_covered(run.frame)
+                and (label(words, "Main Stages") or list_mode(run.frame, run.reader) == "Legend")
+            ):
+                raise ValueError("Cannot verify the selected Legend stage. Launch withheld.")
+        elif self.target.mode == "Story" and self.target.act == "Infinite":
             title = run.reader.line(run.frame, (388, 215, 519, 246), 0.70)
             if (selected_act(words) or selected_act([Word(title, 0.56, 0.38)])) != "Infinite":
                 raise ValueError("Cannot verify Infinite Mode in the detail pane. Launch withheld.")
@@ -344,9 +355,9 @@ class StageEntry:
             run.wait(0.09 if self.launch_step >= START_ROOM else 0.13)
             return False
 
+        if control[0] == CONFIRM_STAGE:
+            self.verify_details(words)
         self.launch_step, point, name = control
-        if self.launch_step == CONFIRM_STAGE:
-            self.verify_infinite(words)
         if self.multiplayer:
             if self.launch_step == CONFIRM_STAGE:
                 restrict_room(run, private=False)
@@ -404,7 +415,7 @@ class StageEntry:
                 self.world_requested
                 and (
                     heading
-                    or act_row(words, self.target.act)
+                    or act_row(words, self.target.act, self.target.mode)
                     or label(words, "play here", "confirm", "start")
                 )
             )
@@ -426,7 +437,7 @@ class StageEntry:
                 self.mode_chosen = True
                 return
         if not self.world_requested:
-            if world_heading(words, target.name, target.mode) and act_row(words, target.act):
+            if world_heading(words, target.name, target.mode) and act_row(words, target.act, target.mode):
                 self.world_requested = self.world_verified = True
                 return
             names = world_labels(target.name, target.mode)
@@ -437,7 +448,7 @@ class StageEntry:
                 return
             self.scroll_list("world", (0.76, 0.54))
         elif not self.act_requested:
-            row = act_row(words, target.act)
+            row = act_row(words, target.act, target.mode)
             if target.act == "Infinite":
                 row = row or label(words, "Infinity", "Infinite Mode")
             if not row:
