@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.92.5
+
+- If the pointer hides Enter while a notice covers the Dungeon room title, check once from the green space beside the text. The card highlight, button position and depth must agree. The second view must pass the usual Enter and retry checks before a press.
+- Keep the latest hover image for diagnostics. A failed hover sends no click and cannot spend a key.
+
 ## 0.92.4
 
 - Resume Summer Hunt at the yellow circle when the sign, lobby controls and both sides of the ring are visible. An open menu takes priority. A close-up of the pier sign no longer counts as a running match.

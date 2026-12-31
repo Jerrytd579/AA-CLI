@@ -101,6 +101,7 @@ CHECKS = (
     *cases(
         "modes.test_dungeon_entry.DungeonEntry",
         "test_boss_with_shop_pins_preview_then_enters_on_the_original_key",
+        "test_obscured_enter_gets_one_verified_hover_clear_of_the_text",
         "test_boss_needs_both_edges_and_a_readable_final_depth",
         "test_focus_recovery_retains_the_new_board_and_rechecks_the_hover",
         "test_next_room_preview_is_not_a_loss_even_after_a_retry",

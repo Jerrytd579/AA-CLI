@@ -29,6 +29,7 @@ from .rooms import (
     board_depth,
     continue_aligned,
     depth_label,
+    enter_margin,
     green,
     has_heart,
     is_room_card,
@@ -513,8 +514,14 @@ def enter_room(run, after_battle):
             if purchase is None:
                 continue
 
+        margin = None
+
         def unchanged(f):
             """Recheck the chosen action and any relevant balance after the pointer moves."""
+            nonlocal margin
+            run.frame = f
+            if margin is not None and enter_margin(f, point) != margin:
+                return False
             hover = FrameReader(f, run.reader)
             if action == "opendungeon" and dungeon_reward(f, run.reader):
                 return False
@@ -522,6 +529,19 @@ def enter_room(run, after_battle):
                 return False
             fresh = route(f, hover, after_battle, skipped, order=order)
             if not same_choice(f, hover, choice, fresh):
+                # The cursor can hide Enter while a notice covers the room
+                # title. Only allow a second hover if the same highlighted
+                # card still owns the original button on this exact depth.
+                if (
+                    margin is None
+                    and on_board
+                    and action == "enterroom"
+                    and fresh
+                    and is_room_card(fresh[0])
+                    and same_choice(f, hover, fresh, choice)
+                    and board_depth(f, hover) == run.dungeon_depth
+                ):
+                    margin = enter_margin(f, point)
                 return False
             if on_board:
                 if getattr(run, "dungeon_retry", False):
@@ -539,9 +559,13 @@ def enter_room(run, after_battle):
             run.desktop.aim((0.54, 0.77))
             run.wait(0.2)
             continue
-        # From here down, the device has both rechecked the target under
-        # the cursor and sent the click. A purchase still needs its debit.
-        if run.desktop.confirmed_click(point, unchanged):
+        pressed = run.desktop.confirmed_click(point, unchanged)
+        if not pressed and margin:
+            # A failed hover sent no press. Move off the letters once and
+            # require the original Enter, depth and any retry heart again.
+            pressed = run.desktop.confirmed_click(margin, unchanged)
+        # A delivered purchase still needs its debit.
+        if pressed:
             if action == "enterroom" and getattr(run, "dungeon_retry", False):
                 run.note(f"Dungeon | retry heart and depth {run.dungeon_depth} verified")
             if use_key:

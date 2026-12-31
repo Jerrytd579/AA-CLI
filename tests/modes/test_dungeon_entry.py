@@ -164,6 +164,58 @@ class DungeonEntry(TestCase):
         self.assertEqual((run.dungeon_depth, run.dungeon_keys_used), (20, 1))
         self.assertFalse(getattr(run, "dungeon_retry", False))
 
+    def test_obscured_enter_gets_one_verified_hover_clear_of_the_text(self):
+        """A notice clips the heading and the cursor covers Enter on the first hover."""
+        run = self.run_aa
+        run.dungeon_keys_used = run.key_limit = 1
+        self.board_labels(20)
+        labels = run.reader.line.side_effect
+
+        def read(frame, box, score):
+            if box == (497, 394, 581, 424):
+                return frame.info.get("button", "Enter")
+            if box == (467, 284, 613, 315):
+                return "Dungeon Roo"
+            if box == (423, 180, 485, 200) and frame.info.get("changed"):
+                return "19/20"
+            return labels(frame, box, score)
+
+        run.reader.line.side_effect = read
+        pinned = boss_tile(preview=True)
+        covered = pinned.copy()
+        covered.info["button"] = "Entar"
+        changed = pinned.copy()
+        changed.info["changed"] = True
+        missing = pinned.copy()
+        missing.paste("black", (477, 397, 506, 422))
+        no_glow = covered.copy()
+        no_glow.paste("black", (372, 307, 428, 316))
+        for first, second, expected in (
+            (covered, pinned, [(492, 409)]),
+            (covered, covered, []),
+            (covered, changed, []),
+            (covered, missing, []),
+            (no_glow, pinned, []),
+        ):
+            run.dungeon_depth = 19
+            run.desktop.capture.side_effect = [pinned]
+            hovers = iter((first, second))
+            attempted, pressed = [], []
+
+            def confirm(point, verify):
+                attempted.append(reference_pixel(point))
+                if verify(next(hovers)):
+                    pressed.append(attempted[-1])
+                    return True
+                return False
+
+            run.desktop.confirmed_click.side_effect = confirm
+            with self.assertRaises(StopIteration):
+                dungeon.enter_room(run, True)
+            self.assertEqual(attempted, [(539, 409)] + ([] if first is no_glow else [(492, 409)]))
+            self.assertEqual(pressed, expected)
+            self.assertEqual(run.dungeon_keys_used, 1)
+
     def test_boss_needs_both_edges_and_a_readable_final_depth(self):
         """A red icon, an earlier depth and a loading board must not select a boss."""
         reader = self.run_aa.reader

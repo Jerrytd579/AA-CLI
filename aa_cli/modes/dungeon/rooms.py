@@ -29,9 +29,10 @@ def panel_heading(frame, reader):
     return read_key(reader, frame, (84, 122, 378, 184), 0.65)
 
 
-def green(frame, x, y):
+def green(frame, x, y, *, half_width=60):
     """Check the green fill of a likely action button near the given center."""
-    r, g, b = np.asarray(frame.crop((x - 60, y - 10, x + 60, y + 10)).convert("RGB")).transpose(2, 0, 1)
+    area = frame.crop((x - half_width, y - 10, x + half_width, y + 10))
+    r, g, b = np.asarray(area.convert("RGB")).transpose(2, 0, 1)
     return ((g > 140) & (r < 130) & (b < 105)).mean() > 0.35
 
 
@@ -256,6 +257,18 @@ def retry_allowed(frame, reader, depth, choice=None):
 def is_room_card(action):
     """Recognize an open chest, an empty card or a combination like hoard+shop."""
     return action in ("openchest", "emptyroom") or set(action.split("+")) <= ROOM_VALUES.keys()
+
+
+def enter_margin(frame, point):
+    """Find the green space to the left of Enter, in 800 × 600 reference pixels.
+
+    The button is about 136 pixels wide. Keeping the pointer 47 pixels
+    left of center leaves the whole label readable. This only locates a
+    second hover. The normal room and depth checks still authorize a press.
+    """
+    x, y = reference_pixel(point)
+    if green(frame, x, y) and green(frame, x - 47, y, half_width=13):
+        return normalized((x - 47, y))
 
 
 def same_choice(frame, reader, original, fresh):
