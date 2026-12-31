@@ -188,7 +188,22 @@ def panel_body(frame):
     sample = np.asarray(frame.crop((224, 140, 556, 436)).convert("RGB"))[::5, ::5]
     hi, lo = sample.max(axis=2), sample.min(axis=2)
     dark = (hi < 111) & (hi > 10) & (hi - lo < 31)
-    return dark[:7].mean() > 0.64 and dark[9:].mean() > 0.59
+    if dark[9:].mean() <= 0.59:
+        return False
+    if dark[:7].mean() > 0.64:
+        return True
+
+    # The search box adds pale lettering and a black outline to two of
+    # the seven header rows. Check the gap after the title (x 324–374)
+    # and the gray fill and lettering inside Search (x 394–529, y 145–160).
+    # These are reference pixels sampled every five pixels from (224, 140).
+    # The caller still checks the X or action rows before using the panel.
+    search = hi[1:5, 34:62]
+    return (
+        dark[1:5, 20:31].mean() > 0.85
+        and (dark[1:5, 34:62] & (search > 32)).mean() > 0.50
+        and (search > 120).mean() > 0.06
+    )
 
 
 def panel_visible(frame):

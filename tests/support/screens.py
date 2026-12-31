@@ -88,6 +88,24 @@ def panel(close=False):
     return frame
 
 
+def search_settings_panel(*, arrows=False):
+    """Draw the new Settings header over the original action rows or a list of switches.
+
+    The near-black edges of the search bar occupy two of the seven sampled
+    rows. The title and placeholder also interrupt the gray background.
+    """
+    frame = action_rows() if arrows else panel(close=True)
+    draw = ImageDraw.Draw(frame)
+    draw.rectangle((224, 135, 554, 178), fill="#0a0a0a")
+    draw.rectangle((224, 137, 554, 167), fill="#121212")
+    draw.text((234, 141), "Settings", fill="white", font_size=19, stroke_width=2, stroke_fill="black")
+    draw.rounded_rectangle((381, 139, 544, 165), radius=7, fill="#303030", outline="#060606", width=2)
+    draw.ellipse((394, 147, 403, 156), outline="#b0b0b0", width=2)
+    draw.line((394, 156, 391, 159), fill="#b0b0b0", width=2)
+    draw.text((410, 143), "Search (Ctrl+F)", fill="#b0b0b0", font_size=16)
+    return frame
+
+
 def prompt():
     """Draw the start vote so yes and no are separate visual targets."""
     im = game()

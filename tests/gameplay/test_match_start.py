@@ -26,7 +26,7 @@ from aa_cli.navigation.spawn import (
 from aa_cli.vision.ballot import ballot, purpose, unchanged_ballot
 from aa_cli.vision.field import Card, Hud
 from aa_cli.vision.reading import Word
-from tests.support.screens import Lines, action_rows, game, prompt
+from tests.support.screens import Lines, action_rows, game, prompt, search_settings_panel
 
 
 class Start(unittest.TestCase):
@@ -329,6 +329,55 @@ class DismissSettings(unittest.TestCase):
             return False
 
         r.desktop.confirmed_click.side_effect = press
+
+    def test_search_header_allows_one_verified_close_then_two_clear_frames(self):
+        r = self.r
+        r.level = "Summer Hunt"
+        r.frame = search_settings_panel()
+        r.words = [Word("Settings", 0.34, 0.255)]
+        r.desktop.capture.side_effect = [game(), game()]
+        close_settings(r, r.words)
+        self.assertEqual(self.pressed, [self.X])
+        self.assertEqual(r.desktop.capture.call_count, 2)
+        r.desktop.click.assert_not_called()
+
+    def test_search_header_never_reopens_the_gear_after_a_delayed_close(self):
+        r = self.r
+        r.frame = opened = search_settings_panel()
+        r.words = [Word("Settings", 0.34, 0.255)]
+        r.desktop.capture.side_effect = [opened, opened, game(), game()]
+
+        def hover(point, check, **kwargs):
+            # The cursor hides the X on both checks. The panel vanishes
+            # as the macro moves back to the gear. No click should land.
+            hidden = opened.copy()
+            hidden.paste("#222222", (545, 106, 620, 188))
+            self.assertFalse(check(game() if point == GEAR else hidden))
+            return False
+
+        r.desktop.confirmed_click.side_effect = hover
+        close_settings(r, r.words)
+        calls = r.desktop.confirmed_click.call_args_list
+        self.assertEqual([call.args[0] for call in calls], [self.X, self.X, GEAR])
+        r.desktop.click.assert_not_called()
+
+    def test_search_header_keeps_spawn_separate_from_lobby_and_vote(self):
+        frame = search_settings_panel(arrows=True)
+        words = fast_panel(frame, self.r.reader)
+        self.assertTrue(words)
+        self.assertEqual(spawn_button(words, frame), self.SPAWN)
+        self.r.reader.line = lambda *args: "Inventory"
+        self.assertIsNone(fast_panel(frame, self.r.reader))
+
+    def test_search_alone_or_a_bright_banner_cannot_identify_settings(self):
+        frame = search_settings_panel()
+        field = game()
+        field.paste(frame.crop((211, 120, 600, 178)), (211, 120))
+        self.assertFalse(panel_visible(field))
+        frame.paste("#bababa", (382, 140, 545, 166))
+        self.assertFalse(panel_visible(frame))
+        frame.paste("#090909", (382, 140, 545, 166))
+        self.assertFalse(panel_visible(frame))
 
     def test_red_health_bar_does_not_hide_or_create_x(self):
         f = self.panel.copy()

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.92.6
+
+- Recognize the new search bar in match Settings. It could prevent Teleport to Spawn from finding its row and block the X and gear when closing the panel in Summer Hunt and Dungeon.
+- Keep the existing checks for the old header, verify the button again under the pointer and wait for two clear views before using the playfield.
+
 ## 0.92.5
 
 - If the pointer hides Enter while a notice covers the Dungeon room title, check once from the green space beside the text. The card highlight, button position and depth must agree. The second view must pass the usual Enter and retry checks before a press.
