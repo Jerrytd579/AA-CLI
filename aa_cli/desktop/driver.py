@@ -1030,7 +1030,12 @@ class Desktop(WindowsCapture):
                     raise InterruptedError("Stopped")
         finally:
             if start is not None:
-                trace["hold_ms"] = round((time.monotonic() - start) * 1000)
+                end = time.monotonic()
+                trace["hold_ms"] = round((end - start) * 1000)
+                # Include the time actually held on the last direction.
+                # A popup can interrupt it well before the planned turn.
+                # Record this so playback can resume the same distance.
+                trace["last_leg_ms"] = round((end - leg_start) * 1000)
             movement.finish()
 
     @docked_action

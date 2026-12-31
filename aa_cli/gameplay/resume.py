@@ -119,12 +119,17 @@ def read_view(run, frame, allowed):
     # the independent second capture in stable_view.
     reader = FrameReader(frame, run.reader) if supports_lines(run.reader) else run.reader
     if "summer" in allowed:
+        from aa_cli.modes.summer import at_circle
         from aa_cli.vision.signals import mode_dialog
 
         # The menu can finish opening just after the walk timed out.
         # Confirm it twice and let the usual entry code recheck the choice.
         if mode_dialog(frame, reader):
             return "summer", None
+        # The sign can occupy the same area as a match title. Recognize
+        # the named pad twice and let the entrance recheck before moving.
+        if at_circle(frame, reader):
+            return "summer", "circle"
     if "misty" in allowed:
         from aa_cli.modes.misty import menu_state
 

@@ -61,9 +61,11 @@ After a verified tile click, [summer.approach](../aa_cli/modes/summer.py) waits 
 
 One obscured sample can still clear a weak shadow. Only a fresh sign or a broad gold arc near the verified entrance can extend the initial 4.3-second route. Every half second the route picks W, WA or WD from that position while the driver keeps W held and checks for interruptions between turns. A shared limit of eight extra seconds and the 14-second search deadline bound the approach. A new hold requires both the sign and ring again.
 
-After release the worker immediately checks a fresh view for the Select Mode heading and Play Here label. If arrival stays unclear, [entry recovery](../aa_cli/gameplay/resume.py) can confirm a late menu twice or retry from the lobby. The worker keeps the original party choice.
+After release the worker immediately checks a fresh view for the Select Mode heading and Play Here label. If the avatar hides the center of the ring, two gold arcs beside a wide sign locate the near edge. The sign can occupy the same rectangle as the battle title, so the worker checks the lobby icons and their labels too. [Entry recovery](../aa_cli/gameplay/resume.py) requires two matching views of a late menu or the named entrance. A restart at the edge skips the original diagonal. The worker keeps the original party choice.
 
 ### Misty Village entry and repeat
+
+The clock in the upper left remains visible while the avatar walks through a dark tree. With that clock or a verified Summer landmark in view, the shared walk checks for wide neutral gray bands to distinguish a menu from green foliage or blue shadows. It also stops for invitations, fades and missing lobby icons. The driver records the time spent on the last direction separately from the whole walk. After release the event can check its menu and keep only the remaining part of an interrupted step. Older recordings without this timing keep their original step boundaries.
 
 The [panel text reader](../aa_cli/vision/reading.py) keeps one set of detected words per picture. If a padded line crop is unclear, the reader can use an exact label centered inside the same reference rectangle. The private room count retains its slash. The three-button public prompt uses the center Find Match control only.
 

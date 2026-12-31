@@ -11,7 +11,7 @@ from aa_cli.config.levels import MISTY_ROUTES
 from aa_cli.desktop.control import active_time
 from aa_cli.gameplay.recovery import complete_match
 from aa_cli.gameplay.resume import enter_with_recovery
-from aa_cli.navigation.lobby import click_play, travel_area, walk_approach
+from aa_cli.navigation.lobby import center_modal, click_play, travel_area, walk_approach
 from aa_cli.navigation.movement import WalkBlocked
 from aa_cli.navigation.party import (
     await_public,
@@ -239,6 +239,15 @@ def event_direction(frame):
     return "WD" if center > 530 else "WA" if center < 270 else "W"
 
 
+def village_clock(frame):
+    """Recognize the gold and blue clock that stays visible behind the Misty tree."""
+    r, g, b = np.asarray(frame.crop((16, 62, 85, 132)).convert("RGB")).transpose(2, 0, 1)
+    gold = (r > 110) & (g > 55) & (g < 175) & (b < 95)
+    blue = (b > 40) & (r < 92) & (g < 100) & (b > r)
+    digits = (r > 175) & (g > 175) & (b > 175)
+    return bool(gold.sum() >= 400 and blue.sum() >= 400 and digits.sum() >= 60)
+
+
 def approach_event(run):
     """Walk only after teleport. Recheck the event sign and stop as soon as a menu arrives."""
     r = run.reader
@@ -248,7 +257,12 @@ def approach_event(run):
         frame = panel.frame
         if menu_state(frame, r, panel) or mode_dialog(frame, r, panel):
             return True
-        if central_notice(frame) or invitation(frame) or panel_visible(frame):
+        if (
+            central_notice(frame)
+            or invitation(frame)
+            or panel_visible(frame)
+            or center_modal(frame, on_path=village_clock(frame))
+        ):
             raise WalkBlocked("Misty Village approach interrupted by another panel.")
         return False
 
@@ -283,10 +297,15 @@ def approach_event(run):
     run.note("Misty Village | walking to Play Event | " + " then ".join(k for k, _ in steps))
     index = 0
     while index < len(steps):
-        index = walk_approach(run, steps, index, panel.frame, heading=event_direction)
+        before = panel.frame
+        index = walk_approach(run, steps, index, before, heading=event_direction, landmark=village_clock)
         run.wait(0.22)
         panel = settled()
-        if arrived(panel):
+        reached = arrived(panel)
+        run.walk_monitor.record(
+            getattr(run.desktop, "last_walk", None), before, panel.frame, selector=reached
+        )
+        if reached:
             return
     # A slow dialog should not cause a second approach or a camera drag.
     for _ in range(8):

@@ -181,10 +181,13 @@ def center_modal(frame, *, on_path=False):
     dark = (hi < 103) & (hi - lo < 29)
     if dark.mean() <= 0.39:
         return False
-    # The Summer pier can be dark behind the avatar. Real menus also
-    # have wide, uninterrupted horizontal bands across their background.
-    # Only an identified landmark can clear the weaker darkness signal.
-    return not on_path or (dark.mean(axis=1) > 0.8).sum() >= 4
+    if not on_path:
+        return True
+    # With an event landmark visible, distinguish the neutral gray menu
+    # from the dark blue pier and the green tree in front of the Misty
+    # camera. The tree can briefly cover almost the entire center.
+    neutral = dark & (hi - lo < 7)
+    return (neutral.mean(axis=1) > 0.8).sum() >= 4
 
 
 def walk_approach(run, steps, index, frame, *, heading=None, landmark=None, follow=None):
@@ -194,10 +197,10 @@ def walk_approach(run, steps, index, frame, *, heading=None, landmark=None, foll
     identifies the first unused step. Old recordings have one hold per
     step, so the caller can also resume from an intermediate stop.
 
-    Only look for visual changes while the keys are down. A landmark
-    returns a visible destination's horizontal position or None. After the
-    fixed steps, follow can turn that position into another (keys, seconds)
-    pair or return None to stop. The caller reads menu text after release.
+    A landmark tells us whether the event is visible. With follow, it
+    also supplies the entrance's horizontal position for the next turn.
+    Event callers pass a fresh list so a partial step can be shortened
+    for their next call. The caller reads menu text after release.
     """
     from .results import continuing
 
@@ -215,8 +218,8 @@ def walk_approach(run, steps, index, frame, *, heading=None, landmark=None, foll
         # A player can cross the sign for a single sample on the dark pier.
         # Ignore only weak shadows then. A wide panel still stops at once,
         # and only a fresh position may extend the walk beyond its route.
-        on_path = landmark is not None and (x is not None or not obscured)
-        obscured = x is None
+        on_path = bool(x) or (follow is not None and not obscured)
+        obscured = not x
         blocked = center_modal(f, on_path=on_path) or central_notice(f) or panel_visible(f)
         return blocked or bool(invitation(f)), x
 
@@ -254,6 +257,17 @@ def walk_approach(run, steps, index, frame, *, heading=None, landmark=None, foll
     keys, seconds = direction(frame)
     next_leg = turn if index < len(steps) or follow is not None else None
     checked_walk(run, keys, seconds, stop_when=interrupted, next_leg=next_leg)
+    # Only the last direction can be incomplete. Keep what remains of
+    # an interrupted diagonal, for example. Once Summer is steering
+    # directly from the sign it will choose a fresh direction instead.
+    trace = getattr(run.desktop, "last_walk", None)
+    fixed = index < len(steps) or follow is None
+    if fixed and isinstance(steps, list) and isinstance(trace, dict) and trace.get("last_leg_ms"):
+        last = trace["turns"][-1] if trace.get("turns") else trace
+        remaining = last["requested_ms"] - trace["last_leg_ms"]
+        if remaining >= 120:
+            index -= 1
+            steps[index] = (last["keys"], remaining / 1000)
     return index
 
 

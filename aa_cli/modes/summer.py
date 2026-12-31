@@ -17,7 +17,7 @@ from aa_cli.gameplay.resume import enter_with_recovery
 from aa_cli.navigation.party import solo_vote
 from aa_cli.vision.ballot import button_padding
 from aa_cli.vision.field import MatchOver
-from aa_cli.vision.reading import read_key
+from aa_cli.vision.reading import FrameReader, is_reference_frame, read_key
 from aa_cli.vision.text import key
 
 
@@ -345,24 +345,29 @@ def tile(f, r):
     )
 
 
+def summer_heading(frame, reader):
+    """Read the upper title shared by the match and the close-up entrance sign."""
+    return "summerhunt" in read_key(reader, frame, (184, 15, 619, 50), 0.48)
+
+
 def active(f, r):
-    """Recognize a Summer Hunt already in progress by the match heading."""
-    return "summerhunt" in read_key(r, f, (184, 15, 619, 50), 0.48)
+    """The pier sign can fill the exact same title area as an active match."""
+    from aa_cli.vision.signals import confirmed_lobby
+
+    return summer_heading(f, r) and not confirmed_lobby(f, r)
 
 
-def portal_center(frame, *, near=None):
-    """Locate the Summer sign above its gold entrance in the 800 × 600 lobby.
+def portal_view(frame):
+    """Return the sign center in 800 × 600 pixels and whether the avatar is near the rim.
 
     At night the ground is as dark as a menu. Look for the pale bottom
-    edge of the sign and a strip of gold directly below it. A real panel
-    covers that strip even when the sign is still visible above the panel.
-    Only use this after choosing the Summer tile. During a verified walk,
-    near gives the last known entrance x in reference pixels. The ring can
-    then remain visible below the avatar as the sign leaves the camera.
+    edge of the sign and the gold platform below it. Near the circle,
+    the sign's support hides the middle of the platform. Its two curved
+    sides are still visible. Menu checks always take priority over this cue.
     """
     from aa_cli.vision.signals import groups
 
-    if frame.size != SIZE:
+    if not is_reference_frame(frame):
         return None
     left, top = 106, 55
     red, green, blue = np.moveaxis(np.asarray(frame.crop((left, top, 694, 360)).convert("RGB")), 2, 0)
@@ -377,13 +382,34 @@ def portal_center(frame, *, near=None):
             if len(edge) < 74:
                 continue
             x = (int(edge[0]) + int(edge[-1])) // 2
-            box = np.s_[y + 20 : y + 160, edge[0] : edge[-1] + 1]
+            lo, hi = int(edge[0]), int(edge[-1]) + 1
+            width = hi - lo
+            # Scale the side search with the sign. Both arcs must be
+            # gold on the same rows, clear of the bottom unit cards.
+            margin = width // 2 if width >= 210 else 0
+            start = max(0, lo - margin)
+            box = np.s_[y + 20 : y + 160, start : hi + margin]
             floor = (red[box] > 192) & (green[box] > 114) & (blue[box] > 26) & (blue[box] < 128)
-            if (floor.sum(axis=1) >= max(36, len(edge) // 4)).sum() >= 3:
-                return left + x
-    if near is None:
+            if margin:
+                west = floor[:, : lo - start].sum(axis=1)
+                east = floor[:, hi - start :].sum(axis=1)
+                if (np.minimum(west, east) >= width // 8).sum() >= 10:
+                    return left + x, True
+            middle = floor[:, lo - start : hi - start]
+            if (middle.sum(axis=1) >= max(36, len(edge) // 4)).sum() >= 3:
+                return left + x, False
+
+
+def portal_center(frame, *, near=None):
+    """Return an entrance x in reference pixels. A ring alone can guide an existing walk."""
+    from aa_cli.vision.signals import groups
+
+    if view := portal_view(frame):
+        return view[0]
+    if near is None or not is_reference_frame(frame):
         return None
 
+    left = 106
     # A close ring has a wide gold arc lower in the view. Require several
     # rows of it near the verified entrance, away from the side controls.
     red, green, blue = np.moveaxis(np.asarray(frame.crop((left, 220, 694, 460)).convert("RGB")), 2, 0)
@@ -398,7 +424,28 @@ def portal_center(frame, *, near=None):
                 return x
 
 
-def approach(run):
+def at_circle(frame, reader):
+    """Allow a short restart at the rim only in the named Summer lobby."""
+    from aa_cli.navigation.lobby import center_modal
+    from aa_cli.navigation.spawn import panel_visible
+    from aa_cli.vision.signals import central_notice, confirmed_lobby, invitation
+
+    view = portal_view(frame)
+    if not view or not view[1] or center_modal(frame, on_path=True):
+        return False
+    if (
+        central_notice(frame)
+        or panel_visible(frame)
+        or invitation(frame)
+        or not confirmed_lobby(frame, reader)
+    ):
+        return False
+    return summer_heading(frame, reader) or "specialrewards" in read_key(
+        reader, frame, (230, 60, 560, 109), 0.55
+    )
+
+
+def approach(run, *, resume_circle=False):
     """Reach Select Mode from the verified Summer teleport, keeping the camera still."""
     from aa_cli.navigation.lobby import center_modal, walk_approach
     from aa_cli.navigation.movement import WalkBlocked
@@ -410,9 +457,11 @@ def approach(run):
 
     # Keep the established route continuous. At night, the shared walk
     # checks the entrance before treating a dark stretch of pier as a menu.
-    steps = (("W", 1.4), ("WA", 1.2), ("W", 1.25), ("W", 0.45))
-    index = 0
-    run.wait(1.0)
+    steps = [("W", 1.4), ("WA", 1.2), ("W", 1.25), ("W", 0.45)]
+    index = len(steps) if resume_circle else 0
+    before = None
+    if not resume_circle:
+        run.wait(1.0)
     deadline = active_time(run) + 14
     # Allow up to eight more seconds of travel within the original search
     # timeout. A frozen view or frequent interruptions cannot renew the walk.
@@ -439,13 +488,27 @@ def approach(run):
         if blackout(frame) or central_notice(frame) or panel_visible(frame):
             run.wait(0.25)
             continue
-        if mode_dialog(frame, run.reader):
+        arrived = mode_dialog(frame, run.reader)
+        if before is not None:
+            run.walk_monitor.record(
+                getattr(run.desktop, "last_walk", None), before, frame, selector=arrived
+            )
+            before = None
+        if arrived:
             run.note("Summer | Select Mode confirmed")
             return
-        target = portal_center(frame)
-        if target is None or center_modal(frame, on_path=True) or not confirmed_lobby(frame, run.reader):
+        view = portal_view(frame)
+        if not view or center_modal(frame, on_path=True) or not confirmed_lobby(frame, run.reader):
             run.wait(0.25)
             continue
+        target, near = view
+        # A restart or a late interruption can leave us one step away.
+        # Replaying the original diagonal from here would miss the circle.
+        if near:
+            index = len(steps)
+        elif resume_circle:
+            break
+        before = frame
         if index < len(steps):
             run.note(f"Summer | entrance at x={target} | walking from leg {index + 1}")
             index = walk_approach(run, steps, index, frame, landmark=entrance, follow=follow)
@@ -468,14 +531,21 @@ def enter(run):
 
     d, r = run.desktop, run.reader
     f = d.capture()
-    if not (host(f, r) or private(f, r) or active(f, r) or mode_dialog(f, r)):
-        if not tile(f, r) and confirmed_lobby(f, r):
-            click_play(run)
-            run.wait(0.4)
-        if not event_press(run, (0.645, 0.403), lambda fresh: tile(fresh, r)):
-            raise ValueError("Open Play in the lobby or the Summer Hunt portal.")
-        run.note("Summer | walking to the event portal")
-        approach(run)
+    first = FrameReader(f, r)
+    # A menu can open in front of a still visible sign. Always give the
+    # existing party flow priority over a correction at the yellow circle.
+    if not (host(f, first) or private(f, first) or active(f, first) or mode_dialog(f, first)):
+        if at_circle(f, first):
+            run.note("Summer | resuming at the yellow circle")
+            approach(run, resume_circle=True)
+        else:
+            if not tile(f, first) and confirmed_lobby(f, first):
+                click_play(run)
+                run.wait(0.4)
+            if not event_press(run, (0.645, 0.403), lambda fresh: tile(fresh, r)):
+                raise ValueError("Open Play in the lobby or the Summer Hunt portal.")
+            run.note("Summer | walking to the event portal")
+            approach(run)
     opened = started = selected = False
     deadline = active_time(run) + 100
     while active_time(run) < deadline:

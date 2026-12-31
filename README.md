@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.92.3](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.92.4](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -459,6 +459,8 @@ Start in the lobby or at **Misty Village Stages**. The macro can also continue f
 | `repeat misty day --runs 3` | Play Day three times. |
 | `repeat misty night` | Play Night only. If it is locked, the macro stops before entering Day. |
 
+The approach keeps walking through dark trees while the event clock remains visible. Movement stops at **Misty Village Stages**. After an interruption, AA-CLI checks for the menu before finishing any remaining walk.
+
 The default route checks Friends Only and a one-player host room. Add `--multiplayer` to use Find Match. Both routes check the arriving stage twice. During the opening vote, the game can hide the title. If AA-CLI just launched a named stage, the **Village Defenses** panel and the start vote can confirm arrival. A conflicting title blocks play.
 
 Repeat returns through the lobby and checks the stages again. **Night falls in** means Night is still closed. Use `repeat misty day` to keep playing Day without a run limit. The private Day route reached the match and returned to the lobby after a defeat in a live test. The updated movement and next entry were checked with saved frames.
@@ -466,6 +468,8 @@ Repeat returns through the lobby and checks the stages again. **Night falls in**
 ## Summer Hunt
 
 From the lobby, keep the default camera facing the Summer Event entrance. After teleporting, AA-CLI checks the sign and yellow circle, then holds W and steers toward the entrance until a menu appears. It can follow the circle as the sign moves out of view. A pause or invitation releases the keys and requires a fresh check of the sign before walking again. Look for **Select Mode confirmed** in the log. If the path stays blocked, the walk times out and lobby recovery takes over.
+
+If you restart beside the yellow circle, leave the event sign and both sides of the circle visible. AA-CLI can walk in from there without repeating the full approach. An open **Select Mode** menu takes priority.
 
 Choose **Run → Summer Event → Summer Hunt**. Use `summer` for one solo run or `repeat summer` for solo replays. `repeat summer --multiplayer` uses Find Match for entry and rejoining. At the end of a match it checks for the Find Match label beside Replay on both three- and four-button result screens.
 

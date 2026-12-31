@@ -96,6 +96,24 @@ class Walking(unittest.TestCase):
         self.assertEqual(m.d.last_walk["released"], list("SWD"))
         self.assertEqual(m.d.last_walk["hold_ms"], 1200)
 
+    def test_event_interruption_preserves_only_unfinished_time_on_the_last_turn(self):
+        """A popup after a turn leaves only the untraveled part of that direction."""
+        from tests.support.events import lobby, screen
+
+        m = self.m
+        landing, panel = lobby(), screen()
+        m.on_frame = lambda: landing if m.time < 0.55 else panel
+        steps = [("SD", 0.4), ("D", 0.95)]
+        used = walk_approach(m.run, steps, 0, landing, landmark=lambda f: True)
+        self.assertFalse(m.held)
+        self.assertEqual(m.d.last_walk["last_leg_ms"], 200)
+        self.assertEqual((used, steps[used]), (1, ("D", 0.75)))
+        m.on_frame = lambda: landing
+        self.assertEqual(walk_approach(m.run, steps, used, landing, landmark=lambda f: True), 2)
+        self.assertEqual(m.d.last_walk["pressed"], ["D"])
+        self.assertEqual(m.d.last_walk["hold_ms"], 750)
+        self.assertFalse(m.held)
+
     def test_right_side_room_selector_stops_the_approach_before_another_turn(self):
         from tests.support.events import lobby, screen
 

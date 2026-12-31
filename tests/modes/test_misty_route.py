@@ -16,6 +16,7 @@ from tests.support.clock import navigation_clock
 from tests.support.events import EventDesktop, EventReader, lobby, screen
 from tests.support.events import event_mode as prompt
 from tests.support.screens import word
+from tests.support.windows import Machine
 
 AUTO, DAY, NIGHT = (MISTY_ROUTES[name] for name in ("misty", "misty day", "misty night"))
 
@@ -386,6 +387,34 @@ class MistyRouteTests(TestCase):
         self.assertFalse(desk.presses)
         self.assertIsNone(misty.field_title(first, desk.run.reader, [word(NIGHT, 0.5, 0.05)]))
         self.assertIsNone(misty.field_title(first, desk.run.reader, [word("Blood Moon", 0.5, 0.05)]))
+
+    def test_tree_and_night_scenery_keep_the_walk_continuous_until_the_menu(self):
+        """Dark scenery at the clock is safe. A neutral panel still releases every key."""
+        landing = lobby()
+        landing.paste((171, 100, 38), (16, 62, 85, 132))
+        landing.paste((30, 48, 77), (25, 72, 78, 123))
+        landing.paste("white", (37, 90, 61, 97))
+        self.assertTrue(misty.village_clock(landing))
+        tree, night, menu = (landing.copy() for _ in range(3))
+        tree.paste((0, 9, 0), (226, 166, 574, 419))
+        night.paste((7, 15, 26), (226, 166, 574, 419))
+        menu.paste((14, 14, 14), (226, 166, 574, 419))
+        menu.info["labels"] = stages().info["labels"]
+        m = Machine()
+        m.run.level, m.run.reader = AUTO, EventReader()
+        m.on_frame = lambda: tree if m.time < 0.7 else night if m.time < 2.15 else menu
+        with (
+            navigation_clock(lambda: m.time),
+            patch("aa_cli.desktop.driver.ImageGrab.grab", side_effect=m.capture),
+            patch.object(m.d, "walk", wraps=m.d.walk) as walk,
+        ):
+            misty.approach_event(m.run)
+        walk.assert_called_once()
+        self.assertEqual(m.d.last_walk["pressed"], ["S", "D"])
+        self.assertEqual(m.d.last_walk["released"], ["S", "D"])
+        self.assertTrue(2150 <= m.d.last_walk["hold_ms"] <= 2350)
+        self.assertEqual(m.run.walk_monitor.events[-1]["outcome"], "selector")
+        self.assertFalse(m.held)
 
     def test_teleport_fade_heading_and_early_stop(self):
         dark = Image.new("RGB", (800, 600))

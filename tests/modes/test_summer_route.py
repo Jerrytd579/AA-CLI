@@ -31,7 +31,50 @@ def near_ring(x=400):
     return frame
 
 
+def circle_at_sign():
+    """Hide the center of the pad and leave gold arcs on both sides of a wide sign."""
+    frame = lobby()
+    frame.info["labels"][(184, 15, 619, 50)] = "Summer Hunt"
+    frame.paste((250, 240, 196), (260, 148, 556, 155))
+    frame.paste((242, 182, 59), (142, 240, 237, 288))
+    frame.paste((242, 182, 59), (563, 240, 655, 288))
+    return frame
+
+
 class SummerRoute(TestCase):
+    def test_lobby_sign_is_not_a_battle_and_resumes_at_the_circle(self):
+        """The avatar blocks the middle of the pad. Skip the long diagonal from spawn."""
+        frame = circle_at_sign()
+        desk = EventDesktop("Summer Hunt", frame, multiplayer=True)
+        run = desk.run
+        self.assertFalse(summer.active(frame, run.reader))
+        self.assertEqual(summer.portal_view(frame), (407, True))
+        allowed = allowed_views(run, 0, entry=True, selector=False)
+        self.assertEqual(stable_view(run, allowed, desk.box[2:]), ("summer", "circle"))
+        desk.capture = Mock(side_effect=[frame, frame, event_mode(), event_mode()])
+        with patch("aa_cli.navigation.party.join_public", return_value=True) as join:
+            summer.enter(run)
+        join.assert_called_once_with(run)
+        desk.walk.assert_called_once()
+        self.assertEqual(desk.walk.call_args.args, ("W", 0.5))
+        self.assertFalse(desk.presses)
+
+    def test_one_arc_an_unnamed_sign_and_a_menu_cannot_restart_the_walk(self):
+        reader = EventReader()
+        partial = circle_at_sign()
+        partial.paste("black", (563, 240, 655, 288))
+        self.assertFalse(summer.at_circle(partial, reader))
+        unnamed = circle_at_sign()
+        del unnamed.info["labels"][(184, 15, 619, 50)]
+        self.assertFalse(summer.at_circle(unnamed, reader))
+        menu = circle_at_sign()
+        menu.info["labels"].update(event_mode().info["labels"])
+        desk = EventDesktop("Summer Hunt", menu, multiplayer=True)
+        with patch("aa_cli.navigation.party.join_public", return_value=True) as join:
+            summer.enter(desk.run)
+        join.assert_called_once_with(desk.run)
+        desk.walk.assert_not_called()
+
     def walk_to_menu(self, scene, distance):
         """Advance the avatar only while W is down. Keep text reads outside the hold."""
         m = Machine()

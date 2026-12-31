@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.92.4
+
+- Resume Summer Hunt at the yellow circle when the sign, lobby controls and both sides of the ring are visible. An open menu takes priority. A close-up of the pier sign no longer counts as a running match.
+- Keep walking through the dark tree at Misty Village and the shadows on the Summer pier. Release the keys at real menus. If a popup interrupts a planned turn, keep only the untraveled part for the next verified walk.
+- Include the event walk and its outcome in navigation diagnostics. Record the duration of the final direction so replay can reproduce interrupted walks.
+
 ## 0.92.3
 
 - Recognize the red Depth 20 card with either Boss and Open or Shop, Boss and Open. Select the card to keep the preview open, then verify Enter separately. The original key covers all 20 rooms.

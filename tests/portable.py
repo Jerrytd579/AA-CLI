@@ -37,6 +37,7 @@ CHECKS = (
     *cases(
         "desktop.test_walk_input.Walking",
         "test_continuous_turns_do_not_lift_the_shared_key_or_restart_it",
+        "test_event_interruption_preserves_only_unfinished_time_on_the_last_turn",
         "test_right_side_room_selector_stops_the_approach_before_another_turn",
         "test_stopping_while_reading_a_turn_sends_no_new_key",
         "test_turn_stops_when_player_owns_next_key_or_frame_check_fails",
@@ -116,6 +117,7 @@ CHECKS = (
     ),
     *cases(
         "modes.test_misty_route.MistyRouteTests",
+        "test_tree_and_night_scenery_keep_the_walk_continuous_until_the_menu",
         "test_unit_level_suffix_does_not_choose_or_change_the_stage",
         "test_dismiss_only_a_misty_mode_dialog_then_verify_the_underlying_stage",
         "test_selector_and_party_must_survive_hover",
