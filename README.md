@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.92.2](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.92.3](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -521,7 +521,9 @@ repeat dungeon --keys 1
 
 Unlisted room types keep their relative order after your choices. `plan rooms reset` restores the defaults. Shop choices use readable item effects and available in-run currency. Each purchase requires a matching balance decrease. An unreadable shop with no confirmed purchases stays open for review.
 
-The macro saves chests at depths 5, 10 and 15. At depth 20 it opens rare chests first, then regular ones. Each press must account for one chest before another can be opened. Finish requires two empty counters.
+One key starts a Dungeon and covers all 20 depths. Advancing to the next room, entering the boss and using an available retry each use the current run.
+
+The macro saves chests at depths 5, 10 and 15. At 20/20 it selects the red **Boss** card, even when it also shows **Shop**, and checks **Enter** on the room preview. After victory it opens rare chests first, then regular ones. Each press must account for one chest before another can be opened. Finish requires two empty counters.
 
 When another run is budgeted, Repeat closes the completed Dungeon panel and chooses **Return to Lobby** on the results screen. After the lobby loads, it opens **Dungeon** from the sidebar. Only the lobby’s **Enter Dungeon** button can request a new key.
 

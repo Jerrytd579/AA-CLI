@@ -8,6 +8,7 @@ from PIL import ImageDraw
 
 from aa_cli.config.commands import RunOptions
 from aa_cli.config.fixed import normalized, reference_pixel
+from aa_cli.desktop.driver import WindowChanged
 from aa_cli.gameplay.live import Run
 from aa_cli.modes.dungeon import rooms
 from aa_cli.modes.dungeon import run as dungeon
@@ -15,7 +16,7 @@ from aa_cli.modes.dungeon.shop import Purchase
 from aa_cli.vision.field import MatchOver
 from aa_cli.vision.reading import Reader, Word
 from tests.support.files import REPORTS, gameplay_image
-from tests.support.screens import dungeon_tile, game
+from tests.support.screens import boss_tile, dungeon_tile, game
 
 
 class DungeonEntry(TestCase):
@@ -143,6 +144,59 @@ class DungeonEntry(TestCase):
             self.play_screens([tile, tile, preview], after_battle=True)
         self.assertEqual(self.pressed, [(322, 341), (461, 409)])
         self.assertFalse(getattr(run, "dungeon_retry", False))
+
+    def test_boss_with_shop_pins_preview_then_enters_on_the_original_key(self):
+        """Hover reveals a temporary Enter. Only selecting the card pins it open."""
+        run = self.run_aa
+        run.dungeon_depth = 19
+        run.dungeon_retry_played = True
+        run.dungeon_keys_used = run.key_limit = 1
+        self.board_labels(20)
+        labels = run.reader.line.side_effect
+        run.reader.line.side_effect = lambda frame, box, score: (
+            "Enter" if box == (497, 394, 581, 424) else labels(frame, box, score)
+        )
+        preview, pinned = boss_tile(preview=True), boss_tile(preview=True)
+        with self.assertRaises(StopIteration):
+            self.play_screens([boss_tile(), preview, pinned], after_battle=True)
+        self.assertEqual(self.pressed, [(400, 339), (539, 409)])
+        self.assertIs(run.frame, pinned)
+        self.assertEqual((run.dungeon_depth, run.dungeon_keys_used), (20, 1))
+        self.assertFalse(getattr(run, "dungeon_retry", False))
+
+    def test_boss_needs_both_edges_and_a_readable_final_depth(self):
+        """A red icon, an earlier depth and a loading board must not select a boss."""
+        reader = self.run_aa.reader
+        tile = boss_tile()
+        for depth in (19, ""):
+            self.board_labels(depth)
+            self.assertIsNone(rooms.room_choice(tile, reader))
+        self.board_labels(20)
+        one_side = tile.copy()
+        one_side.paste("black", (360, 326, 370, 392))
+        self.assertIsNone(rooms.room_choice(one_side, reader))
+        labels = reader.line.side_effect
+        reader.line.side_effect = lambda frame, box, score: (
+            "Room selected!" if box == (310, 409, 490, 442) else labels(frame, box, score)
+        )
+        self.assertIsNone(rooms.room_choice(tile, reader))
+
+    def test_focus_recovery_retains_the_new_board_and_rechecks_the_hover(self):
+        """A recovered capture must not authorize a stale preview or keep the old victory."""
+        run = self.run_aa
+        run.dungeon_depth = 19
+        run.frame = game()
+        self.board_labels(20)
+        run.recover_window = Mock()
+        lost = WindowChanged("focus", "Roblox lost focus")
+        changed = dungeon_tile()
+        run.desktop.capture.side_effect = [boss_tile(), lost, changed]
+        with self.assertRaises(StopIteration):
+            dungeon.enter_room(run, True)
+        run.recover_window.assert_called_once_with(lost)
+        self.assertIs(run.frame, changed)
+        run.desktop.confirmed_click.assert_not_called()
+        self.assertEqual(run.dungeon_keys_used, 0)
 
     def test_saved_preview_and_teleport_do_not_consume_a_retry(self):
         run = self.run_aa

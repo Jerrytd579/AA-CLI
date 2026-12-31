@@ -62,6 +62,20 @@ def dungeon_tile(x=322, heart=None, *, checkpoint=False):
     return frame
 
 
+def boss_tile(*, preview=False):
+    """Draw the two-row Shop, Boss and Open card in 800 × 600 reference pixels."""
+    frame = game()
+    frame.paste("#290000", (360, 319, 440, 400))
+    # Cover most of the top row, where the old reader expected blank red.
+    frame.paste("gray", (370, 329, 395, 358))
+    frame.paste("white", (405, 329, 430, 358))
+    frame.paste("green", (370, 370, 395, 391))
+    if preview:
+        frame.paste("lime", (372, 307, 428, 316))
+        frame.paste("lime", (471, 394, 608, 424))
+    return frame
+
+
 def panel(close=False):
     """Place an optional close button on a dark settings panel."""
     frame = game()

@@ -14,7 +14,7 @@ from aa_cli.desktop.control import active_time
 from aa_cli.gameplay.goals import FarmProgress
 from aa_cli.gameplay.recovery import complete_match, prepare_reentry
 from aa_cli.navigation.party import solo_vote
-from aa_cli.navigation.results import return_lobby
+from aa_cli.navigation.results import capture, return_lobby
 from aa_cli.navigation.spawn import field_wave
 from aa_cli.storage.history import save_chest
 from aa_cli.vision.field import MatchOver, blackout
@@ -218,22 +218,34 @@ def leave_prompt(frame, reader):
 
 
 def preview_room(run, choice, order):
-    """Move over a room. Return True if a new Enter Room control needs its own turn."""
+    """Check that hovering still highlights the intended room before selecting its card.
+
+    A floating Enter button can disappear as soon as the mouse leaves
+    the card. Select the card to keep the preview open. The next pass
+    must independently recognize and verify Enter before launching.
+    """
     action, point = choice
-    if action != "openchest":
+    if action != "openchest" or run.dungeon_depth == 20:
         x, _ = reference_pixel(point)
         side = "left" if x < 400 else "right" if x > 400 else "center"
-        labels = action.replace("rarechest", "rare chest").replace("+", ", ")
+        labels = (
+            "Boss (20/20)"
+            if action == "openchest"
+            else action.replace("rarechest", "rare chest").replace("+", ", ")
+        )
         run.room_selection = f"{side.title()} room | {labels}"
         run.note(run.room_selection)
     run.desktop.aim(point)
+    # A Windows cursor move alone can leave Roblox's own pointer on
+    # the previous control. Refresh its hover before reading the preview.
+    run.desktop.nudge()
     run.wait(0.32)
-    preview = run.desktop.capture()
-    hit = room_choice(preview, run.reader, order)
-    if hit and hit[0] == "enterroom" and action != "emptyroom":
-        run.note(f"Dungeon preview | {action}")
-        return True
-    return False
+    preview = run.frame = capture(run)
+    hover = FrameReader(preview, run.reader)
+    if board_depth(preview, hover) != run.dungeon_depth:
+        return False
+    hit = room_choice(preview, hover, order, on_board=True)
+    return same_choice(preview, hover, choice, hit)
 
 
 def record_chest(run, action):
@@ -260,6 +272,7 @@ def chest_target(run):
 def enter_room(run, after_battle):
     """Advance through non-combat screens until the next playable room or a confirmed finish."""
     order = getattr(getattr(run, "plan", None), "rooms", ROOM_ORDER)
+    run.desktop.last_lobby_click = None
     hard_stop = active_time(run) + 300
     deadline = active_time(run) + 100
     # The loop spans several screens between two fights. Remember the last
@@ -285,7 +298,10 @@ def enter_room(run, after_battle):
         # Require consecutive field views on attachment. A single frame
         # between two reward flashes still has the old wave and room name.
         previous_field, field_candidate = field_candidate, False
-        frame = run.desktop.capture()
+        # Keep the latest verified board for diagnostics. The last battle
+        # image can still be a victory screen several menus later. This
+        # shared reader also waits through a focus change before capturing.
+        frame = run.frame = capture(run)
         if blackout(frame):
             run.wait(0.5)
             continue
@@ -463,7 +479,7 @@ def enter_room(run, after_battle):
         if on_board:
             # A generic Next button can hide a defeat. The same depth
             # and a remaining life on the selected room confirm a retry.
-            depth = depth_label(frame, run.reader)
+            depth = depth_label(frame, menu)
             if not depth:
                 run.wait(0.35)
                 continue
@@ -509,15 +525,19 @@ def enter_room(run, after_battle):
                 return False
             if on_board:
                 if getattr(run, "dungeon_retry", False):
-                    return retry_allowed(f, run.reader, run.dungeon_depth, fresh)
-                return board_depth(f, run.reader) == run.dungeon_depth
+                    return retry_allowed(f, hover, run.dungeon_depth, fresh)
+                return board_depth(f, hover) == run.dungeon_depth
             if choice == SHOP_EXIT:
                 # A tooltip or animation can hide an affordable offer during
                 # the hover. Recheck the visible balance and prices too.
                 return check_exit(f, hover, skipped, shop_checks, run.note, hover=True)[0]
             return True
 
-        if is_room_card(action) and preview_room(run, choice, order):
+        if is_room_card(action) and not preview_room(run, choice, order):
+            # A stale preview from a different room should disappear
+            # before the next scan gets to consider its Enter button.
+            run.desktop.aim((0.54, 0.77))
+            run.wait(0.2)
             continue
         # From here down, the device has both rechecked the target under
         # the cursor and sent the click. A purchase still needs its debit.
@@ -534,7 +554,10 @@ def enter_room(run, after_battle):
                 run.chest_counts = None
                 finished = False
                 run.note(f"Dungeon key request {run.dungeon_keys_used}/{run.key_limit}")
-            run.note(f"Dungeon | {action}")
+            if action == "openchest" and run.dungeon_depth == 20:
+                run.note("Dungeon | selected the boss card. Checking Enter")
+            else:
+                run.note(f"Dungeon | {action}")
             run.desktop.aim((0.54, 0.77))
             if purchase:
                 purchase.confirm(run, skipped)

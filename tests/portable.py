@@ -97,6 +97,16 @@ CHECKS = (
         "test_late_second_press_does_not_move_later_deadlines",
         "test_partial_reset_disables_only_on_and_waits",
     ),
+    *cases(
+        "modes.test_dungeon_entry.DungeonEntry",
+        "test_boss_with_shop_pins_preview_then_enters_on_the_original_key",
+        "test_boss_needs_both_edges_and_a_readable_final_depth",
+        "test_focus_recovery_retains_the_new_board_and_rechecks_the_hover",
+        "test_next_room_preview_is_not_a_loss_even_after_a_retry",
+        "test_same_depth_checks_the_life_at_hover_and_withholds_a_third_attempt",
+        "test_post_boss_restart_must_observe_lobby_before_using_a_key",
+        "test_navigation_retry_cannot_repeat_an_unconfirmed_key_request",
+    ),
     "modes.test_stadium_route.StadiumRepeatTests",
     "modes.test_stadium_route.StadiumHordesTests",
     *cases(

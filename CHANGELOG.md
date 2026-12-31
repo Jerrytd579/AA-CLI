@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.92.3
+
+- Recognize the red Depth 20 card with either Boss and Open or Shop, Boss and Open. Select the card to keep the preview open, then verify Enter separately. The original key covers all 20 rooms.
+- Show the latest Dungeon board in failure captures. After a focus change, check the restored board and depth again before choosing a room.
+
 ## 0.92.2
 
 - Keep the pointer in Settings between scrolls and let the list settle before reading Teleport to Spawn. Once the row appears, recheck it in place if the first hover misses. Stop scrolling past it toward Return to Lobby.

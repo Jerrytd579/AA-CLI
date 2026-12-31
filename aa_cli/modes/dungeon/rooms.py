@@ -78,6 +78,21 @@ def checkpoint_card(frame, x):
     return (rim[:, :, 1] > 95).sum() >= 60 and np.median(tile[:, :, 1]) >= 35
 
 
+def boss_frame(frame):
+    """Look for both red sides of the single final card in the 800 × 600 board.
+
+    Boss and Open normally share one row. Shop can push the skull into
+    the top right and Open into a second row. Sample both vertical edges
+    outside the artwork so neither the badges nor their order matters.
+    """
+    r, g, b = np.asarray(frame.crop((360, 326, 440, 392)).convert("RGB")).transpose(2, 0, 1)
+    red = (r > 30) & (g < 20) & (b < 20)
+    # The highlighted tile expands a few pixels. Require several red
+    # pixels in each side strip on the same rows, away from retry hearts.
+    left, right = red[:, :10].sum(axis=1), red[:, -10:].sum(axis=1)
+    return bool((np.minimum(left, right) >= 4).mean() >= 0.75)
+
+
 def rewards(frame, reader, x):
     """Collect the reward types visible on a single room card."""
     found = set()
@@ -137,10 +152,12 @@ def room_choice(frame, reader, order=ROOM_ORDER, *, on_board=None):
     # Green checkpoint cards can put OPEN below other rewards.
     # Activating this card leads to the save/open dialog, not a chest spend.
     if on_board:
-        # The final tile has a red rim and both BOSS and OPEN badges.
-        red, g, b = np.asarray(frame.crop((372, 329, 428, 345)).convert("RGB")).transpose(2, 0, 1)
-        if ((red > 30) & (g < 20) & (b < 20)).mean() > 0.65 and depth_label(frame, reader) == 20:
-            return "openchest", normalized((400, 339))
+        # Keep the checkpoint action for existing routes. Selecting the
+        # tile reveals Enter. It neither spends a key nor opens inventory.
+        if boss_frame(frame):
+            if depth_label(frame, reader) == 20:
+                return "openchest", normalized((400, 339))
+            return None
         for x in ROOM_CENTERS:
             if not checkpoint_card(frame, x):
                 continue
