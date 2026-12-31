@@ -95,6 +95,9 @@ HELP = """Level selection and live match placement (Windows)
   queue delete NAME                  Delete a routine without clearing tasks
   plan cards health speed pearls     Force top picks, then maximize pearls
   plan rooms shop rarechest chest    Rank rooms, plan rooms reset restores defaults
+  plan reserves wind=Windsong "Dark Mage"   Rank Dungeon substitutes, then random legal types
+  plan reserves reset                Use random allowed elements only
+  plan dungeon-swaps off             Keep the equipped team when a room bans units
   mansion                            Current Infinity Mansion room on Normal
   repeat mansion                     Advance on verified Next Room results
   raid Sand Village 2                Start Raid Act 2

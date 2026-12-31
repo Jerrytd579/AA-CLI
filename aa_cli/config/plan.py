@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass, replace
 
+from .reserves import Reserve, parse_reserves
 from .support import COMMANDER, ELFY, SPA_DEFAULTS, SPA_LABELS, WINDSONG, SupportTiming, seconds
 from .unit_rules import MAX_RULES, edit_rules, find_rule, ranked
 
@@ -10,8 +11,15 @@ ROOM_ORDER = ("rarechest", "shop", "chest", "hoard", "shrine", "relic")
 DEFAULT_LANE_PERCENT = 50
 # The spelling here is also used for command completion. Each switch starts
 # on so recordings and team profiles from before these options behave as before.
-SWITCHES = ("economy-first", "supports-last", "walk-to-lane", "click-to-move", "teleport-spawn")
-PLAN_OPTIONS = ("place", "upgrade", "rooms", "cards", "lane", "unit", *SWITCHES, *SPA_DEFAULTS)
+SWITCHES = (
+    "economy-first",
+    "supports-last",
+    "walk-to-lane",
+    "click-to-move",
+    "teleport-spawn",
+    "dungeon-swaps",
+)
+PLAN_OPTIONS = ("place", "upgrade", "rooms", "cards", "lane", "unit", "reserves", *SWITCHES, *SPA_DEFAULTS)
 
 
 # Before "pearls" the user can force a pick. After it, order breaks bonus ties.
@@ -95,6 +103,8 @@ class Plan:
     commander_spa: SupportTiming = COMMANDER
     windsong_spa: SupportTiming = WINDSONG
     elfy_spa: SupportTiming = ELFY
+    dungeon_swaps: bool = True
+    reserves: tuple[Reserve, ...] = ()
 
     @property
     def support_timings(self):
@@ -135,6 +145,8 @@ class Plan:
         kind, *tokens = args
         if kind == "unit":
             return replace(self, unit_rules=edit_rules(self.unit_rules, tokens))
+        if kind == "reserves":
+            return replace(self, reserves=parse_reserves(tokens))
         # An edit can name only the first few choices. Append the remaining defaults so
         # every possible card or room still has a rank.
         if kind == "cards":
@@ -201,6 +213,8 @@ class Plan:
                 commands.append([key, f"{timing.spa:g}"])
         if self.rooms != ROOM_ORDER:
             commands.append(["rooms", *self.rooms])
+        if self.reserves:
+            commands.append(["reserves", *(r.token() for r in self.reserves)])
         if self.cards != CARD_ORDER:
             commands.append(["cards", *self.cards])
         commands.extend(rule.command() for rule in self.unit_rules)
@@ -214,6 +228,12 @@ class Plan:
         return (
             "Dungeon priority | "
             + " > ".join(self.rooms)
+            + "\nDungeon reserves | "
+            + (
+                " > ".join([*(r.token() for r in self.reserves), "random allowed elements"])
+                if self.dungeon_swaps
+                else "automatic swaps off"
+            )
             + "\nSummer priority | "
             + " > ".join(self.cards)
             + f"\nPosition | Spawn {'on' if self.teleport_spawn else 'off'}, {walk}"

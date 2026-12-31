@@ -516,7 +516,18 @@ The counter starts from zero for each task and measures new rewards displayed be
 
 ## Dungeon farming
 
-The default preference is **Rare chest → Shop → Chest → Hoard → Shrine → Relic**. Change the order in Profiles or use the terminal.
+Use **Profiles → Reserves** to enter preferred Dungeon substitutes. Type the full name shown in Collection, optionally pick its secondary element, and choose **Add**. Move the strongest choices to the top. **Save as** also stores this order with a named team. Use **Auto-replace banned units** to turn off swaps without losing the list.
+
+```text
+plan reserves wind=Windsong "Zombie (Risen)" "water=Water Goddess"
+plan reserves reset
+plan dungeon-swaps off
+plan dungeon-swaps on
+```
+
+The first command sets the whole list. Quote names containing spaces. The optional element labels follow the Collection filters in order, using `fire`, `water`, `lightning`, `wind`, `rose`, `light` and `dark`. A hint narrows a search. It cannot make a banned unit eligible. Reset clears preferred names. Unfilled replacement slots draw distinct allowed elements at random. Two crossed-out slots call for two replacements. No crossed-out slots means the team stays as it is.
+
+The default room preference is **Rare chest → Shop → Chest → Hoard → Shrine → Relic**. Change the order in Profiles or use the terminal.
 
 ```text
 plan rooms shop rarechest chest

@@ -83,6 +83,8 @@ The Run form supplies a command preview. `config/tasks.py` parses that command w
 
 `config/profiles.py` owns priority validation for the GUI and queue. A task stores a full copy of the plan and an optional profile name for display. Changing a named profile cannot alter an existing task. `TaskBook` keeps named copies in `routines.json`, separate from the editor in `queue.json`. It parses each command, reconstructs the plans and checks that the later tasks are reachable before it replaces the editor in one write. Names are JSON keys, so they cannot choose a filesystem path.
 
+`config/reserves.py` validates ordered Dungeon preferences. A name may have an optional element hint. `modes/dungeon/team.py` matches them to actual Collection readings, excludes the room's bans and shuffles the remaining elements once. The planner only asks a lookup function for candidates. It returns a complete set of slot changes before the first equip action is allowed.
+
 ### Restarting a saved queue
 
 `gameplay/checkpoints.py` writes one `queue-progress.json` per data directory at task and result boundaries. A new Summer result stores its match count immediately and adds the reward on the following strip. Once the checkpoint advances, late evidence from the previous task cannot modify the next task. A resource-consuming task writes a hold before starting.

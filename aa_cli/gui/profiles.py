@@ -5,6 +5,7 @@ from tkinter import messagebox, ttk
 
 from aa_cli.config.plan import CARD_NAMES, CARD_ORDER, ROOM_ORDER
 from aa_cli.config.profiles import PROFILE_FILE, profiles, save_profile
+from aa_cli.config.reserves import ELEMENTS
 
 from . import theme
 from .appearance import button, font, label
@@ -34,9 +35,10 @@ class Profiles(tk.Frame):
         )
         self.section = "rooms"
         self.sections = {}
-        for i, (kind, title) in enumerate((("rooms", "Dungeon rooms"), ("cards", "Summer cards"))):
+        sections = (("rooms", "Rooms"), ("reserves", "Reserves"), ("cards", "Summer cards"))
+        for i, (kind, title) in enumerate(sections):
             tab = button(self, title, lambda k=kind: self.switch(k), colors.field, colors.muted, 13)
-            tab.place(x=i * 162, y=165, width=156, height=32)
+            tab.place(x=i * 108, y=165, width=102, height=32)
             self.sections[kind] = tab
         self.hint = label(self, "", 12, colors.muted, wraplength=315, justify="left")
         self.hint.place(x=0, y=201, width=318, height=39)
@@ -44,12 +46,12 @@ class Profiles(tk.Frame):
         self.rows.place(x=0, y=245, width=318, height=253)
 
     def switch(self, kind):
-        """Choose whether to edit dungeon room or Summer card order."""
+        """Switch between room, reserve unit and Summer card preferences."""
         self.section = kind
         self.draw()
 
-    def draw_cards(self):
-        """Show the ordered list of card categories, including the pearl divider."""
+    def ranking(self, y, height):
+        """Use one scrollable priority list for both Summer and Dungeon edits."""
         colors = theme.current
         items = tk.Listbox(
             self.rows,
@@ -65,9 +67,15 @@ class Profiles(tk.Frame):
         )
         scroll = ttk.Scrollbar(self.rows, command=items.yview)
         items.configure(yscrollcommand=scroll.set)
-        items.place(x=0, y=0, width=300, height=207)
-        scroll.place(x=300, y=0, width=18, height=207)
+        items.place(x=0, y=y, width=300, height=height)
+        scroll.place(x=300, y=y, width=18, height=height)
         self.cards = items
+        return items
+
+    def draw_cards(self):
+        """Show the ordered list of card categories, including the pearl divider."""
+        colors = theme.current
+        items = self.ranking(0, 207)
         for i, code in enumerate(self.app.shell.live.plan.cards):
             items.insert("end", f"  {i + 1:2}    {CARD_NAMES[code]}")
             if code == "pearls":
@@ -83,18 +91,79 @@ class Profiles(tk.Frame):
                 x=x, y=214, width=w, height=34
             )
 
+    def draw_reserves(self):
+        """Edit preferred substitutes, one Collection name and optional element per row."""
+        colors = theme.current
+        plan = self.app.shell.live.plan
+        self.element = ttk.Combobox(
+            self.rows, state="readonly", font=font(13), values=["Any", *(e.title() for e in ELEMENTS)]
+        )
+        self.element.current(0)
+        self.element.place(x=0, y=0, width=93, height=30)
+        self.reserve_name = ttk.Entry(self.rows, font=font(13))
+        self.reserve_name.place(x=98, y=0, width=164, height=30)
+        self.reserve_name.bind("<Return>", lambda event: self.add_reserve())
+        button(self.rows, "Add", self.add_reserve, colors.tint, colors.accent, 12).place(
+            x=267, y=0, width=51, height=30
+        )
+        items = self.ranking(36, 135)
+        for i, reserve in enumerate(plan.reserves, 1):
+            items.insert("end", f" {i:2}   {reserve.element.title() or 'Any'}   {reserve.name}")
+        if plan.reserves:
+            items.selection_set(0)
+        for x, width, text, action in (
+            (0, 90, "↑ Up", lambda: self.shift(-1)),
+            (95, 103, "↓ Down", lambda: self.shift(1)),
+            (203, 115, "Remove", lambda: self.shift(None)),
+        ):
+            button(self.rows, text, action, colors.field, colors.accent, 12).place(
+                x=x, y=177, width=width, height=31
+            )
+        state = "ON" if plan.dungeon_swaps else "OFF"
+        button(
+            self.rows,
+            f"Auto-replace banned units   {state}",
+            self.toggle_swaps,
+            colors.tint,
+            colors.good if plan.dungeon_swaps else colors.muted,
+            13,
+        ).place(x=0, y=214, width=318, height=34)
+
+    def toggle_swaps(self):
+        """Disable team changes without losing a saved ranking."""
+        enabled = self.app.shell.live.plan.dungeon_swaps
+        self.apply(["off" if enabled else "on"], setting="dungeon-swaps")
+
+    def add_reserve(self):
+        """Append a checked name. Keep an invalid draft visible for correction."""
+        element = self.element.get().casefold()
+        name = self.reserve_name.get().strip()
+        token = name if element == "any" else f"{element}={name}"
+        if not name or "=" in name or name.casefold() == "reset":
+            return self.feedback("Type a unit name from Collection.", theme.current.error)
+        order = [r.token() for r in self.app.shell.live.plan.reserves]
+        if self.apply([*order, token]):
+            self.select_rank(len(order))
+
+    def select_rank(self, index):
+        """Keep the row visible after rebuilding the controls."""
+        self.cards.selection_clear(0, "end")
+        self.cards.selection_set(index)
+        self.cards.see(index)
+
     def shift(self, step):
-        """Move the selected card and scroll the list to keep it visible."""
+        """Move a row or remove a reserve. Empty lists restore the random fallback."""
         if not self.cards.curselection():
             return
         i = self.cards.curselection()[0]
-        order = list(self.app.shell.live.plan.cards)
-        j = max(0, min(len(order) - 1, i + step))
-        order.insert(j, order.pop(i))
-        self.apply(order)
-        self.cards.selection_clear(0, "end")
-        self.cards.selection_set(j)
-        self.cards.see(j)
+        plan = self.app.shell.live.plan
+        order = list(plan.cards) if self.section == "cards" else [r.token() for r in plan.reserves]
+        selected = order.pop(i)
+        j = max(0, min(len(order), i + (step or 0)))
+        if step is not None:
+            order.insert(j, selected)
+        if self.apply(order or ["reset"]) and order:
+            self.select_rank(min(j, len(order) - 1))
 
     def feedback(self, text, color=None):
         """Show the outcome of a profile operation in this editor."""
@@ -104,9 +173,7 @@ class Profiles(tk.Frame):
         """Reload team names from the active data directory."""
         try:
             self.name.configure(values=sorted(profiles(self.path), key=str.casefold))
-            self.feedback(
-                "Save a team with labels, placement, upgrades, movement, rooms and Summer cards. Select a name to load."
-            )
+            self.feedback("Profiles save your team, movement, Dungeon rooms, reserves and Summer cards.")
         except (ValueError, OSError) as exc:
             self.feedback(str(exc), theme.current.error)
         self.draw()
@@ -121,6 +188,12 @@ class Profiles(tk.Frame):
                 bg=colors.tint if k == self.section else colors.field,
                 fg=colors.accent if k == self.section else colors.muted,
             )
+        if self.section == "reserves":
+            self.reset_rooms.place_forget()
+            self.hint.config(
+                text="Dungeon • Add unit names in priority order. Empty slots use random allowed elements."
+            )
+            return self.draw_reserves()
         if self.section == "cards":
             self.reset_rooms.place_forget()
             self.hint.config(
@@ -153,16 +226,18 @@ class Profiles(tk.Frame):
         """Read the six editable names in slot order."""
         return [self.app.priority.labels[s].get() for s in SLOTS]
 
-    def apply(self, order):
+    def apply(self, order, *, setting=None):
         """Validate the new order through Plan.edit and update the active settings."""
         try:
-            plan = self.app.shell.live.plan.edit([self.section, *order])
+            plan = self.app.shell.live.plan.edit([setting or self.section, *order])
             labels = self.labels()
             self.app.save_plan(plan, labels)
             self.draw()
             self.feedback("Active order updated. Save as to update a named profile.", theme.current.good)
+            return True
         except (ValueError, OSError) as exc:
             self.feedback(str(exc), theme.current.error)
+            return False
 
     def load(self):
         """Apply a named team without changing the stage or key budget."""
