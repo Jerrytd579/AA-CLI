@@ -64,6 +64,20 @@ class UnitRules(unittest.TestCase):
         r.remaining_slots()
         self.assertEqual(r.units[3].terrain, "ground")
 
+    def test_base_terrain_is_inherited_but_limits_and_order_need_the_full_name(self):
+        r = self.run
+        r.plan = r.plan.edit(words("unit Water Goddess --terrain hill --cap 1 --upgrade 1"))
+        r.remember_unit(3, Unit("Water Goddess (Holy)", "ground"))
+        self.assertEqual(r.units[3].terrain, "hill")
+        self.assertIsNone(r.plan.rule(r.units[3]))
+        self.assertFalse(r.plan.copy_limit(3, r.units))
+        r.plan = r.plan.edit(words("unit Water Goddess (Holy) --terrain hybrid --cap 3"))
+        r.remember_unit(3, Unit("Water Goddess (Holy) (Shiny)"))
+        self.assertEqual(r.units[3].terrain, "hybrid")
+        self.assertEqual(r.plan.copy_limit(3, r.units), 3)
+        r.remember_unit(3, Unit("Water Goddess II (Holy)"))
+        self.assertEqual(r.units[3].terrain, "unknown")
+
     def test_stable_rank_collisions_and_profile_round_trip(self):
         r = self.run
         r.plan = r.plan.edit(words("unit CEO --place 1 --cap 1"))

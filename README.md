@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.94.0](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.94.1](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -299,7 +299,7 @@ plan unit reset
 
 A new rule for the same name replaces its previous settings. Rank 1 comes first. Tied cards keep their slot order. A rule can reduce a slot's copy budget. Disabled slots stay disabled, and economy-first and supports-last still control upgrade groups. A terrain hint can be corrected by a placement message from the game.
 
-Rules match the recognized hotbar name, ignoring punctuation, case and cosmetic Shiny or Skin suffixes. Include evolution names. A label typed on a slot is for display only. Unreadable cards follow the slot plan. A four-card support sequence still requires four confirmed copies.
+Rules match the recognized hotbar name, ignoring punctuation, case and cosmetic Shiny or Skin suffixes. Use the complete evolution name for limits and priorities. Terrain can be set once for a family, so `plan unit Water Goddess --terrain hill` includes Water Goddess (Holy). A terrain setting for the full name takes precedence. A label typed on a slot is for display only. Unreadable cards follow the slot plan. A four-card support sequence still requires four confirmed copies.
 
 ### How the opening walk recovers
 
@@ -340,7 +340,7 @@ All three switches start on. Replace `off` with `on` to re-enable one. `plan` di
 ### Placement, upgrades, and abilities
 
 1. The worker checks Spawn and positions the camera before voting. On a readable minimap, it follows the track toward the selected percentage. The sidebar shows progress from the heart and distance to the lane. With an unclear map, the fallback can only aim for nearby road. The opening walk stops if the vote disappears. The worker never walks after placing a unit.
-2. Placement uses the hotbar, placement preview, visible limits, and confirmation signals. Hill units need eligible terrain. On crowded maps the planner checks gaps beside occupied circles, keeps damage units near the lane and tries to keep supports within mutual range. A late low-funds notice frees the proposed spot for another attempt while the worker verifies the previous counter. CEO and Bulby use space without claiming defensive coverage. Commander, Windsong and Elfy (Sylph) start near damage units when the cluster fits.
+2. Placement uses the hotbar, placement preview, visible limits, and confirmation signals. The first time a card is hard to read, the worker checks its larger tooltip. Hill units such as Water Goddess wait for matching green ground in two views. If all platforms are occupied, other units can take a turn while the hill copies stay on the retry list. On crowded maps the planner checks gaps beside occupied circles, keeps damage units near the lane and tries to keep supports within mutual range. A late low-funds notice frees the proposed spot for another attempt while the worker verifies the previous counter. CEO and Bulby use space without claiming defensive coverage. Commander, Windsong and Elfy (Sylph) start near damage units when the cluster fits.
 3. When a slot repeatedly fails, confirmed towers get an upgrade turn before another short placement search. After Max, unfinished slots rotate continuously until deployment is complete or the match ends. A new tower goes back into the upgrade queue.
    - Shadow Sorcerer casts Ritual once per match. Two matching counter readings must confirm a vacancy before the macro releases the old position. It tries that spot first, then resumes the normal search.
    - If focus changes after the press, the macro checks the counter again. A replacement still needs its own placement confirmation and upgrades. The final Max check waits for that work. Votes, results and scheduled abilities retain priority.

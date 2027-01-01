@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.94.1
+
+- Check unreadable cards on first use. Read Water Goddess (Holy) and Explosion Mage (Archdemon) from the larger hover panel and recognize the green Hill badge on other cards.
+- Use the base unit’s terrain when an evolution has no terrain override of its own. Copy limits and the two priority lists still require the complete name.
+- Keep the cursor clear of the count while finding hill platforms. After two searches on an occupied roof, let other units and upgrades proceed and retry missing copies later.
+
 ## 0.94.0
 
 - Added an initial route for the three-floor Dungeon. Separate Enter from Resume, fit the generated map, inspect actual room previews and hand verified battles to the existing gameplay controller. Existing 20-depth recordings keep their own route.

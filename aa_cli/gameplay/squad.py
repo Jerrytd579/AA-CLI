@@ -30,7 +30,14 @@ NAMED_CASTS = {
     "physical": ("dedicate your hearts", "dedicate your hearts!", "sasageyo"),
     "magic": ("sky enchantment", "sky enchantment!"),
 }
-KNOWN_TERRAIN = {"honey": "hill", "carrot": "hill", "player": "ground", "elfy": "hybrid"}
+KNOWN_TERRAIN = {
+    "honey": "hill",
+    "carrot": "hill",
+    "water goddess": "hill",
+    "explosion mage": "ground",
+    "player": "ground",
+    "elfy": "hybrid",
+}
 
 
 def is_sylph(title):

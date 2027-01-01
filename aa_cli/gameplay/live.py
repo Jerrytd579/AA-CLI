@@ -38,7 +38,7 @@ from aa_cli.gameplay.recovery import (
 )
 from aa_cli.gameplay.recovery_stats import RecoveryStats
 from aa_cli.gameplay.resume import recover_field
-from aa_cli.gameplay.roster import opening_unit, priority_unit
+from aa_cli.gameplay.roster import hovered_unit, opening_unit, priority_unit
 from aa_cli.gameplay.watchdog import FieldWatch
 from aa_cli.navigation.journey import enter_match
 from aa_cli.navigation.lobby import LobbyScan, check_walk, click_play
@@ -283,6 +283,7 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.walk_distance = None
         self.units = {}
         self.deferred = set()
+        self.tooltip_checked = set()
         self.words = []
         self.hills = []
         # Each match gets a new set of tower objects and ability schedules. Reusing a
@@ -520,10 +521,10 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
         self.units[slot] = unit
         if self.placed[slot] and (previous is None or previous.covers_lane != unit.covers_lane):
             self.rebuild_coverage()
-        if self.plan.unit_rules and (rule := self.plan.rule(unit)):
-            if rule.terrain != "auto":
-                unit.terrain = rule.terrain
-            self.note(f"Unit rule | slot {slot} | " + " ".join(rule.command()[1:]))
+        if self.plan.unit_rules:
+            unit.terrain = self.plan.terrain_for(unit)
+            if rule := self.plan.rule(unit):
+                self.note(f"Unit rule | slot {slot} | " + " ".join(rule.command()[1:]))
 
     def refresh_priority_unit(self, slot, frame):
         """Recheck the printed strip away from opening animations and tooltips."""
@@ -556,20 +557,39 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 self.deferred.add(slot)
         return True
 
-    def inspect_card(self, slot, card):
-        """Check one tooltip without paying for every card at match entry."""
+    def inspect_card(self, slot, card, *, quick=False):
+        """Check a first-use tooltip cheaply. Save broad text detection for retries."""
+
+        def hover(point):
+            """Roblox needs a motion event both to show and to dismiss the card."""
+            self.desktop.aim(point)
+            if hasattr(type(self.desktop), "nudge"):
+                self.desktop.nudge()
+
         clean = self.frame
-        self.desktop.aim((card.x, card.y - 0.024))
-        self.wait(0.18)
+        hover((card.x, card.y))
+        self.wait(0.21)
         fresh = self.desktop.capture()
+        hover(self.neutral)
         if blackout(fresh):
             self.read()
+            return
+        unit = self.units[slot]
+        if refined := hovered_unit(fresh, self.reader, slot, unit, self.plan.unit_rules):
+            self.remember_unit(slot, refined)
+            self.deferred.discard(slot)
+            self.note(f"Slot {slot} | {refined.name or 'card'} tooltip | {refined.terrain} terrain")
+            self.wait(0.08)
+            return
+        if quick:
+            # Keep the fallback inspection available if this tooltip was
+            # late or covered. The next placement pass takes a fresh frame.
+            self.wait(0.08)
             return
         left = max(12, round(card.x * 800) - 185)
         box = (left, 230, min(788, left + 370), 515)
         difference = ImageChops.difference(clean.crop(box), fresh.crop(box)).convert("L")
         count = sum(difference.histogram()[34:])
-        unit = self.units[slot]
         if count > 0.06 * difference.width * difference.height:
             words = self.reader(fresh.crop(box))
             old = {w.text.casefold() for w in self.words if 0.37 < w.y < 0.87}
@@ -583,7 +603,6 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                 ),
             )
         self.deferred.discard(slot)
-        self.desktop.aim(self.neutral)
         self.wait(0.08)
 
     def identify_team(self):

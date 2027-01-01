@@ -281,6 +281,22 @@ class Plan:
         """Look up only the actual card title, never a GUI label or clicked tower title."""
         return find_rule(self.unit_rules, getattr(unit, "name", ""))
 
+    def terrain_for(self, unit):
+        """An explicit evolution wins. Only terrain can pass from a base name to a form.
+
+        A player can mark Water Goddess as a hill unit once. Water Goddess
+        (Holy) may have a different limit and role, so copy counts and order
+        still use the complete card name through rule().
+        """
+        exact = self.rule(unit)
+        if exact and exact.terrain != "auto":
+            return exact.terrain
+        base, _, form = unit.name.partition("(")
+        if form.endswith(")") and (family := find_rule(self.unit_rules, base)):
+            if family.terrain != "auto":
+                return family.terrain
+        return unit.terrain
+
     def copy_limit(self, slot, units):
         """A rule can lower a slot budget, never raise one or enable an excluded slot."""
         cap = dict(self.placement).get(slot)

@@ -7,11 +7,14 @@ not confirm a placement or authorize a special ability.
 
 import re
 
+import numpy as np
+
 from aa_cli.config.fixed import hotbar_center
+from aa_cli.config.unit_rules import find_rule
 from aa_cli.vision.reading import is_reference_frame, supports_lines
 from aa_cli.vision.text import key, letters
 
-from .squad import Unit, identify, is_income_unit, is_sylph
+from .squad import Unit, identify, is_income_unit, is_sylph, known_terrain
 
 # Names provide initial hints only. Actual price and placement feedback
 # always come from the current match.
@@ -36,6 +39,10 @@ PRINTED_UNITS = {
     "shadowsorcerer(ritual)": "Shadow Sorcerer (Ritual)",
     "bulby": "Bulby",
     "ceo": "C.E.O.",
+    "watergoddess": "Water Goddess",
+    "watergoddess(holy)": "Water Goddess (Holy)",
+    "explosionmage": "Explosion Mage",
+    "explosionmage(archdemon)": "Explosion Mage (Archdemon)",
 }
 
 
@@ -59,8 +66,55 @@ def printed_unit(name):
         return Unit()
     known = PRINTED_UNITS.get(re.sub(r"[.\s]+", "", name.casefold()))
     if known:
-        return Unit(known, "hybrid" if known in {"Windsong", "Elfy"} else "ground")
+        terrain = known_terrain(known)
+        if terrain == "unknown":
+            terrain = "hybrid" if known == "Windsong" else "ground"
+        return Unit(known, terrain)
     return identify([], name)
+
+
+def hovered_unit(frame, reader, slot, current, rules=()):
+    """Read the dark tooltip directly above this slot, before trying any ground.
+
+    The tiny hotbar mixes the price with a name only a few pixels high.
+    Hovering reveals a much larger title and a colored terrain badge.
+    Coordinates below are in the 800 by 600 reference image, relative to
+    the card center. Ignore a neighboring tooltip or the moving battlefield.
+    """
+    if not is_reference_frame(frame) or not supports_lines(reader):
+        return None
+    x, _ = hotbar_center(slot)
+    detail = np.asarray(frame.crop((x - 50, 405, x + 50, 503)).convert("RGB"), dtype=np.int16)
+    if np.mean(detail.max(axis=2) < 40) < 0.55:
+        return None
+    # HILL is green, GRND is blue. Count a solid bar on several rows,
+    # allowing its vertical position to vary with stats and other badges.
+    red, green, blue = np.moveaxis(detail[:47, 66:97], 2, 0)
+    lime = (green > 135) & (green > red + 60) & (green > blue + 65)
+    hill = np.count_nonzero(lime.sum(axis=1) >= 14) >= 7
+
+    title = reader.line(frame, (x - 49, 401, x + 50, 416), 0.60)
+    # The two-line forms matter for name-based limits and for selecting
+    # the right Mage later. Never assign an evolution from a partial name.
+    names = {
+        "watergoddess": ("holy", "Water Goddess (Holy)"),
+        "explosionmage": ("archdemon", "Explosion Mage (Archdemon)"),
+    }
+    if pair := names.get(key(title)):
+        form = reader.line(frame, (x - 49, 414, x + 50, 427), 0.60)
+        if key(form) == pair[0]:
+            return printed_unit(pair[1])
+        # A second crop might see only the first line. Do not let it
+        # grant a base copy limit to an unreadable evolution.
+        return Unit(current.name, "hill") if hill else None
+    # Other units can have a single line at different heights. Only
+    # accept a whole saved title, never a substring of another unit.
+    if rules:
+        for top in (408, 394):
+            label = reader.line(frame, (x - 49, top, x + 50, top + 15), 0.78)
+            if rule := find_rule(rules, label):
+                return Unit(rule.name, "hill" if hill else known_terrain(rule.name))
+    return Unit(current.name, "hill") if hill else None
 
 
 def name_left(slot):

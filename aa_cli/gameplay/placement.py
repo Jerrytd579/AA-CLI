@@ -540,6 +540,13 @@ class PlacementMixin:
                         if site is None:
                             self.unverified[slot].clear()
                             self.note(f"Slot {slot} | no clear green hill. Withholding placement")
+                            # Two searches already compare several fresh
+                            # views. A full roof should not block the next
+                            # unit or its upgrades for twelve identical tries.
+                            if self.placement_stalls[slot] >= 2 and (
+                                self.used or len(self.remaining_slots()) > 1
+                            ):
+                                raise NoPlacementSite("Recheck green hills on the next pass")
                             return None
                         self.note(
                             f"Slot {slot} | targeting green hill at {round(site[0] * 800)}, {round(site[1] * 600)}"
@@ -1045,6 +1052,11 @@ class PlacementMixin:
 
     def _starting_site(self, slot):
         """Try new ground first and allow previously uncertain points on a second pass."""
+        if self.visual_mode and self.units[slot].terrain == "hill":
+            # This is only a hover. The old position near the bottom let
+            # Place / Rotate / Cancel cover the selected card's fraction.
+            # Wait for two fresh views of green before choosing a real site.
+            return (0.75, 0.32)
         if (
             self.visual_mode
             and slot not in self.extra_sites
@@ -1059,9 +1071,6 @@ class PlacementMixin:
             self.extra_sites[slot] = extra
             self.note(f"Slot {slot} | checking {len(extra)} more open ground sites")
         site = self.next_site(slot, set(self.unverified[slot]))
-        if self.visual_mode and self.units[slot].terrain == "hill":
-            # Hover away until selecting this slot reveals the green platforms.
-            return (0.50, 0.74)
         if site is None:
             self.unverified[slot].clear()
             site = self.next_site(slot)
@@ -1364,6 +1373,19 @@ class PlacementMixin:
             idle = 0
             if self._await_feedback(obs, slot):
                 continue
+            if (
+                self.visual_mode
+                and slot in self.deferred
+                and slot not in self.tooltip_checked
+                and not obs.placement_hint
+                and not self.unresolved_click
+            ):
+                # A saved hill rule cannot match an unreadable hotbar.
+                # Resolve this slot before choosing its first site, then
+                # recheck the field, votes and priority on a clean image.
+                self.inspect_card(slot, card, quick=True)
+                self.tooltip_checked.add(slot)
+                continue
             if slot in self.deferred and (
                 not self.visual_mode or (self.attempts[slot] and self.rejected[slot])
             ):
@@ -1418,6 +1440,7 @@ class PlacementMixin:
                 if (
                     self.visual_mode
                     and slot not in self.capped
+                    and self.units[slot].terrain != "hill"
                     and not self.rotation_slot(slot)
                     and self.clock() >= self.funds_until
                 ):
