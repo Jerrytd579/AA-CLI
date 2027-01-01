@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.93.2
+
+- Recognize an incoming Summer card vote even when the yellow MVP caption overlaps the countdown. A fading heading waits for another screen before any placement or upgrade input.
+- Resume Repeat from a named Summer Hunt victory or defeat without recounting the previous match. Recheck Next after a missed press and stop reward clicks at the result buttons.
+- Confirm the solo 0/1 counter and Replay label on hover for both result layouts. Wait for the next Start vote before mapping so the last wave of the old match cannot be mistaken for the new one.
+
 ## 0.93.1
 
 - Accept `repeat infinity mansion` in the terminal and queue. It uses the same Normal or `--hard` option, limits and room logic as `repeat mansion`.

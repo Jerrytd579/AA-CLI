@@ -416,14 +416,15 @@ class ObservationMixin:
                     if self.waiting_for_players(frame):
                         continue
                 self.check_match_end(frame)
-                if self.level == "Summer Hunt" and self.phase in (
+                summer_field = self.level == "Summer Hunt" and self.phase in (
                     "setup",
                     "opening",
                     "placing",
                     "overview",
                     "abilities",
-                ):
-                    from aa_cli.modes.summer import vote
+                )
+                if summer_field:
+                    from aa_cli.modes.summer import fading_heading, vote
 
                     if vote(self, frame):
                         if self.preview_base is not None:
@@ -520,6 +521,12 @@ class ObservationMixin:
                         words = field_wave(frame, self.reader)
                     if not words:
                         words = self.reader(frame)
+                    if summer_field and FIELD not in words and fading_heading(words):
+                        # A single fading heading is enough to withhold
+                        # gameplay, never enough to click. Read a fresh
+                        # screen so a result can interrupt even this gap.
+                        self.wait(0.14)
+                        continue
                 self.desktop.guard()
                 # A clean field already passed the panel checks in
                 # placement_scan. Only inspect unexpected screens here.
@@ -618,11 +625,15 @@ class ObservationMixin:
             return ""
         self.last_detail = now
         if self.level == "Summer Hunt":
-            from aa_cli.modes.summer import vote
+            from aa_cli.modes.summer import fading_heading, vote
 
             if vote(self, self.frame):
                 raise HudPending("Summer vote closed. Refreshing placement")
         words = region_words(self.frame, self.reader, (146, 60, 655, 486))
+        if self.level == "Summer Hunt" and fading_heading(words):
+            # This enlarged read also reaches hud(). Do not mistake an
+            # incoming ballot for placement feedback or a blocking menu.
+            raise HudPending("Summer vote opening. Refreshing placement")
         self.words.extend(words)
         return hud(words, visual_cards=self.initial).feedback
 

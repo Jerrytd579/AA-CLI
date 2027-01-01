@@ -53,8 +53,14 @@ def timer_visible(frame):
     bar = np.asarray(frame.crop((184, 441, 616, 451)).convert("RGB"))[:, ::6]
     edges = bar[[0, 1, 7, 8, 9]].max(axis=2)
     dark = (edges < 40).mean(axis=1)
-    if min(dark[:2].max(), dark[2:].max()) < 0.94:
+    if dark[:2].max() < 0.94:
         return False
+    if dark[2:].max() < 0.94:
+        # On the Otherworldly Plane capture the yellow MVP caption bled
+        # into the bottom edge during the fade. Allow that one weak edge
+        # only with a continuous blue fill directly below the black top.
+        r, g, b = bar[2].T
+        return bool((edges[3] < 60).mean() >= 0.94 and ((r < 90) & (g > 140) & (b > 210)).mean() >= 0.80)
     red, green, blue = bar[4].T
     filled = (red < 88) & (green > 120) & (green < 190) & (blue > 185)
     empty = (bar[4].min(axis=1) >= 10) & (bar[4].max(axis=1) < 45)
@@ -73,6 +79,17 @@ def vote_caption(frame, r):
     caption = read_key(r, frame, (263, 449, 537, 484), 0.45)
     # On a crowded ballot the very first character can be clipped.
     return "vote" in caption or "oteendsin" in caption or "playersvoting" in caption
+
+
+def fading_heading(words):
+    """Recognize the caption during the few frames before any card can be clicked.
+
+    Reuse the field reader's words and fractional window coordinates. Some
+    sizes split the heading across multiple words. A match here only asks
+    for another picture, never for a Vote press.
+    """
+    heading = " ".join(w.text for w in words if 0.35 < w.x < 0.65 and 0.22 < w.y < 0.32)
+    return bool(re.search(r"\b(?:choose|select)\s+a\s+card\b", heading, re.I))
 
 
 def prompt(frame, r):
@@ -357,6 +374,17 @@ def active(f, r):
     return summer_heading(f, r) and not confirmed_lobby(f, r)
 
 
+def finished(frame, reader):
+    """Recognize an old Summer summary or its replay row when a run is restarted."""
+    from aa_cli.vision.results import result_sheet
+
+    # The summary can hide the map title and all replay controls. Only
+    # accept this layout when the mode printed under the outcome agrees.
+    if result_sheet(frame, reader):
+        return read_key(reader, frame, (220, 215, 423, 237), 0.55) == "summerhunt" or active(frame, reader)
+    return bool(active(frame, reader) and replay_point(frame, reader))
+
+
 def portal_view(frame):
     """Return the sign center in 800 × 600 pixels and whether the avatar is near the rim.
 
@@ -620,14 +648,16 @@ def farm(run):
     run.phase = "entry"
     run.navigating = True
     frame = run.desktop.capture()
-    if active(frame, run.reader) and replay_point(frame, run.reader):
+    if finished(frame, run.reader):
         if run.mode != "repeat":
             return "Summer results open. Use repeat summer to replay."
         run.note("Summer | resuming from results")
         run.phase = "replay"
         run.solo = not public_replay
-        replay_match(run)
-        run.solo = False
+        try:
+            replay_match(run)
+        finally:
+            run.solo = False
     else:
         enter_with_recovery(run, enter)
     while True:

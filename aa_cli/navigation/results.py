@@ -62,9 +62,27 @@ def advance_results(run, frame):
         """Check the panel again after moving the cursor, just before clicking."""
         return bool(result_sheet(fresh, run.reader)) and next_label(fresh, run.reader)
 
-    run.result_advanced = run.desktop.confirmed_click(normalized((362, 395)), still_ready)
-    if run.result_advanced:
+    summer = getattr(run, "level", None) == "Summer Hunt"
+    # Next contracts on hover. Use the padding inside its smaller shape
+    # so the pointer neither covers the word nor lands outside the button.
+    for attempt, x in enumerate((356, 284, 354) if summer else (362,)):
+        if not run.desktop.confirmed_click(normalized((x, 395)), still_ready):
+            return True
+        if summer:
+            if attempt:
+                run.note("Summer | Next still visible, retried summary")
+            # A delivered click can leave Defeat open. Recheck the panel
+            # after the animation. Do not mark it complete or send reward
+            # clicks while it remains visible, even after a missed retry.
+            run.wait(0.65)
+            fresh = capture(run)
+            if result_sheet(fresh, run.reader):
+                if not next_label(fresh, run.reader):
+                    return True
+                continue
+        run.result_advanced = True
         claim_items(run)
+        break
     return True
 
 
@@ -166,6 +184,7 @@ def replay_match(run):
     repeat = getattr(run, "mode", None) == "repeat"
     portal = getattr(run, "level", None) in PORTALS
     stadium = getattr(run, "level", None) == "Heaven's Stadium Climb"
+    summer = getattr(run, "level", None) == "Summer Hunt"
     deadline = active_time(run, time.monotonic()) + (120 if repeat else 30)
     clicks = 0
     rewards = 0
@@ -218,9 +237,14 @@ def replay_match(run):
                 run.words = [Word("Vote start", 0.5, 0.09)]
                 run.prestart = True
                 return
-        if getattr(run, "level", None) == "Summer Hunt":
+        if summer:
             from aa_cli.modes.summer import find_point, replay_point
 
+            # The summary owns Next even if text from a button behind it
+            # is visible. Never target Replay through the sheet.
+            if not clicks and advance_results(run, run.frame):
+                run.wait(0.5)
+                continue
             point = replay_point(run.frame, run.reader)
             if point and not clicks:
                 from aa_cli.modes.summer_rewards import check_reward
@@ -255,7 +279,7 @@ def replay_match(run):
                     clicks < 4
                     and solo_replay(run.frame, run.reader)
                     and run.desktop.confirmed_click(
-                        normalized(point),
+                        normalized((point[0] + 53, point[1])),
                         lambda f: (
                             continuing(run)
                             and replay_point(f, run.reader) == point
@@ -270,6 +294,12 @@ def replay_match(run):
                     run.wait(2)
                 else:
                     run.wait(0.4)
+                continue
+            if clicks:
+                # The last wave stays visible after the buttons fade. A
+                # solo Summer replay opens a fresh Start vote, checked above.
+                # Do not remap the old field during this gap.
+                run.wait(0.22)
                 continue
         elif not portal and not stadium and replay_strip(run.frame, getattr(run, "reader", None)):
             if not repeat:
@@ -323,7 +353,7 @@ def replay_match(run):
         if replay and not repeat:
             return
         result = label(center, "victory", "defeat", "match results", "results")
-        if not replay and getattr(run, "phase", "") == "replay":
+        if not summer and not replay and getattr(run, "phase", "") == "replay":
             advanced = getattr(run, "result_advanced", False)
             if advance_results(run, run.frame):
                 if not advanced and run.result_advanced:
@@ -344,7 +374,7 @@ def replay_match(run):
             ):
                 return
         elif repeat and replay and clicks < 4:
-            if getattr(run, "level", None) == "Summer Hunt":
+            if summer:
                 run.wait(0.3)
                 continue
             if getattr(run, "solo", False) is True or (

@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.93.1](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.93.2](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -481,6 +481,8 @@ From the lobby, keep the default camera facing the Summer Event entrance. After 
 If you restart beside the yellow circle, leave the event sign and both sides of the circle visible. AA-CLI can walk in from there without repeating the full approach. An open **Select Mode** menu takes priority.
 
 Choose **Run → Summer Event → Summer Hunt**. Use `summer` for one solo run or `repeat summer` for solo replays. `repeat summer --multiplayer` uses Find Match for entry and rejoining. At the end of a match it checks for the Find Match label beside Replay on both three- and four-button result screens.
+
+If the macro stopped with **Victory** or **Defeat** still open, you can start `repeat summer` on that screen. AA-CLI checks that it belongs to Summer Hunt, presses **Next**, collects the drops and checks for **0/1** before choosing solo **Replay**. It waits for the next Start vote and leaves the old payout out of the new session total. **Once** never starts a second match.
 
 <details>
 <summary>Follow the Summer Hunt example in the video</summary>
