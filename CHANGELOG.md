@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.92.7
+
+- Keep each tower’s confirmed Max state when the final Unit Overview check cannot read a row or finish scrolling. This stops the repeated team checks seen in Summer Hunt.
+- A visible unfinished upgrade can still trigger a direct follow-up. Copies with no saved position keep their timed Overview checks. Card votes, abilities, placements and results stay active.
+
 ## 0.92.6
 
 - Recognize the new search bar in match Settings. It could prevent Teleport to Spawn from finding its row and block the X and gear when closing the panel in Summer Hunt and Dungeon.

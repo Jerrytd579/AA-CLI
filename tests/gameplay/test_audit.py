@@ -41,14 +41,39 @@ class UpgradeAudit(TestCase):
             self.assertEqual(price.call_count, 15)
             self.assertEqual(run.audited_max, {1: 1, 2: 2, 3: 12})
             price.side_effect = lambda p, r, x, y: None if audit.card_index(x, y, p, 15) == 4 else 0
-            self.assertFalse(audit.scan(run))
+            self.assertIsNone(audit.scan(run))
             price.side_effect = None
             pages[-1].pop()
-            self.assertFalse(audit.scan(run))
+            self.assertIsNone(audit.scan(run))
+
+    def test_failed_scroll_cannot_dispute_confirmed_towers(self):
+        run = Mock(phase="abilities", recording=None, card_counts={}, placed={1: 1})
+        run.manager.towers = [Tower(1, (0.4, 0.5), maxed=True)]
+        with patch.object(audit, "scroll", side_effect=HudPending("Overview scroll interrupted")):
+            self.assertIsNone(audit.verify(run))
+        self.assertEqual(run.phase, "abilities")
+        self.assertFalse(run.final_audit)
+        run.overview.drawer.assert_called_with(False)
+        self.assertTrue(run.manager.towers[0].maxed)
 
     def test_unsettled_scroll(self):
         with self.assertRaises(HudPending):
             audit.card_index(624, 155, 1, 15)
+
+    def test_later_bad_row_does_not_erase_an_outstanding_upgrade(self):
+        run = Mock(phase="abilities", recording=None, card_counts={}, placed={1: 2})
+        run.manager.towers = []
+        with (
+            patch.object(audit, "scroll"),
+            patch.object(audit, "same_page", return_value=True),
+            patch.object(audit, "rows", return_value=[(624, 129), (754, 155)]),
+            patch.object(audit, "available", return_value=True),
+            patch.object(audit, "buy") as buy,
+            patch.object(audit, "upgrade_cost", return_value=None),
+        ):
+            self.assertIs(audit.verify(run), False)
+        buy.assert_called_once()
+        run.overview.drawer.assert_called_with(False)
 
     def test_live_names(self):
         self.assertTrue(same_unit("zombiorisan", "zombierisen"))
@@ -67,7 +92,7 @@ class UpgradeAudit(TestCase):
             patch.object(audit, "upgrade_cost", return_value=None),
             patch.object(audit, "buy") as buy,
         ):
-            self.assertFalse(audit.scan(run))
+            self.assertIs(audit.scan(run), False)
             buy.assert_called_once()
 
     def test_magic_town_captures(self):

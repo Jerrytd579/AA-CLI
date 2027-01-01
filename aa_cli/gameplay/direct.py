@@ -749,7 +749,7 @@ def manage(run):
     result = RESUME
     # These markers are internal instructions, compared by identity. RESUME preserves
     # confirmed Max flags after new placements. RECHECK invalidates the flags because the
-    # final count was inconclusive.
+    # overview found a real upgrade that still needs a direct check.
     resuming = False
     while result is RECHECK or result is RESUME:
         if result is RECHECK:
@@ -969,17 +969,28 @@ def direct_cycle(run, audit_done):
     if run.visual_mode is True and not audit_done:
         from .audit import verify
 
-        if not verify(run):
-            if missing:
-                run.note("Untracked copies still need a final check. Keeping confirmed Max positions")
-                return watch_match(run, post_max_abilities, recheck=True)
-            run.note("Final check incomplete. Returning to saved positions")
-            # The outer loop owns retries so an inconclusive audit cannot
-            # leave nested upgrade cycles waiting on the call stack.
+        result = verify(run)
+        if missing and result is not True:
+            run.note("Untracked copies still need a final check. Keeping confirmed Max positions")
+            return watch_match(run, post_max_abilities, recheck=True)
+        if result is False:
+            run.note("Overview found an outstanding upgrade. Returning to saved positions")
+            # The outer loop owns this single follow-up pass.
             return RECHECK
+        if result is None:
+            # All copies have saved positions with their own Max evidence.
+            # Unreadable rows are not a reason to erase those observations.
+            run.note("Overview count unavailable. Keeping individually confirmed Max positions")
     if audit_done:
         run.note("Direct recheck finished. Independent Max count unconfirmed")
-        return watch_match(run, post_max_abilities, recheck=True)
+        # After a disputed upgrade has been checked directly, only a copy
+        # with no map position needs a timed return to the drawer.
+        return watch_match(
+            run,
+            post_max_abilities,
+            recheck=bool(missing),
+            verified=not missing and not placement_pending(run),
+        )
     if placement_pending(run):
         run.note("Existing units verified at Max. Continuing placement")
         return watch_match(run, post_max_abilities)

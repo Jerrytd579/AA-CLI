@@ -83,8 +83,8 @@ def buy(run, frame, x, y):
     run.wait(0.25)
 
 
-def scan(run):
-    """Walk the pages and compare the distinct Max cards with the expected number of copies."""
+def read_pages(run, expected, cards):
+    """Collect per-card Max evidence while crossing overlapping pages of the drawer."""
     drawer = run.overview
     frame = drawer.drawer(True)
     for _ in range(24):
@@ -95,11 +95,6 @@ def scan(run):
         frame = fresh
     else:
         raise HudPending("Overview top unconfirmed")
-    cards = {}
-    # A counter can show more units than we have verified map points for. Use the larger
-    # count so a missing location cannot make the audit look complete.
-    copies = confirmed_copies(run)
-    expected = sum(copies.values())
     for page in range(24):
         visible = rows(frame)
         if run.recording is not None:
@@ -111,42 +106,70 @@ def scan(run):
             if cards.get(index):
                 continue
             if available(frame, run.reader, x, y):
+                # Keep the contradiction until this same card shows Max,
+                # even if a later scroll or purchase is interrupted.
+                cards[index] = False
                 run.note(f"Recovering upgrade on card {index + 1}")
                 buy(run, frame, x, y)
                 frame = drawer.read()
                 if (x, y) not in rows(frame):
-                    return False
-            cards[index] = upgrade_cost(frame, run.reader, x, y) == 0
+                    raise HudPending("Overview card moved after an upgrade")
+            price = upgrade_cost(frame, run.reader, x, y)
+            if price == 0:
+                cards[index] = True
+            elif price is not None:
+                cards[index] = False
+            else:
+                cards.setdefault(index, None)
         fresh = scroll(run, -1)
         if same_page(frame, fresh):
-            break
+            return
         frame = fresh
-    else:
+    raise HudPending("Overview bottom unconfirmed")
+
+
+def scan(run) -> bool | None:
+    """Return True for a full Max count, False for an outstanding upgrade, or None if unclear.
+
+    Direct checks already confirmed the saved positions. A missing row or
+    unreadable label cannot contradict them. A visible upgrade can.
+    """
+    # A hotbar counter may include copies with no saved click position.
+    copies = confirmed_copies(run)
+    expected = sum(copies.values())
+    cards: dict[int, bool | None] = {}
+    try:
+        read_pages(run, expected, cards)
+        finished = True
+    except (HudPending, DrawerUnavailable) as exc:
+        run.note(str(exc))
+        finished = False
+    count = sum(state is True for state in cards.values())
+    run.note(f"Overview verified {count}/{expected} Max")
+    if False in cards.values():
         return False
-    run.note(f"Overview verified {sum(cards.values())}/{expected} Max")
-    complete = expected > 0 and set(cards) == set(range(expected)) and all(cards.values())
-    if complete:
+    if finished and expected > 0 and count == expected and set(cards) == set(range(expected)):
         # We can report a verified total without inventing a click point
         # or enabling a support ability on an unidentified unit.
         run.audited_max = copies
-    return complete
+        return True
+    return None
 
 
-def verify(run):
-    """Borrow the overview for a final check, closing it and restoring the phase even on
-    failure.
-    """
+def verify(run) -> bool | None:
+    """Close the drawer even if its geometry or labels prevent an independent count."""
     prior = run.phase
     run.phase = "overview"
     run.final_audit = True
+    result = None
     try:
         try:
-            return scan(run)
+            result = scan(run)
         finally:
             run.overview.drawer(False)
     except (HudPending, DrawerUnavailable) as exc:
         run.note(str(exc))
-        return False
     finally:
         run.final_audit = False
         run.phase = prior
+    return result

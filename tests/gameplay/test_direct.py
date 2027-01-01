@@ -738,6 +738,65 @@ class UnitRecovery(unittest.TestCase):
         self.assertTrue(upgrade_ready(frame))
         self.assertFalse(maximum(frame, reader))
 
+    def test_summer_unsettled_overview_keeps_all_max_confirmations_past_retry_timer(self):
+        from collections import Counter
+
+        # The Summer log cycled back to all 12 saved points every time the
+        # list had unexpected row spacing. Wait beyond the old retry timer.
+        slots = [1, 2, 2, 3, 4, 4, 4, 4, 5, 5, 5, 6]
+        run = MagicMock(level="Summer Hunt", visual_mode=True, recording=None, standard_play=False)
+        run.units = {slot: Unit() for slot in slots}
+        run.manager.schedule = CommanderChain()
+        towers = run.manager.towers = [
+            Tower(slot, (0.3 + n / 100, 0.5), maxed=True, max_probe=(0, 5), automatic=True)
+            for n, slot in enumerate(slots)
+        ]
+        run.placed = Counter(slots)
+        run.card_counts = {slot: (n, n) for slot, n in run.placed.items()}
+        run.placement_retries = {}
+        run.overview.drawer.return_value = 0
+        run.frame = Image.new("RGB", (800, 600))
+        seconds = 0
+
+        def observe():
+            nonlocal seconds
+            seconds += 25
+            if seconds > 100:
+                raise InterruptedError
+            return MagicMock(panel=False, feedback="", placement_hint=False)
+
+        run.observe.side_effect = observe
+        run.clock.side_effect = lambda: seconds
+        with (
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.direct.upgrade", side_effect=AssertionError("reopened a Max unit")),
+            patch("aa_cli.gameplay.audit.scroll", return_value=0),
+            patch("aa_cli.gameplay.audit.same_page", return_value=True),
+            patch("aa_cli.gameplay.audit.rows", return_value=[(624, 155)]),
+            self.assertRaises(InterruptedError),
+        ):
+            manage(run)
+        self.assertEqual([c.args for c in run.overview.drawer.call_args_list], [(True,), (False,)])
+        self.assertTrue(all(t.maxed and t.max_probe == (0, 5) and t.automatic for t in towers))
+        run.mark_setup.assert_called_once_with("All recorded towers maxed")
+
+    def test_inconclusive_overview_still_retries_untracked_copies(self):
+        run = MagicMock(visual_mode=True)
+        run.units = {1: Unit("Zombie")}
+        run.manager.schedule = CommanderChain()
+        run.manager.towers = [Tower(1, (0.4, 0.5), maxed=True)]
+        run.placed = {1: 1}
+        run.card_counts = {1: (2, 3)}
+        with (
+            patch("aa_cli.gameplay.direct.close_selected"),
+            patch("aa_cli.gameplay.audit.verify", return_value=None),
+            patch("aa_cli.gameplay.direct.watch_match") as watch,
+        ):
+            manage(run)
+        self.assertTrue(watch.call_args.kwargs["recheck"])
+        self.assertTrue(run.manager.towers[0].maxed)
+        run.mark_setup.assert_not_called()
+
     def test_one_overview_only_after_direct_completion(self):
         run = MagicMock()
         run.visual_mode = True
@@ -761,9 +820,10 @@ class UnitRecovery(unittest.TestCase):
         with (
             patch("aa_cli.gameplay.direct.upgrade", side_effect=visit),
             patch("aa_cli.gameplay.direct.close_selected"),
-            patch("aa_cli.gameplay.direct.watch_match"),
             patch("aa_cli.gameplay.audit.verify", side_effect=check),
+            patch("aa_cli.gameplay.direct.watch_match") as watch,
         ):
             manage(run)
         self.assertEqual(visits, ["direct", "overview", "direct"])
+        self.assertFalse(watch.call_args.kwargs["recheck"])
         run.mark_setup.assert_not_called()

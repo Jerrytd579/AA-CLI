@@ -33,12 +33,11 @@ class RepeatRecovery(TestCase):
         self.assertEqual(run.dungeon_keys_used, 1)
         run.reset_match.assert_called_once()
 
-    def test_unresolved_audit_revisits_without_recursion(self):
+    def test_disputed_upgrade_revisits_without_recursion(self):
         from aa_cli.gameplay.squad import Tower
 
         run = Mock()
-        # Use a real copy so the check exercises the reset shared by a
-        # disputed Max panel and an incomplete final audit.
+        # An actual outstanding purchase can dispute a prior Max panel.
         tower = Tower(1, (0.4, 0.5), maxed=True, max_probe=(0, 0), max_title="zombie", automatic=True)
         run.manager.towers = [tower]
         with patch.object(
@@ -51,7 +50,7 @@ class RepeatRecovery(TestCase):
         self.assertEqual(tower.max_title, "")
         self.assertTrue(tower.automatic)
 
-    def test_incomplete_audit_hands_control_back_to_manager(self):
+    def test_unfinished_upgrade_hands_control_back_to_manager(self):
         from aa_cli.gameplay.squad import Tower, Unit
 
         tower = Tower(1, (0.4, 0.5), maxed=True)
