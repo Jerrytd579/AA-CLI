@@ -15,6 +15,7 @@ from aa_cli.config.commands import (
     SOLO_MODES,
     STANDALONE,
     resource_choices,
+    stage_name,
 )
 from aa_cli.config.levels import AREAS, RUN_MODES
 from aa_cli.config.plan import PLAN_OPTIONS, SWITCHES
@@ -140,6 +141,8 @@ class Menu(Completer):
                 yield Completion(name, start_position=-len(query))
         elif command.lower() in (*RUN_MODES, "repeat", "record", "levels"):
             mode = command.lower()
+            if mode in ("repeat", "record"):
+                query = stage_name(query)
             if mode == "repeat" and query.endswith(" "):
                 stage = query.split(" --", 1)[0].strip().casefold()
                 if stage != "dungeon keys" and any(stage == k.casefold() for k in self.levels.routes()):

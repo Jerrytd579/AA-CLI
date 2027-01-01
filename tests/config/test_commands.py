@@ -111,7 +111,9 @@ class CommandFlow(unittest.TestCase):
             self.assertEqual(task.level, "Infinity Castle")
             self.assertEqual(task.options, RunOptions(hard=True, runs=2))
             menu = Menu(levels)
-            for start in ("mansion ", "record mansion ", "repeat mansion "):
+            full = Task.parse("repeat Infinity Mansion --hard --runs 2", levels, Plan())
+            self.assertEqual((full.level, full.mode, full.options), (task.level, task.mode, task.options))
+            for start in ("mansion ", "record mansion ", "repeat mansion ", "repeat infinity mansion "):
                 hints = {c.text for c in menu.get_completions(Document(start), None)}
                 self.assertIn("--hard", hints)
                 hints = {c.text for c in menu.get_completions(Document(start + "--hard "), None)}

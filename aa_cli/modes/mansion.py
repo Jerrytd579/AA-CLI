@@ -216,7 +216,7 @@ def enter(run):
     return launch(run, number=number)
 
 
-def launch(run, *, number=None, hosting=False):
+def launch(run, *, number=None, hosting=False, continuation=None):
     """Follow the shared Mansion and Raid launch sequence through the start vote."""
     from aa_cli.navigation.party import await_public, fixed_start, play_here_visible, public, solo_host
 
@@ -248,6 +248,19 @@ def launch(run, *, number=None, hosting=False):
     while active_time(run) < deadline:
         run.wait(0.3)
         run.frame = d.capture()
+        if continuation and not played and number is None:
+            # A direct transfer can go straight to the opening vote. If
+            # the game instead offers a room selector, keep the requested
+            # difficulty and reject a stale room left behind by Next Room.
+            if current := room(run.frame, r):
+                title, action = continuation
+                old = int(title.rsplit("room", 1)[1])
+                expected = current > old if action == "nextroom" else current == old
+                if not expected:
+                    raise ValueError("Unexpected Mansion room after results. Start withheld.")
+                number = current
+                start_room(run, number)
+                continue
         if not raid and not opened and friends(run.frame, r):
             open_private(run)
             played = opened = True
@@ -295,14 +308,28 @@ def advance(run, controls):
     """Continue the verified room only when the user requested Repeat."""
     if run.mode != "repeat":
         return
-    # Stay on the left padding even after the yellow button shrinks.
-    if not controls or not event_press(
-        run, normalized((425, 120)), lambda f: mansion_controls(f, run.reader) == controls
-    ):
+    if not controls:
         raise ValueError("Mansion result changed. Continuation withheld.")
-    run.note(f"Mansion | {controls[1]} selected")
+    action = controls[1]
+    label = {"nextroom": "Next Room", "retry": "Retry", "replay": "Replay"}[action]
+    # A button can shrink under the pointer. Only try again when the
+    # original title and action survive two checks after the first click.
+    for x in (425, 550):
+        if not event_press(
+            run, normalized((x, 120)), lambda f: mansion_controls(f, run.reader) == controls
+        ):
+            raise ValueError("Mansion result changed. Continuation withheld.")
+        run.note(f"Mansion | {label} selected")
+        run.wait(0.85)
+        if mansion_controls(run.desktop.capture(), run.reader) != controls:
+            break
+        run.wait(0.55)
+        if mansion_controls(run.desktop.capture(), run.reader) != controls:
+            break
+    else:
+        raise ValueError(f"Mansion {label} stayed open after two presses.")
     from aa_cli.navigation.party import public, wait_for_public_match
 
     if public(run):
         return wait_for_public_match(run)
-    launch(run)
+    launch(run, continuation=controls)

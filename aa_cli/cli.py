@@ -100,7 +100,7 @@ HELP = """Level selection and live match placement (Windows)
   plan dungeon-swaps off             Keep the equipped team when a room bans units
   mansion                            Current Infinity Mansion room on Normal
   mansion --hard                     Hard difficulty, with the room skip on a win
-  repeat mansion                     Advance on verified Next Room results
+  repeat infinity mansion            Advance on Next Room, retry on defeat
   raid Sand Village 2                Start Raid Act 2
   portal Puppet                      Use a visible Puppet Portal (Friends Only)
   checkplay                          Test one lobby Play click and save the result

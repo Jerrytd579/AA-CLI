@@ -169,6 +169,11 @@ def words(line):
     return list(lexer)
 
 
+def stage_name(text):
+    """Accept the full in-game name after Repeat or Record without duplicating the catalog."""
+    return re.sub(r"^infinity\s+mansion(?=\s|$)", "mansion", text, flags=re.IGNORECASE)
+
+
 def parse_run(cmd, arguments):
     """Split a mode, repeat or record command without mutating the input list.
 
@@ -223,7 +228,7 @@ def parse_run(cmd, arguments):
             raise ValueError("Use infinite LEVEL --wave NUMBER (1 to 9998)")
         options["wave_goal"] = int(rest[-1])
         rest = rest[:-2]
-    selection = " ".join(rest).strip()
+    selection = stage_name(" ".join(rest).strip())
     mode = selection.casefold().partition(" ")[0]
     if "multiplayer" in options and (mode in LOCAL_ONLY or {"solo", "wave_goal"} & set(options)):
         raise ValueError("--multiplayer cannot be used with --solo, --wave, Dungeon.")

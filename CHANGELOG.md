@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.93.1
+
+- Accept `repeat infinity mansion` in the terminal and queue. It uses the same Normal or `--hard` option, limits and room logic as `repeat mansion`.
+- Check the exact room and result again before trying a missed Next Room, Retry or Replay button. If the game opens a new room selector, preserve the difficulty and allow a forward room skip on Hard.
+
 ## 0.93.0
 
 - Choose Normal (Easy) or Hard on the Infinity Mansion form. The terminal, queue and recorder use `mansion` for Normal and `mansion --hard` for Hard.

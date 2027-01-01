@@ -133,6 +133,33 @@ class Mansion(unittest.TestCase):
                 mansion.enter(stopped.run)
             self.assertFalse(stopped.presses)
 
+    def test_missed_next_room_retries_only_the_same_action_then_waits_for_the_vote(self):
+        result = gem_result(room=6)
+        desktop = EventDesktop(LEVEL, result, result, screen(vote="0/1"))
+        mansion.enter(desktop.run)
+        self.assertEqual(desktop.presses, [(425, 120), (550, 120)])
+        self.assertTrue(desktop.run.prestart)
+
+    def test_hard_progression_accepts_the_skipped_room_and_keeps_the_request(self):
+        desktop = EventDesktop(
+            LEVEL,
+            gem_result(room=6),
+            selector("Normal", number=8),
+            selector("Hard", number=8),
+            screen(vote="0/1"),
+            hard=True,
+        )
+        mansion.enter(desktop.run)
+        self.assertEqual(desktop.presses, [(425, 120), (485, 378), (359, 437)])
+        self.assertTrue(desktop.run.prestart)
+        for button, number in (("Next Room", 6), ("Retry", 7)):
+            desktop = EventDesktop(
+                LEVEL, gem_result(room=6, button=button), selector("Normal", number=number)
+            )
+            with self.assertRaisesRegex(ValueError, "Unexpected Mansion room"):
+                mansion.enter(desktop.run)
+            self.assertEqual(desktop.presses, [(425, 120)])
+
     @unittest.skipUnless((SAVED / "host-12.png").exists(), "Local Mansion trial")
     def test_rescaled_room_and_hover(self):
         """Use the real 840 × 630 client, including the first failed host check."""
@@ -166,3 +193,12 @@ class Mansion(unittest.TestCase):
         mansion.enter(desktop.run)
         self.assertTrue(desktop.run.prestart)
         self.assertEqual(desktop.presses, [(485, 378), (359, 437), (336, 325), (354, 359), (464, 466)])
+
+        # Play the actual Room 6 reward row into a saved opening vote
+        # without touching the live Next Room button.
+        with Image.open(SAVED / "m-result.png") as result:
+            desktop = EventDesktop(LEVEL, result.convert("RGB"), frames[-1], hard=True)
+        desktop.run.reader = reader
+        mansion.enter(desktop.run)
+        self.assertTrue(desktop.run.prestart)
+        self.assertEqual(desktop.presses, [(425, 120)])

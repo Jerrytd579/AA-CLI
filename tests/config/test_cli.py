@@ -178,6 +178,7 @@ class CliTests(unittest.TestCase):
             for command, level, action in (
                 ("story Walled City 2", "Walled City Act 2", "play"),
                 ("area mansion", "Infinity Mansion", "area"),
+                ("repeat infinity mansion", "Infinity Castle", "repeat"),
                 ("area stadium", "Heaven's Stadium", "area"),
                 ("challenge", "Challenge", "play"),
                 ("daily challenge", "Daily Challenge", "play"),
@@ -192,6 +193,8 @@ class CliTests(unittest.TestCase):
                 start.assert_called_with(level, action)
             self.cmd("infinite Walled City --wave 50")
             start.assert_called_with("Walled City Infinite", "play", wave_goal=50)
+            self.cmd("repeat Infinity Mansion --hard --runs 2")
+            start.assert_called_with("Infinity Castle", "repeat", hard=True, runs=2)
             self.cmd("story Walled City 2 --solo")
             start.assert_called_with("Walled City Act 2", "play", solo=True)
             self.cmd("repeat stadium climb --solo")

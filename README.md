@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.93.0](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.93.1](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -168,7 +168,7 @@ The catalog lists recognized routes. Unlocks, team strength, map layout, menu ch
 3. Leave **Lobby** on **Default** for a private launch. The macro checks the selected outline and room, chooses Friends Only and waits for **You (Host)** and **1/4**. Multiplayer uses the existing Find Match route where available.
 4. Choose **Once** to stop after rewards or **Repeat** to follow the verified Next Room or Retry control. An optional **Runs** limit counts completed matches, including losses. A skipped room does not count as a second run.
 
-In the terminal, use `mansion` for one Normal room, `mansion --hard` for one Hard room or `repeat mansion --hard --runs 3` for up to three Hard matches. The same commands work in the queue. Older commands without `--hard` keep Normal. The game controls the room offered after a direct Next Room or Retry.
+In the terminal, use `mansion` for one Normal room or `mansion --hard` for one Hard room. Type **`repeat infinity mansion`** to advance after each win and retry a loss when the game offers Retry or Replay. Use `repeat infinity mansion --hard --runs 3` for up to three Hard matches. The shorter `repeat mansion` and saved queues still work. The game controls which room Next Room opens.
 
 ### Run type and party
 
