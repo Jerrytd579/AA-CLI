@@ -16,6 +16,9 @@ from aa_cli.config.plan import DEFAULT_LANE_PERCENT
 DEFAULT_GOAL = DEFAULT_LANE_PERCENT / 100
 MARGIN = 0.035
 NEAR_LANE = 5.0
+# Measured in minimap pixels. The heart icon and an overlapping player
+# can hide the first segment between the base and the visible green line.
+BASE_GAP = 13
 
 
 def at_goal(progress, gap, goal):
@@ -31,7 +34,7 @@ def _backbone(green, bridges, heart):
     y, x = np.nonzero(green)
     squared = (x - heart[0]) ** 2 + (y - heart[1]) ** 2
     first = int(squared.argmin())
-    if squared[first] > 13**2:
+    if squared[first] > BASE_GAP**2:
         return None
     start = int(x[first]), int(y[first])
     road = set(zip(x.tolist(), y.tolist()))

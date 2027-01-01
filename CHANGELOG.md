@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.92.8
+
+- Keep the first usable minimap when a match loads before the Start vote. In Sand Village Daily Challenge the party covered the heart after teleport, so a requested 80% walk fell back to the nearest road.
+- When the heart’s tip is hidden in every frame, both upper lobes must agree in two views and the trace must cover at least 94% of the visible road to orient a custom target. The player arrow, current road and opening vote still have to pass their own checks.
+- During the walk, a weak mark inside the heart at the established base can no longer impersonate a second player arrow. Two distinct player arrows still stop movement.
+
 ## 0.92.7
 
 - Keep each tower’s confirmed Max state when the final Unit Overview check cannot read a row or finish scrolling. This stops the repeated team checks seen in Summer Hunt.

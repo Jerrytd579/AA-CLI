@@ -42,6 +42,20 @@ def field(turns=0, *, terrain=True, chevron=True, scale=9):
     return f
 
 
+def covered_heart(*, shift=0, turns=0):
+    """Draw two heart lobes above a player marker, away from the recording's map edge."""
+    frame = field(chevron=False)
+    frame.paste("#182e4b", (763, 495, 781, 513))
+    draw = ImageDraw.Draw(frame)
+    # Two bright lobes meet along a dim seam above the obscured tip.
+    for j, row in enumerate((".##...##.", "####+####", "####+####", "###....##", "#.......#")):
+        for i, ch in enumerate(row):
+            if ch != ".":
+                draw.point((766 + shift + i, 498 + j), "white" if ch == "#" else "#919191")
+    arrow(draw, (770, 507), turns)
+    return frame
+
+
 def battle(*slots, turns=0):
     """Add a health bar and selected portrait labels in 800 × 600 reference pixels."""
     frame = field(turns)

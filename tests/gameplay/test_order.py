@@ -146,6 +146,59 @@ class Order(unittest.TestCase):
                     self.assertTrue(r.handle_ballot(prompt()))
                     r.desktop.confirmed_click.assert_called_once()
 
+    def arrive_before_vote(self, words):
+        """Load the first game frame without sending movement or voting."""
+        from dataclasses import replace
+
+        from tests.support.terrain import field
+
+        r = self.r
+        r.multiplayer = r.launched_match = True
+        r.plan = replace(r.plan, lane_percent=80)
+        r.prestart = False
+        r.frame = field(turns=2)
+        r.words = words
+        r.prepare_view = MagicMock()
+        r.map_field = MagicMock(return_value="ready")
+        self.assertEqual(r.play_field(), "ready")
+        self.assertFalse(r.prestart)
+        r.desktop.walk.assert_not_called()
+        r.desktop.confirmed_click.assert_not_called()
+        return r
+
+    def test_public_field_before_the_vote_keeps_the_pre_teleport_road(self):
+        from aa_cli.vision.signals import FIELD
+        from tests.support.terrain import covered_heart
+
+        r = self.arrive_before_vote([FIELD])
+        self.assertIs(r.before_spawn, r.frame)
+        self.assertIsNone(r.early_route)
+        # Cover the entire heart after teleport. Only the original view
+        # can supply the road, but the new arrow points the opposite way.
+        now = covered_heart()
+        now.paste("#182e4b", (763, 495, 781, 504))
+        vote = prompt()
+        vote.paste(now.crop((640, 440, 800, 600)), (640, 440))
+        r.phase = "opening"
+        r.setup_times["Camera"] = 0
+        r.reader.wave = ""
+        r.desktop.capture.return_value = vote
+        r.approach_lane = MagicMock(return_value=False)
+        with patch("aa_cli.gameplay.observation.detect_board", side_effect=ValueError):
+            self.assertTrue(r.handle_ballot(vote))
+        step = r.approach_lane.call_args.kwargs["step"]
+        self.assertEqual(step.goal, 0.8)
+        self.assertLess(step.target[0], 0.5)
+        self.assertIsNone(r.before_spawn)
+        r.desktop.confirmed_click.assert_not_called()
+
+    def test_joining_after_wave_one_does_not_save_an_opening_road(self):
+        from tests.support.screens import WAVE
+
+        r = self.arrive_before_vote([WAVE])
+        self.assertIsNone(r.before_spawn)
+        self.assertIsNone(r.early_route)
+
     def test_nearby_arrows_do_not_end_the_minimap_scan(self):
         r = self.r
         r.phase, r.entering, r.visual_mode = "opening", False, True

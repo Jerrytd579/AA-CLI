@@ -15,7 +15,7 @@ from aa_cli.vision.field import HudPending
 from aa_cli.vision.minimap import approach, green_route, opening_approach, read_route, route_lane
 from aa_cli.vision.reading import Word
 from tests.support.screens import WAVE, game, panel
-from tests.support.terrain import POS, arrow, field, project
+from tests.support.terrain import POS, arrow, covered_heart, field, project
 
 SIZE = (104, 78)
 BOUNDS = (16, 15, 88, 58)
@@ -41,6 +41,53 @@ class Minimap(unittest.TestCase):
         self.assertIsNone(opening_approach([current, field(chevron=False)], before_spawn=before))
         different = before.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
         self.assertIsNone(opening_approach([current, current], before_spawn=different))
+
+    def test_two_matching_lobes_can_orient_a_custom_goal_without_reusing_heading(self):
+        earlier = covered_heart(turns=2)
+        current = covered_heart()
+        step = opening_approach([current.copy(), current], before_spawn=earlier, goal=0.80)
+        self.assertIsNotNone(step)
+        self.assertAlmostEqual(step.progress, 0, delta=0.02)
+        self.assertEqual(step.goal, 0.80)
+        self.assertLess(step.target[0], 0.5)
+        self.assertIsNone(step.trace.heart)
+        self.assertIsNone(approach(current, goal=0.80))
+
+    def test_a_stationary_heart_fragment_does_not_stop_the_walk(self):
+        # One lobe can resemble a weak chevron. After the player has left
+        # the base, only the established route can explain that extra mark.
+        opening = covered_heart()
+        moving = opening.copy()
+        moving.paste("#182e4b", (766, 504, 776, 511))
+        arrow(ImageDraw.Draw(moving), (738, 503), 0)
+        self.assertIsNone(approach(moving))
+        for earlier in (field(), None):
+            start = opening_approach([opening.copy(), opening], before_spawn=earlier, goal=0.8)
+            step = approach(moving, reference=start)
+            self.assertIsNotNone(step)
+            self.assertGreater(step.progress, start.progress)
+            self.assertLess(step.target[0], 0.5)
+            self.assertEqual(step.goal, 0.8)
+        # The same white marks well away from the base cannot be ignored.
+        other = moving.copy()
+        other.paste("#182e4b", (766, 498, 775, 503))
+        other.paste(moving.crop((766, 498, 775, 503)), (687, 549))
+        self.assertIsNone(approach(other, reference=start))
+        arrow(ImageDraw.Draw(moving), (723, 527), 1)
+        self.assertIsNone(approach(moving, reference=start))
+
+    def test_dots_moving_lobes_or_extra_arrows_cannot_supply_a_heart(self):
+        first = covered_heart()
+        dots = first.copy()
+        dots.paste("#182e4b", (770, 499, 771, 501))
+        self.assertIsNone(opening_approach([dots, dots.copy()], goal=0.80))
+        self.assertIsNone(opening_approach([covered_heart(shift=1), first], goal=0.80))
+        extra = first.copy()
+        arrow(ImageDraw.Draw(extra), (723, 527), 1)
+        self.assertIsNone(opening_approach([first, extra], goal=0.80))
+        branch = first.copy()
+        ImageDraw.Draw(branch).line((750, 503, 750, 564), fill="#28ef15", width=3)
+        self.assertIsNone(opening_approach([branch, branch.copy()], goal=0.80))
 
     def test_partial_heart_only_supplies_a_midpoint_on_a_complete_lane(self):
         current = field(chevron=False)

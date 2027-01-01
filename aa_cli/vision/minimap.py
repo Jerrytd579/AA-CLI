@@ -12,7 +12,7 @@ from math import dist
 import numpy as np
 from PIL import Image, ImageFilter
 
-from aa_cli.vision.lane_trace import DEFAULT_GOAL, LaneTrace, at_goal
+from aa_cli.vision.lane_trace import BASE_GAP, DEFAULT_GOAL, LaneTrace, at_goal
 from aa_cli.vision.reading import is_reference_frame
 
 # Normalized capture coordinates, excluding both outlines and the rounded corners.
@@ -57,9 +57,14 @@ def _components(mask, lo=10, hi=30, limit=360):
             yield np.asarray(cells, dtype=float).T
 
 
-def _arrow(frame, box=BOX, *, heart=None):
+def _white_level(frame, box=ICONS):
+    """Measure the dimmest color channel so bright colored markers stay below white."""
+    return np.min(np.asarray(frame.crop(box).convert("RGB")), axis=2)
+
+
+def _arrow(frame, box=BOX, *, heart=None, trace=None):
     """Fit a chevron in 32 directions, rejecting the solid heart and other dots."""
-    intensity = np.min(np.asarray(frame.crop(box).convert("RGB")), axis=2)
+    intensity = _white_level(frame, box)
     # Bright edges can join two white icons. Only tighten the threshold on
     # a second pass with a known base from an independently matched road.
     white = intensity >= (200 if heart is not None else 172)
@@ -102,10 +107,18 @@ def _arrow(frame, box=BOX, *, heart=None):
     if len(hits) == 2:
         # At spawn a remaining sliver of the heart can look like a second
         # arrow. Only resolve a tight overlap with one clear directional
-        # shape. Two separated or equally plausible markers remain ambiguous.
-        (best, strong, _), (other, weak, _) = sorted(hits, key=lambda h: -h[1])
-        if dist(best[:2], other[:2]) <= 9 and strong >= 1.0 and weak <= 0.7:
-            return best
+        # shape. Two equally plausible markers remain ambiguous.
+        (best, strong, fit), (other, weak, other_fit) = sorted(hits, key=lambda h: -h[1])
+        if strong >= 1.0 and weak <= 0.7:
+            if dist(best[:2], other[:2]) <= 9:
+                return best
+            # A party member can keep the heart covered after we walk
+            # away. Only discount a faint mark inside a two-lobed heart
+            # at the established base. A lower fit error is a closer match.
+            if trace is not None and fit < 0.39 and other_fit >= 0.46:
+                center = _heart_lobes(intensity, best, trace=trace)
+                if center is not None and dist(other[:2], center) <= 4:
+                    return best
     return None
 
 
@@ -193,16 +206,61 @@ def _marker_crossings(frame, green, marker):
     return extra & ~green
 
 
-def _opening_trace(frame, early, arrow, green, *, overlap=False):
+def _heart_lobes(intensity, arrow, *, trace=None):
+    """Locate the two white halves left above a party marker covering the heart tip.
+
+    Coordinates are in the minimap icon crop. The lobes are level, with a
+    dark notch above a narrow gray seam. Two unrelated dots lack the seam.
+    The chevron itself is excluded by distance from the live arrow.
+    """
+    lobes = []
+    for y, x in _components(intensity >= 172, 9, 22):
+        if not (2 <= np.ptp(x) <= 5 and 2 <= np.ptp(y) <= 5):
+            continue
+        gap = dist((x.mean(), y.mean()), arrow[:2])
+        if gap >= 4 and (trace is not None or gap <= 10):
+            lobes.append((int(x.min()), int(x.max()), int(y.min()), len(x)))
+    if len(lobes) != 2:
+        return None
+    (left, end, top, left_size), (start, right, other_top, right_size) = sorted(lobes)
+    if top != other_top or start - end != 2 or not 7 <= right - left <= 11 or left_size + right_size < 22:
+        return None
+    middle = end + 1
+    if intensity[top, middle] >= 120 or intensity[top + 1 : top + 3, middle].min() < 125:
+        return None
+    center = middle, top + 3
+    if trace is not None:
+        # The icon crop is slightly larger than the road crop. Compare
+        # in road pixels, using the same endpoint limit as the lane trace.
+        base = np.asarray(center) - OFFSET
+        if trace.heart is not None:
+            if dist(base, trace.heart) > 2:
+                return None
+        elif dist(base, trace.points[0]) > BASE_GAP:
+            return None
+    return center
+
+
+def _opening_trace(frame, early, arrow, green, *, overlap=False, current=None):
     """Read the base and road once, before enemies and moving players cover them."""
-    white = np.min(np.asarray(frame.crop(ICONS).convert("RGB")), axis=2) >= 172
+    intensity = _white_level(frame)
+    white = intensity >= 172
     hearts = [
         (x.mean(), y.mean())
         for y, x in _components(white, 35, 85)
         if 6 <= np.ptp(x) <= 13 and (6 <= np.ptp(y) <= 13 or (y.min() <= 2 and np.ptp(y) == 5))
     ]
-    partial = not hearts and overlap
-    if partial:
+    partial = not hearts
+    if partial and current is not None:
+        # Both pictures must independently put the two lobes at the same
+        # point. Neither lobe alone can orient a custom route. A covered
+        # base also needs the full-road check below.
+        center = _heart_lobes(intensity, arrow)
+        if center is not None:
+            fresh, marker = current
+            if center == _heart_lobes(_white_level(fresh), marker):
+                hearts = [center]
+    if not hearts and overlap:
         # Teleport can put the arrow over the same heart on every frame.
         # Only consider the remaining white lobe beside it, and only for
         # the halfway point, which is identical from either end of the road.
@@ -238,11 +296,12 @@ def approach(frame, early=None, *, reference=None, goal=DEFAULT_GOAL):
     green = green_route(frame)
     if green is None:
         return None
-    arrow = _arrow(frame, ICONS)
+    walking = isinstance(reference, Approach)
+    arrow = _arrow(frame, ICONS, trace=reference.trace if walking else None)
     if arrow is None and reference is None:
         return None
     previous = None
-    if isinstance(reference, Approach):
+    if walking:
         # A turn, a pause or a camera correction can change the next key
         # press. Keep the original destination along the same fixed track.
         goal = reference.goal
@@ -253,7 +312,10 @@ def approach(frame, early=None, *, reference=None, goal=DEFAULT_GOAL):
         original_arrow = _arrow(reference, ICONS)
         if original is None or original_arrow is None:
             return None
-        trace = _opening_trace(reference, early, original_arrow, original, overlap=goal == 0.5)
+        current = (frame, arrow) if arrow is not None and reference is not frame else None
+        trace = _opening_trace(
+            reference, early, original_arrow, original, overlap=goal == 0.5, current=current
+        )
     else:
         trace = _opening_trace(frame, early, arrow, green)
     if trace is None or not trace.agrees(green):
@@ -265,7 +327,7 @@ def approach(frame, early=None, *, reference=None, goal=DEFAULT_GOAL):
         return None
     ax, ay, heading = arrow
     marker = (ax, ay)
-    if isinstance(reference, Approach):
+    if walking:
         previous = reference.progress, dist(marker, reference.marker)
     player = np.asarray(marker) - OFFSET
     index, gap = trace.locate(player, previous)

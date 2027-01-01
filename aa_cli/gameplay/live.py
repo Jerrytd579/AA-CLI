@@ -853,11 +853,20 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
                             field_wave(frame, self.reader) if supports_lines(self.reader) else None
                         )
                     )
-            # The avatar can hide the heart after teleport. Keep the old
-            # view for the shape of the road only, never the player's pose.
-            if self.prestart or countdown(self.words) or wave_number(self.words) == 0:
-                self.early_route = green_route(self.frame)
-                if self.early_route is not None and self.plan.walk_to_lane:
+            # A new public match can show the road before the Start vote.
+            # Teleport may then hide the heart under the party. Keep the
+            # first map for its road only. Movement still needs a live vote
+            # and two matching player readings after teleport.
+            wave = wave_number(self.words)
+            opening = self.prestart or countdown(self.words) or wave == 0
+            arriving = self.launched_match and self.visual_mode and self.plan.walk_to_lane
+            if opening or (arriving and wave is None):
+                road = green_route(self.frame)
+                # Without an opening prompt this picture is only a possible
+                # reference for a later vote. Keep it out of placement scans.
+                if opening:
+                    self.early_route = road
+                if road is not None and self.plan.walk_to_lane:
                     self.before_spawn = self.frame
             self.prepare_view()
         except WindowChanged as exc:
