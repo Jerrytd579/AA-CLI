@@ -9,12 +9,98 @@ from PIL import Image
 
 from aa_cli.gameplay.live import Run
 from aa_cli.modes.wave_goal import check_goal
+from aa_cli.navigation.party import solo_replay
 from aa_cli.navigation.results import advance_results, claim_items, replay_match
-from aa_cli.vision.reading import Word
+from aa_cli.vision.reading import Reader, Word
 from aa_cli.vision.results import replay_colors
+from tests.support.events import EventDesktop, EventReader, replay_row, screen
+from tests.support.files import REPORTS, gameplay_image
 
 
 class RepeatGuards(unittest.TestCase):
+    def test_solo_replay_reads_a_separate_counter_over_bright_effects(self):
+        for count in ("0/1", "0/2", "1/1", "01", "O/1", "0/10", "", "0/1-"):
+            with self.subTest(count=count):
+                frame = replay_row("0/1-", center=400)
+                frame.info["labels"].update(
+                    {
+                        (252, 148, 550, 185): "Waiting for Players: O/1-",
+                        (263, 151, 493, 182): "Waiting for Players:",
+                        (490, 151, 536, 178): count,
+                    }
+                )
+                self.assertEqual(solo_replay(frame, EventReader()), count == "0/1")
+                frame.info["labels"][(263, 151, 493, 182)] = "Another count"
+                self.assertFalse(solo_replay(frame, EventReader()))
+        other = replay_row("0/2", center=400)
+        other.info["labels"].update(
+            {(263, 151, 493, 182): "Waiting for Players:", (490, 151, 536, 178): "0/1"}
+        )
+        self.assertFalse(solo_replay(other, EventReader()))
+
+    def test_infinite_waits_for_solo_counter_and_never_resubmits_a_counted_vote(self):
+        def row(count):
+            return replay_row(count, center=400, title="Walled City Infinite Mode")
+
+        loading, ready, pending = row(""), row("0/1"), row("1/1")
+        ui = EventDesktop("Walled City Infinite", loading, pending, solo=True)
+        ui.run.phase = "replay"
+
+        def after_wait(seconds):
+            # First only the buttons are present. After our replay, the
+            # old row can remain for another read with our vote at 1/1.
+            ui.advance(seconds)
+            if ui.current is loading:
+                ui.current = ready
+            elif ui.current is pending and seconds < 1:
+                ui.current = screen(vote="0/1")
+
+        ui.run.wait = after_wait
+        replay_match(ui.run)
+        self.assertTrue(ui.run.prestart)
+        self.assertEqual(ui.presses, [(456, 120)])
+
+    def test_solo_rechecks_the_counter_after_hover(self):
+        ui = EventDesktop("Walled City Infinite", replay_row(center=400), solo=True)
+        ui.hover.append(replay_row("0/2", center=400))
+        ui.run.phase = "replay"
+        with self.assertRaisesRegex(ValueError, "0/2"):
+            replay_match(ui.run)
+        self.assertFalse(ui.presses)
+        self.assertFalse(ui.hover)
+
+    def test_infinite_never_clicks_an_unreadable_count_or_waits_forever(self):
+        ui = EventDesktop("Walled City Infinite", replay_row("O/1", center=400), solo=True)
+        ui.run.phase = "replay"
+        # Jump to the deadline after two reads, without delaying the test.
+        with (
+            patch("aa_cli.navigation.results.time") as timer,
+            self.assertRaisesRegex(ValueError, "verified 0/1"),
+        ):
+            timer.monotonic.side_effect = (0, 0, 1, 121)
+            replay_match(ui.run)
+        self.assertFalse(ui.presses)
+        self.assertGreaterEqual(ui.reads, 2)
+
+    @unittest.skipUnless(
+        (REPORTS / "infinite-0933" / "wave59.png").is_file()
+        and (REPORTS / "route-repair" / "live" / "m-opening.png").is_file(),
+        "Private Walled City result or solo vote missing",
+    )
+    def test_saved_walled_city_defeat_replays_once(self):
+        """Use the actual result and a separate saved solo ballot as the next screen."""
+        with gameplay_image(REPORTS / "infinite-0933" / "wave59.png") as f:
+            result = f.convert("RGB")
+        with gameplay_image(REPORTS / "route-repair" / "live" / "m-opening.png") as f:
+            opening = f.convert("RGB")
+        ui = EventDesktop("Walled City Infinite", result, opening, solo=True)
+        run = ui.run
+        run.play_field = Mock(side_effect=run.confirm_solo_opening)
+        run.run(offline=ui, reader=Reader())
+        self.assertEqual(ui.presses, [(456, 120)])
+        self.assertEqual(run.completed, 0)
+        self.assertTrue(run.prestart)
+
     def test_summary_changes_between_detection_and_click(self):
         summary, changed = object(), object()
         run = Mock(result_advanced=False)

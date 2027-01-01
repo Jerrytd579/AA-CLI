@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.93.3
+
+- Fixed Solo Repeat stopping on Walled City Infinite at wave 59. If battlefield effects obscure the end of the waiting message, AA-CLI now reads its caption and player count separately on the same frame.
+- Wait for a temporarily unreadable count within the existing replay timeout. Solo still requires an exact `0/1` before and after hovering. A submitted `1/1` vote waits for the next opening without clicking again.
+
 ## 0.93.2
 
 - Recognize an incoming Summer card vote even when the yellow MVP caption overlaps the countdown. A fading heading waits for another screen before any placement or upgrade input.

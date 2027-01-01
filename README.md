@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.93.2](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.93.3](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -175,7 +175,7 @@ In the terminal, use `mansion` for one Normal room or `mansion --hard` for one H
 - **Once** runs the selected destination once. For a Dungeon, the basic `dungeon` command plays one combat room.
 - **Repeat** prefixes a destination with `repeat`. The GUI has an optional duration in minutes. Leave it blank to run until stopped, a mode-specific limit is reached, or recovery fails.
 - **Record** prefixes a destination with `record` and saves a diagnostic ZIP containing selected frames and actions. Use [Replay-Run.cmd](#diagnostics-and-privacy) to review it offline.
-- **Solo** adds `--solo` for Story, Infinite, Legend, and Stadium. It checks for a one-player room. Summer uses the solo route by default.
+- **Solo** adds `--solo` for Story, Infinite, Legend, and Stadium. It checks for a one-player room. On the Infinite results screen, Solo Repeat waits for `0/1` before clicking Replay. Summer uses the solo route by default.
 - **Multiplayer** adds `--multiplayer` to supported match routes. The worker waits for other players after its ready vote. It cannot be combined with `--solo`, `--wave`, or Dungeon mode.
 - **Wave cutoff** accepts 1–9998 on Infinite. It requests a vote, so the run ends only if the game accepts it.
 

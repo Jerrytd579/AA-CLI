@@ -9,7 +9,7 @@ from aa_cli.modes import summer
 from aa_cli.navigation.results import advance_results
 from aa_cli.vision.field import HudPending, MatchOver
 from aa_cli.vision.reading import Reader, Word
-from tests.support.events import EventDesktop, screen
+from tests.support.events import EventDesktop, replay_row, screen
 from tests.support.files import FIXTURES, REPORTS, gameplay_image
 
 SAVED = REPORTS / "route-repair" / "live"
@@ -27,19 +27,6 @@ def summary(mode="Summer Hunt"):
     )
     frame.paste("black", (112, 180, 530, 427))
     frame.paste("lime", (268, 378, 373, 414))
-    return frame
-
-
-def replay_row(count="0/1", *, center=312):
-    """Both result layouts use the same player counter below the buttons."""
-    labels = {
-        (184, 15, 619, 50): "Fiend City Summer Hunt",
-        (263, 151, 539, 182): f"Waiting for Players: {count}",
-        (246, 101, 377, 139) if center == 312 else (349, 101, 450, 139): "Replay",
-    }
-    frame = screen(labels)
-    for offset, color in ((-176, "lime"), (0, "yellow"), (176, "cyan")):
-        frame.paste(color, (center + offset - 84, 98, center + offset + 84, 142))
     return frame
 
 

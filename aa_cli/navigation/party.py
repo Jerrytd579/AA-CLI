@@ -184,14 +184,31 @@ def solo_vote(frame, reader):
     )
 
 
-def solo_replay(frame, reader):
-    """Require a single-player count on the results screen."""
+def replay_count(frame, reader):
+    """Read the exact party fraction, or None while the results row is unclear.
+
+    The label and fraction are printed over the battlefield. On Walled
+    City a bright effect just beyond the 1 looked like a trailing dash.
+    If a wide read fails, verify the label and digits separately in the
+    same 800 × 600 picture. Never guess a slash, zero or missing digit.
+    """
     # Settings can stay behind the strip and bleed into the wider crop.
     for box in ((263, 151, 539, 182), (252, 148, 550, 185)):
         text = reader.line(frame, box, 0.75).lower().replace(" ", "")
-        if re.fullmatch(r"waitingforplayers:?\d+/\d+", text):
-            return bool(re.fullmatch(r"waitingforplayers:?0/1", text))
-    return False
+        if match := re.fullmatch(r"waitingforplayers:?(\d+/\d+)", text):
+            return match[1]
+    if not is_reference_frame(frame):
+        return None
+    label = reader.line(frame, (263, 151, 493, 182), 0.75).lower().replace(" ", "")
+    if label not in ("waitingforplayers:", "waitingforplayers"):
+        return None
+    count = reader.line(frame, (490, 151, 536, 178), 0.75).replace(" ", "")
+    return count if re.fullmatch(r"\d+/\d+", count) else None
+
+
+def solo_replay(frame, reader):
+    """Require a single-player count on the results screen, including after hover."""
+    return replay_count(frame, reader) == "0/1"
 
 
 def fixed_start(frame, reader):

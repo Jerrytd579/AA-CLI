@@ -15,7 +15,7 @@ from aa_cli.config.levels import PORTALS
 from aa_cli.desktop.control import active_time
 from aa_cli.desktop.driver import WindowChanged
 from aa_cli.navigation.lobby import navigation_press
-from aa_cli.navigation.party import public, solo_replay
+from aa_cli.navigation.party import public, replay_count, solo_replay
 from aa_cli.navigation.selector import label, vote_button
 from aa_cli.vision.ballot import ballot, pair
 from aa_cli.vision.field import blackout
@@ -186,6 +186,7 @@ def replay_match(run):
     stadium = getattr(run, "level", None) == "Heaven's Stadium Climb"
     summer = getattr(run, "level", None) == "Summer Hunt"
     deadline = active_time(run, time.monotonic()) + (120 if repeat else 30)
+    waiting_for_count = False
     clicks = 0
     rewards = 0
     popups = 0
@@ -307,8 +308,19 @@ def replay_match(run):
             solo = getattr(run, "solo", False) is True or (
                 not public(run) and "(Raid)" in str(getattr(run, "level", ""))
             )
-            if solo and not solo_replay(run.frame, run.reader):
-                raise ValueError("Solo replay requires a verified 0/1 player count.")
+            if solo:
+                count = replay_count(run.frame, run.reader)
+                if not count or (submitted and count == "1/1"):
+                    # The buttons may appear before the digits, or linger
+                    # with our vote already counted. Never resend on 1/1.
+                    if not waiting_for_count:
+                        run.note("Waiting for the solo Replay count or the next opening")
+                    waiting_for_count = True
+                    run.wait(0.35)
+                    continue
+                if count != "0/1":
+                    raise ValueError(f"Solo replay requires 0/1 players. Found {count}.")
+                waiting_for_count = False
             if clicks < 4 and run.desktop.confirmed_click(
                 normalized((456, 120)),
                 lambda f: (
@@ -386,6 +398,8 @@ def replay_match(run):
             clicks += 1
         run.wait(0.22 if clicks else 0.60)
     if repeat:
+        if waiting_for_count and not submitted:
+            raise ValueError("Solo replay requires a verified 0/1 player count.")
         if submitted and replay_eligible(run):
             return wait_for_view(run, PlacementBlocked("Replay loading timed out."), 0, replay=True)
         raise ValueError("Replay did not reach a fresh wave.")
