@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.95.0
+
+- Set each Explosion Mage’s target at the center of the Roblox play area immediately after the hotbar confirms its placement, including the first of two copies. A placement-only test never casts.
+- Check the tower title, selected copy, lit Set Target control and two-line cursor before pressing the field. Accept only the game’s confirmation on the returning Mage panel. A successful copy stays confirmed through upgrades and Max rechecks.
+- Give Summer votes, results and scheduled support actions priority. Interrupted or unconfirmed copies remain eligible for targeting even after upgrades finish.
+
 ## 0.94.1
 
 - Check unreadable cards on first use. Read Water Goddess (Holy) and Explosion Mage (Archdemon) from the larger hover panel and recognize the green Hill badge on other cards.

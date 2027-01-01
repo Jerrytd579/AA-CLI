@@ -26,6 +26,7 @@ from aa_cli.vision.scene import BALANCE_BOX, balance_changed
 from aa_cli.vision.signals import selected_neighbor, tower_close_visible, tower_footer
 from aa_cli.vision.text import key
 
+from . import explosion
 from .commander import auto_state, enable, switch_offset, switch_state
 from .errors import PlacementBlocked
 from .recovery import resume_field_window
@@ -222,7 +223,7 @@ def tower_input_clear(run, frame):
     return not summer_timer(run, frame)
 
 
-def select_panel(run, tower, *, spending=False):
+def select_panel(run, tower, *, spending=False, guard=None):
     """Probe around a saved map point to select the intended tower."""
     d = run.desktop
     slot = tower.slot
@@ -253,8 +254,8 @@ def select_panel(run, tower, *, spending=False):
             tower.selected_probe = (dx, dy)
             tower.upgrade_probe = (probes.index((dx, dy)) + 1) % len(probes)
         point = (x + dx / 800, y + dy / 600)
-        if getattr(run, "level", None) in ("Summer Hunt", "Heaven's Stadium Climb"):
-            if not d.confirmed_click(point, lambda f: tower_input_clear(run, f), settle=0.018):
+        if guard or getattr(run, "level", None) in ("Summer Hunt", "Heaven's Stadium Climb"):
+            if not d.confirmed_click(point, guard or (lambda f: tower_input_clear(run, f)), settle=0.018):
                 service_ballot(run, d.capture())
                 return None
         else:
@@ -292,6 +293,10 @@ def select_panel(run, tower, *, spending=False):
 
 def ability_on_panel(run, tower, frame, name):
     """Handle ordinary Auto controls while leaving coordinated supports to their scheduler."""
+    if name in explosion.TITLES:
+        explosion.request(tower, name)
+        explosion.assign(run, tower, frame)
+        return
     if is_income_unit(name) or name == "elfy" or "shadowsorcerer" in name or "ritual" in name:
         return
     if tower.automatic or not panel(frame):
@@ -701,7 +706,9 @@ def upgrade(run, tower, *, retry_summon=True):
     # the original identity used for all future checks untouched.
     if name != expected and (sent or tower.maxed):
         run.units[slot].panel_name = title.strip()
-    if not run.units[slot].support and run.manager.schedule.upcoming(run, 1.8):
+    if name in explosion.TITLES and run.manager.schedule.upcoming(run, 3.0):
+        explosion.request(tower, name)
+    elif not run.units[slot].support and run.manager.schedule.upcoming(run, 1.8):
         deferred = tower.maxed and not tower.automatic and auto_state(f) == "off"
     else:
         ability_on_panel(run, tower, f, name)
@@ -819,6 +826,11 @@ def direct_cycle(run, audit_done):
     run.direct_scan = True
     chain = run.manager.schedule
     chain.register(towers, run.units, note=run.note)
+    # A recovered match can bring in saved copies without going through
+    # record_tower. Keep existing confirmations when another copy arrives.
+    for tower in towers:
+        if tower.slot in run.units:
+            explosion.request(tower, run.units[tower.slot].name)
     run.note(f"Using {len(towers)} saved positions for direct upgrades")
     run.note(
         f"Upgrade order | income {sorted(farms)} | team "
@@ -881,6 +893,8 @@ def direct_cycle(run, audit_done):
             if not obs.placement_hint and chain.service(run):
                 continue
             if getattr(run, "hordes", False) is True and run.try_hordes(obs):
+                continue
+            if explosion.service(run, obs):
                 continue
             if not obs.placement_hint and not obs.feedback:
                 if ritual_due(run):
@@ -1020,6 +1034,8 @@ def watch_match(run, abilities, *, recheck=False, verified=False):
             continue
         if not obs.panel and not obs.placement_hint and not obs.feedback and ritual_due(run):
             return RESUME
+        if explosion.service(run, obs):
+            continue
         if (
             retry_at is not None
             and run.clock() >= retry_at

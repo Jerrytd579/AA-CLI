@@ -81,7 +81,7 @@ def known_terrain(title):
 
 
 DANGEROUS = re.compile(
-    r"\b(sacrifice|transform|adaptation|choose a target|select a target|reroll|consume|evolve)\b",
+    r"\b(sacrifice|transform|adaptation|choose a target|select a target|set target|reroll|consume|evolve)\b",
     re.I,
 )
 
@@ -211,6 +211,10 @@ class Tower:
     dim_streak: int = 0
     income_wave: int | None = None
     income_balance: int | None = None
+    # Unlike Auto, Set Target is a two-click operation. Each copy owns
+    # its next retry time and its own confirmed client-relative target.
+    explosion_due: float | None = None
+    explosion_target: tuple | None = None
 
     def clear_max(self):
         """Forget provisional or disputed Max evidence while keeping the location and Auto state."""

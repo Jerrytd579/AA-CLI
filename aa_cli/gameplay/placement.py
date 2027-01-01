@@ -32,7 +32,7 @@ from aa_cli.vision.signals import (
 )
 from aa_cli.vision.text import key
 
-from . import sites
+from . import explosion, sites
 from .squad import Tower, Unit, confirmed_copies, currency_slots, terrain_restriction
 
 
@@ -384,7 +384,9 @@ class PlacementMixin:
             # animates. Consume unchanged readings only at the next click.
             last = self.unresolved_click
             if self._confirm_increase(slot, count, frame):
-                return False
+                # Ordinary cards can place another copy in this preview.
+                # A new Mage needs Q first to release the placement cursor.
+                return explosion.just_placed(self)
             if (
                 last
                 and last[0] == slot
@@ -770,7 +772,10 @@ class PlacementMixin:
         self.placed[slot] += 1
         self.placement_stalls[slot] = 0
         self.slot_retry_at.pop(slot, None)
-        self.manager.towers.append(Tower(slot, site))
+        tower = Tower(slot, site)
+        self.manager.towers.append(tower)
+        if self.visual_mode and not self.placements_only:
+            explosion.request(tower, self.units.get(slot, Unit()).name)
         if not self.recovering and not self.uncounted_slots:
             self.recovery_stats.close(self, "Resumed")
         self.note(f"Slot {slot} | confirmed tower position {site}")
@@ -963,7 +968,7 @@ class PlacementMixin:
         ):
             self.wait(0.15)
             return True
-        return self.try_hordes(obs)
+        return explosion.service(self, obs) or self.try_hordes(obs)
 
     def try_hordes(self, obs):
         """Give a delayed Stadium switch one turn between placements or upgrades."""
@@ -1193,6 +1198,15 @@ class PlacementMixin:
                     if red_counter(f, slot) and not red_counter(before_select, slot):
                         return False
                     reading = selection_count(f, self.reader, slot)
+                    # The server can confirm copy one as the mouse moves
+                    # toward copy two. Hand off without sending that press.
+                    if (
+                        reading
+                        and self.unresolved_click
+                        and key(self.units[slot].name) in explosion.TITLES
+                        and self._confirm_increase(slot, reading, f)
+                    ):
+                        return False
                     if slot in self.retry_receipts:
                         # After a long interruption an old fraction is no
                         # longer enough. Read it under the cursor. A late
@@ -1267,6 +1281,8 @@ class PlacementMixin:
                     # No map press was sent. The next pass ranks fresh neighbors
                     # without marking this point as a failed terrain attempt.
                     self.note(f"Slot {slot} | support group changed. Choosing a new site")
+                    return
+                if explosion.just_placed(self):
                     return
                 self.defer_site(slot, site)
                 self.note(f"Slot {slot} preview changed before the click. Rechecking")
@@ -1437,6 +1453,10 @@ class PlacementMixin:
             if choice == "remapped":
                 return
             if not choice:
+                if explosion.just_placed(self):
+                    self.desktop.deselect()
+                    self.wait(0.10)
+                    continue
                 if (
                     self.visual_mode
                     and slot not in self.capped

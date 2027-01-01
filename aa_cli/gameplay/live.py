@@ -553,7 +553,13 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             portrait = gallery.get(f"slot{slot}", {}).get("label", "")
             unit = opening_unit(self.frame, self.reader, slot, portrait)
             self.remember_unit(slot, unit)
-            if not unit.name or unit.terrain == "unknown":
+            # A one-line hotbar may omit the form. Check the second
+            # tooltip line before comparing it with a Mage's full title.
+            if (
+                not unit.name
+                or unit.terrain == "unknown"
+                or unit.name in ("Explosion Mage", "Water Goddess")
+            ):
                 self.deferred.add(slot)
         return True
 
