@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.95.0](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.96.0](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -56,7 +56,7 @@ Keep these files together. If File Explorer still shows **Extract all**, you are
 3. Double-click **Start-GUI.cmd** in the extracted folder. A black setup window may print several lines while it downloads the components AA-CLI needs. Let it finish. You only need one copy of the launcher open.
 4. Wait for the player to fit inside the companion. The header says **Roblox docked** when visible. If the moon graphic still says **Waiting for Roblox**, [check the player window](#troubleshooting) before starting.
 
-The game area needs at least 800 × 600 physical pixels plus its window borders and space for the controls. On a smaller display, **Settings** moves from the left side to a tab after **Queue**.
+The game area needs at least 800 × 600 physical pixels plus its window borders and space for the controls. On a smaller display, **Settings** moves from the left side to a tab after **Console**.
 
 ### 4. Set up one solo match
 
@@ -66,16 +66,16 @@ Open **Run**. Use the settings in the left screenshot below. If Planet Greenie I
 | --- | --- | --- |
 | Game mode | **Infinite** | Shows the available Infinite stages in the Stage list. |
 | Stage | **Planet Greenie** | Tells AA-CLI where to go from the lobby. |
-| Lobby | **Solo** | Checks for a one-player room. |
+| Party | **Solo** | Checks for a one-player room. |
 | Wave cutoff | Leave empty | Plays until defeat. Entering `50` instead requests Vote to Lose after wave 50. |
 | Run type | **Once** | Starts one match and stops at the result. |
-| Priorities | Leave unchanged | A fresh installation shows **Auto**. An existing installation keeps your saved settings. |
+| Team order and Unit rules | Leave unchanged | A fresh installation uses the default team order. Returning players keep their active plan. |
 
 | First run · Once | Optional next step · Repeat |
 | :---: | :---: |
-| ![Run tab set to Infinite, Planet Greenie, Solo, blank Wave cutoff and Once](docs/images/first-run.png) | ![Repeat selected with Runs set to 2 and the time limit blank](docs/images/repeat-runs.png) |
+| ![Run tab set to Infinite, Planet Greenie, Solo, blank Wave cutoff and Once](docs/images/first-run.png) | ![Repeat selected with Stop limits showing Runs 2](docs/images/repeat-runs.png) |
 
-The **COMMAND** box fills itself in. For the left example, it should read `infinite Planet Greenie --solo`. If yours looks different, check the selections above it. You do not have to type this command.
+**How this runs** explains your choices. Select **View command** to see what the app will send. The first example reads `infinite Planet Greenie --solo`. You can start the match without opening the command or typing anything.
 
 ### 5. Start and watch the first wave
 
@@ -98,7 +98,7 @@ The **COMMAND** box fills itself in. For the left example, it should read `infin
 | Finish the current match during Repeat | Click **Finish run**. AA-CLI waits for the result and skips the next run. |
 | Check what happened | After the session stops, open **Console → Stats**. |
 
-To play two matches like the example on the right, return to the lobby, open **Run**, choose **Repeat** and enter `2` under **Runs**. Leave **Stop after (min)** and the other limits blank. Check the preview, then click **Start run**. This requests **two matches total**. The minute timer can stop mid-match, so use **Runs** when you want complete matches.
+To play **two matches total**, open **Run → Repeat → Stop limits**. Enter `2` under **Completed runs** and leave the other fields blank. Choose **Back to run**, check for **Runs 2**, then click **Start run**. Use the timer only if you want to stop even during a match.
 
 ### Next time you play
 
@@ -165,15 +165,15 @@ The catalog lists recognized routes. Unlocks, team strength, map layout, menu ch
 
 1. Start in the lobby with the original camera direction. Choose **Infinity Mansion** on the Run tab. The macro uses Areas and walks into the glowing circle beside Nakimo.
 2. In **Difficulty**, select **Normal (Easy)** or **Hard**. The game calls the easier option Normal. Hard offers a one-room skip on a win.
-3. Leave **Lobby** on **Default** for a private launch. The macro checks the selected outline and room, chooses Friends Only and waits for **You (Host)** and **1/4**. Multiplayer uses the existing Find Match route where available.
-4. Choose **Once** to stop after rewards or **Repeat** to follow the verified Next Room or Retry control. An optional **Runs** limit counts completed matches, including losses. A skipped room does not count as a second run.
+3. Leave **Party** on **Default** for a private launch. The macro checks the selected outline and room, chooses Friends Only and waits for **You (Host)** and **1/4**. Multiplayer uses the existing Find Match route where available.
+4. Choose **Once** to stop after rewards or **Repeat** to follow the verified Next Room or Retry control. An optional **Completed runs** limit counts completed matches, including losses. A skipped room does not count as a second run.
 
 In the terminal, use `mansion` for one Normal room or `mansion --hard` for one Hard room. Type **`repeat infinity mansion`** to advance after each win and retry a loss when the game offers Retry or Replay. Use `repeat infinity mansion --hard --runs 3` for up to three Hard matches. The shorter `repeat mansion` and saved queues still work. The game controls which room Next Room opens.
 
 ### Run type and party
 
 - **Once** runs the selected destination once. For a Dungeon, the basic `dungeon` command plays one combat room.
-- **Repeat** prefixes a destination with `repeat`. The GUI has an optional duration in minutes. Leave it blank to run until stopped, a mode-specific limit is reached, or recovery fails.
+- **Repeat** prefixes a destination with `repeat`. The GUI has an optional **Stop limits → Timer in minutes** setting. Leave it blank to run until stopped, a mode-specific limit is reached, or recovery fails.
 - **Record** prefixes a destination with `record` and saves a diagnostic ZIP containing selected frames and actions. Use [Replay-Run.cmd](#diagnostics-and-privacy) to review it offline.
 - **Solo** adds `--solo` for Story, Infinite, Legend, and Stadium. It checks for a one-player room. On the Infinite results screen, Solo Repeat waits for `0/1` before clicking Replay. Summer uses the solo route by default.
 - **Multiplayer** adds `--multiplayer` to supported match routes. The worker waits for other players after its ready vote. It cannot be combined with `--solo`, `--wave`, or Dungeon mode.
@@ -181,7 +181,16 @@ In the terminal, use `mansion` for one Normal room or `mansion --hard` for one H
 
 ### Farming goals
 
-Select **Repeat** and enter any combination of **Runs**, **Wins** and **Loss streak**. Leave them blank for continuous farming. The first limit reached finishes the current result using the normal single-run cleanup. **Finish run** or `finish` requests that same exit during a session. **F8** and the minutes timer still stop immediately.
+On **Run**, choose **Repeat → Stop limits**. Enter any combination of **Completed runs**, **Wins** and **Consecutive losses** offered for that mode. Leave them blank for continuous farming. Choose **Back to run** or press **Esc** to return. Check the summary beside **Stop limits** before you start.
+
+The first limit reached finishes the current result using the normal single-run cleanup. **Finish run** or `finish` requests that same exit during a session. **F8** and the minutes timer stop immediately. **Clear all limits** also clears targets you entered in other modes.
+
+<details>
+<summary>Set a two-match limit on Infinite</summary>
+
+![Stop limits for Infinite with 2 completed runs selected and losses, Gems and timer blank](docs/images/limits.png)
+
+</details>
 
 ```text
 repeat summer --multiplayer --wins 3 --runs 8
@@ -193,7 +202,7 @@ The Summer example stops at three confirmed wins or eight matches, whichever com
 
 ### Resource goals
 
-In **Run → Repeat**, select a resource beside **Loss streak** and enter a target. Each task accepts one resource goal alongside its other limits. Leave the resource amount blank to track earnings without a target. Amounts count new rewards earned during the task.
+Open **Run → Repeat → Stop limits**. Pick a reward type if the mode offers a choice, then enter the amount you want to earn. Each task accepts one resource goal alongside the other limits. Leave the amount blank to track earnings without a target. Only new rewards earned during this task count.
 
 | Goal | Example | When the macro stops |
 | --- | --- | --- |
@@ -227,7 +236,7 @@ queue start
 
 This example checks the Daily once, plays two Infinite matches and then farms Summer Hunt. Use `queue move 2 1`, `queue replace 1 challenge`, `queue remove 1` or `queue clear` to edit the list. Each task restores its own plan for the equipped hotbar. The game keeps your equipped units.
 
-Put continuous farming and Dungeon Keys last. For an intermediate Dungeon, use `repeat dungeon --keys 1` to finish a full Dungeon, optionally with a chest goal. Room goals can leave the board open. A Daily can finish when already cleared. Use a Runs, Wins or resource target for other intermediate Repeats. The minutes timer applies only to the Run tab.
+Put continuous farming and Dungeon Keys last. For an intermediate Dungeon, use `repeat dungeon --keys 1` to finish a full Dungeon, optionally with a chest goal. Room goals can leave the board open. A Daily can finish when already cleared. Use a completed run, win or resource target for other intermediate Repeats. The minutes timer applies only to the Run tab.
 
 Between tasks the macro returns to the lobby and confirms the landing before starting the next destination. A failed transition, a blocked task or a loss streak limit stops the queue. **Finish queue** waits for the current match. **F7** pauses and **F8** stops immediately. Starting again begins at the first task.
 
@@ -256,12 +265,16 @@ queue load Weekend farming
 
 ## Team priorities
 
-Use **Priority** to enable slots, change placement order, cap copies, or reorder upgrades. Use **Profiles** to save and load named plans. A profile stores slot preferences, movement, support SPA curses, Dungeon rooms and Summer card order. Equip the corresponding team in Roblox before starting. The GUI remembers the active plan locally. Terminal plans apply to the current session.
+Use **Run → Team order** or open **Team** to set placement and upgrade order. **Unit rules** lets a setting follow a specific unit when it moves to another slot. Equip the team in Roblox before starting.
+
+**Profiles** saves and loads named copies of your team settings. Enter a name and click **Save as** to keep your current plan. Select a name under **Load a saved team** to preview it. Choose **Load profile** to apply it. Your stage and Dungeon key limit stay unchanged.
+
+The app remembers your active team settings locally. Changing them leaves named copies alone until you save over one. Profiles include movement, support SPA curses, Dungeon preferences and Summer card order. Terminal plan edits apply to the current session.
 
 <details>
 <summary>Set the placement and upgrade order using the mouse</summary>
 
-1. While the macro is idle, open **Priority → Placement**. Match the slot numbers to your hotbar from left to right.
+1. While the macro is idle, open **Team → Placement**. Match the slot numbers to your hotbar from left to right.
 2. Drag a row by its dotted grip or click its arrows. Move your first defender up. Untick a slot to skip it. Leave **Cap** blank for the game limit, or type a lower number. Allow at least four copies for a Commander, Windsong or Elfy (Sylph) rotation.
 3. Open **Upgrade**. Move the unit you want to upgrade first to the top of its group. The two switches below the rows put income units first and coordinated supports last. Click either switch to change it.
 4. After an edit, **Save priorities** changes to **Save changes**. Click it, then **Back to run**. To keep a named copy, open **Profiles**, enter a name and choose **Save as**. Equip the corresponding units in Roblox yourself.
@@ -288,7 +301,11 @@ By default, AA-CLI tries to fill all detected slots before upgrading. With **Max
 
 ### Unit rules that follow the hotbar
 
-Open **Priority → Units** and select a saved or recognized name. You can also type a complete name and press Enter. Set any combination of starting terrain, copy limit, placement rank and upgrade rank. Click **Save unit rule**. Assign the updated plan to any saved tasks where you want it.
+Open **Run → Unit rules** or **Team → Unit rules**. Choose a saved or recently detected unit, or type its full hotbar name and press Enter. Set any combination of starting terrain, copy limit, placement rank and upgrade rank. Click **Save unit rule**. Assign the updated plan to any saved tasks where you want it.
+
+| Starting terrain | Preview a named team |
+| :---: | :---: |
+| ![Unit rules showing Water Goddess (Holy) and the automatic green platform placement hint](docs/images/unit-rules.png) | ![Profiles with a named Summer team and a separate Load profile button](docs/images/profiles-team.png) |
 
 ```text
 plan unit Carrot (Ultra) --terrain hill --cap 2
@@ -309,7 +326,7 @@ When the arrow disappears twice in a row, AA-CLI releases the keys and checks ag
 
 ### Opening position and theme
 
-Open **Settings** on the left of the player. On a narrow display it appears as a tab after **Queue**. Drag the slider or use **−** and **+** to adjust by one point. The arrow keys also work when the slider has focus.
+Open **Settings** on the left of the player. On a narrow display it appears as a tab after **Console**. Drag the slider or use **−** and **+** to adjust by one point. The arrow keys also work when the slider has focus.
 
 Choose **Midnight** (the original), **Forest**, **Ember**, or **Rose** under **Theme**. Colors change immediately and persist across restarts. The theme belongs to the desktop app, so loading a different team keeps your colors.
 
@@ -481,22 +498,26 @@ From the lobby, keep the default camera facing the Summer Event entrance. After 
 
 If you restart beside the yellow circle, leave the event sign and both sides of the circle visible. AA-CLI can walk in from there without repeating the full approach. An open **Select Mode** menu takes priority.
 
-Choose **Run → Summer Event → Summer Hunt**. Use `summer` for one solo run or `repeat summer` for solo replays. `repeat summer --multiplayer` uses Find Match for entry and rejoining. At the end of a match it checks for the Find Match label beside Replay on both three- and four-button result screens.
+Choose **Run → Summer Event** to play Summer Hunt. Use `summer` for one solo run or `repeat summer` for solo replays. `repeat summer --multiplayer` uses Find Match for entry and rejoining. At the end of a match it checks for the Find Match label beside Replay on both three- and four-button result screens.
 
 If the macro stopped with **Victory** or **Defeat** still open, you can start `repeat summer` on that screen. AA-CLI checks that it belongs to Summer Hunt, presses **Next**, collects the drops and checks for **0/1** before choosing solo **Replay**. It waits for the next Start vote and leaves the old payout out of the new session total. **Once** never starts a second match.
 
 <details>
 <summary>Follow the Summer Hunt example in the video</summary>
 
-1. Check that the event is available. From the lobby, choose **Run → Summer Event → Summer Hunt**.
-2. Choose **Solo** and **Once**. The command preview reads `summer`. Select **Start run**.
+1. Check that the event is available. From the lobby, choose **Run → Summer Event**.
+2. Choose **Solo** and **Once**. **View command** shows `summer`. Select **Start run**.
 3. Leave the card ballot open for AA-CLI. At **0:40** in the [walkthrough](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4), the macro votes for **Enemy Health I** and goes back to placing units. The example ends at wave 48. Your result depends on the stage and team.
 
-![Summer Event selected in Run with Summer Hunt, Solo, Once and the generated summer command](docs/images/summer-run.png)
+| Starting Summer Hunt | Adjusting votes |
+| :---: | :---: |
+| ![Summer Event with Solo, Once and the first three card choices](docs/images/summer-run.png) | ![Summer card priority list with Up, Down, Top and Default controls](docs/images/summer-cards.png) |
 
 </details>
 
-In **Profiles → Summer cards**, move a card above **Highest pearl bonus** to give it priority regardless of payout. For cards below that row, the largest readable pearl bonus wins. Row order breaks ties.
+Select **Summer card priority** under **Run → Summer Event**. Choose a card, then click **Up**, **Down** or **Top**. You can also press **Alt+Up** or **Alt+Down** in the list. Changes save for the next run. **Default** restores the original order.
+
+Move a card above **Highest pearl bonus** to give it priority regardless of payout. For cards below that row, the largest readable pearl bonus wins. Row order breaks ties.
 
 When a ballot appears, AA-CLI interrupts placement or upgrades and closes any selected unit. If the unit still covers the left card after two tries, it compares the other two choices. The activity log shows the selected card and the Vote press separately. The macro waits for the ballot to clear before resuming play.
 
@@ -530,10 +551,19 @@ The counter starts from zero for each task and measures new rewards displayed be
 
 **The three-floor Dungeon has partial support.** The first live tests cleared Fiend City and Haunted Academy on Floor 1. Map selection, retry guards and team checks also have saved-screen tests. A full three-floor clear, the new boss chest inventory and automatic purchases in the new Shop still need live verification.
 
-1. Open **Run** and choose **Dungeon**. To continue an active run, choose **Repeat** and set the new key limit to **0**.
-2. In **Profiles → Rooms**, move preferred rooms to the top. The macro checks the actual preview before entering. Locked rooms and disabled choices are skipped. With the default settings, it looks for Battle Rooms, Treasure Rooms, the Forge and the Floor Boss.
-3. In **Profiles → Reserves**, check the substitute list described below. The first time you use swaps, start with six equipped units and a few spare units in Collection.
-4. Click **Start run**. The live panel shows the floor and number of key requests. **F7** pauses or resumes. **F8** stops.
+1. Open **Run** and choose **Dungeon → Combat**. To continue an active run, choose **Repeat** and set the new key limit to **0**.
+2. Select **Dungeon options → Room order**. Move preferred rooms to the top. The macro checks the preview before entering and skips locked rooms and disabled choices. With the default settings, it looks for Battle Rooms, Treasure Rooms, the Forge and the Floor Boss.
+3. In **Reserve units**, check the substitute list described below. The first time you use swaps, start with six equipped units and a few spare units in Collection.
+4. Choose **Back to run**, then **Start run**. The live panel shows the floor and number of key requests. **F7** pauses or resumes. **F8** stops.
+
+<details>
+<summary>See the Dungeon controls</summary>
+
+| Key limit and activity | Room order and permissions |
+| :---: | :---: |
+| ![Dungeon Combat selected with a new key limit of 1 and a button for Dungeon options](docs/images/dungeon.png) | ![Dungeon room order showing skipped rooms and the three optional permissions](docs/images/dungeon-opt.png) |
+
+</details>
 
 | Rooms setting | When enabled |
 | --- | --- |
@@ -545,7 +575,7 @@ All three settings start off. Room priorities cannot enable them. The macro leav
 
 ### Team changes
 
-Use **Profiles → Reserves** to enter preferred Dungeon substitutes. Type the full name shown in Collection, optionally pick its secondary element, and choose **Add**. Move the strongest choices to the top. **Save as** also stores this order with a named team. Use **Auto-replace banned units** to turn off swaps without losing the list.
+Open **Run → Dungeon → Combat → Dungeon options → Reserve units**. Type the full name shown in Collection, optionally pick its secondary element, and choose **Add**. Move the strongest choices to the top. Use **Profiles → Save as** to keep a named copy. Turn off **Auto-replace banned units** to disable swaps without losing the list.
 
 ```text
 plan reserves wind=Windsong "Zombie (Risen)" "water=Water Goddess"
@@ -560,7 +590,7 @@ When a room crosses out a unit, the macro opens **Review Units**, checks the who
 
 ### Room priorities and Run Keys
 
-The terminal uses the same settings as Profiles. For example, to prefer the Floor Boss, then Battle Rooms, and continue an existing run without spending another Run Key, use the following commands.
+The terminal uses the same settings as Dungeon options. For example, to prefer the Floor Boss, then Battle Rooms, and continue an existing run without spending another Run Key, use the following commands.
 
 ```text
 plan rooms boss hoard
@@ -699,7 +729,7 @@ Remove-Item Env:AA_TEST_UI
 | Match lifecycle | [session.py](aa_cli/gameplay/session.py), [live.py](aa_cli/gameplay/live.py), [journey.py](aa_cli/navigation/journey.py), [results.py](aa_cli/navigation/results.py) |
 | Live placement and upgrades | [placement.py](aa_cli/gameplay/placement.py), [sites.py](aa_cli/gameplay/sites.py), [preview.py](aa_cli/vision/preview.py), [direct.py](aa_cli/gameplay/direct.py) |
 | Offline simulator | [simulation.py](aa_cli/offline/simulation.py), [placement.py](aa_cli/offline/placement.py) |
-| Priorities and abilities | [plan.py](aa_cli/config/plan.py), [commander.py](aa_cli/gameplay/commander.py), [ritual.py](aa_cli/gameplay/ritual.py) |
+| Priorities and abilities | [plan.py](aa_cli/config/plan.py), [commander.py](aa_cli/gameplay/commander.py), [ritual.py](aa_cli/gameplay/ritual.py), [explosion.py](aa_cli/gameplay/explosion.py) |
 | Event logic | [summer.py](aa_cli/modes/summer.py), [Dungeon](aa_cli/modes/dungeon/run.py), [misty.py](aa_cli/modes/misty.py) |
 | Diagnostics | [recording.py](aa_cli/storage/recording.py), [replay.py](aa_cli/offline/replay.py), [history.py](aa_cli/storage/history.py) |
 

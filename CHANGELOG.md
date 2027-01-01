@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.96.0
+
+- Open Team order or Unit rules directly from Run. The Team tab groups upgrades, placement and unit rules. Terrain hints explain how Water Goddess finds green platforms.
+- Keep named teams together in Profiles. Selecting a name previews its settings, and Load profile applies them. Summer card priority and Dungeon room and reserve settings now open from their game modes.
+- Choose Repeat to open Stop limits. Only applicable goals enter the command. Switching activities keeps each reward choice and amount, and Clear all limits removes hidden drafts too.
+- Show plain guidance by default and the exact command on request. Use Escape to return from Run editors and Alt+Up or Alt+Down to reorder options. The terminal and saved plan formats are unchanged.
+
 ## 0.95.0
 
 - Set each Explosion Mage’s target at the center of the Roblox play area immediately after the hotbar confirms its placement, including the first of two copies. A placement-only test never casts.

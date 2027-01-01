@@ -39,7 +39,7 @@ assert (action, route) == ("repeat", "infinite Snowy Town")
 assert options == {"solo": True, "wave_goal": 50}
 ```
 
-1. [RunForm.update_preview](../aa_cli/gui/run_form.py) shows the command. [Companion.start](../aa_cli/gui/app.py) submits the preview. The terminal accepts the same text. Both paths use [words and parse_run](../aa_cli/config/commands.py) and [Shell.execute](../aa_cli/cli.py).
+1. [RunForm.update_preview](../aa_cli/gui/run_form.py) builds the command even when the user is reading the guidance. **View command** shows that exact line. [Companion.start](../aa_cli/gui/app.py) submits it. The terminal accepts the same text. Both paths use [words and parse_run](../aa_cli/config/commands.py) and [Shell.execute](../aa_cli/cli.py).
 2. [Levels.destination](../aa_cli/config/levels.py) turns the route into the game label `Snowy Town Infinite`. The wave goal travels separately, so looking up a stage never depends on the requested cutoff.
 3. The editor rearranges an `Order`. Applying the edit creates an immutable [Plan](../aa_cli/config/plan.py). [Live.start](../aa_cli/gameplay/session.py) attaches that plan, the stage and options to one [Run](../aa_cli/gameplay/live.py) before starting its worker thread. Changing the next plan cannot reorder a click already in progress.
 4. `Run.worker` handles completion, cancellation and failures. `Run.run` chooses the route. For this stage, [enter_match](../aa_cli/navigation/journey.py) coordinates the lobby, stage selector and party setup.
@@ -93,6 +93,14 @@ The named stage and opening vote or active match must agree twice before gamepla
 The Run form supplies a command preview. `config/tasks.py` parses that command with the same destination and option checks as the console. `TaskBook` stores only run commands and portable plan settings in `queue.json`. Loading or editing the list never executes it.
 
 `Live.start_queue` takes a snapshot before starting one thread. Each task gets a fresh `Run` with its own counters, plan and tower positions. The earlier worker must report a completed task. `gameplay/handoff.py` uses the existing Return to lobby flow, then checks a fresh picture for the lobby icons and text before giving the next run the same player, text reader, pause control and stop event. A lock covers only the session swap and the Finish request. It never blocks input while waiting for a screen.
+
+### From Run to a team setting
+
+The [Run form](../aa_cli/gui/run_form.py) owns the current destination, party and repeat settings. [RepeatLimits](../aa_cli/gui/limits.py) keeps draft fields while switching modes, passing only the current mode's goals and chosen reward to [the command builder](../aa_cli/gui/model.py). A minute timer belongs to the current GUI run only. The queue reads the same command and asks the user to clear a running time limit before adding a task.
+
+[Companion.open_editor](../aa_cli/gui/app.py) routes the Team shortcuts to the existing [priority editor](../aa_cli/gui/priority.py) and [unit rules](../aa_cli/gui/unit_rules.py). It temporarily replaces Run with the limits page or [mode options](../aa_cli/gui/mode_options.py) to keep the underlying form intact. In that state the bottom button returns to Run. Escape does the same. A layout change can move Settings between the sidebar and a tab without rebuilding the form.
+
+The Summer card list and Dungeon options call `Plan.edit` and save the active plan through `Companion.save_plan`. The room list uses the same permission check as the Dungeon worker. [Profiles](../aa_cli/gui/profiles.py) reads named copies separately. Selecting a name changes the preview, and only pressing **Load profile** replaces the active team.
 
 ### Saved routines and team plans
 

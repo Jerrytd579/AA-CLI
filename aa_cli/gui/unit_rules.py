@@ -1,10 +1,10 @@
-"""Edit per-card placement and upgrade choices inside the Priority tab."""
+"""Edit per-card placement and upgrade choices inside the Team tab."""
 
 import tkinter as tk
 from tkinter import ttk
 
 from aa_cli.config.unit_rules import TERRAINS, find_rule
-from aa_cli.gameplay.roster import PRINTED_UNITS
+from aa_cli.gameplay.roster import PRINTED_UNITS, printed_unit
 from aa_cli.gameplay.squad import KNOWN_TERRAIN
 
 from . import theme
@@ -87,7 +87,7 @@ class UnitEditor(tk.Frame):
         known = set(PRINTED_UNITS.values()) | {n.title() for n in KNOWN_TERRAIN}
         names.extend(sorted(known))
         self.name.configure(values=list(dict.fromkeys(names)))
-        self.count.configure(text=f"{len(rules)} saved rules")
+        self.count.configure(text=f"{len(rules)} saved rule" + ("" if len(rules) == 1 else "s"))
         if not self.name.get() and names:
             self.name.current(0)
         self.select()
@@ -100,10 +100,19 @@ class UnitEditor(tk.Frame):
         self.place_rank.current((rule.place or 0) if rule else 0)
         self.upgrade_rank.current((rule.upgrade or 0) if rule else 0)
         self.remove.configure(state="normal" if rule else "disabled")
-        self.status.configure(
-            text="Editing " + rule.name if rule else "New rule. Other units keep their current settings.",
-            fg=theme.current.muted,
-        )
+        unit = printed_unit(self.name.get().strip())
+        terrain = self.editor.previous.terrain_for(unit)
+        if terrain == "hill":
+            message = (
+                "Hill placement uses green platforms. If they fill up, the macro retries between upgrades."
+            )
+        elif terrain in ("ground", "hybrid"):
+            message = f"Current terrain is {terrain}. Set a different terrain to override it."
+        elif rule:
+            message = "Editing " + rule.name
+        else:
+            message = "Auto reads the card in the match. A base name can set terrain for all forms."
+        self.status.configure(text=message, fg=theme.current.muted)
 
     def save(self, remove=False):
         """Write through the shared plan parser, leaving unsaved fields visible on error."""

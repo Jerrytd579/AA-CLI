@@ -30,7 +30,7 @@ class PriorityEditor(tk.Frame):
             b.place(x=i * 108, y=4, width=102, height=33)
             self.modes.append(b)
         self.unit_editor = UnitEditor(self)
-        self.unit_tab = button(self, "Units", self.unit_editor.open)
+        self.unit_tab = button(self, "Unit rules", self.unit_editor.open)
         self.unit_tab.place(x=216, y=4, width=102, height=33)
         self.explanation = label(self, "", 13, colors.muted, wraplength=316, justify="left")
         self.explanation.place(x=0, y=41, width=320, height=43)

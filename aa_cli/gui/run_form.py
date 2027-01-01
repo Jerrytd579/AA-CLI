@@ -2,18 +2,21 @@
 
 import tkinter as tk
 from tkinter import ttk
+from tkinter.font import Font
 
-from aa_cli.config.commands import GOALS, RESOURCES, SOLO_MODES, goal_maximum, resource_choices
+from aa_cli.config.commands import SOLO_MODES
+from aa_cli.config.plan import CARD_NAMES
 
 from . import theme
 from .appearance import MONO, button, entry, font, label
+from .limits import RepeatLimits
 from .model import ACTIONS, MODES, PARTIES, catalog, command
 
 
 class RunForm(tk.Frame):
     """Collect route options and display the exact line the shell will receive."""
 
-    def __init__(self, parent, levels, show_priority):
+    def __init__(self, parent, levels, show_editor):
         """Initialize the mode defaults and bind widget changes to the command preview."""
         colors = theme.current
         super().__init__(parent, bg=colors.panel)
@@ -41,7 +44,7 @@ class RunForm(tk.Frame):
         self.difficulty.configure(values=("Normal (Easy)", "Hard · Skip 1 room on a win"))
         self.difficulty.current(0)
         self.lobby = tk.Frame(self, bg=colors.panel)
-        self.party_title = label(self.lobby, "Lobby", 13, colors.muted, True)
+        self.party_title = label(self.lobby, "Party", 13, colors.muted, True)
         self.party_title.place(x=0, y=0)
         self.party_buttons = {
             name: button(self.lobby, name, lambda n=name: self.change_party(n), size=12) for name in PARTIES
@@ -49,47 +52,36 @@ class RunForm(tk.Frame):
         self.extra = tk.Frame(self, bg=colors.panel)
         self.actions = tk.Frame(self, bg=colors.panel)
         label(self.actions, "Run type", 13, colors.muted, True).place(x=0, y=0)
-        self.minutes = tk.StringVar(self, "")
-        self.time_label = label(self.actions, "Stop after (min)", 12, colors.muted)
-        self.duration = entry(self.actions, self.minutes, justify="center")
-        validate = self.duration.register(
-            lambda v: not v or (v.isascii() and v.isdecimal() and len(v) <= 4)
-        )
-        self.duration.config(validate="key", validatecommand=(validate, "%P"))
-        self.goals = tk.Frame(self, bg=colors.panel)
-        self.targets = {}
-        self.fields = {}
-        self.goal_labels = {}
-        self.selected_resource = None
-        self.resource_picker = ttk.Combobox(self.goals, state="readonly", font=font(11), height=3)
-        self.resource_picker.bind("<<ComboboxSelected>>", self.change_resource)
-        for name, title in GOALS.items():
-            self.goal_labels[name] = label(self.goals, title, 12, colors.muted, True)
-            self.targets[name] = tk.StringVar(self)
-            box = entry(self.goals, self.targets[name], justify="center")
-            digits = len(str(goal_maximum(name)))
-            valid = box.register(
-                lambda v, n=digits: not v or (v.isascii() and v.isdecimal() and len(v) <= n)
-            )
-            box.config(validate="key", validatecommand=(valid, "%P"))
-            self.fields[name] = box
+        self.limits = RepeatLimits(parent, self.update_preview)
+        self.limit_button = button(self, "", lambda: show_editor("limits"), colors.field, colors.text, 13)
+        self.limit_button.configure(anchor="w", padx=10, justify="left", wraplength=294)
+        self.mode_button = button(self, "", lambda: show_editor(self.mode), colors.tint, colors.accent, 13)
+        self.card_order = label(self, "", 12, colors.muted)
         self.action_buttons = []
         for i, name in enumerate(ACTIONS):
             b = button(self.actions, name, lambda a=name: self.select_action(a))
             b.place(x=i * 107, y=25, width=103, height=36)
             self.action_buttons.append(b)
-        self.plan_button = button(self, "", show_priority, colors.field, colors.text, 13)
-        self.plan_button.configure(anchor="w", padx=12)
-        self.plan_button.place(x=0, y=305, width=318, height=40)
+        # Keep common team edits one click from the stage. Event rankings
+        # appear only beside the mode that actually uses them.
+        self.plan_button = button(
+            self, "Team order  ›", lambda: show_editor("team"), colors.field, colors.text, 13
+        )
+        self.unit_button = button(
+            self, "Unit rules  ›", lambda: show_editor("units"), colors.field, colors.text, 13
+        )
         self.preview = tk.Frame(self, bg=colors.bg)
-        self.preview.place(x=0, y=362, width=318, height=77)
-        label(self.preview, "COMMAND", 11, colors.muted, True).place(x=12, y=8)
-        self.line = label(self.preview, "", 14, colors.good, wraplength=295, justify="left")
-        self.line.config(font=(MONO, -14))
-        self.line.place(x=12, y=27, width=295, height=42)
-        self.info = label(self, "", 13, colors.muted, wraplength=316, justify="left")
-        self.info.place(x=0, y=445, width=318, height=53)
-        for var in (self.wave, self.key_limit, *self.targets.values()):
+        self.preview_title = label(self.preview, "How this runs", 13, colors.text, True)
+        self.preview_title.place(x=12, y=6, width=148, height=27)
+        self.command_visible = False
+        self.preview_button = button(
+            self.preview, "View command", self.toggle_preview, colors.bg, colors.accent, 12
+        )
+        self.preview_button.place(x=186, y=5, width=122, height=28)
+        self.line = label(self.preview, "", 14, colors.good, wraplength=294, justify="left")
+        self.info = label(self.preview, "", 13, colors.muted, wraplength=294, justify="left")
+        self.show_preview()
+        for var in (self.wave, self.key_limit):
             var.trace_add("write", self.update_preview)
         self.change_mode()
 
@@ -105,55 +97,53 @@ class RunForm(tk.Frame):
         cb.bind("<<ComboboxSelected>>", lambda e: fn())
         return cb
 
-    def change_resource(self, event=None):
-        """Select one goal while keeping the other field out of the command preview."""
-        choices = resource_choices(self.mode)
-        if self.resource_picker.current() in range(len(choices)):
-            self.selected_resource = choices[self.resource_picker.current()]
-            self.select_action(self.action)
+    def toggle_preview(self):
+        """Let new users read plain instructions and expose the exact command on request."""
+        self.command_visible = not self.command_visible
+        self.show_preview()
+
+    def show_preview(self):
+        """Toggle just the display. Start and Queue always read the same validated line."""
+        active = self.command_visible
+        self.preview_title.configure(text="Command" if active else "How this runs")
+        self.preview_button.configure(text="View guidance" if active else "View command")
+        hidden, visible = (self.info, self.line) if active else (self.line, self.info)
+        hidden.place_forget()
+        visible.place(x=12, y=34, width=294, relheight=1, height=-40)
 
     def select_action(self, action):
-        """Switch between one run, repeat or recording and rebuild the preview."""
+        """Give Repeat one clear entry point to the optional stopping conditions."""
         colors = theme.current
         self.action = action
-        limited = action == "Repeat" and self.mode != "area" and self.route() != "dungeon keys"
-        if limited:
-            self.goals.place(x=0, y=289, width=318, height=47)
-            choices = resource_choices(self.mode)
-            self.resource_picker.place_forget()
-            for name in RESOURCES:
-                self.goal_labels[name].place_forget()
-                self.fields[name].place_forget()
-            if self.selected_resource not in choices:
-                self.selected_resource = choices[0] if choices else None
-            step = 78 if choices else 108
-            for i, name in enumerate(("runs", "wins", "loss_streak")):
-                self.goal_labels[name].place(x=step * i, y=0)
-                self.fields[name].place(x=step * i, y=20, width=step - 6, height=26)
-            if choices:
-                if len(choices) == 1:
-                    self.goal_labels[self.selected_resource].place(x=234, y=0)
-                else:
-                    self.resource_picker.configure(values=[RESOURCES[key] for key in choices])
-                    self.resource_picker.current(choices.index(self.selected_resource))
-                    self.resource_picker.place(x=234, y=0, width=84, height=19)
-                self.fields[self.selected_resource].place(x=234, y=20, width=84, height=26)
-            self.fields["wins"].config(
-                state="disabled" if self.mode == "infinite" else "normal",
-                disabledbackground=colors.bg,
-                disabledforeground=colors.bg,
-            )
+        self.limits.configure_route(self.mode, self.route())
+        # A teleport has no Run type and a key check has no team.
+        # Close the gaps so the guidance stays beside the relevant choice.
+        route = self.route()
+        repeat = action == "Repeat" and self.mode != "area"
+        top = 149
+        if self.mode != "area":
+            if self.mode in self.solo or route == "dungeon":
+                top += 72
+            self.actions.place(x=0, y=top, width=318, height=64)
+            top += 70
         else:
-            self.goals.place_forget()
-        self.plan_button.place_configure(y=344 if limited else 305, height=30 if limited else 40)
-        self.preview.place_configure(y=381 if limited else 362, height=69 if limited else 77)
-        self.info.place_configure(y=451 if limited else 445, height=48 if limited else 53)
-        if action == "Repeat":
-            self.time_label.place(x=145, y=0)
-            self.duration.place(x=257, y=0, width=61, height=22)
+            self.actions.place_forget()
+        if repeat:
+            self.limit_button.place(x=0, y=top, width=318, height=46)
+            top += 55
         else:
-            self.time_label.place_forget()
-            self.duration.place_forget()
+            self.limit_button.place_forget()
+        if self.mode == "area" or route == "dungeon keys":
+            self.plan_button.place_forget()
+            self.unit_button.place_forget()
+        else:
+            if not repeat:
+                top += 10
+            self.plan_button.place(x=0, y=top, width=156, height=36)
+            self.unit_button.place(x=162, y=top, width=156, height=36)
+            top += 36
+        top += 11 if repeat else 20
+        self.preview.place(x=0, y=top, width=318, height=min(138, 495 - top))
         for b in self.action_buttons:
             b.config(
                 bg=colors.tint if b["text"] == action else colors.field,
@@ -185,9 +175,19 @@ class RunForm(tk.Frame):
         self.act.master.place_forget()
         if "" not in acts:
             self.act.master.place(x=236, y=77, width=82, height=64)
+        self.mode_button.place_forget()
+        self.card_order.place_forget()
         if self.mode == "mansion":
             self.stage.master.place_forget()
             self.difficulty.master.place(x=0, y=77, width=318, height=64)
+        elif self.mode == "summer":
+            # Summer has one stage, so a one-item dropdown adds a step
+            # without a choice. Put the event's priorities here instead.
+            self.stage.master.place_forget()
+            self.difficulty.master.place_forget()
+            self.mode_button.configure(text="Summer card priority  ›")
+            self.mode_button.place(x=0, y=77, width=318, height=36)
+            self.card_order.place(x=0, y=118, width=318, height=21)
         else:
             self.difficulty.master.place_forget()
             self.stage.master.place(x=0, y=77, width=318 if "" in acts else 225, height=64)
@@ -214,7 +214,6 @@ class RunForm(tk.Frame):
         if mode in self.solo:
             width = 218 if wave or mode == "stadium" else 318
             self.lobby.place(x=0, y=149, width=width, height=64)
-            self.party_title.config(text="Lobby")
             choices = PARTIES if mode in SOLO_MODES else ("Default", "Multiplayer")
             for widget in self.party_buttons.values():
                 widget.place_forget()
@@ -234,11 +233,11 @@ class RunForm(tk.Frame):
                 widget.place(x=x, y=24, width=w, height=36)
                 x += w + 4
         if wave or keys:
-            width = 92 if wave else 318
+            width = 92 if wave else 119
             self.extra.place(x=226 if wave else 0, y=149, width=width, height=64)
             label(
                 self.extra,
-                "Wave cutoff" if wave else "Key limit   ·   0 for current run only",
+                "Wave cutoff" if wave else "New key limit",
                 13,
                 colors.muted,
                 True,
@@ -251,6 +250,9 @@ class RunForm(tk.Frame):
             )
             self.limit.config(validate="key", validatecommand=(validate, "%P"))
             self.limit.place(x=0, y=24, width=width, height=36)
+        if keys:
+            self.mode_button.configure(text="Dungeon options  ›")
+            self.mode_button.place(x=129, y=173, width=189, height=36)
         if mode == "stadium":
             self.extra.place(x=226, y=149, width=92, height=64)
             button(
@@ -260,10 +262,6 @@ class RunForm(tk.Frame):
                 colors.tint if self.hordes else colors.field,
                 size=11,
             ).place(x=0, y=24, width=92, height=36)
-        if mode == "area":
-            self.actions.place_forget()
-        else:
-            self.actions.place(x=0, y=221 if mode in self.solo or keys else 149, width=318, height=64)
         self.select_action(self.action)
 
     def toggle_hordes(self):
@@ -274,6 +272,12 @@ class RunForm(tk.Frame):
     def route(self):
         """Look up the exact route string by mode, stage and act."""
         return self.catalog[self.mode][self.stage.get()][self.act.get()]
+
+    def timer_minutes(self):
+        """Never apply a hidden timer to a single match, recording or lobby walk."""
+        if self.action == "Repeat" and self.mode != "area":
+            return int(self.limits.minutes.get() or 0)
+        return 0
 
     def update_preview(self, *_):
         """Recompute the command and accompanying guidance on every relevant change."""
@@ -287,13 +291,11 @@ class RunForm(tk.Frame):
             self.key_limit.get(),
             self.hordes,
             hard=self.difficulty.current() == 1,
-            goals={
-                k: v.get()
-                for k, v in self.targets.items()
-                if k not in RESOURCES or k == self.selected_resource
-            },
+            goals=self.limits.values(),
         )
-        self.line.config(text=preview, font=(MONO, -11 if len(preview) > 64 else -14))
+        summary = "Stop limits  ›    " + self.limits.summary()
+        self.limit_button.configure(text=summary, font=font(12 if len(summary) > 43 else 13, True))
+        self.line.config(text=preview, font=(MONO, -11 if len(preview) > 64 else -13))
         message = {
             "infinite": "Leave the cutoff blank to play until defeat. A cutoff votes to lose after that wave.",
             "portal": "Each portal run can consume a life. Check the selected portal before starting.",
@@ -302,8 +304,8 @@ class RunForm(tk.Frame):
             "area": "Teleport only. This does not launch a match.",
             "stadium": "Repeat checks each floor. Auto Hordes waits for a confirmed unit.",
             "misty": "Auto prefers Night. Day and Night stay on the selected stage.",
-            "dungeon": "Repeat retries once with a heart. Keys count new entries. Chests wait for the final boss.",
-        }.get(self.mode, "Repeat continues between matches. Record saves one run to your reports folder.")
+            "dungeon": "Set the key limit to 0 to resume only. Each new run uses one key. Choose rooms and reserve units in Dungeon options.",
+        }.get(self.mode, "Once stops at results. Choose Repeat to continue between matches.")
         if party == "Multiplayer":
             message = "Uses Find Match. Stops if unavailable." + {
                 "infinite": " Wave cutoff is disabled.",
@@ -323,7 +325,7 @@ class RunForm(tk.Frame):
                     if self.action == "Repeat"
                     else "Starts solo and stops at results."
                 )
-            message += " Edit Summer cards in Profiles."
+
         if route == "dungeon keys":
             message = "Checks free rewards only. Repeat checks every five minutes."
         elif self.action == "Repeat" and self.mode not in ("area", "portal", "dungeon", "raid", "summer"):
@@ -332,29 +334,38 @@ class RunForm(tk.Frame):
                 if self.mode == "infinite"
                 else "First limit reached ends Repeat. Blank limits are ignored."
             )
-            message += " Minutes stop immediately."
+            message += " The timer can stop mid-match."
         if (
             self.action == "Repeat"
             and route != "dungeon keys"
-            and self.selected_resource
-            and self.targets[self.selected_resource].get()
+            and self.limits.selected_resource
+            and self.limits.targets[self.limits.selected_resource].get()
         ):
-            if self.selected_resource == "gems":
+            if self.limits.selected_resource == "gems":
                 message = "Checks the Gem label or icon twice. Three unreadable rewards stop the run."
-            elif self.selected_resource == "gold":
+            elif self.limits.selected_resource == "gold":
                 message = "Counts labeled +amounts on results. Three unreadable rewards stop the run."
-            elif self.selected_resource in ("chests", "rare_chests"):
+            elif self.limits.selected_resource in ("chests", "rare_chests"):
                 message = "Choose all chests or rare only. The current boss inventory finishes within the key limit."
+        if self.action == "Record" and self.mode != "area":
+            message = "Records one run in your reports folder. " + message
         self.info.config(text=message)
 
     def set_plan(self, plan):
-        """Summarize the current upgrade order on the priority editor button."""
-        detail = "Auto" if not plan.upgrades else "  ›  ".join(map(str, plan.upgrades))
-        if plan.focus:
-            detail = "Focus   " + detail
-        self.plan_button.config(
-            text="Priorities     "
-            + detail
-            + ("   ·   Custom placement" if plan.placement and not plan.upgrades else "")
-            + "    ↗"
+        """Show the first event picks and flag custom team settings without exposing syntax."""
+        # Show only complete names, even if several long cards were
+        # promoted or a different Windows font is in use.
+        face = Font(root=self, font=self.card_order["font"])
+        picks = ""
+        for code in plan.cards[:3]:
+            title = CARD_NAMES[code].removeprefix("Enemy ")
+            line = f"{picks}   ›   {title}" if picks else f"First picks    {title}"
+            if face.measure(line) > 314:
+                break
+            picks = line
+        self.card_order.configure(text=picks)
+        self.unit_button.configure(
+            text=f"Unit rules ({len(plan.unit_rules)})  ›" if plan.unit_rules else "Unit rules  ›"
         )
+        custom = plan.placement or plan.upgrades
+        self.plan_button.configure(text="Team order · Custom  ›" if custom else "Team order  ›")

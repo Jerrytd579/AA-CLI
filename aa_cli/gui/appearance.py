@@ -56,6 +56,17 @@ def button(parent, text, command, bg=None, fg=None, size=14):
     )
     b.bind("<Enter>", lambda e: b.configure(state="active") if b["state"] != "disabled" else None)
     b.bind("<Leave>", lambda e: b.configure(state="normal") if b["state"] == "active" else None)
+    # Keep a visible focus ring for keyboard users, even on flat buttons
+    # whose background changes when the current tab or theme changes.
+    b.bind("<FocusIn>", lambda e: b.configure(highlightcolor=theme.current.accent, highlightthickness=1))
+    b.bind("<FocusOut>", lambda e: b.configure(highlightthickness=0))
+
+    def press_once(event):
+        """Consume Return here so a platform binding cannot press Start a second time."""
+        b.invoke()
+        return "break"
+
+    b.bind("<Return>", press_once)
     return b
 
 

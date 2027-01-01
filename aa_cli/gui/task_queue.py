@@ -170,8 +170,8 @@ class QueuePanel(tk.Frame):
         args = [verb, str(index + 1)]
         if verb in ("add", "replace"):
             form = self.app.form
-            if form.action == "Repeat" and int(form.minutes.get() or 0):
-                self.app.error("Clear the Run timer. Use a match goal for queued tasks.")
+            if form.timer_minutes():
+                self.app.error("Clear the timer in Run → Stop limits. Use a match goal for queued tasks.")
                 return
             if verb == "add":
                 args = [verb]

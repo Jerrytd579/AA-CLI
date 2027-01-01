@@ -29,6 +29,7 @@ from aa_cli.terminal import Menu
 
 from . import theme
 from .appearance import MONO, button, entry, font, label, landscape, logo, repaint, setup
+from .mode_options import ModeOptions
 from .model import SLOTS, catalog, load_priorities, save_priorities
 from .priority import PriorityEditor
 from .profiles import Profiles
@@ -320,6 +321,11 @@ class LivePanel(tk.Frame):
         self.display(self.detail, text=session.message[:118])
 
 
+# Keep the same page IDs when Settings moves between the sidebar and
+# the tabs. Create buttons in their visible order for keyboard navigation.
+TAB_ORDER = (0, 1, 3, 4, 2, 5)
+
+
 class Companion:
     """Own Tk widgets, the docking relationship and the worker-to-UI event queue."""
 
@@ -336,6 +342,7 @@ class Companion:
         logging.getLogger().addHandler(self.log)
         self.busy = self.was_live = self.closing = False
         self.tab = 0
+        self.run_editor = None
         self.dock = None
         self.last_sync = 0
         self.drag_origin = None
@@ -397,13 +404,14 @@ class Companion:
             )
         pane = tk.Frame(root, bg=colors.panel)
         pane.place(x=width - gap - 358, y=head, width=358, height=sh)
-        self.tabs = []
-        for i, name in enumerate(("Run", "Priority", "Console", "Profiles", "Queue", "Settings")):
-            b = button(pane, name, lambda n=i: self.show(n), colors.panel, colors.muted, 15)
-            self.tabs.append(b)
+        names = ("Run", "Team", "Console", "Profiles", "Queue", "Settings")
+        self.tabs = [None] * len(names)
+        for i in TAB_ORDER:
+            self.tabs[i] = button(pane, names[i], lambda n=i: self.show(n), colors.panel, colors.muted, 15)
         tk.Frame(pane, bg=colors.edge).place(x=0, y=47, width=358, height=1)
         self.underline = tk.Frame(pane, bg=colors.accent)
-        self.form = RunForm(pane, shell.levels, lambda: self.show(1))
+        self.form = RunForm(pane, shell.levels, self.open_editor)
+        self.mode_options = ModeOptions(pane, self)
         self.priority = PriorityEditor(pane, self.save_plan)
         self.console = Console(pane, shell, self.execute)
         self.console.dashboard.bind("<Map>", lambda event: self.action.configure(text="Back to console"))
@@ -455,6 +463,7 @@ class Companion:
         self.set_plan(plan, names)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind("<F8>", lambda e: self.stop())
+        root.bind("<Escape>", self.return_to_run, add="+")
         root.deiconify()
         root.update_idletasks()
         if wide:
@@ -725,12 +734,18 @@ class Companion:
 
     def place_pages(self):
         """Fit tabs without disturbing a live overlay or unsaved input."""
+        # Group the everyday tasks first, then the console and settings.
+        # Keep the page indices used by the queue, monitor and live worker.
+        order = TAB_ORDER[: self.tab_count]
+        if self.run_editor is not None:
+            self.run_editor.place_forget()
         for i, (control, page) in enumerate(zip(self.tabs, self.pages)):
             if i >= self.tab_count:
                 control.place_forget()
                 continue
-            left = 1 + 356 * i // self.tab_count
-            width = 356 * (i + 1) // self.tab_count - left
+            column = order.index(i)
+            left = 1 + 356 * column // self.tab_count
+            width = 356 * (column + 1) // self.tab_count - left
             control.place(x=left, y=0, width=width, height=47)
             control.configure(
                 fg=theme.current.accent if i == self.tab else theme.current.muted,
@@ -738,6 +753,9 @@ class Companion:
             )
             if i == self.tab:
                 self.underline.place(x=left, y=46, width=width, height=3)
+                if not i and self.run_editor is not None:
+                    page.place_forget()
+                    page = self.run_editor
                 page.place(in_=self.pane, x=20, y=58, width=318, height=500)
             else:
                 page.place_forget()
@@ -745,7 +763,41 @@ class Companion:
             action = {0: "▶    Start run", 2: "Run command", 4: "▶    Start queue"}.get(
                 self.tab, "Back to run"
             )
-            self.action.config(text=action)
+            self.action.config(
+                text="Back to run" if self.tab == 0 and self.run_editor is not None else action
+            )
+
+    def open_editor(self, kind):
+        """Send Run shortcuts to the existing team editor or an activity-specific page."""
+        if self.shell.live.active or self.busy or self.tab != 0 or self.run_editor is not None:
+            return
+        if kind in ("team", "units"):
+            self.show(1)
+            if self.tab == 1:
+                if kind == "units":
+                    self.priority.unit_editor.open()
+                else:
+                    self.priority.switch(self.priority.placing)
+            return
+        if kind == "limits":
+            self.run_editor = self.form.limits
+        elif kind in ("summer", "dungeon"):
+            self.mode_options.switch("cards" if kind == "summer" else "rooms")
+            self.run_editor = self.mode_options
+        else:
+            return
+        self.place_pages()
+        if kind == "limits":
+            limits = self.form.limits
+            (limits.fields[limits.current[0]] if limits.current else limits.duration).focus_set()
+        else:
+            self.mode_options.cards.focus_set()
+
+    def return_to_run(self, event=None):
+        """Escape and the footer both close the editor without submitting the form."""
+        if self.tab == 0 and self.run_editor is not None:
+            self.show(0)
+            return "break"
 
     def show(self, index):
         """Switch tabs after handling pending edits and active-worker restrictions."""
@@ -759,6 +811,9 @@ class Companion:
             self.tab = 1
             self.place_pages()
             return
+        if self.run_editor is not None:
+            self.run_editor.place_forget()
+            self.run_editor = None
         if index == 1 and self.shell.live.session:
             self.priority.suggest(self.shell.live.session.units)
         if index == 3:
@@ -803,7 +858,9 @@ class Companion:
 
     def start(self):
         """Submit the active form or console line and arm a requested repeat time limit."""
-        if self.tab == 4:
+        if self.tab == 0 and self.run_editor is not None:
+            self.return_to_run()
+        elif self.tab == 4:
             if self.tasks.library.winfo_manager():
                 self.tasks.close_library()
             else:
@@ -816,7 +873,7 @@ class Companion:
             else:
                 self.console.submit()
         else:
-            minutes = int(self.form.minutes.get() or 0) if self.form.action == "Repeat" else 0
+            minutes = self.form.timer_minutes()
             # Only start the timer if this exact submission created a new worker. A
             # validation error or menu command leaves the previous thread unchanged.
             prior = self.shell.live.thread
