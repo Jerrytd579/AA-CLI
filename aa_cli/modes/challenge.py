@@ -13,7 +13,7 @@ from aa_cli.config.levels import STORY
 from aa_cli.desktop.control import active_time
 from aa_cli.gameplay.recovery import complete_match
 from aa_cli.gameplay.resume import enter_with_recovery
-from aa_cli.navigation.lobby import travel_area
+from aa_cli.navigation.lobby import travel_area, walk_approach
 from aa_cli.navigation.movement import WalkBlocked, checked_walk
 from aa_cli.navigation.results import capture, return_lobby
 from aa_cli.vision.ballot import ballot
@@ -68,7 +68,15 @@ def room_action(frame, reader):
 
 
 def walk_from_pad(run, x):
-    """Line up with the doorway from the known teleport landing and walk forward."""
+    """Use the sign's fraction of the window width to choose the path from the pad."""
+    # The outer purple door is around x=0.15–0.21 in the login view. A short
+    # sidestep followed by W hits the boxes beside it and loses the sign off
+    # the left edge. Cross the pad diagonally instead. The shared lobby walk
+    # releases both keys when the room chooser covers the middle of the view.
+    # Daily only calls this helper for a centered gold door (within 0.17).
+    if abs(x - 0.5) >= 0.25:
+        walk_approach(run, [("AW" if x < 0.5 else "DW", 3.45)], 0, run.frame)
+        return
     # Move laterally without changing the heading used by subsequent teleports.
     if abs(x - 0.5) > 0.045:
         checked_walk(run, "A" if x < 0.5 else "D", min(1.25, abs(x - 0.5) * 3.6))
@@ -206,6 +214,11 @@ def enter(run):
                 steps += 1
             continue
         if not choice and not sent:
+            # The teleport clears in a checkerboard pattern. A map label
+            # can be readable before the lobby icons and the rest of the
+            # doorway return. Never steer from that partial landing.
+            if not steps and not lobby_icons(frame):
+                continue
             if 0 < steps < 6 and lobby_icons(frame):
                 x = doorway_offset(frame)
                 if x is not None and abs(x - 0.5) > 0.14:

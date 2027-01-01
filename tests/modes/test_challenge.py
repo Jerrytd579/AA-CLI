@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from aa_cli.modes.challenge import action, challenges, room_action, walk_from_pad
+from aa_cli.modes.challenge import action, challenges, enter, room_action, walk_from_pad
 from aa_cli.vision.field import MatchOver
 from aa_cli.vision.reading import Word
 from aa_cli.vision.results import lobby_button
@@ -49,6 +49,46 @@ class Challenges(unittest.TestCase):
         walk_from_pad(self.run, 0.474375)
         self.run.desktop.orbit.assert_not_called()
         self.run.desktop.walk.assert_called_once_with("W", 2.85)
+
+    def test_outer_sign_uses_one_interruptible_diagonal(self):
+        """Both observed landing positions missed the door with the old sidestep."""
+        with patch("aa_cli.modes.challenge.walk_approach") as approach:
+            for x, keys in ((0.153125, "AW"), (0.208125, "AW"), (0.83, "DW")):
+                with self.subTest(x=x):
+                    walk_from_pad(self.run, x)
+                    approach.assert_called_once_with(self.run, [(keys, 3.45)], 0, self.run.frame)
+                    approach.reset_mock()
+        self.run.desktop.walk.assert_not_called()
+        self.run.desktop.orbit.assert_not_called()
+
+    def test_nearby_door_keeps_the_short_alignment(self):
+        """A verified Daily sign can only use the near, straight approach."""
+        from unittest.mock import call
+
+        walk_from_pad(self.run, 0.6)
+        first, second = self.run.desktop.walk.call_args_list
+        self.assertEqual(first.args[0], "D")
+        self.assertAlmostEqual(first.args[1], 0.36)
+        self.assertEqual(second, call("W", 2.85))
+
+    def test_teleport_tiles_cannot_supply_the_first_direction(self):
+        """The first picture has the Act title but still hides the lobby controls."""
+        partial, ready = object(), object()
+        self.mock("travel_area")
+        self.mock("capture").side_effect = [partial, ready]
+        self.mock("blackout").return_value = False
+        self.mock("ballot").return_value = None
+        self.mock("room_action").return_value = None
+        self.mock("lobby_icons").side_effect = lambda frame: frame is ready
+        words = self.mock("region_words")
+        words.return_value = [Word("Act 1", 0.153, 0.30)]
+        walk = self.mock("walk_approach")
+        walk.side_effect = InterruptedError("stopped at the door")
+        with self.assertRaisesRegex(InterruptedError, "stopped at the door"):
+            enter(self.run)
+        words.assert_called_once_with(ready, self.run.reader, (0, 96, 800, 228))
+        self.run.reader.assert_not_called()
+        walk.assert_called_once_with(self.run, [("AW", 3.45)], 0, ready)
 
     def test_repeat_immediately_after_return(self):
         self.back.side_effect = lambda run: self.advance(420)

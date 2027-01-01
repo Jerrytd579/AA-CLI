@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.92.9
+
+- Walk diagonally to the outer rotating Challenge door. The old sidestep left the player against the boxes beside the purple doorway. Movement now stops when matchmaking opens.
+- Wait for the lobby icons to reappear before reading the first direction through the teleport animation. Daily Challenge and in-match play keep their existing behavior.
+
 ## 0.92.8
 
 - Keep the first usable minimap when a match loads before the Start vote. In Sand Village Daily Challenge the party covered the heart after teleport, so a requested 80% walk fell back to the nearest road.
