@@ -166,6 +166,12 @@ class Menu(Completer):
                             )
                     return
                 mode, query = mode.casefold(), tail
+            if mode == "mansion":
+                # This route has no stage name, so there is no name prefix
+                # to match in the general stage completion loop below.
+                prefix = query.rpartition(" ")[2]
+                if "--hard" not in query.split() and "--hard".startswith(prefix):
+                    yield Completion("--hard", start_position=-len(prefix), display_meta="Hard difficulty")
             for route in self.levels.routes():
                 category, _, name = route.partition(" ")
                 if category != mode or not name:

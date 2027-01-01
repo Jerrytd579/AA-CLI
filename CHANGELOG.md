@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.93.0
+
+- Choose Normal (Easy) or Hard on the Infinity Mansion form. The terminal, queue and recorder use `mansion` for Normal and `mansion --hard` for Hard.
+- Walk into the entrance circle without opening a second conversation. Check the selected outline, room number and lobby difficulty, and require a confirmed solo host before sending a private Start.
+- Check that Friends Only actually closes. Repeat can resume at a visible result and verifies the same room before pressing Next Room, Retry or Replay. Once still stops after rewards.
+
 ## 0.92.9
 
 - Walk diagonally to the outer rotating Challenge door. The old sidestep left the player against the boxes beside the purple doorway. Movement now stops when matchmaking opens.

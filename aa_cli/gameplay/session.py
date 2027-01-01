@@ -58,6 +58,7 @@ class Live:
         solo=False,
         multiplayer=False,
         hordes=False,
+        hard=False,
         key_limit=1,
         **goals,
     ):
@@ -68,6 +69,7 @@ class Live:
             solo=solo,
             multiplayer=multiplayer,
             hordes=hordes,
+            hard=hard,
             wave_goal=wave_goal,
             key_limit=key_limit,
             **goals,

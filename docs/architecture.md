@@ -55,6 +55,12 @@ assert options == {"solo": True, "wave_goal": 50}
 
 The opening holds the central spawn used by the placement rings. Placement, upgrades and the wait for results share one optional Auto Hordes check. It yields to timed abilities, stops after five observations or one delivered press, and resets per match.
 
+### Infinity Mansion entrance and difficulty
+
+Both interfaces use one `mansion` route. Its internal level name remains `Infinity Castle` so older queues and recordings still resolve. The form turns Hard into `--hard`, which the worker reads from `Run.start_options`. After Areas, [the Mansion route](../aa_cli/modes/mansion.py) holds A and adds W near the entrance. The game opens the selector on contact with the circle. Interact can open a conversation on top of it.
+
+The room panel uses the 800 × 600 reference image. The centers of Normal and Hard are at X = 418 and X = 485. Hover changes the fill. Selection adds white lines beside both colored edges. The worker compares both squares, then checks the room number and selected outline again with the mouse over Start. The private host panel names the difficulty and room separately. [PanelText](../aa_cli/vision/reading.py) can recover the exact player fraction from a second reading of that picture when a small crop misses the slash. Gameplay takes over at the opening vote. A result row must still show the same heading and action after hover before Repeat advances.
+
 ### Summer Hunt lobby approach
 
 After a verified tile click, [summer.approach](../aa_cli/modes/summer.py) waits for the sign border, gold entrance and lobby controls. The sign center is a horizontal position in the 800 × 600 reference image. During a continuous walk, [walk_approach](../aa_cli/navigation/lobby.py) accepts that landmark as evidence that a shadow can be ground. Wide dark bands, a fade, lost lobby icons or an invitation still release the keys. The shared [entry_frame](../aa_cli/navigation/party.py) clears a verified invitation with the small close button while stationary.

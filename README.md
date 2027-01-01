@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.92.9](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.93.0](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -152,7 +152,7 @@ Enter the following commands **inside AA-CLI**. Type `modes` for categories, `le
 | Challenge | `repeat challenge` | Walks to the purple door, then returns to the lobby and re-enters after each match. No half-hour delay. |
 | Daily Challenge | `repeat daily challenge` | Attempts the daily stage until cleared or stopped. |
 | Heaven's Stadium | `stadium climb --solo --hordes` | [Play the offered Climb floor](#heavens-stadium) with Auto Hordes. |
-| Infinity Mansion | `repeat mansion` | Advances when the next-room control is confirmed. |
+| Infinity Mansion | `repeat mansion --hard` | [Choose Normal or Hard](#infinity-mansion). Repeat verifies the next-room or retry button. |
 | Dungeon | `repeat dungeon --keys 1` | Follows the room plan with a limit on new key requests. |
 | Free Dungeon Keys | `dungeon keys` | Checks available free claims. |
 | Misty Village | `misty day` | [Choose Day, Night or Auto](#misty-village). |
@@ -160,6 +160,15 @@ Enter the following commands **inside AA-CLI**. Type `modes` for categories, `le
 | Lobby navigation | `area mansion` | Travels to the destination without starting a match. |
 
 The catalog lists recognized routes. Unlocks, team strength, map layout, menu changes, and event availability still determine whether a run succeeds. `levels add NAME` adds an entry under `other NAME`. A saved name alone does not teach the macro a new menu sequence.
+
+### Infinity Mansion
+
+1. Start in the lobby with the original camera direction. Choose **Infinity Mansion** on the Run tab. The macro uses Areas and walks into the glowing circle beside Nakimo.
+2. In **Difficulty**, select **Normal (Easy)** or **Hard**. The game calls the easier option Normal. Hard offers a one-room skip on a win.
+3. Leave **Lobby** on **Default** for a private launch. The macro checks the selected outline and room, chooses Friends Only and waits for **You (Host)** and **1/4**. Multiplayer uses the existing Find Match route where available.
+4. Choose **Once** to stop after rewards or **Repeat** to follow the verified Next Room or Retry control. An optional **Runs** limit counts completed matches, including losses. A skipped room does not count as a second run.
+
+In the terminal, use `mansion` for one Normal room, `mansion --hard` for one Hard room or `repeat mansion --hard --runs 3` for up to three Hard matches. The same commands work in the queue. Older commands without `--hard` keep Normal. The game controls the room offered after a direct Next Room or Retry.
 
 ### Run type and party
 

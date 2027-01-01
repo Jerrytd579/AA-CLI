@@ -427,6 +427,17 @@ class DesktopTest(unittest.TestCase):
             app.form.mode_box.current(i)
             app.form.change_mode()
             self.assertTrue(app.form.line["text"].startswith(mode))
+            if mode == "mansion":
+                self.assertFalse(app.form.stage.master.winfo_manager())
+                self.assertEqual(app.form.difficulty.master.winfo_manager(), "place")
+                self.assertEqual(app.form.line["text"], "mansion")
+                app.form.difficulty.current(1)
+                app.form.update_preview()
+                self.assertEqual(app.form.line["text"], "mansion --hard")
+            else:
+                self.assertFalse(app.form.difficulty.master.winfo_manager())
+                self.assertEqual(app.form.stage.master.winfo_manager(), "place")
+                self.assertNotIn("--hard", app.form.line["text"])
         app.form.mode_box.current(0)
         app.form.change_mode()
         app.form.wave.set("50")

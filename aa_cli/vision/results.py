@@ -76,6 +76,12 @@ def replay_strip(frame, reader):
     return reader.line(frame, (349, 101, 450, 139), 0.6).strip().lower() == "replay"
 
 
+def mansion_heading(frame, reader):
+    """Read the stage and room printed above a Mansion summary or its result row."""
+    title = read_key(reader, frame, (188, 19, 600, 49), 0.55)
+    return title if re.search(r"infinitymansionroom[1-9][0-9]*$", title) else None
+
+
 def mansion_controls(frame, reader):
     """Return the exact room heading and action together, for both rewards and navigation."""
     if not is_reference_frame(frame) or not supports_lines(reader):
@@ -85,8 +91,7 @@ def mansion_controls(frame, reader):
         return None
     if read_key(reader, frame, (230, 103, 395, 141), 0.6) != "returntolobby":
         return None
-    title = read_key(reader, frame, (188, 19, 600, 49), 0.55)
-    if re.search(r"infinitymansionroom[1-9][0-9]*$", title):
+    if title := mansion_heading(frame, reader):
         return title, button
     return None
 

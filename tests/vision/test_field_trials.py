@@ -219,11 +219,16 @@ class LiveEvidence(TestCase):
         with (
             patch("aa_cli.navigation.lobby.travel_area"),
             patch("aa_cli.vision.signals.confirmed_lobby", return_value=True),
-            patch("aa_cli.modes.mansion.dialogue", side_effect=[False, True]),
-            patch("aa_cli.modes.mansion.room", return_value=None),
+            patch("aa_cli.modes.mansion.entry_frame", return_value=run.frame),
+            patch("aa_cli.modes.mansion.room", return_value=6),
         ):
             walk_to_nakimo(run)
-        run.desktop.walk.assert_called_once_with("A", 3.15)
+        run.desktop.walk.assert_called_once()
+        walk = run.desktop.walk.call_args
+        self.assertEqual(walk.args, ("AW", 3.54))
+        self.assertEqual(walk.kwargs["lead"], 2.68)
+        self.assertTrue(callable(walk.kwargs["stop_when"]))
+        run.desktop.interact.assert_not_called()
         run.desktop.orbit.assert_not_called()
         run.desktop.zoom_out.assert_not_called()
 

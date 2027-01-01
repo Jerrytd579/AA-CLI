@@ -57,6 +57,8 @@ class RunOptions:
     gold: int | None = None
     chests: int | None = None
     rare_chests: int | None = None
+    # Keep the old default for saved queues and recordings made before Hard.
+    hard: bool = False
 
     @property
     def resource(self):
@@ -115,6 +117,8 @@ class RunOptions:
             raise ValueError("Use a wave from 1 to 9998 on an Infinite stage.")
         if self.hordes and level != "Heaven's Stadium Climb":
             raise ValueError("--hordes applies only to stadium climb.")
+        if type(self.hard) is not bool or (self.hard and level != "Infinity Castle"):
+            raise ValueError("--hard applies only to mansion.")
 
     def validate_party(self, level):
         """Only promise solo verification where the room layout is known."""
@@ -195,7 +199,7 @@ def parse_run(cmd, arguments):
         del rest[index : index + 2]
     # Remove the on/off switches wherever they occur before parsing options with values.
     # This allows a solo flag on either side of a wave cutoff.
-    for flag in ("--solo", "--multiplayer", "--hordes"):
+    for flag in ("--solo", "--multiplayer", "--hordes", "--hard"):
         if flag in rest:
             rest.remove(flag)
             options[flag[2:]] = True
@@ -225,6 +229,8 @@ def parse_run(cmd, arguments):
         raise ValueError("--multiplayer cannot be used with --solo, --wave, Dungeon.")
     if "hordes" in options and mode != "stadium":
         raise ValueError("--hordes applies only to stadium climb.")
+    if "hard" in options and selection.casefold() != "mansion":
+        raise ValueError("--hard applies only to mansion.")
     if "solo" in options and mode not in SOLO_MODES:
         raise ValueError("--solo requires Story, Infinite, Legend or Stadium.")
     if "wave_goal" in options and mode != "infinite":

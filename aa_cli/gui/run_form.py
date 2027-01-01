@@ -35,6 +35,11 @@ class RunForm(tk.Frame):
         self.mode_box.current(0)
         self.stage = self.combo("Stage", 0, 77, 318, self.change_stage)
         self.act = self.combo("Act", 236, 77, 82, self.update_preview)
+        # Mansion supplies the current room. Use the otherwise fixed Stage
+        # row for its two difficulties and keep the same underlying route.
+        self.difficulty = self.combo("Difficulty", 0, 77, 318, self.update_preview)
+        self.difficulty.configure(values=("Normal (Easy)", "Hard · Skip 1 room on a win"))
+        self.difficulty.current(0)
         self.lobby = tk.Frame(self, bg=colors.panel)
         self.party_title = label(self.lobby, "Lobby", 13, colors.muted, True)
         self.party_title.place(x=0, y=0)
@@ -180,7 +185,12 @@ class RunForm(tk.Frame):
         self.act.master.place_forget()
         if "" not in acts:
             self.act.master.place(x=236, y=77, width=82, height=64)
-        self.stage.master.place_configure(width=318 if "" in acts else 225)
+        if self.mode == "mansion":
+            self.stage.master.place_forget()
+            self.difficulty.master.place(x=0, y=77, width=318, height=64)
+        else:
+            self.difficulty.master.place_forget()
+            self.stage.master.place(x=0, y=77, width=318 if "" in acts else 225, height=64)
         self.stage.title.config(
             text={"area": "Destination", "dungeon": "Activity", "portal": "Portal", "misty": "Stage"}.get(
                 self.mode, "Stage"
@@ -276,6 +286,7 @@ class RunForm(tk.Frame):
             self.wave.get(),
             self.key_limit.get(),
             self.hordes,
+            hard=self.difficulty.current() == 1,
             goals={
                 k: v.get()
                 for k, v in self.targets.items()
@@ -287,6 +298,7 @@ class RunForm(tk.Frame):
             "infinite": "Leave the cutoff blank to play until defeat. A cutoff votes to lose after that wave.",
             "portal": "Each portal run can consume a life. Check the selected portal before starting.",
             "raid": "Single runs may use an attempt. Repeat requires a verified Unlimited act.",
+            "mansion": "Walks into the circle and checks your difficulty before starting the current room.",
             "area": "Teleport only. This does not launch a match.",
             "stadium": "Repeat checks each floor. Auto Hordes waits for a confirmed unit.",
             "misty": "Auto prefers Night. Day and Night stay on the selected stage.",

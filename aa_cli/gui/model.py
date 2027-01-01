@@ -62,7 +62,9 @@ def catalog(levels):
     return result
 
 
-def command(route, action="Once", party="Default", wave="", keys="", hordes=False, *, goals=None):
+def command(
+    route, action="Once", party="Default", wave="", keys="", hordes=False, *, goals=None, hard=False
+):
     """Exclude stale controls when the user switches modes. Shell validates arguments."""
     mode = route.split()[0]
     if mode == "area":
@@ -78,6 +80,8 @@ def command(route, action="Once", party="Default", wave="", keys="", hordes=Fals
         args.extend(("--wave", wave.strip()))
     if mode == "stadium" and hordes:
         args.append("--hordes")
+    if mode == "mansion" and hard:
+        args.append("--hard")
     if route == "dungeon" and keys.strip():
         args.extend(("--keys", keys.strip()))
     if action == "Repeat" and goals and route != "dungeon keys":

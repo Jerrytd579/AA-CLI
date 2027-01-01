@@ -92,6 +92,37 @@ class CommandFlow(unittest.TestCase):
         action, *args = words(command("dungeon", "Repeat", keys="0"))
         self.assertEqual(parse_run(action, args), ("repeat", "dungeon", {"key_limit": 0}))
 
+    def test_mansion_hard_is_shared_by_the_form_queue_recording_and_terminal(self):
+        """One route keeps its difficulty across repeat limits and saved tasks."""
+        from pathlib import Path
+
+        from aa_cli.config.plan import Plan
+        from aa_cli.config.tasks import Task
+
+        self.assertEqual(command("mansion"), "mansion")
+        self.assertEqual(command("challenge", hard=True), "challenge")
+        self.assertFalse(RunOptions.from_recording({}).hard)
+        self.assertTrue(RunOptions.from_recording({"hard": True}).hard)
+        with TemporaryDirectory() as folder:
+            levels = Levels(Path(folder))
+            line = command("mansion", "Repeat", hard=True, goals={"runs": "2"})
+            self.assertEqual(line, "repeat mansion --hard --runs 2")
+            task = Task.parse(line, levels, Plan())
+            self.assertEqual(task.level, "Infinity Castle")
+            self.assertEqual(task.options, RunOptions(hard=True, runs=2))
+            menu = Menu(levels)
+            for start in ("mansion ", "record mansion ", "repeat mansion "):
+                hints = {c.text for c in menu.get_completions(Document(start), None)}
+                self.assertIn("--hard", hints)
+                hints = {c.text for c in menu.get_completions(Document(start + "--hard "), None)}
+                self.assertNotIn("--hard", hints)
+        with self.assertRaisesRegex(ValueError, "--hard"):
+            parse_run("challenge", ["--hard"])
+        with self.assertRaisesRegex(ValueError, "--hard"):
+            RunOptions(hard=True).validate("Challenge", "play")
+        with self.assertRaisesRegex(ValueError, "--hard"):
+            RunOptions(hard="False").validate("Infinity Castle", "play")
+
     def test_repeat_limits_share_the_existing_command(self):
         goals = dict(runs="8", wins="2", loss_streak="3")
         for stage, extra in (("summer", {}), ("dungeon", {"key_limit": 0})):
