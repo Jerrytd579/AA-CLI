@@ -11,6 +11,7 @@ from aa_cli.gameplay.live import Run
 from aa_cli.modes.wave_goal import check_goal
 from aa_cli.navigation.party import solo_replay
 from aa_cli.navigation.results import advance_results, claim_items, replay_match
+from aa_cli.vision.field import MatchOver
 from aa_cli.vision.reading import Reader, Word
 from aa_cli.vision.results import replay_colors
 from tests.support.events import EventDesktop, EventReader, replay_row, screen
@@ -84,22 +85,35 @@ class RepeatGuards(unittest.TestCase):
 
     @unittest.skipUnless(
         (REPORTS / "infinite-0933" / "wave59.png").is_file()
-        and (REPORTS / "route-repair" / "live" / "m-opening.png").is_file(),
+        and (REPORTS / "infinite-0933" / "walled-opening.png").is_file(),
         "Private Walled City result or solo vote missing",
     )
     def test_saved_walled_city_defeat_replays_once(self):
-        """Use the actual result and a separate saved solo ballot as the next screen."""
+        """Pair the wave 59 result with an earlier Walled City solo opening."""
         with gameplay_image(REPORTS / "infinite-0933" / "wave59.png") as f:
             result = f.convert("RGB")
-        with gameplay_image(REPORTS / "route-repair" / "live" / "m-opening.png") as f:
+        with gameplay_image(REPORTS / "infinite-0933" / "walled-opening.png") as f:
             opening = f.convert("RGB")
-        ui = EventDesktop("Walled City Infinite", result, opening, solo=True)
-        run = ui.run
-        run.play_field = Mock(side_effect=run.confirm_solo_opening)
-        run.run(offline=ui, reader=Reader())
-        self.assertEqual(ui.presses, [(456, 120)])
-        self.assertEqual(run.completed, 0)
-        self.assertTrue(run.prestart)
+        reader = Reader()
+        for resumed in (False, True):
+            with self.subTest(resumed=resumed):
+                first = result if resumed else opening
+                ui = EventDesktop("Walled City Infinite", first, opening, solo=True)
+                run = ui.run
+
+                def field():
+                    """Skip combat but use the worker's real result and replay transitions."""
+                    run.confirm_solo_opening()
+                    if not resumed and not run.completed:
+                        run.phase = "upgrades"
+                        ui.current = run.frame = result
+                        raise MatchOver("Defeat")
+
+                run.play_field = field
+                run.run(offline=ui, reader=reader)
+                self.assertEqual(ui.presses, [(456, 120)])
+                self.assertEqual(run.completed, 0 if resumed else 1)
+                self.assertTrue(run.prestart)
 
     def test_summary_changes_between_detection_and_click(self):
         summary, changed = object(), object()
