@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.94.0
+
+- Added an initial route for the three-floor Dungeon. Separate Enter from Resume, fit the generated map, inspect actual room previews and hand verified battles to the existing gameplay controller. Existing 20-depth recordings keep their own route.
+- Added room priorities and separate switches in Profiles for Shrine deals, Cursed Rooms and assisted Shop or Crossroads visits. All three switches start off. Assisted visits pause for player input and resume with F7 on the floor map.
+- Review Units can plan a full lineup before changing crossed-out slots. Prefer named reserves, then distinct allowed elements. Right-click a reserve, check the slot picker and verify each swap. Restore originals when allowed during this session.
+- Repeated fights get one retry on the same verified room. Unconfirmed teleports never trigger a second Battle press. The new Shop inventory, end-of-floor chest handling and Depths progression remain unverified.
+
 ## 0.93.4
 
 - Fixed a Walled City run where the hotbar read `yFishi` and the upgrade panel correctly read `Fishi`. Two smaller readings inside the same slot must agree before dropping a stray lowercase prefix.

@@ -98,6 +98,9 @@ HELP = """Level selection and live match placement (Windows)
   plan reserves wind=Windsong "Dark Mage"   Rank Dungeon substitutes, then random legal types
   plan reserves reset                Use random allowed elements only
   plan dungeon-swaps off             Keep the equipped team when a room bans units
+  plan dungeon-shrines on            Allow Shrine trades with a lasting Super Curse
+  plan dungeon-curses on             Allow Cursed Room fights with a lasting Curse
+  plan dungeon-assisted on           Pause for Shop purchases or Crossroads choices
   mansion                            Current Infinity Mansion room on Normal
   mansion --hard                     Hard difficulty, with the room skip on a win
   repeat infinity mansion            Advance on Next Room, retry on defeat

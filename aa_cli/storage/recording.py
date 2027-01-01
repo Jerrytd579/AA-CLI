@@ -342,7 +342,7 @@ class RecordDesktop(RecordedActions):
         self.tape.event("menu_tick", (point, sign), bool(result), frame=hover)
         return result
 
-    def confirmed_click(self, point, still_visible, *, settle=0.035, before_capture=None):
+    def confirmed_click(self, point, still_visible, *, settle=0.035, before_capture=None, right=False):
         """Preserve the image just before the button press so replay can test the same
         decision.
         """
@@ -357,8 +357,12 @@ class RecordDesktop(RecordedActions):
             return still_visible(f)
 
         options = {"before_capture": before_capture} if before_capture else {}
+        if right:
+            options["right"] = True
         result = self.backend.confirmed_click(point, check, settle=settle, **options)
-        self.tape.event("confirmed_click", (point,), bool(result), frame=hover)
+        # Keep the original one-argument format for all existing left clicks.
+        args = (point, "right") if right else (point,)
+        self.tape.event("confirmed_click", args, bool(result), frame=hover)
         return result
 
     def lobby_click(self, point, name):

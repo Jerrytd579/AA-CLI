@@ -209,25 +209,53 @@ def groups(indices, gap=1):
 
 
 def player_profile(frame, reader, *, hovered=False):
-    """Recognize the settled right-hand player card in normalized client pixels."""
+    """Return the close point for a confirmed profile in the lobby or on the field."""
     if not is_reference_frame(frame) or not supports_lines(reader):
         return False
-    badge = np.asarray(frame.crop((704, 200, 733, 225)).convert("RGB"))
+    for offset in (0, -36):
+        if profile_at(frame, reader, offset, hovered):
+            return normalized((718, 212 + offset))
+    return False
+
+
+def profile_at(frame, reader, offset, hovered):
+    """The lobby card is 36 reference pixels higher. Verify both tabs at that offset."""
+    badge = np.asarray(frame.crop((704, 200 + offset, 733, 225 + offset)).convert("RGB"))
     r, g, b = np.moveaxis(badge, 2, 0)
     if ((r > 160) & (g < 115) & (b < 145)).sum() < (90 if hovered else 190):
         return False
     if not hovered and (badge.min(axis=2) > 200).sum() < 28:
         return False
     for x, expected in ((554, "units"), (618, "titles")):
-        tab = np.asarray(frame.crop((x - 29, 287, x + 29, 304)).convert("RGB"))
+        tab = np.asarray(frame.crop((x - 29, 287 + offset, x + 29, 304 + offset)).convert("RGB"))
         if ((tab[:, :, 1] > 165) & (tab[:, :, 0] < 140) & (tab[:, :, 2] < 145)).sum() < 160:
             return False
         if not any(
-            reader.line(frame, (x - w, 288, x + w, 304), 0.70).strip().lower() == expected
+            reader.line(frame, (x - w, 288 + offset, x + w, 304 + offset), 0.70).strip().lower() == expected
             for w in (25, 29, 22)
         ):
             return False
     return True
+
+
+def compact_invitation(frame, x, y, *, hovering=False):
+    """Recognize one small lobby offer by its X, heading, body and Accept button.
+
+    At 800 x 600 reference size up to three offers stack above the Units
+    filters. The X is smaller than the original tournament dialog's X.
+    Only the X is an action target. Green Accept is a visual landmark.
+    """
+    badge = np.asarray(frame.crop((x - 10, y - 8, x + 10, y + 8)).convert("RGB"))
+    r, g, b = np.moveaxis(badge, 2, 0)
+    if ((r > 158) & (g < 108) & (b < 130)).sum() < (55 if hovering else 93):
+        return False
+    if not hovering and (badge[2:14, 4:16].min(axis=2) > 162).sum() < 13:
+        return False
+    body = np.asarray(frame.crop((x - 111, y + 3, x - 12, y + 71)).convert("RGB"))
+    r, g, b = np.moveaxis(body, 2, 0)
+    title = (r[:16] > 166) & (g[:16] > 125) & (b[:16] < 122)
+    accept = (r[49:] < 135) & (g[49:] > 136) & (b[49:] < 120)
+    return bool(title.sum() > 60 and accept.sum() > 400 and (body[17:48].max(axis=2) < 98).mean() > 0.56)
 
 
 def invitation(frame):
@@ -239,6 +267,9 @@ def invitation(frame):
     if not is_reference_frame(frame):
         return None
     left, top = 470, 84
+    for y in (254, 170, 87):
+        if compact_invitation(frame, 734, y):
+            return normalized((734, y))
     crop = np.asarray(frame.crop((left, top, 800, 412)).convert("RGB"))
     r, g, b = np.moveaxis(crop, 2, 0)
     red = (r > 163) & (g < 112) & (b < 130)
@@ -291,6 +322,8 @@ def invitation_hover(before, fresh, point):
     if not is_reference_frame(fresh) or invitation(before) != point:
         return False
     x, y = reference_pixel(point)
+    if x == 734 and y in (254, 170, 87) and compact_invitation(before, x, y):
+        return compact_invitation(fresh, x, y, hovering=True)
     body = (x - 160, y + 32, x - 25, y + 113)
     delta = np.asarray(before.crop(body).convert("RGB"), dtype=int) - np.asarray(
         fresh.crop(body).convert("RGB")

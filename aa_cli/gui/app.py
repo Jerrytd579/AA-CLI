@@ -288,10 +288,13 @@ class LivePanel(tk.Frame):
         active = [c for c in manager.schedule.chains if c.group]
         stats = f"Runs {session.completed}    •    Attempts {sum(session.attempts.values())}"
         if session.level == "Dungeon":
-            depth = getattr(session, "dungeon_depth", None) or "?"
+            floor = getattr(session, "dungeon_floor", None)
+            location = (
+                f"Floor {floor}/3" if floor else f"Depth {getattr(session, 'dungeon_depth', None) or '?'}"
+            )
             attempt = 2 if getattr(session, "dungeon_retry", False) else 1
             stats = (
-                f"Depth {depth}   •   Try {attempt}/2   •   Keys {session.dungeon_keys_used}/{session.key_limit}"
+                f"{location}   •   Try {attempt}/2   •   Keys {session.dungeon_keys_used}/{session.key_limit}"
                 f"   •   Buys {getattr(session, 'dungeon_purchases', 0)}"
             )
         if session.level == "Dungeon" and session.phase == "entry" and session.chest_counts is not None:

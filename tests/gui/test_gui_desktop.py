@@ -222,6 +222,48 @@ class DesktopTest(unittest.TestCase):
                 app.close()
                 shell.close()
 
+    def test_dungeon_room_controls_and_saved_plan(self):
+        """Exercise the real room editor in a hidden window and a disposable data folder."""
+        import tkinter as tk
+
+        from aa_cli.cli import Shell
+        from aa_cli.config.plan import ROOM_ORDER
+        from aa_cli.config.settings import Settings
+        from aa_cli.gui.app import Companion
+        from aa_cli.gui.model import load_priorities
+
+        with TemporaryDirectory() as path:
+            root = tk.Tk()
+            root.withdraw()
+            shell = Shell(Settings.load(Path(path)))
+            with patch.object(root, "deiconify"):
+                app = Companion(root, shell, None)
+            try:
+                profiles = app.profiles
+                profiles.switch("rooms")
+                self.assertEqual(profiles.cards.size(), len(ROOM_ORDER))
+                profiles.select_rank(ROOM_ORDER.index("boss"))
+                profiles.shift(-999)
+                self.assertEqual(shell.live.plan.rooms[0], "boss")
+                for label in ("Shrine deals", "Cursed rooms", "Pause for Shop"):
+                    control = next(
+                        widget
+                        for widget in profiles.rows.winfo_children()
+                        if isinstance(widget, tk.Button) and widget["text"].startswith(label)
+                    )
+                    self.assertIn("OFF", control["text"])
+                    control.invoke()
+                plan = load_priorities(app.file)[0]
+                self.assertTrue(plan.dungeon_shrines and plan.dungeon_curses and plan.dungeon_assisted)
+                self.assertEqual(plan, shell.live.plan)
+                self.assertEqual(plan.rooms[0], "boss")
+                profiles.switch("cards")
+                profiles.shift(1)
+                self.assertEqual(shell.live.plan.rooms, plan.rooms)
+            finally:
+                app.close()
+                shell.close()
+
     def test_follow_and_session(self):
         import tkinter as tk
         from ctypes import wintypes

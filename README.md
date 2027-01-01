@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.93.4](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.94.0](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -153,7 +153,7 @@ Enter the following commands **inside AA-CLI**. Type `modes` for categories, `le
 | Daily Challenge | `repeat daily challenge` | Attempts the daily stage until cleared or stopped. |
 | Heaven's Stadium | `stadium climb --solo --hordes` | [Play the offered Climb floor](#heavens-stadium) with Auto Hordes. |
 | Infinity Mansion | `repeat mansion --hard` | [Choose Normal or Hard](#infinity-mansion). Repeat verifies the next-room or retry button. |
-| Dungeon | `repeat dungeon --keys 1` | Follows the room plan with a limit on new key requests. |
+| Dungeon | `repeat dungeon --keys 0` | Resume an existing run. [See supported rooms and key limits](#dungeon-farming). |
 | Free Dungeon Keys | `dungeon keys` | Checks available free claims. |
 | Misty Village | `misty day` | [Choose Day, Night or Auto](#misty-village). |
 | Summer Hunt | `repeat summer` | Starts solo and uses Replay at results. |
@@ -209,7 +209,7 @@ Gems can also appear as a signed number beside a blue and pink gem under Wave. T
 
 For example, `repeat mansion --gems 150 --runs 5` stops at 150 confirmed gems or five finished rooms, whichever comes first. Saved Mansion and Ant Kingdom results exercise the icon reader. Other layouts remain experimental.
 
-**Dungeon** counts one opening only after the inventory confirms the decrease. A chest goal can be exceeded while the macro finishes the remaining boss inventory. Meeting it prevents the next key request. The key limit always applies. If the budget runs out first, the task stays incomplete and the queue stops.
+**Dungeon** credits a chest only after it can verify the inventory decrease. The chest goals above apply to the older inventory layout. Chest claims after the three new floor bosses still need verification. Leave these goals blank for the reworked Dungeon.
 
 Open **Console → Stats → Rewards** to filter confirmed gains and chest openings by destination and date. The farming CSV includes the same totals. Each chest has its own history entry and adds no extra match. Older history cannot supply missing earnings.
 
@@ -527,6 +527,23 @@ The counter starts from zero for each task and measures new rewards displayed be
 
 ## Dungeon farming
 
+**The three-floor Dungeon has partial support.** The first live tests cleared Fiend City and Haunted Academy on Floor 1. Map selection, retry guards and team checks also have saved-screen tests. A full three-floor clear, the new boss chest inventory and automatic purchases in the new Shop still need live verification.
+
+1. Open **Run** and choose **Dungeon**. To continue an active run, choose **Repeat** and set the new key limit to **0**.
+2. In **Profiles → Rooms**, move preferred rooms to the top. The macro checks the actual preview before entering. Locked rooms and disabled choices are skipped. With the default settings, it looks for Battle Rooms, Treasure Rooms, the Forge and the Floor Boss.
+3. In **Profiles → Reserves**, check the substitute list described below. The first time you use swaps, start with six equipped units and a few spare units in Collection.
+4. Click **Start run**. The live panel shows the floor and number of key requests. **F7** pauses or resumes. **F8** stops.
+
+| Rooms setting | When enabled |
+| --- | --- |
+| **Shrine deals** | Accept a verified treasure deal that adds a Super Curse for the run. |
+| **Cursed rooms** | Allow fights that add a lasting Curse. |
+| **Pause for Shop and Crossroads** | Consider a Shop when Coins are visible, or a Crossroads with Reveal. Make the purchases or path choice yourself, return to the map and press **F7**. |
+
+All three settings start off. Room priorities cannot enable them. The macro leaves Room Key spending, Star Rooms, Secret Rooms, Lotus Garden and the Depths to the player. If it cannot verify a permitted room, it stops before sending a Battle click.
+
+### Team changes
+
 Use **Profiles → Reserves** to enter preferred Dungeon substitutes. Type the full name shown in Collection, optionally pick its secondary element, and choose **Add**. Move the strongest choices to the top. **Save as** also stores this order with a named team. Use **Auto-replace banned units** to turn off swaps without losing the list.
 
 ```text
@@ -538,26 +555,26 @@ plan dungeon-swaps on
 
 The first command sets the whole list. Quote names containing spaces. The optional element labels follow the Collection filters in order, using `fire`, `water`, `lightning`, `wind`, `rose`, `light` and `dark`. A hint narrows a search. It cannot make a banned unit eligible. Reset clears preferred names. Unfilled replacement slots draw distinct allowed elements at random. Two crossed-out slots call for two replacements. No crossed-out slots means the team stays as it is.
 
-The default room preference is **Rare chest → Shop → Chest → Hoard → Shrine → Relic**. Change the order in Profiles or use the terminal.
+When a room crosses out a unit, the macro opens **Review Units**, checks the whole replacement plan, then right-clicks each reserve and chooses its outgoing slot. The original is eligible to return when a later room permits its element. Check the team if you stop mid-run. The list of substitutions lives only in the current session.
+
+### Room priorities and Run Keys
+
+The terminal uses the same settings as Profiles. For example, to prefer the Floor Boss, then Battle Rooms, and continue an existing run without spending another Run Key, use the following commands.
 
 ```text
-plan rooms shop rarechest chest
-repeat dungeon --keys 1
+plan rooms boss hoard
+repeat dungeon --keys 0
 ```
 
-Unlisted room types keep their relative order after your choices. `plan rooms reset` restores the defaults. Shop choices use readable item effects and available in-run currency. Each purchase requires a matching balance decrease. An unreadable shop with no confirmed purchases stays open for review.
+Unlisted room types keep their relative order. `plan rooms reset` restores the defaults. Older profile names still work. `hoard` means Battle Room, `relic` means Treasure Room and `rarechest` means Cursed Room.
 
-One key starts a Dungeon and covers all 20 depths. Advancing to the next room, entering the boss and using an available retry each use the current run.
+Use `plan dungeon-shrines on`, `plan dungeon-curses on` or `plan dungeon-assisted on` for the optional settings. Replace `on` with `off` to disable one.
 
-The macro saves chests at depths 5, 10 and 15. At 20/20 it selects the red **Boss** card, even when it also shows **Shop**, and checks **Enter** on the room preview. If the cursor hides the label, the macro can move to the green space beside it and check the same room again.
+The green **Enter Dungeon** button can spend one Dungeon Run Key. The yellow **Resume Dungeon** button, room selection and retries use the existing run. The new key limit defaults to one and accepts 0–999. Use `--keys 0` for resume only. A Room Key is a separate item.
 
-After victory it opens rare chests first, then regular ones. Each press must account for one chest before another can be opened. Finish requires two empty counters.
+Repeat tries a lost room once more when the same floor, map position, stage and bans are still verifiable. A second loss ends the session.
 
-When another run is budgeted, Repeat closes the completed Dungeon panel and chooses **Return to Lobby** on the results screen. After the lobby loads, it opens **Dungeon** from the sidebar. Only the lobby’s **Enter Dungeon** button can request a new key.
-
-The default limit is one new key request. Use `repeat dungeon --keys 0` to resume an existing Dungeon without requesting a new key. The accepted range is 0–999. A key budget is separate from the number of rooms cleared.
-
-Repeat allows one retry after a loss. The board must show the same depth and a remaining heart on the selected room. A second loss ends the session. If Roblox misses a room selection, the worker rechecks the control after three seconds and stops clicking when **Room selected!** appears.
+For older 20-depth recordings, the existing readers still handle shop debits, retry hearts, boss selection and verified chest counts. They save chests at depths 5, 10 and 15, open rare chests first after the last boss, and return through the lobby before requesting another key.
 
 ## Farming statistics
 

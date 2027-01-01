@@ -609,31 +609,24 @@ class Desktop(WindowsCapture):
             self.send_mouse(MOVE | NO_COALESCE, dx)
             self.wait_input(0.024)
 
-    def press(self, target, trace=None):
-        """Verify the target and pair the left button press with a release even if
-        interrupted.
-        """
+    def press(self, target, trace=None, *, right=False):
+        """Verify the target and always release the same button, even if interrupted."""
         self.confirm_pointer(target, trace)
-        self.send_mouse(LEFT_DOWN)
+        self.send_mouse(RIGHT_DOWN if right else LEFT_DOWN)
         try:
-            self.wait_input(0.075, releasing=True)
+            self.wait_input(0.09 if right else 0.075, releasing=True)
         except WindowChanged as change:
             change.press_sent = True
             raise
         finally:
-            self.send_mouse(LEFT_UP)
+            self.send_mouse(RIGHT_UP if right else LEFT_UP)
 
     @docked_action
     def walk_to(self, point):
         """Roblox Movement Mode > Click to Move uses a stationary right press."""
         target = self.aim(point)
         self.nudge()
-        self.confirm_pointer(target)
-        self.send_mouse(RIGHT_DOWN)
-        try:
-            self.wait_input(0.09, releasing=True)
-        finally:
-            self.send_mouse(RIGHT_UP)
+        self.press(target, right=True)
 
     @docked_action
     def click(self, point):
@@ -643,7 +636,7 @@ class Desktop(WindowsCapture):
         self.press(target)
 
     @docked_action
-    def confirmed_click(self, point, still_visible, *, settle=0.035, before_capture=None):
+    def confirmed_click(self, point, still_visible, *, settle=0.035, before_capture=None, right=False):
         """Stop if the hovered action disappeared or scrolled before the press."""
         target = self.aim(point)
         self.nudge()
@@ -656,7 +649,10 @@ class Desktop(WindowsCapture):
         if not visible:
             self.confirm_pointer(target)
             return False
-        self.press(target)
+        if right:
+            self.press(target, right=True)
+        else:
+            self.press(target)
         return True
 
     def glide(self, target, offsets, delay=0.022):
@@ -762,9 +758,9 @@ class Desktop(WindowsCapture):
 
     @docked_action
     def portal_search(self, query):
-        """Replace the focused inventory filter without using the clipboard or Enter."""
+        """Replace the focused portal or unit search without using the clipboard or Enter."""
         if not query.isascii() or not query.isalpha():
-            raise ValueError("Expected a portal search word")
+            raise ValueError("Expected an inventory search word")
 
         def tap(letter):
             """Type a single key with time between press and release for the focused text

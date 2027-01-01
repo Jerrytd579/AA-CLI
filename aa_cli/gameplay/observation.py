@@ -284,11 +284,12 @@ class ObservationMixin:
         if self.mode not in ("play", "repeat", "checkplay", "checkwalk", "pick"):
             return frame
         for attempt in range(2):
-            if not player_profile(frame, self.reader):
+            close = player_profile(frame, self.reader)
+            if not close:
                 return frame
             self.note(f"Closing player profile | attempt {attempt + 1}/2")
             self.desktop.confirmed_click(
-                normalized((718, 212)), lambda f: player_profile(f, self.reader, hovered=True), settle=0.06
+                close, lambda f: player_profile(f, self.reader, hovered=True) == close, settle=0.06
             )
             self.desktop.aim((0.51, 0.32))
             self.desktop.nudge()

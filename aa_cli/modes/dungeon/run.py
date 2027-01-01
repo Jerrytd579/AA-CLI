@@ -23,6 +23,9 @@ from aa_cli.vision.results import result_lobby, results_controls, reward_prompt
 from aa_cli.vision.signals import confirmed_lobby, minimap_frame, red_cross
 from aa_cli.vision.text import key
 
+from .collection import clear_overlays
+from .floor import field_floor, floor, lobby_entry, lobby_row, prompt
+from .journey import Journey
 from .rewards import chest_action_ready, chests, shrine, special
 from .rooms import (
     board,
@@ -115,6 +118,8 @@ def decision(words, after_battle=False):
 
 def entry_menu(frame, reader):
     """The identical green button only starts a new run from the lobby."""
+    if lobby_row(frame):
+        return lobby_entry(frame, reader)
     if (
         green(frame, 400, 386)
         and read_key(reader, frame, (313, 370, 489, 406), 0.55) == "enterdungeon"
@@ -162,12 +167,11 @@ def dismiss_reward(run):
 
 
 def next_button(frame, reader):
-    """Identify the Dungeon result by both the Next button and its depth label."""
-    return (
-        green(frame, 320, 395)
-        and read_key(reader, frame, (267, 375, 374, 414), 0.65) == "next"
-        and "depth" in read_key(reader, frame, (201, 215, 444, 244), 0.55)
-    )
+    """Keep the old depth label and accept the three normal floor result sheets."""
+    if not green(frame, 320, 395) or read_key(reader, frame, (267, 375, 374, 414), 0.65) != "next":
+        return False
+    stage = read_key(reader, frame, (201, 215, 444, 244), 0.55)
+    return "depth" in stage or stage in {"dungeonfloor1", "dungeonfloor2", "dungeonfloor3"}
 
 
 def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER, *, on_board=None):
@@ -177,7 +181,9 @@ def route(frame, reader, after_battle, skipped=(), note=None, order=ROOM_ORDER, 
     if on_board:
         return room_choice(frame, reader, order, on_board=True)
     entry = entry_menu(frame, reader)
-    if entry:
+    if entry or lobby_row(frame):
+        # An unreadable center label cannot fall through to text from
+        # the guide, rankings or the sidebar behind this window.
         return entry
     # These menus share a title position. A recognized but unreadable
     # inventory must never fall through to a generic Continue button.
@@ -311,6 +317,30 @@ def enter_room(run, after_battle):
         if launched and active_time(run) - entered_at < 3:
             run.wait(0.4)
             continue
+        # A completed field and its old wave label stay visible behind
+        # the reworked map. Give the foreground priority even on restart.
+        current_map = floor(frame, run.reader)
+        if current_map:
+            if launched:
+                # A successful green Battle click briefly returns to the
+                # same orange Battle screen while Roblox teleports.
+                if active_time(run) - entered_at > 35:
+                    raise ValueError("Dungeon teleport is unconfirmed. No second Battle click.")
+                run.wait(0.4)
+                continue
+            # Small offers on the far right do not cover the lobby's
+            # Dungeon button. Clear them only when we need the preview.
+            frame = clear_overlays(run, frame)
+            journey = Journey(run, current_map)
+            if dialog := prompt(frame, run.reader):
+                journey.dismiss_prompt(frame, dialog)
+            launched = journey.advance()
+            entered_at = active_time(run)
+            after_battle = not launched
+            deadline = min(hard_stop, entered_at + 100)
+            previous = None
+            key_pending = False
+            continue
         on_board = board(frame, run.reader)
         # Dungeon Run is drawn over the completed battle. Its shop,
         # shrine, chest and Finish screens all leave Wave 15 visible.
@@ -324,12 +354,21 @@ def enter_room(run, after_battle):
                 run.wait(0.2)
                 continue
             can_attach = heading != "dungeonrun"
+        current_floor = field_floor(frame, run.reader) if can_attach else None
         if (
             can_attach
             and solo_vote(frame, run.reader)
-            and read_key(run.reader, frame, (677, 348, 740, 361), 0.6) == "dungeon"
-            and read_key(run.reader, frame, (673, 357, 741, 371), 0.6) == "inventory"
+            and (
+                current_floor
+                or (
+                    read_key(run.reader, frame, (677, 348, 740, 361), 0.6) == "dungeon"
+                    and read_key(run.reader, frame, (673, 357, 741, 371), 0.6) == "inventory"
+                )
+            )
         ):
+            if current_floor:
+                run.dungeon_floor = current_floor
+                run.note(f"Dungeon | Floor {current_floor} opening vote confirmed")
             run.frame, run.words = frame, run.reader(frame)
             run.prestart = True
             return
@@ -352,7 +391,9 @@ def enter_room(run, after_battle):
                 run.wait(0.25)
                 continue
             words = run.reader(frame)
-            if launched or any("dungeon" in key(w.text) and w.y < 0.17 for w in words):
+            if current_floor or launched or any("dungeon" in key(w.text) and w.y < 0.17 for w in words):
+                if current_floor:
+                    run.dungeon_floor = current_floor
                 run.frame, run.words = frame, words
                 return
             if any("infinite" in key(w.text) and w.y < 0.17 for w in words):
@@ -462,6 +503,7 @@ def enter_room(run, after_battle):
                 "opendungeon",
                 "next",
                 "dungeon",
+                "resumedungeon",
                 "savechests",
                 "finishchests",
                 "leaveshop",
@@ -501,7 +543,14 @@ def enter_room(run, after_battle):
                 continue
             if getattr(run, "dungeon_resume_only", False) or run.dungeon_keys_used >= run.key_limit:
                 return "complete"
-        elif retry and action not in ("next", "opendungeon", "continue", "returntodungeon", "dungeon"):
+        elif retry and action not in (
+            "next",
+            "opendungeon",
+            "continue",
+            "returntodungeon",
+            "dungeon",
+            "resumedungeon",
+        ):
             run.wait(0.35)
             continue
         if use_key and getattr(run, "dungeon_resume_only", False):
@@ -520,6 +569,10 @@ def enter_room(run, after_battle):
             """Recheck the chosen action and any relevant balance after the pointer moves."""
             nonlocal margin
             run.frame = f
+            if floor(f, run.reader):
+                # The lobby sidebar and the previous wave can remain
+                # visible behind a new map. Neither owns this hover.
+                return False
             if margin is not None and enter_margin(f, point) != margin:
                 return False
             hover = FrameReader(f, run.reader)
@@ -628,7 +681,9 @@ def wait_for_room_result(run):
 
 def defeat_message(run):
     """Report a second loss consistently, whether the result or the board confirmed it."""
-    return f"Defeat at depth {run.dungeon_depth}. No further retries."
+    current = getattr(run, "dungeon_floor", None)
+    where = f"Floor {current}" if type(current) is int else f"depth {run.dungeon_depth}"
+    return f"Defeat at {where}. No further retries."
 
 
 def farm(run):
@@ -689,6 +744,8 @@ def farm(run):
             # depth and hearts before committing to the same room.
             run.dungeon_retry = lost
             if lost:
-                run.note(f"Dungeon | checking depth {run.dungeon_depth} for one retry")
+                current = getattr(run, "dungeon_floor", None)
+                location = f"Floor {current}" if type(current) is int else f"depth {run.dungeon_depth}"
+                run.note(f"Dungeon | checking {location} for one retry")
             run.note(f"Dungeon room {run.completed} ended. Checking for next room")
             run.reset_match()

@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from aa_cli.config.plan import CARD_NAMES, CARD_ORDER, ROOM_ORDER
+from aa_cli.config.plan import CARD_NAMES, CARD_ORDER, ROOM_NAMES, ROOM_ORDER
 from aa_cli.config.profiles import PROFILE_FILE, profiles, save_profile
 from aa_cli.config.reserves import ELEMENTS
 
@@ -30,9 +30,6 @@ class Profiles(tk.Frame):
         )
         self.info = label(self, "", 13, colors.muted, wraplength=314, justify="left")
         self.info.place(x=0, y=112, width=318, height=50)
-        self.reset_rooms = button(
-            self, "Reset order", lambda: self.apply(ROOM_ORDER), colors.field, colors.muted, 12
-        )
         self.section = "rooms"
         self.sections = {}
         sections = (("rooms", "Rooms"), ("reserves", "Reserves"), ("cards", "Summer cards"))
@@ -72,12 +69,13 @@ class Profiles(tk.Frame):
         self.cards = items
         return items
 
-    def draw_cards(self):
-        """Show the ordered list of card categories, including the pearl divider."""
+    def draw_ranking(self, order, titles, defaults, *, rooms=False):
+        """Share reordering between Summer cards and the longer Dungeon room list."""
         colors = theme.current
-        items = self.ranking(0, 207)
-        for i, code in enumerate(self.app.shell.live.plan.cards):
-            items.insert("end", f"  {i + 1:2}    {CARD_NAMES[code]}")
+        y = 134 if rooms else 214
+        items = self.ranking(0, y - 7)
+        for i, code in enumerate(order):
+            items.insert("end", f"  {i + 1:2}    {titles[code]}")
             if code == "pearls":
                 items.itemconfig(i, fg=colors.good)
         items.select_set(0)
@@ -85,11 +83,26 @@ class Profiles(tk.Frame):
             (0, 66, "↑ Up", lambda: self.shift(-1)),
             (71, 80, "↓ Down", lambda: self.shift(1)),
             (156, 62, "Top", lambda: self.shift(-999)),
-            (223, 95, "Default", lambda: self.apply(CARD_ORDER)),
+            (223, 95, "Default", lambda: self.apply(defaults)),
         ]:
-            button(self.rows, title, fn, colors.tint, colors.accent, 12).place(
-                x=x, y=214, width=w, height=34
-            )
+            button(self.rows, title, fn, colors.tint, colors.accent, 12).place(x=x, y=y, width=w, height=34)
+        if rooms:
+            for i, (setting, title) in enumerate(
+                (
+                    ("dungeon-shrines", "Shrine deals"),
+                    ("dungeon-curses", "Cursed rooms"),
+                    ("dungeon-assisted", "Pause for Shop and Crossroads"),
+                )
+            ):
+                enabled = getattr(self.app.shell.live.plan, setting.replace("-", "_"))
+                button(
+                    self.rows,
+                    f"{title}  {'ON' if enabled else 'OFF'}",
+                    lambda k=setting: self.toggle(k),
+                    colors.tint,
+                    colors.good if enabled else colors.muted,
+                    12,
+                ).place(x=i % 2 * 161, y=174 + 39 * (i // 2), width=318 if i == 2 else 157, height=35)
 
     def draw_reserves(self):
         """Edit preferred substitutes, one Collection name and optional element per row."""
@@ -123,16 +136,16 @@ class Profiles(tk.Frame):
         button(
             self.rows,
             f"Auto-replace banned units   {state}",
-            self.toggle_swaps,
+            lambda: self.toggle("dungeon-swaps"),
             colors.tint,
             colors.good if plan.dungeon_swaps else colors.muted,
             13,
         ).place(x=0, y=214, width=318, height=34)
 
-    def toggle_swaps(self):
-        """Disable team changes without losing a saved ranking."""
-        enabled = self.app.shell.live.plan.dungeon_swaps
-        self.apply(["off" if enabled else "on"], setting="dungeon-swaps")
+    def toggle(self, setting):
+        """Change one Dungeon permission without losing the saved order."""
+        enabled = getattr(self.app.shell.live.plan, setting.replace("-", "_"))
+        self.apply(["off" if enabled else "on"], setting=setting)
 
     def add_reserve(self):
         """Append a checked name. Keep an invalid draft visible for correction."""
@@ -152,12 +165,17 @@ class Profiles(tk.Frame):
         self.cards.see(index)
 
     def shift(self, step):
+        """Use the selected index in the active room, card or reserve list."""
+        if selected := self.cards.curselection():
+            self.move(selected[0], step)
+
+    def move(self, i, step):
         """Move a row or remove a reserve. Empty lists restore the random fallback."""
-        if not self.cards.curselection():
-            return
-        i = self.cards.curselection()[0]
         plan = self.app.shell.live.plan
-        order = list(plan.cards) if self.section == "cards" else [r.token() for r in plan.reserves]
+        if self.section == "reserves":
+            order = [r.token() for r in plan.reserves]
+        else:
+            order = list(getattr(plan, self.section))
         selected = order.pop(i)
         j = max(0, min(len(order), i + (step or 0)))
         if step is not None:
@@ -189,38 +207,19 @@ class Profiles(tk.Frame):
                 fg=colors.accent if k == self.section else colors.muted,
             )
         if self.section == "reserves":
-            self.reset_rooms.place_forget()
             self.hint.config(
                 text="Dungeon • Add unit names in priority order. Empty slots use random allowed elements."
             )
             return self.draw_reserves()
         if self.section == "cards":
-            self.reset_rooms.place_forget()
             self.hint.config(
                 text="Cards above Highest pearl bonus take priority. Cards below it break ties."
             )
-            return self.draw_cards()
-        self.hint.config(text="First choice at the top.")
-        self.reset_rooms.place(x=214, y=205, width=104, height=30)
-        self.reset_rooms.lift()
-        order = self.app.shell.live.plan.rooms
-        for i, item in enumerate(order):
-            row = tk.Frame(self.rows, bg=colors.field)
-            row.place(x=0, y=42 * i, width=318, height=39)
-            label(row, str(i + 1), 13, colors.accent, True).place(x=12, y=9)
-            title = "Rare chest" if item == "rarechest" else item.title()
-            label(row, title, 14, colors.text, True).place(x=43, y=8)
-            for step, x, arrow in ((-1, 228, "↑"), (1, 273, "↓")):
-                if 0 <= i + step < len(order):
-                    button(
-                        row, arrow, lambda n=i, d=step: self.move(n, d), colors.tint, colors.accent, 17
-                    ).place(x=x, y=3, width=41, height=33)
-
-    def move(self, i, step):
-        """Swap adjacent room choices and apply the new ordering."""
-        order = list(self.app.shell.live.plan.rooms)
-        order[i], order[i + step] = order[i + step], order[i]
-        self.apply(order)
+            return self.draw_ranking(self.app.shell.live.plan.cards, CARD_NAMES, CARD_ORDER)
+        self.hint.config(
+            text="First eligible room wins. Shrine and Cursed Room penalties last for the run."
+        )
+        self.draw_ranking(self.app.shell.live.plan.rooms, ROOM_NAMES, ROOM_ORDER, rooms=True)
 
     def labels(self):
         """Read the six editable names in slot order."""

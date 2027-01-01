@@ -134,6 +134,12 @@ class MouseHandoff(CursorCase):
                 self.assertEqual(self.buttons, [(flag, (-800, 400)) for flag in flags])
                 self.assertEqual(self.d.control.recoveries, 1)
 
+    def test_right_click_requires_a_fresh_verified_target(self):
+        self.assertFalse(self.d.confirmed_click(self.point, lambda frame: False, right=True))
+        self.assertFalse(self.buttons)
+        self.assertTrue(self.d.confirmed_click(self.point, lambda frame: True, right=True))
+        self.assertEqual(self.buttons, [(RIGHT_DOWN, (-800, 400)), (RIGHT_UP, (-800, 400))])
+
     def test_drift_during_read_checks_the_new_hover_and_withholds_a_vanished_target(self):
         seen = []
 

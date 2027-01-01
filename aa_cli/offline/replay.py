@@ -113,13 +113,13 @@ class Playback(RecordedActions):
 
     continue_list = confirmed_menu_tick
 
-    def confirmed_click(self, point, still_visible, *, settle=0.035, before_capture=None):
+    def confirmed_click(self, point, still_visible, *, settle=0.035, before_capture=None, right=False):
         """Run the current button check on the saved frame before accepting the recorded
         click.
         """
         if before_capture:
             before_capture()
-        item = self._event("confirmed_click", (point,))
+        item = self._event("confirmed_click", (point, "right") if right else (point,))
         result = bool(still_visible(self._frame(item)))
         self._check_hover(result, item["result"])
         return result

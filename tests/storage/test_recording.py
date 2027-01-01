@@ -42,7 +42,8 @@ class Screen:
     def capture(self):
         return start_image()
 
-    def confirmed_click(self, point, check, *, settle):
+    def confirmed_click(self, point, check, *, settle, right=False):
+        self.right = right
         return check(self.capture())
 
 
@@ -107,6 +108,17 @@ class ReplayTests(unittest.TestCase):
             backend.capture()
             with self.assertRaisesRegex(ReplayEnd, "Difference at event 2"):
                 backend.confirmed_click((0.6, 0.52), lambda f: True)
+
+    def test_right_click_cannot_be_replayed_as_a_left_click(self):
+        point = (0.43, 0.61)
+        self.source.confirmed_click(point, lambda f: True, right=True)
+        self.assertTrue(self.source.backend.right)
+        path = self.tape.save("Stopped")
+        with ZipFile(path) as archive:
+            meta = json.loads(archive.read("run.json"))
+            self.assertTrue(Playback(archive, meta).confirmed_click(point, lambda f: True, right=True))
+            with self.assertRaisesRegex(ReplayEnd, "Difference at event 1"):
+                Playback(archive, meta).confirmed_click(point, lambda f: True)
 
     def test_restore_and_replay_reject_a_frame_from_another_event(self):
         from aa_cli.gameplay.direct import restore

@@ -7,10 +7,26 @@ from .reserves import Reserve, parse_reserves
 from .support import COMMANDER, ELFY, SPA_DEFAULTS, SPA_LABELS, WINDSONG, SupportTiming, seconds
 from .unit_rules import MAX_RULES, edit_rules, find_rule, ranked
 
-ROOM_ORDER = ("rarechest", "shop", "chest", "hoard", "shrine", "relic")
+# Keep the saved reward codes so a pre-rework team keeps its priority
+# order. The editor displays the corresponding room on the new floor.
+ROOM_NAMES = {
+    "rarechest": "Cursed Room · Rare Chest",
+    "shop": "Shop · Assisted",
+    "star": "Star Room",
+    "chest": "Vault · Normal Chest",
+    "hoard": "Battle Room · Coins",
+    "shrine": "Shrine · Super Curse",
+    "relic": "Treasure Room",
+    "secret": "Secret Room",
+    "forge": "Forge",
+    "crossroads": "Crossroads · Assisted",
+    "lotus": "Lotus Garden",
+    "boss": "Floor Boss",
+}
+ROOM_ORDER = tuple(ROOM_NAMES)
 DEFAULT_LANE_PERCENT = 50
-# The spelling here is also used for command completion. Each switch starts
-# on so recordings and team profiles from before these options behave as before.
+# Old profiles opt into neither lasting penalties nor manual room stops.
+OPT_IN = ("dungeon-shrines", "dungeon-curses", "dungeon-assisted")
 SWITCHES = (
     "economy-first",
     "supports-last",
@@ -18,6 +34,7 @@ SWITCHES = (
     "click-to-move",
     "teleport-spawn",
     "dungeon-swaps",
+    *OPT_IN,
 )
 PLAN_OPTIONS = ("place", "upgrade", "rooms", "cards", "lane", "unit", "reserves", *SWITCHES, *SPA_DEFAULTS)
 
@@ -105,6 +122,9 @@ class Plan:
     elfy_spa: SupportTiming = ELFY
     dungeon_swaps: bool = True
     reserves: tuple[Reserve, ...] = ()
+    dungeon_shrines: bool = False
+    dungeon_curses: bool = False
+    dungeon_assisted: bool = False
 
     @property
     def support_timings(self):
@@ -203,8 +223,9 @@ class Plan:
         if self.upgrades:
             commands.append(["upgrade", *(["--focus"] if self.focus else []), *map(str, self.upgrades)])
         for name in SWITCHES:
-            if not getattr(self, name.replace("-", "_")):
-                commands.append([name, "off"])
+            enabled = getattr(self, name.replace("-", "_"))
+            if enabled != (name not in OPT_IN):
+                commands.append([name, "on" if enabled else "off"])
         if self.lane_percent != DEFAULT_LANE_PERCENT:
             commands.append(["lane", str(self.lane_percent)])
         for key, default in SPA_DEFAULTS.items():
@@ -228,6 +249,9 @@ class Plan:
         return (
             "Dungeon priority | "
             + " > ".join(self.rooms)
+            + f"\nDungeon | Shrine deals {'on' if self.dungeon_shrines else 'off'}"
+            + f" | Cursed rooms {'on' if self.dungeon_curses else 'off'}"
+            + f" | Assisted rooms {'on' if self.dungeon_assisted else 'off'}"
             + "\nDungeon reserves | "
             + (
                 " > ".join([*(r.token() for r in self.reserves), "random allowed elements"])
