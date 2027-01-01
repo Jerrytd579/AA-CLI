@@ -84,6 +84,24 @@ _CARD_READINGS = {
 }
 
 
+def short_card_name(frame, reader, left, original, *, inner=None):
+    """Check for a stray lowercase letter before a short, capitalized name.
+
+    On Walled City, pixels beside Fishi turned the wide reading into
+    "yFishi". Two smaller rectangles inside the same 800 × 600 card must
+    both show the entire remaining name. Reuse the first reading when
+    checking a card at match start. Never shorten a name by guesswork.
+    """
+    if not re.fullmatch(r"[a-z][A-Z][a-z]{3,9}", original):
+        return None
+    expected = original[1:]
+    if inner is None:
+        inner = reader.line(frame, (left + 6, 559, left + 55, 572), 0.80)
+    if inner != expected or reader.line(frame, (left + 2, 560, left + 54, 571), 0.83) != expected:
+        return None
+    return expected if Unit(expected).covers_lane else None
+
+
 def corroborated_title(run, slot, frame, title):
     """Check an ordinary unit's own card before correcting a repeated panel disagreement."""
     from difflib import SequenceMatcher
@@ -98,7 +116,6 @@ def corroborated_title(run, slot, frame, title):
         or not Unit(title).covers_lane
         or not is_reference_frame(frame)
         or not supports_lines(run.reader)
-        or min(len(candidate), len(original)) < 8
         or any(
             part in word
             for word in (candidate, original)
@@ -107,17 +124,21 @@ def corroborated_title(run, slot, frame, title):
     ):
         return False
     accepted = {candidate, *_CARD_READINGS.get(candidate, ())}
-    if original not in accepted and SequenceMatcher(None, original, candidate).ratio() < 0.80:
-        return False
     if any(
         other != slot and (key(u.name) in accepted or key(u.display_name) in accepted)
         for other, u in run.units.items()
     ):
         return False
+    left = name_left(slot)
+    # A one-letter error is too large to fuzzy-match a short title. The
+    # panel and both inner card readings must agree before a later retry.
+    if min(len(candidate), len(original)) < 8:
+        return short_card_name(frame, run.reader, left, unit.name) == title.strip()
+    if original not in accepted and SequenceMatcher(None, original, candidate).ratio() < 0.80:
+        return False
     # A panel can be opened by a neighbor. Require a new reading from
     # inside the requested slot. For an unfamiliar typo only the full,
     # exact panel name on that card counts as independent evidence.
-    left = name_left(slot)
     for inset, top in ((0, 559), (2, 560), (1, 558)):
         label = run.reader.line(frame, (left + inset, top, left + 55, 571), 0.80)
         if key(label) in accepted:
@@ -158,6 +179,8 @@ def opening_unit(frame, reader, slot, portrait):
         tight = reader.line(frame, (left + inset, top, left + 55, 572), 0.80)
         if re.sub(r"[.\s]", "", tight.lower()) in PRINTED_UNITS or is_sylph(tight):
             return card_unit(frame, reader, left, tight)
+        if inset == 6 and (clean := short_card_name(frame, reader, left, name, inner=tight)):
+            return printed_unit(clean)
     return printed_unit(name)
 
 

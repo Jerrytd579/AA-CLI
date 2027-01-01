@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.93.4
+
+- Fixed a Walled City run where the hotbar read `yFishi` and the upgrade panel correctly read `Fishi`. Two smaller readings inside the same slot must agree before dropping a stray lowercase prefix.
+- If the original name survived match entry, three different selections and a matching, unambiguous card can correct it. AA-CLI requires a fresh selection before upgrading.
+
 ## 0.93.3
 
 - Fixed Solo Repeat stopping on Walled City Infinite at wave 59. If battlefield effects obscure the end of the waiting message, AA-CLI now reads its caption and player count separately on the same frame.

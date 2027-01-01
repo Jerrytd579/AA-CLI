@@ -79,3 +79,22 @@ class RosterTests(unittest.TestCase):
         recovered = opening_unit(self.run.frame, self.run.reader, 1, "")
         self.assertEqual(recovered.name, "Bulby")
         self.assertEqual(self.run.reader.line.call_args.args[1], (220, 559, 269, 572))
+
+    def test_short_name_needs_two_consistent_inner_readings(self):
+        r = self.run
+        for wide, inner, second, expected in (
+            ("yFishi", "Fishi", "Fishi", "Fishi"),
+            ("aFishi", "Fishi", "Fishi", "Fishi"),
+            ("yFishi", "Fishi", "Ishi", "yFishi"),
+            ("yFishi", "Ishi", "Fishi", "yFishi"),
+            ("YFishi", "Fishi", "Fishi", "YFishi"),
+            ("Fishi", "Ishi", "Ishi", "Fishi"),
+        ):
+            with self.subTest(wide=wide, inner=inner, second=second):
+                labels = {
+                    (278, 559, 333, 571): wide,
+                    (284, 559, 333, 572): inner,
+                    (280, 560, 332, 571): second,
+                }
+                r.reader.line.side_effect = lambda f, box, score: labels.get(box, "")
+                self.assertEqual(opening_unit(r.frame, r.reader, 2, "").name, expected)

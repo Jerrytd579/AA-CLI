@@ -38,6 +38,10 @@ class IdentityRecovery(unittest.TestCase):
         r.frame = Image.new("RGB", (800, 600))
 
     def test_correct_once_then_require_another_panel(self):
+        self.check_reopen("Dlyssia (Abysal)", "Elyssia (Abyssal)")
+
+    def check_reopen(self, original, corrected):
+        """Three different selections may correct a name, never authorize spending."""
         r = self.run_game
         with (
             patch("aa_cli.gameplay.direct.select_panel", return_value=r.frame),
@@ -49,10 +53,10 @@ class IdentityRecovery(unittest.TestCase):
             for probe in ((0, 0), (0, 0), (0, 5)):
                 self.copy.selected_probe = probe
                 upgrade(r, self.copy)
-            self.assertEqual(r.units[2].name, "Dlyssia (Abysal)")
+            self.assertEqual(r.units[2].name, original)
             self.copy.selected_probe = (5, 0)
             upgrade(r, self.copy)
-            self.assertEqual(r.units[2], Unit("Elyssia (Abyssal)", "ground"))
+            self.assertEqual(r.units[2], Unit(corrected, "ground"))
             self.assertEqual(r.metrics["identity_corrections"], 1)
             self.assertFalse(self.copy.maxed)
             maximum.assert_not_called()
@@ -101,3 +105,14 @@ class IdentityRecovery(unittest.TestCase):
         self.assertFalse(same_unit("windsong", "elfysylph"))
         self.assertFalse(same_unit("elfy", "elfysylph"))
         self.assertIsNone(panel_rotation("Commander (Other)"))
+
+    def test_short_title_needs_its_own_card_and_a_fresh_selection(self):
+        r = self.run_game
+        r.units[2] = Unit("yFishi", "ground")
+        r.reader = CardReader("Fishi", "Fishi")
+        self.assertFalse(same_unit("yfishi", "fishi"))
+        self.assertFalse(corroborated_title(r, 2, r.frame, "Fisho"))
+        r.units[1] = Unit("Fishi")
+        self.assertFalse(corroborated_title(r, 2, r.frame, "Fishi"))
+        del r.units[1]
+        self.check_reopen("yFishi", "Fishi")
