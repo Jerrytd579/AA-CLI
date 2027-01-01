@@ -109,14 +109,32 @@ def assign(run, tower, frame):
             tower.explosion_due = 0.0
         return False
 
+    prior_notice = False
+
     def can_start(fresh):
         """Require the same available button and a clear area for the next confirmation."""
-        # A previous Mage's notice may still be on screen. Wait it out,
-        # so a new success can only belong to the current copy.
-        return available(fresh) and ready(run, tower, fresh, offset) and not receipt(fresh, run.reader)
+        nonlocal prior_notice
+        prior_notice = False
+        if not available(fresh) or not ready(run, tower, fresh, offset):
+            return False
+        prior_notice = receipt(fresh, run.reader)
+        return not prior_notice
 
-    if not can_start(frame) or not desktop.confirmed_click(button, can_start, settle=0.08):
+    # Two copies can be placed close enough together that the first one's
+    # notice still covers the second. Only that notice merits another look
+    # on this visit. Keep captures outside the hover callback so recordings
+    # replay them in the same order. A clear first frame adds no delay.
+    for delay in (0, 0.16, 0.26, 0.38):
+        if delay:
+            run.wait(delay)
+            frame = desktop.capture()
+        if can_start(frame) and desktop.confirmed_click(button, can_start, settle=0.08):
+            break
+        if not prior_notice:
+            return
+    else:
         return
+
     run.wait(0.26)
     opened = desktop.capture()
     if not available(opened) or not cursor(opened, run.reader, button):

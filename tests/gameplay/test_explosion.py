@@ -123,6 +123,76 @@ class ExplosionTargets(unittest.TestCase):
         self.assertEqual(r.placed[4], 1)
         self.assertEqual(r.remaining_slots(), [4])
 
+    def test_last_copy_gets_a_target_before_the_first_upgrade(self):
+        """A full card can leave placement immediately. Targeting must follow it into upgrades."""
+        clean = field(screen())
+        d, first = match(clean, mage(), choosing(BUTTON), mage(success=True), clean)
+        first.explosion_target = explosion.CENTER
+        r = d.run
+        r.phase = "placing"
+        r.initial = [Card.from_slot(4, None)]
+        r.placed[4] = 1
+        spot = (604, 350)
+        r.unresolved_click = (4, normalized(spot), (1, 2))
+        r.reconcile_click(4, (2, 2))
+        r.refusal(4, normalized(spot), "cap", counter_limit=2)
+        self.assertTrue(r.placement_pass_done())
+        second = r.manager.towers[-1]
+        self.assertIsNone(second.explosion_target)
+        d.hover.extend([clean, mage(), choosing(CENTER)])
+        r.observe = Mock(return_value=Hud(None, r.initial, "", False))
+        with patch.object(direct, "upgrade", side_effect=MatchOver("first upgrade")):
+            with self.assertRaisesRegex(MatchOver, "first upgrade"):
+                direct.manage(r)
+        self.assertEqual(d.presses, [spot, BUTTON, CENTER, (283, 226)])
+        self.assertEqual(second.explosion_target, explosion.CENTER)
+
+    def test_prior_notice_can_fade_before_or_during_the_second_mages_hover(self):
+        """Both copies can get targets in the same pass without sharing a receipt."""
+        for on_hover in (False, True):
+            with self.subTest(on_hover=on_hover):
+                old = mage(success=True)
+                d, second = match(mage() if on_hover else old, choosing(BUTTON), mage(success=True))
+                first = Tower(4, normalized((240, 352)), explosion_target=explosion.CENTER)
+                d.run.manager.towers.insert(0, first)
+                if on_hover:
+                    d.hover.append(old)
+                d.hover.extend([mage(), choosing(CENTER)])
+
+                def fade(seconds):
+                    """Only the old message disappears. A new success needs a new press."""
+                    d.advance(seconds)
+                    if d.current is old:
+                        d.current = mage()
+
+                d.run.wait = fade
+                direct.ability_on_panel(d.run, second, d.current, TITLE)
+                self.assertEqual(d.presses, [BUTTON, CENTER])
+                self.assertLess(d.time, 1.5)
+                self.assertEqual(first.explosion_target, explosion.CENTER)
+                self.assertEqual(second.explosion_target, explosion.CENTER)
+
+    def test_wait_for_old_receipt_is_bounded_and_yields_to_a_vote_or_different_panel(self):
+        """Never click through a stuck notice or an interruption while it fades."""
+        for incoming in (mage(success=True), summer_ballot(mage()), mage("Zombie")):
+            d, tower = match(mage(success=True))
+
+            def replace(seconds):
+                """Simulate the next game frame while the panel is open."""
+                d.advance(seconds)
+                d.current = incoming
+
+            d.run.wait = replace
+            direct.ability_on_panel(d.run, tower, d.current, TITLE)
+            self.assertFalse(d.presses)
+            self.assertIsNone(tower.explosion_target)
+            self.assertGreater(d.time, 0)
+            self.assertLessEqual(d.time, 1.0)
+            if direct.summer_timer(d.run, incoming):
+                self.assertTrue(explosion.just_placed(d.run))
+            else:
+                self.assertGreater(tower.explosion_due, d.time)
+
     def test_result_before_center_press_stops_all_inputs(self):
         end = choosing(CENTER)
         end.paste("black", (150, 135, 500, 350))

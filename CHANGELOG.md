@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.96.1
+
+- If the previous Explosion Mage’s confirmation is still visible, briefly recheck the selected copy before giving up that turn. A clear panel starts immediately. A vote, a different unit or a persistent message still blocks the click.
+- Cover both placement handoffs. The first Mage receives a target before another copy and the last receives one before upgrades, subject to the same on-screen checks.
+
 ## 0.96.0
 
 - Open Team order or Unit rules directly from Run. The Team tab groups upgrades, placement and unit rules. Terrain hints explain how Water Goddess finds green platforms.
