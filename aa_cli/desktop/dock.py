@@ -25,6 +25,24 @@ NOOWNERZORDER = 0x200
 GA_ROOT = 2
 EXTENDED_FRAME_BOUNDS = 9
 TRANSPARENT = "#010203"
+TASKBAR_ID = "Jerrytd579.AACLI.Companion"
+GWL_EXSTYLE = -20
+WS_EX_TOOLWINDOW = 0x80
+WS_EX_APPWINDOW = 0x40000
+
+
+def set_taskbar_identity():
+    """Give Windows a stable group for AA-CLI before Tk creates its first window."""
+    # The executable for a Python GUI is normally pythonw.exe, shared by
+    # many unrelated applications. This identity belongs to this process
+    # only, and stays the same when the theme or version changes.
+    try:
+        identify = ct.WinDLL("shell32").SetCurrentProcessExplicitAppUserModelID
+        identify.argtypes, identify.restype = [w.LPCWSTR], ct.c_long
+        if identify(TASKBAR_ID) < 0:
+            logging.warning("Windows declined the AA-CLI taskbar identity.")
+    except (AttributeError, OSError):
+        logging.warning("Could not set the AA-CLI taskbar identity.", exc_info=True)
 
 
 class Placement(ct.Structure):
@@ -127,6 +145,8 @@ class Native(WindowsCapture):
             ("MonitorFromWindow", [w.HWND, w.DWORD], w.HANDLE),
             ("GetMonitorInfoW", [w.HANDLE, ct.POINTER(MonitorInfo)], w.BOOL),
             ("GetWindow", [w.HWND, w.UINT], w.HWND),
+            ("GetWindowLongW", [w.HWND, ct.c_int], w.LONG),
+            ("SetWindowLongW", [w.HWND, ct.c_int, w.LONG], w.LONG),
         ):
             fn = getattr(self.user, name)
             fn.argtypes, fn.restype = args, ret
@@ -212,6 +232,29 @@ class Dock:
         self.message = "Looking for Roblox"
         root.attributes("-transparentcolor", TRANSPARENT)
         native.dwm.DwmSetWindowAttribute(self.host, 20, ct.byref(w.BOOL(1)), 4)
+
+    def change_frame(self, borderless):
+        """Keep a taskbar button when a short display needs a borderless companion."""
+        # Tk replaces its outer Windows handle and marks a borderless
+        # window as a tool palette. Windows hides palettes from the taskbar.
+        # Set the new style before showing the companion again. Do not
+        # change the Roblox handle, its window style or its icon.
+        restore = borderless and self.root.state() == "normal"
+        if restore:
+            self.root.withdraw()
+        try:
+            self.root.overrideredirect(borderless)
+            self.root.update_idletasks()
+            user = self.api.user
+            self.host = self.link.host = user.GetAncestor(self.root.winfo_id(), GA_ROOT)
+            if borderless:
+                flags = user.GetWindowLongW(self.host, GWL_EXSTYLE)
+                user.SetWindowLongW(self.host, GWL_EXSTYLE, (flags & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW)
+            return self.host
+        finally:
+            if restore:
+                self.root.deiconify()
+                self.root.update_idletasks()
 
     def valid(self):
         """Check that the stored window handle still belongs to the player we attached to."""

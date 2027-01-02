@@ -7,6 +7,8 @@ import tkinter as tk
 from functools import cache
 from tkinter import ttk
 
+from PIL import Image, ImageDraw, ImageTk
+
 from . import theme
 
 MONO = "Consolas"
@@ -248,13 +250,43 @@ def _sky_color():
     return mix
 
 
-def logo(canvas):
-    """Draw the window emblem from filled polygons."""
-    for points, color in [
+def logo_parts():
+    """Return the two strokes in header pixels, with the current theme's colors."""
+    return (
         ((0, 32, 16, 2, 21, 11, 10, 32), theme.current.accent),
         ((14, 32, 28, 2, 43, 32, 33, 32, 28, 20, 23, 32), theme.current.good),
-    ]:
+    )
+
+
+def logo(canvas):
+    """Draw the window emblem from filled polygons."""
+    for points, color in logo_parts():
         canvas.create_polygon(*points, fill=color)
+
+
+def icon_art():
+    """Center the header logo on a square tile, with smooth edges even at 16 pixels."""
+    # Draw at four times the design size. The header's original coordinates
+    # have their center at (21.5, 17), so shift them to (24, 24) first.
+    image = Image.new("RGBA", (192, 192))
+    pen = ImageDraw.Draw(image)
+    pen.rounded_rectangle((0, 0, 191, 191), radius=38, fill=theme.current.bg)
+    for points, color in logo_parts():
+        pen.polygon([(4 * x + 10, 4 * y + 28) for x, y in zip(points[::2], points[1::2])], fill=color)
+    return image
+
+
+def set_window_icons(root):
+    """Supply the same emblem to Windows, the title bar and any later dialogs."""
+    art = icon_art()
+    icons = [
+        ImageTk.PhotoImage(art.resize((side, side), Image.Resampling.LANCZOS), master=root)
+        for side in (16, 20, 24, 32, 40, 48, 64)
+    ]
+    # The default alone changes the Tk window class. Windows also asks the
+    # individual window for its small and large icons (WM_GETICON).
+    root.iconphoto(True, *icons)
+    root.iconphoto(False, *icons)
 
 
 def landscape(c, w, h):

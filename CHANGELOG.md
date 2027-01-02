@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.96.2
+
+- Give the Windows companion its own taskbar identity and supply both large and small versions of the header logo. The taskbar icon changes with the selected theme.
+- Keep the taskbar button when the companion switches to a borderless layout on a short display. The player keeps its own icon and window style.
+
 ## 0.96.1
 
 - If the previous Explosion Mage’s confirmation is still visible, briefly recheck the selected copy before giving up that turn. A clear panel starts immediately. A vote, a different unit or a persistent message still blocks the click.

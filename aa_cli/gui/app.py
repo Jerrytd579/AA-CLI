@@ -16,19 +16,26 @@ import tkinter as tk
 from collections import Counter
 from tkinter import messagebox, ttk
 
-from PIL import Image, ImageTk
 from prompt_toolkit.document import Document
 
 from aa_cli import __version__
 from aa_cli.config.commands import words
 from aa_cli.config.levels import RUN_MODES
-from aa_cli.desktop.dock import GA_ROOT, Dock, Native, layout, on_display, panel_widths
+from aa_cli.desktop.dock import (
+    GA_ROOT,
+    Dock,
+    Native,
+    layout,
+    on_display,
+    panel_widths,
+    set_taskbar_identity,
+)
 from aa_cli.gameplay.session import match_label
 from aa_cli.gameplay.squad import confirmed_copies
 from aa_cli.terminal import Menu
 
 from . import theme
-from .appearance import MONO, button, entry, font, label, landscape, logo, repaint, setup
+from .appearance import MONO, button, entry, font, label, landscape, logo, repaint, set_window_icons, setup
 from .mode_options import ModeOptions
 from .model import SLOTS, catalog, load_priorities, save_priorities
 from .priority import PriorityEditor
@@ -509,18 +516,7 @@ class Companion:
             self.attach.place(x=width - gap - 102, y=head // 2 - 16, width=102, height=32)
         elif head:
             self.connection.place(x=width - gap - 120, y=head // 2 - 12, width=120, height=24)
-        self.draw_icon()
-
-    def draw_icon(self):
-        """Use the same mark on the taskbar and the standard Windows title bar."""
-        from PIL import ImageDraw
-
-        img = Image.new("RGBA", (48, 48), theme.current.bg)
-        pen = ImageDraw.Draw(img)
-        pen.polygon((2, 39, 18, 9, 23, 18, 12, 39), fill=theme.current.accent)
-        pen.polygon((16, 39, 30, 9, 45, 39, 35, 39, 30, 27, 25, 39), fill=theme.current.good)
-        self.icon = ImageTk.PhotoImage(img, master=self.root)
-        self.root.iconphoto(True, self.icon)
+        set_window_icons(self.root)
 
     def paint_idle(self, width, height):
         """Refresh the landscape when its size or palette changes. Keep the dock message."""
@@ -546,7 +542,7 @@ class Companion:
         repaint(self.root, theme.select(name), self.idle if self.stage else None)
         self.settings.mark_theme(name)
         self.settings.slider.draw()
-        self.draw_icon()
+        set_window_icons(self.root)
         if self.scene_size:
             self.paint_idle(*self.scene_size)
         self.say(f"{name} theme saved.")
@@ -640,12 +636,8 @@ class Companion:
                 available = work[2:]
                 borderless = True
         if self.borderless != borderless:
-            self.root.overrideredirect(borderless)
-            self.root.update_idletasks()
+            h = self.dock.change_frame(borderless)
             self.borderless = borderless
-            # Tk on Windows may replace the outer wrapper when changing style.
-            h = self.dock.host = api.user.GetAncestor(self.root.winfo_id(), GA_ROOT)
-            self.dock.link.host = h
             outer, _, client = api.rects(h)
             self.layout_key = None
         params = spec or (4, 0, 0, 0, 646)
@@ -1156,6 +1148,8 @@ class Companion:
 
 def run_gui(shell, *, detached=False):
     """Create the platform window adapter and run the Tk event loop."""
+    if os.name == "nt":
+        set_taskbar_identity()
     api = Native() if os.name == "nt" else None
     root = tk.Tk()
     ui = Companion(root, shell, api, detached=detached)

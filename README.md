@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.96.1](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.96.2](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -328,7 +328,7 @@ When the arrow disappears twice in a row, AA-CLI releases the keys and checks ag
 
 Open **Settings** on the left of the player. On a narrow display it appears as a tab after **Console**. Drag the slider or use **−** and **+** to adjust by one point. The arrow keys also work when the slider has focus.
 
-Choose **Midnight** (the original), **Forest**, **Ember**, or **Rose** under **Theme**. Colors change immediately and persist across restarts. The theme belongs to the desktop app, so loading a different team keeps your colors.
+Choose **Midnight** (the original), **Forest**, **Ember**, or **Rose** under **Theme**. Colors change immediately and persist across restarts. The Windows taskbar and title bar use the same two-color AA logo as the app header. The theme belongs to the desktop app, so loading a different team keeps your colors.
 
 <details>
 <summary>See the wide layout in Ember</summary>
