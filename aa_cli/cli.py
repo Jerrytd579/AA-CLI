@@ -105,7 +105,7 @@ HELP = """Level selection and live match placement (Windows)
   mansion --hard                     Hard difficulty, with the room skip on a win
   repeat infinity mansion            Advance on Next Room, retry on defeat
   raid Sand Village 2                Start Raid Act 2
-  portal Puppet                      Use a visible Puppet Portal (Friends Only)
+  portal Sky                         Search for a Sky Portal (Friends Only)
   checkplay                          Test one lobby Play click and save the result
   checkwalk                          Test W once in Regular Stages and save the result
   pick LEVEL                         Click a visible map in the open Select World menu
@@ -267,7 +267,15 @@ class Shell:
             mode = selection.casefold()
             if not options and mode in RUN_MODES and mode not in STANDALONE:
                 return "\n".join(k for k in self.levels.routes() if k.startswith(mode + " "))
-            level = self.levels.destination(selection)
+            try:
+                level = self.levels.destination(selection)
+            except ValueError:
+                # Invalid destinations never reach the live log. Keep the
+                # category for diagnosis without copying custom stage names.
+                category = mode.partition(" ")[0]
+                if category in RUN_MODES:
+                    logging.getLogger(__name__).warning("Unknown destination in %s", category)
+                raise
         if cmd == "replay" and len(rest) == 1:
             if self.live.active:
                 raise ValueError("Stop live play before replaying a recording.")

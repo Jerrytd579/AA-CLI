@@ -63,6 +63,7 @@ PORTALS = (
     "Eclipse Portal",
     "Noble Portal",
     "Shibuya Portal",
+    "Sky Portal",
 )
 MISTY_ROUTES = {
     "misty": "Misty Village",
@@ -77,7 +78,6 @@ MODES = (
     *MISTY_ROUTES.values(),
     "Misty Tower",
     "Summer Hunt",
-    "Sky Portal",
     "Kai Planet",
     "Bloodstained Streets (Artifact)",
 )

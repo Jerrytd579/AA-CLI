@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.96.3
+
+- Move Sky into the Portal list and make `portal Sky` work for Once, Repeat and saved queues. Existing `other Sky Portal` queue entries upgrade when loaded.
+- Handle the tooltip over Inventory and the full-height Portal Analysis panel. Recheck the portal name, green Use button and hover position before any use. Preserve the separate Select check for results.
+
 ## 0.96.2
 
 - Give the Windows companion its own taskbar identity and supply both large and small versions of the header logo. The taskbar icon changes with the selected theme.

@@ -47,6 +47,10 @@ assert options == {"solo": True, "wave_goal": 50}
 6. `Run.play_field` prepares the view, reads the team, places units and hands confirmed positions to the upgrade loop.
 7. [wave_goal.py](../aa_cli/modes/wave_goal.py) handles the optional cutoff. [results.py](../aa_cli/navigation/results.py) separates collecting drops from requesting another round. A normal single run stops at its result. Repeat can continue.
 
+### Portal selection
+
+[portal.py](../aa_cli/modes/portal.py) separates searching the inventory from using a portal. A tooltip can cover the end of the Inventory heading during a search. In that case the visible prefix, search text and matching card must agree. The first cell of a tall panel can put the title at the top of the screen. Its Portal Analysis heading anchors the title to the selected item. Only a fresh check of the correct button and title can authorize Use in the lobby or Select on the results screen.
+
 ### Stadium floor transitions
 
 [Stadium readers](../aa_cli/vision/stadium.py) separate the elevator shortcut from Play and identify the complete floor title, active wave and Start ballot. [The Climb route](../aa_cli/modes/stadium.py) compares the action button with the selected row and heading. It can accept a clipped button when both independent numbers agree. Each menu press consumes that step. Play and Repeat wait for two observations of the requested floor before returning control to gameplay.

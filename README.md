@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.96.2](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.96.3](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -148,7 +148,7 @@ Enter the following commands **inside AA-CLI**. Type `modes` for categories, `le
 | Story | `story Walled City 2` | Selects the specified act. |
 | Legend | `legend Magic Hills 1` | Requires the act number and an unlocked stage. |
 | Raid | `raid Sand Village 2` | Uses the raid route and specified act. |
-| Portal | `portal Puppet` | Searches the inventory for a matching portal. Check available uses first. |
+| Portal | `portal Sky` or `portal Puppet` | Selects the first exact name shown in the filtered inventory. Check its tier and remaining lives before starting. |
 | Challenge | `repeat challenge` | Walks to the purple door, then returns to the lobby and re-enters after each match. No half-hour delay. |
 | Daily Challenge | `repeat daily challenge` | Attempts the daily stage until cleared or stopped. |
 | Heaven's Stadium | `stadium climb --solo --hordes` | [Play the offered Climb floor](#heavens-stadium) with Auto Hordes. |

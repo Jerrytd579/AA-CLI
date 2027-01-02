@@ -23,6 +23,9 @@ LEGEND_TAB = (701, 140)
 VOTE_YES = (352, 104)
 CHALLENGE_LOBBY = (224, 134)
 PORTAL_SELECT = (331, 386)
+# Green Use on the first Sky Portal with the tall Portal Analysis panel.
+# Its red Delete button sits just one row lower. Always verify on hover.
+PORTAL_USE = (331, 420)
 # Only valid with the Areas scrollbar at the top. Aim in the card padding.
 # Each entry pairs a box in which to read the label (left, top, right, bottom) with a
 # separate point to click.

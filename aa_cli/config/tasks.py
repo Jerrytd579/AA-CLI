@@ -5,6 +5,7 @@ active priorities. Loading a file only reconstructs data. Starting the
 worker is a separate, explicit action.
 """
 
+import re
 from dataclasses import dataclass, replace
 
 from aa_cli.storage.files import read_json, write_json
@@ -93,7 +94,17 @@ class TaskBook:
             if not isinstance(row, dict) or set(row) - {"profile"} != {"command", "plan"}:
                 raise ValueError(f"Invalid saved task {i}.")
             try:
-                task = Task.parse(row["command"], self.levels, Plan.from_commands(row["plan"]))
+                command = row["command"]
+                # Older queues filed Sky under Other. Translate only saved
+                # routes, so the editor and terminal still share one spelling.
+                if isinstance(command, str) and command.isprintable():
+                    command = re.sub(
+                        r"^(repeat +)?other +sky +portal(?= +--|$)",
+                        r"\1portal Sky",
+                        command.strip(),
+                        flags=re.IGNORECASE,
+                    )
+                task = Task.parse(command, self.levels, Plan.from_commands(row["plan"]))
                 if "profile" in row:
                     task = replace(task, profile=checked_name(row["profile"]))
                 tasks.append(task)

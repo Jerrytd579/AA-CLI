@@ -5,7 +5,7 @@ the title check identifies the exact item, and a separate confirmation
 spends it. The results screen can instead offer a direct Select action.
 """
 
-from aa_cli.config.fixed import PORTAL_SELECT, SIZE, normalized, reference_pixel
+from aa_cli.config.fixed import PORTAL_SELECT, PORTAL_USE, SIZE, normalized, reference_pixel
 from aa_cli.config.levels import PORTALS
 from aa_cli.desktop.control import active_time
 from aa_cli.vision.reading import read_letters, region_words, supports_lines
@@ -39,20 +39,41 @@ def portal_card(frame, reader, name):
                 return normalized((x, y - 24))
 
 
+def portal_title(frame, reader, name, x, y, gaps):
+    """Check a title on the same panel as a verified action in reference pixels.
+
+    The expanded panel for higher tiers can extend all the way to the
+    top edge. Require its Portal Analysis heading too, so text elsewhere
+    above an unrelated button cannot substitute for the selected item.
+    """
+    expected = letters(name)
+    if (
+        read_letters(reader, frame, (x - 65, 0, x + 65, 22), 0.65) == expected
+        and read_letters(reader, frame, (x - 55, 152, x + 56, 175), 0.65) == "portalanalysis"
+    ):
+        return True
+    return any(
+        read_letters(reader, frame, (x - 65, y - gap - 11, x + 65, y - gap + 12), 0.65) == expected
+        for gap in gaps
+        if y - gap >= 11
+    )
+
+
 def verified_use(frame, reader, name, point):
     """Require a green Use button and the expected title on the same item panel."""
     cx, cy = reference_pixel(point)
-    if not (80 < cx < 720 and 255 < cy < 510) or player_profile(frame, reader):
+    if name not in PORTALS or not (80 < cx < 720 and 255 < cy < 510):
         return False
-    red, green, blue = frame.getpixel((cx - 42, cy))[:3]
-    if green < 175 or red > 150 or blue > 145:
-        return False
-    if read_letters(reader, frame, (cx - 28, cy - 11, cx + 28, cy + 11), 0.65) != "use":
-        return False
-    return any(
-        read_letters(reader, frame, (cx - 65, cy - gap - 11, cx + 65, cy - gap + 12), 0.65) == letters(name)
-        for gap in (264, 242)
-        if cy - gap >= 11
+    # Check the green bar on both sides of the word. The pointer hovers
+    # on the right padding, so sample just inside it, away from the arrow.
+    for px in (cx - 42, cx + 29):
+        red, green, blue = frame.getpixel((px, cy))[:3]
+        if green < 175 or red > 150 or blue > 145:
+            return False
+    return (
+        not player_profile(frame, reader)
+        and read_letters(reader, frame, (cx - 28, cy - 11, cx + 28, cy + 11), 0.65) == "use"
+        and portal_title(frame, reader, name, cx, cy, (264, 242))
     )
 
 
@@ -68,13 +89,34 @@ def verified_select(frame, reader, name, point):
         r < 110
         and min(g, b) > 160
         and read_letters(reader, frame, (x - 40, y - 12, x + 40, y + 12), 0.7) == "select"
-        and read_letters(reader, frame, (x - 66, y - 255, x + 68, y - 230), 0.7) == letters(name)
+        and portal_title(frame, reader, name, x, y, (242,))
+    )
+
+
+def inventory_visible(frame, reader):
+    """Require the full Inventory heading before focusing the search box."""
+    return read_letters(reader, frame, (168, 154, 293, 186), 0.65) == "inventory"
+
+
+def obscured_inventory(frame, reader, query):
+    """Allow a first-column tooltip to hide the end of the Inventory heading.
+
+    The left part remains visible up to reference x=260. Require the
+    requested search word in the same frame before trusting that fragment.
+    This cannot authorize Use or Select, which need a matching item panel.
+    """
+    return (
+        read_letters(reader, frame, (168, 154, 260, 186), 0.65) == "invento"
+        and read_letters(reader, frame, (430, 161, 536, 186), 0.65) == query
     )
 
 
 def select_portal(run, name, *, next_portal=False):
     """Search and inspect only. No Use or confirmation input here."""
     query = search_word(name)
+    verify = verified_select if next_portal else verified_use
+    fixed = normalized(PORTAL_SELECT if next_portal else PORTAL_USE)
+    control = "Select" if next_portal else "Use"
 
     def screen():
         """Let inventory animations settle, close player profiles and retain the frame."""
@@ -84,20 +126,29 @@ def select_portal(run, name, *, next_portal=False):
 
     def inventory(f):
         """Confirm the inventory title before typing into its search field."""
-        return read_letters(run.reader, f, (168, 154, 293, 186), 0.65) == "inventory"
+        return inventory_visible(f, run.reader)
 
     f = screen()
-    for _ in range(2):
+    for attempt in range(3):
         if inventory(f):
             break
+        if attempt == 2:
+            raise ValueError("Inventory unavailable")
+        if obscured_inventory(f, run.reader, query):
+            # The user may already have this item selected. A tooltip
+            # without the action needs to clear before typing a query.
+            if verify(f, run.reader, name, fixed):
+                return fixed
+            run.desktop.aim(normalized((310, 175)))
+            run.desktop.nudge()
+            f = screen()
+            continue
         if read_letters(run.reader, f, (16, 305, 54, 319), 0.65) != "items" and not (
             f.getpixel((86, 295))[2] > 130 and f.getpixel((34, 295))[1] > 120
         ):
             raise ValueError("Lobby Items button unavailable")
         run.desktop.click(normalized((34, 298)))
         f = screen()
-    if not inventory(f):
-        raise ValueError("Inventory unavailable")
     # The category strip can scroll horizontally. The search box stays put.
     if read_letters(run.reader, f, (502, 204, 565, 225), 0.65) == "portals":
         run.desktop.click(normalized((533, 215)))
@@ -127,7 +178,7 @@ def select_portal(run, name, *, next_portal=False):
 
     def same_card(fresh):
         """Reject a result that moved or disappeared while the cursor approached it."""
-        if not inventory(fresh):
+        if not (inventory(fresh) or obscured_inventory(fresh, run.reader, query)):
             return False
         other = portal_card(fresh, run.reader, name)
         return bool(other and abs(card[0] - other[0]) < 0.035 and abs(card[1] - other[1]) < 0.035)
@@ -135,17 +186,11 @@ def select_portal(run, name, *, next_portal=False):
     if not run.desktop.confirmed_click(card, same_card):
         raise ValueError("Inventory changed before portal selection")
     f = screen()
-    if next_portal and verified_select(f, run.reader, name, normalized(PORTAL_SELECT)):
-        return normalized(PORTAL_SELECT)
+    if verify(f, run.reader, name, fixed):
+        return fixed
     for word in run.reader(f):
-        if next_portal:
-            if letters(word.text) == "select" and verified_select(f, run.reader, name, (word.x, word.y)):
-                return word.x, word.y
-            continue
-        if letters(word.text) == "use" and verified_use(f, run.reader, name, (word.x, word.y)):
-            run.note(f"Verified {name} title and Use button")
-            return (word.x, word.y)
-    control = "Select" if next_portal else "Use"
+        if letters(word.text) == control.lower() and verify(f, run.reader, name, (word.x, word.y)):
+            return word.x, word.y
     raise ValueError(f"Selected portal title or {control} control unverified")
 
 
@@ -224,8 +269,7 @@ def repeat_portal(run, button):
                 run.prestart = run.launched_match = True
                 return
             continue
-        inventory = read_letters(run.reader, frame, (168, 154, 293, 186), 0.65) == "inventory"
-        if inventory and action == "pick":
+        if action == "pick" and inventory_visible(frame, run.reader):
             target = select_portal(run, run.level, next_portal=True)
             if not run.desktop.confirmed_click(
                 (target[0] + 40 / 800, target[1]),
