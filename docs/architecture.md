@@ -4,6 +4,10 @@ Start here if you know Python and are new to reading a game screen. You can try 
 
 A **frame** is one screenshot of the game area. The macro reads a frame, decides what to do, checks that the target is still there, and looks at a newer frame for the result. A successful mouse click only tells us an input was sent. The next observation tells us what the game accepted.
 
+## Opening the companion
+
+[AA-CLI.pyw](../AA-CLI.pyw) starts through the Windows Python interpreter that has no console. Both this file and [Start-AA.cmd](../Start-AA.cmd) use [launcher.py](../aa_cli/launcher.py) to compare the checkout to its own `.venv`. A first installation or update runs before the app imports the image reader. The GUI keeps setup output in `reports/setup.log` and starts `pythonw -m aa_cli --gui`. The terminal streams setup output to its existing console. Both paths share `cli.main`, the settings folder and the command parser.
+
 ## Follow one command
 
 ```mermaid

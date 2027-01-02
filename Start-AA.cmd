@@ -1,25 +1,19 @@
 @echo off
-rem The other launchers call this one so every mode uses the same Python environment.
+rem AA-CLI.pyw and this terminal share the same environment and setup checks.
 setlocal
 cd /d "%~dp0"
 rem Keep run recordings next to this checkout even when started from a shortcut.
 set "AA_REPORT_DIR=%CD%\reports"
 if not exist ".venv\Scripts\python.exe" goto create_env
-rem -I keeps old build metadata in this folder out of the installed version lookup.
-rem Read the checkout version directly so a newer source tree still triggers setup.
-".venv\Scripts\python.exe" -I -c "import importlib.metadata as m, runpy; raise SystemExit(m.version('aa-observer-cli') != runpy.run_path('aa_cli/__init__.py')['__version__'])" 2>nul
-if not errorlevel 1 goto run
-goto install
+if not exist ".venv\Scripts\pythonw.exe" goto create_env
+".venv\Scripts\python.exe" -I aa_cli\launcher.py
+if errorlevel 1 goto failure
+goto run
 :create_env
 rem Only a new environment needs the Windows Python launcher.
 where py >nul 2>&1
 if errorlevel 1 goto no_launcher
-py -3 -c "import sys; sys.exit(sys.version_info < (3, 11))"
-if errorlevel 1 goto no_launcher
-py -3 -m venv .venv
-if errorlevel 1 goto failure
-:install
-".venv\Scripts\python.exe" -I -m pip install .
+py -3 -I aa_cli\launcher.py
 if errorlevel 1 goto failure
 :run
 rem Pass the original arguments through so the Python entry point owns option parsing.

@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.96.3](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.96.4](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -45,7 +45,7 @@ AA-CLI requires Python 3.11 or newer. The screenshots were made with 64-bit Pyth
 
 1. Click **[Download ZIP](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)**. On the repository page you can also choose **Code → Download ZIP**.
 2. Open **File Explorer → Downloads**. Right-click **AA-CLI-main.zip** and choose **Extract All**. Pick a folder you can write to, such as **Documents**, then click **Extract**.
-3. Open the extracted **AA-CLI-main** folder. If you see another folder with the same name, open that one too. Look for **Start-GUI.cmd** beside **README.md** and the **aa_cli** folder. Windows may hide the `.cmd` ending and show **Start-GUI** as a Windows Command Script.
+3. Open the extracted **AA-CLI-main** folder. If you see another folder with the same name, open that one too. Look for **AA-CLI.pyw** beside **README.md** and the **aa_cli** folder. If Windows hides file extensions, look for **AA-CLI** with the Python icon.
 
 Keep these files together. If File Explorer still shows **Extract all**, you are inside the ZIP.
 
@@ -53,7 +53,7 @@ Keep these files together. If File Explorer still shows **Extract all**, you are
 
 1. Open Anime Adventures in **one** desktop Roblox Player window. Equip the team you want to use and stay in the lobby. You’ll choose your stage in AA-CLI in step 4.
 2. Close game menus and pop-ups, leave the camera at its usual angle, and use the English game interface and normal WASD movement. Press **F11** if the player is full screen.
-3. Double-click **Start-GUI.cmd** in the extracted folder. A black setup window may print several lines while it downloads the components AA-CLI needs. Let it finish. You only need one copy of the launcher open.
+3. Double-click **AA-CLI.pyw** in the extracted folder. The companion opens without a command window. A first launch or update can show a small setup window while it downloads the components. Let it finish before opening another copy.
 4. Wait for the player to fit inside the companion. The header says **Roblox docked** when visible. If the moon graphic still says **Waiting for Roblox**, [check the player window](#troubleshooting) before starting.
 
 The game area needs at least 800 × 600 physical pixels plus its window borders and space for the controls. On a smaller display, **Settings** moves from the left side to a tab after **Console**.
@@ -102,7 +102,7 @@ To play **two matches total**, open **Run → Repeat → Stop limits**. Enter `2
 
 ### Next time you play
 
-Open Roblox and double-click **Start-GUI.cmd** in the same extracted folder. To update from a ZIP, stop the macro, close the companion and extract a fresh download into a new folder. Launch it from there. Your [local settings and match history](#diagnostics-and-privacy) are stored separately. Keep the old folder if you need its recordings.
+Open Roblox and double-click **AA-CLI.pyw** in the same extracted folder. To update from a ZIP, stop the macro, close the companion and extract a fresh download into a new folder. Launch it from there. Your [local settings and match history](#diagnostics-and-privacy) are stored separately. Keep the old folder if you need its recordings.
 
 ## Reference
 
@@ -111,14 +111,14 @@ Open Roblox and double-click **Start-GUI.cmd** in the same extracted folder. To 
 <details>
 <summary>Optional terminal and Git setup</summary>
 
-Use **Start-AA.cmd** for the standalone terminal or the **Console** tab inside the graphical app. Open one interface at a time so only one app listens for F7 and F8.
+Older shortcuts and the walkthrough use **Start-GUI.cmd**, which can briefly show a console. Use **AA-CLI.pyw** for a windowless start. Use **Start-AA.cmd** for the standalone terminal or the **Console** tab inside the graphical app. Open one interface at a time so only one app listens for F7 and F8.
 
 If you use Git, the equivalent to downloading the ZIP is to run these commands in PowerShell.
 
 ```powershell
 git clone https://github.com/Jerrytd579/AA-CLI.git
 Set-Location AA-CLI
-.\Start-GUI.cmd
+pyw -3 .\AA-CLI.pyw
 ```
 
 </details>
@@ -135,7 +135,7 @@ During live play, the Start button becomes **Pause**. The terminal also accepts 
 
 If you move or drag the mouse between actions or during a pending click, release its buttons and let it settle with Roblox in front. AA-CLI waits about a quarter second, aims again, and repeats the original screen checks. It keeps the current run and never repeats a press that already went out. A different application covering the destination still blocks input.
 
-Use **Detach** while idle to restore the original player position. **Dock player** links it again. For a separate control window from startup, run `.\Start-GUI.cmd --detached`. If both windows cannot fit, move the companion to a larger display or use detached mode.
+Use **Detach** while idle to restore the original player position. **Dock player** links it again. For a separate control window from startup, run `pyw -3 .\AA-CLI.pyw --detached`. If both windows cannot fit, move the companion to a larger display or use detached mode.
 
 ## Game modes
 
@@ -682,9 +682,9 @@ If the macro is running, press **F7** before taking the mouse. Use **F8** to sto
 
 | What you see | What to do |
 | --- | --- |
-| **Start-GUI.cmd** is missing | Open the extracted folder. If file extensions are hidden, look for **Start-GUI** with the type **Windows Command Script**. |
-| The setup window asks for Python or reports a missing launcher | Run `py -3 --version` in a new PowerShell window. If the result is missing or older than 3.11, follow [the Python setup steps](#quick-start). |
-| A message mentions **Tk** or **tkinter** | For the traditional Python installer, choose **Modify**, enable **Tcl/Tk** and finish setup. Reopen **Start-GUI.cmd**. |
+| **AA-CLI.pyw** is missing or opens in an editor | Extract the ZIP first. If Windows has the wrong file association, open PowerShell in the extracted folder and run `pyw -3 .\AA-CLI.pyw`. You can also use **Start-GUI.cmd** for console diagnostics. |
+| Setup fails or reports a missing launcher | Check `reports/setup.log` for installation errors. Run `py -3 --version` in a new PowerShell window. If the result is missing or older than 3.11, follow [the Python setup steps](#quick-start). |
+| A message mentions **Tk** or **tkinter** | For the traditional Python installer, choose **Modify**, enable **Tcl/Tk** and finish setup. Reopen **AA-CLI.pyw**. |
 | **Waiting for Roblox**, **Restore Roblox** or **Keep one player visible** | Restore one desktop Roblox Player and close any extra game clients. Press **F11** to exit full screen if needed. While idle, type `window` in **Console** and press **Enter** to check which players the app sees. |
 | The dock is misaligned after a display change | Let the resize finish. If it persists, press **F8**, choose **Detach**, move the companion to the intended display and click **Dock player**. |
 | **Solo start requires a 0/1 opening vote** | Return to the lobby and start again. Check **Solo** and let AA-CLI handle the opening vote. |

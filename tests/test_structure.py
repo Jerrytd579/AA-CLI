@@ -1,15 +1,13 @@
 """Check the organization of the application without importing Windows components."""
 
 import ast
-import shlex
-import subprocess
-import sys
 import tempfile
 import unittest
 from importlib.util import resolve_name
 from pathlib import Path
 
 import aa_cli
+from aa_cli.launcher import setup_steps
 
 SOURCE = Path(aa_cli.__file__).resolve().parent
 
@@ -38,19 +36,16 @@ class StructureTests(unittest.TestCase):
 
     def test_launcher_compares_installed_version_even_with_old_build_metadata(self):
         """An old .egg-info folder must neither hide an update nor force a reinstall."""
-        launcher = (SOURCE.parent / "Start-AA.cmd").read_text(encoding="utf-8")
-        line = next(text for text in launcher.splitlines() if "aa-observer-cli" in text)
-        _, *flags, command, check, _ = shlex.split(line)
-        self.assertEqual(command, "-c")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "aa_cli").mkdir()
             source = root / "aa_cli" / "__init__.py"
 
-            # Exclude the developer's actual site-packages. Supply a small
-            # stand-in at the end of the search path, after the working
-            # directory if the launcher mistakenly allows it back in.
-            installed = root / "installed" / "aa_observer_cli-2.dist-info"
+            env = root / ".venv"
+            (env / "Scripts").mkdir(parents=True)
+            for interpreter in ("python.exe", "pythonw.exe"):
+                (env / "Scripts" / interpreter).touch()
+            installed = env / "Lib" / "site-packages" / "aa_observer_cli-2.dist-info"
             installed.mkdir(parents=True)
             (installed / "METADATA").write_text("Name: aa-observer-cli\nVersion: 2\n")
             stale = root / "aa_observer_cli.egg-info"
@@ -58,12 +53,10 @@ class StructureTests(unittest.TestCase):
             (stale / "PKG-INFO").write_text("Name: aa-observer-cli\nVersion: 1\n")
             for version, needs_setup in ((2, False), (1, True), (3, True)):
                 source.write_text(f'__version__ = "{version}"\n')
-                code = "import sys; sys.path.append('installed'); " + check
-                result = subprocess.run(
-                    [sys.executable, "-S", *flags, "-c", code], cwd=root, capture_output=True
-                )
-                self.assertEqual(result.stderr, b"")
-                self.assertEqual(result.returncode, int(needs_setup))
+                steps = setup_steps(root)
+                self.assertEqual(len(steps), int(needs_setup))
+                if steps:
+                    self.assertEqual(steps[0][1][1:], ["-I", "-m", "pip", "install", "."])
 
     def test_readers_settings_and_storage_can_run_without_a_game_session(self):
         # These packages support offline review. Higher layers can call them,

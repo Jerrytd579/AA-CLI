@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.96.4
+
+- Double-click `AA-CLI.pyw` to open the companion without a console. Only first launches and updates show a small progress window. Windows reports startup failures in a dialog and stores installation output in `reports/setup.log`.
+- Share environment and installed-version checks with the terminal launcher. Keep the existing command scripts for terminal use and old shortcuts.
+
 ## 0.96.3
 
 - Move Sky into the Portal list and make `portal Sky` work for Once, Repeat and saved queues. Existing `other Sky Portal` queue entries upgrade when loaded.
