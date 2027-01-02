@@ -33,6 +33,7 @@ class Position:
     hold: str = ""
     gems: int = 0
     gold: int = 0
+    missed_payouts: int = 0
 
     def validate(self, tasks):
         """Check arithmetic as well as field types before consulting the player."""
@@ -46,7 +47,8 @@ class Position:
             or self.loss_streak > self.losses
             or max(self.pearls, self.gems, self.gold) > self.runs * 999999
             or self.missing_rewards > self.runs
-            or (task.level != "Summer Hunt" and self.pearls)
+            or self.missed_payouts > self.runs
+            or (task.level != "Summer Hunt" and (self.pearls or self.missed_payouts))
             or (task.level not in CURRENCY_LEVELS and (self.gems or self.gold))
             or (
                 self.missing_rewards
@@ -81,7 +83,16 @@ class Position:
     def restore(self, run):
         """Apply only totals. New gameplay starts with blank towers and a fresh camera."""
         run.completed = self.runs
-        for name in ("wins", "losses", "loss_streak", "pearls", "missing_rewards", "gems", "gold"):
+        for name in (
+            "wins",
+            "losses",
+            "loss_streak",
+            "pearls",
+            "missing_rewards",
+            "gems",
+            "gold",
+            "missed_payouts",
+        ):
             setattr(run.progress, name, getattr(self, name))
 
     def describe(self, tasks):
@@ -94,6 +105,8 @@ class Position:
             details.append(f"{self.wins}/{task.options.wins} wins")
         if task.options.pearls:
             details.append(f"{self.pearls:,} pearls")
+        if self.missed_payouts:
+            details.append(f"{self.missed_payouts} missed payouts")
         for name in ("gems", "gold"):
             if target := getattr(task.options, name):
                 details.append(f"{getattr(self, name):,}/{target:,} {name}")
@@ -129,6 +142,16 @@ class QueueCheckpoint:
             raise ValueError("Saved progress belongs to a different queue. Restore that routine to resume.")
         raw = data["position"]
         fields = set(asdict(Position()))
+        # Older saves only recorded *consecutive* misses. Preserve known
+        # gaps without treating the ordinary gem and gold guard as pearls.
+        if (
+            isinstance(raw, dict)
+            and "missed_payouts" not in raw
+            and type(raw.get("task")) is int
+            and 1 <= raw["task"] <= len(self.tasks)
+        ):
+            summer = self.tasks[raw["task"] - 1].level == "Summer Hunt"
+            raw = dict(raw, missed_payouts=raw.get("missing_rewards") if summer else 0)
         # Older snapshots predate currency goals. Accept their exact field
         # set only when the current task cannot need missing currency totals.
         if (
@@ -181,6 +204,7 @@ class QueueCheckpoint:
             p.missing_rewards,
             gems=p.gems,
             gold=p.gold,
+            missed_payouts=p.missed_payouts,
         )
         if here.safety_limit(task):
             self.write(Position(current, hold="guard"))

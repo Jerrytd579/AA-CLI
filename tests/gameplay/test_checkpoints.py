@@ -123,6 +123,7 @@ class QueueRecovery(unittest.TestCase):
             ("runs", 5),
             ("loss_streak", 2),
             ("pearls", 40000),
+            ("missed_payouts", 3),
             ("hold", "?"),
         ):
             with self.subTest(field=field, wrong=wrong):
@@ -132,6 +133,23 @@ class QueueRecovery(unittest.TestCase):
         self.book.path.write_text('{"tasks":', encoding="utf8")
         with self.assertRaises(ValueError):
             self.start(resume=True)
+
+    def test_older_pearl_guard_and_new_cumulative_misses_resume_separately(self):
+        self.book.write(Position(2, runs=2, pearls=4947, missing_rewards=1, missed_payouts=1))
+        old = json.loads(self.book.path.read_text(encoding="utf8"))
+        del old["position"]["missed_payouts"]
+        write_json(self.book.path, old)
+        resumed = self.start(resume=True)
+        self.assertEqual(resumed.progress.missed_payouts, 1)
+        resumed.checkpoint.begin(resumed)
+        complete_match(resumed, MatchOver("Victory"))
+        resumed.progress.reward(9000)
+        save_progress(resumed)
+        restored = self.start(resume=True)
+        self.assertEqual(restored.progress.pearls, 13947)
+        self.assertEqual(restored.progress.missing_rewards, 0)
+        self.assertEqual(restored.progress.missed_payouts, 1)
+        self.assertIn("1 missed", restored.progress.earnings(restored.level))
 
     def test_guard_or_partial_resource_task_requires_review(self):
         for text in ("repeat dungeon --keys 1", "portal Puppet", "raid Sand Village 2"):

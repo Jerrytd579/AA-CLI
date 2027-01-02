@@ -2,7 +2,7 @@
 
 AA-CLI is a Windows companion for Anime Adventures. Pick a stage and a team plan in the app. The macro reads the Roblox window, moves to the lane, places and upgrades units, and handles votes and results.
 
-**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.96.4](CHANGELOG.md)
+**[Download AA-CLI for Windows (ZIP)](https://github.com/Jerrytd579/AA-CLI/archive/refs/heads/main.zip)** · **[First run guide](#quick-start)** · [Modes and settings](#reference) · **[Troubleshooting](#troubleshooting)** · [What changed in 0.96.5](CHANGELOG.md)
 
 [![Preview of a solo Summer Hunt showing unit placement, card voting, Windsong Auto and the final upgrade check. Click to download the 90-second walkthrough.](docs/media/first-run-preview.gif)](https://github.com/Jerrytd579/AA-CLI/raw/refs/heads/main/docs/media/first-run.mp4)
 
@@ -543,9 +543,11 @@ When the vote appears, the worker closes any selected unit panel, cancels the pl
 
 Choose **Summer Hunt → Repeat** and fill in **Pearls** or enter `repeat summer --pearls 50000 --runs 8`. The first target reached stops before the next replay. A pearl goal can finish an intermediate queue task. Use a run cap if you also want a hard match budget.
 
-The counter starts from zero for each task and measures new rewards displayed beneath Wave. It ignores an existing result on launch and requires two agreeing readings before giving credit. Three consecutive unreadable rewards stop a pearl-targeted task and its queue for review. The game balance and spending are outside this counter.
+The counter starts at zero for each new task. It ignores any result already open at launch. Before clicking Next, AA-CLI compares the amount beside XP with the pink number beneath Wave. If the summary is unclear, it checks up to four views of the Replay row for two matching amounts. Each completed match can add one payout, even when you choose **Finish run**. The counter excludes your starting balance and any spending.
 
-**Console → Stats** and CSV export show confirmed pearls and the number of readable rewards. The hourly rate uses only matches with both a readable reward and a recorded duration. Historical logs without reward data cannot reconstruct earnings.
+If the live panel shows **missed**, the displayed amount is a subtotal. **Console → Stats → Rewards** shows the exact amount and the number of verified payouts out of completed Summer matches. The CSV export includes missed payouts. The hourly rate uses only timed matches with a readable reward. Three consecutive misses stop a pearl-targeted task and its queue for review. A later verified payout clears the streak and preserves earlier misses in the task total.
+
+When the Replay row is visible but the amount cannot be verified, AA-CLI keeps only the latest 122 × 25 pixel reward crop in `captures/last-unreadable-pearls.png` in the local data folder. Missing amounts in old logs cannot be reconstructed from a wallet balance.
 
 ## Dungeon farming
 

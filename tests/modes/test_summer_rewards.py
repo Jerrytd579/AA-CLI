@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from PIL import Image
+
 from aa_cli.config.commands import RunOptions, words
 from aa_cli.config.levels import Levels
 from aa_cli.config.plan import Plan
@@ -15,10 +17,11 @@ from aa_cli.config.tasks import Task, validate_queue
 from aa_cli.gameplay.live import Run
 from aa_cli.gameplay.recovery import complete_match
 from aa_cli.modes import summer
-from aa_cli.modes.summer_rewards import check_reward, collecting, pearl_value
+from aa_cli.modes.summer_rewards import check_reward, check_summary, collecting, pearl_value
 from aa_cli.storage.statistics import report
 from aa_cli.vision.field import MatchOver
 from aa_cli.vision.reading import Reader
+from tests.support.events import EventReader, replay_row, summer_summary, with_pearls
 from tests.support.files import REPORTS, gameplay_image
 from tests.support.screens import Lines, game
 
@@ -81,6 +84,86 @@ class PearlGoals(unittest.TestCase):
             self.assertFalse(check_reward(r, (312, 120)))
         self.assertEqual(r.progress.pearls, 0)
         self.assertEqual(r.progress.missing_rewards, 1)
+
+    def test_summary_credit_survives_a_missing_strip_and_repeated_checks(self):
+        r = self.run_session
+        r.reader = EventReader()
+        r.frame = with_pearls(summer_summary(), "+4947", beside_xp="+4,947")
+        with collecting(r):
+            complete_match(r, MatchOver("Defeat"))
+            check_summary(r)
+            check_summary(r)
+            self.assertFalse(check_reward(r, None))
+        self.assertEqual((r.progress.pearls, r.progress.missed_payouts), (4947, 0))
+        self.assertEqual(report(self.root).total.pearls, 4947)
+        r.desktop.capture.assert_not_called()
+
+    def test_unverified_summary_waits_for_a_stable_replay_amount(self):
+        r = self.run_session
+        r.reader = EventReader()
+        for frame in (
+            with_pearls(summer_summary("Challenge"), "+5001", beside_xp="+5001"),
+            with_pearls(summer_summary(), "+5001", beside_xp="+5007"),
+            with_pearls(replay_row(), "+5001", beside_xp="+5001"),
+        ):
+            with self.subTest(labels=frame.info["labels"]), collecting(r):
+                r.frame = frame
+                check_summary(r)
+                self.assertFalse(r.summer_result.checked)
+        r.frame = replay_row()
+        confirmed = with_pearls(replay_row(), "+5021")
+        r.desktop.capture.side_effect = [confirmed, replay_row(), confirmed]
+        with collecting(r):
+            self.assertTrue(check_reward(r, (312, 120)))
+            self.assertFalse(check_reward(r, (312, 120)))
+        self.assertEqual(r.desktop.capture.call_count, 3)
+        self.assertEqual(r.progress.pearls, 5021)
+
+    def test_changed_strip_cannot_contribute_a_second_read_and_saves_only_digits(self):
+        r = self.run_session
+        r.reader = EventReader()
+        r.frame = with_pearls(replay_row(), "+7777")
+        r.desktop.capture.return_value = with_pearls(replay_row(center=400), "+7777")
+        with collecting(r):
+            complete_match(r, MatchOver("Defeat"))
+            self.assertFalse(check_reward(r, (312, 120)))
+        self.assertEqual(r.progress.pearls, 0)
+        self.assertEqual(r.progress.missed_payouts, 1)
+        self.assertEqual(r.desktop.capture.call_count, 1)
+        with Image.open(self.root / "captures" / "last-unreadable-pearls.png") as crop:
+            self.assertEqual(crop.size, (122, 25))
+        r.progress.reward(700)
+        self.assertEqual(r.progress.missing_rewards, 0)
+        self.assertIn("1 missed", r.progress.earnings(r.level))
+
+    def test_finish_timeout_records_missing_payout_instead_of_guessing(self):
+        r = self.run_session
+        r.progress.finish_requested = True
+        with collecting(r):
+            complete_match(r, MatchOver("Defeat"))
+        self.assertEqual(r.progress.missed_payouts, 1)
+        self.assertEqual(r.progress.reason, "Finished on request")
+        self.assertIsNone(json.loads((self.root / "matches.jsonl").read_text(encoding="utf8"))["pearls"])
+        r.desktop.capture.assert_not_called()
+
+    def test_saved_duplicate_print_and_scenery_beside_plus_sign(self):
+        r = self.run_session
+        r.reader = Reader()
+        with (
+            gameplay_image(REPORTS / "field46-1798045380150348200.png") as sheet,
+            gameplay_image(REPORTS / "field46-1798045388153885700.png") as row,
+            gameplay_image(REPORTS / "challenge_after.png") as gem,
+        ):
+            self.assertIsNone(pearl_value(gem, r.reader))
+            self.assertEqual(pearl_value(row, r.reader), 4947)
+            r.frame = sheet.convert("RGB")
+            with collecting(r):
+                complete_match(r, MatchOver("Defeat"))
+                check_summary(r)
+                self.assertEqual(r.progress.pearls, 4947)
+                r.frame = row.convert("RGB")
+                self.assertFalse(check_reward(r, (312, 120)))
+                self.assertEqual(r.progress.pearls, 4947)
 
     def test_unreadable_rewards_stop_only_a_pearl_goal_and_withhold_next_task(self):
         r = self.run_session

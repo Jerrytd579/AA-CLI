@@ -158,8 +158,8 @@ class Run(ObservationMixin, PositioningMixin, PlacementMixin):
             if self.summer_result is None:
                 save_match(self, result)
             else:
-                # The pink reward appears after Next, when Repeat has already
-                # cleared the tower counters. Snapshot those counters now.
+                # Capture tower counts before Repeat clears them. The reward
+                # can be verified here on the summary or later after Next.
                 self.summer_result.row = match_record(self, result)
             self.match_saved = True
         except (OSError, TypeError, ValueError):

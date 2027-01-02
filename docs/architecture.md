@@ -351,9 +351,13 @@ Gems can also appear below Wave. The worker first checks the summary, Replay wit
 
 The [Dungeon worker](../aa_cli/modes/dungeon/run.py) credits a chest only after [the inventory check](../aa_cli/modes/dungeon/rewards.py) verifies a pending Open action. A separate chest record in `matches.jsonl` contributes only to reward counts. The current inventory still has to finish. The goal check prevents a new key request, while an unmet target at the key limit leaves the task incomplete. The existing protection against resuming a partially spent Dungeon remains in place.
 
-### Summer rewards arrive after the match result
+### Counting Summer rewards once
 
-`modes/summer_rewards.py` opens one receipt when a new Summer match ends. The tower counters and elapsed time are captured before Repeat clears the field. Once the result strip is visible, the reader checks the pink amount and icon under Wave in reference pixels, waits briefly and checks the same strip and amount again. Only agreeing readings update `FarmProgress`. The result handler checks the goal before another replay. Leaving the result flow flushes the single buffered history row even when F8 interrupts it. Starting on an old result never opens a receipt.
+[summer_rewards.py](../aa_cli/modes/summer_rewards.py) opens one receipt for a newly completed Summer match. The tower counters and elapsed time are captured before Repeat clears the field. On the verified result summary, the number under Wave and the amount beside XP must match. Each number needs a plus sign, pink digits and a pearl icon. The first column of pink text locates the left edge, which shifts with the digit count. A readable summary settles the receipt before Next.
+
+If the summary is obscured, the reader checks up to four frames of the same Replay row. Two amounts must agree. A changed layout or conflicting values prevents credit. Both paths update the same receipt, so a summary and its Replay row cannot add two payouts. `complete_match` clears the previous summary’s Next flag even if Finish or a goal ends Repeat. Leaving the result flow writes one history row, including when F8 interrupts it. A result already open at launch has no receipt.
+
+`FarmProgress.missing_rewards` tracks the streak for the safety stop. `missed_payouts` tracks all gaps in the current Summer task, including across a queue resume. Stats counts completed Summer rows with and without a valid payout separately. Old unknown amounts remain unknown.
 
 ## Optional alerts
 

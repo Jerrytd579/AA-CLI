@@ -12,6 +12,37 @@ from unittest.mock import patch
     os.name == "nt" and os.getenv("AA_TEST_UI") == "1", "Set AA_TEST_UI=1 on a visible Windows desktop"
 )
 class DesktopTest(unittest.TestCase):
+    def test_rewards_show_exact_amount_and_only_completed_summer_matches(self):
+        """Keep the reward total visible on the narrow dashboard through view changes."""
+        import json
+        import tkinter as tk
+
+        from aa_cli.gui.statistics import StatsPanel
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        folder = Path(directory.name)
+        rows = [
+            {"level": "Summer Hunt", "outcome": "Victory", "pearls": 133894},
+            {"level": "Summer Hunt", "outcome": "Defeat", "pearls": None},
+            {"level": "Summer Hunt", "outcome": "Stopped"},
+            {"level": "Challenge", "outcome": "Victory"},
+        ]
+        (folder / "matches.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf8")
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        panel = StatsPanel(root, folder)
+        panel.switch("Rewards")
+        root.update_idletasks()
+        self.assertEqual(panel.chips[2]["text"], "133,894")
+        self.assertLessEqual(panel.chips[2].winfo_reqwidth(), 67)
+        self.assertEqual(panel.metrics[4][1]["text"], "1 / 2")
+        panel.switch("Farming")
+        self.assertIn("1/2", panel.metrics[6][0]["text"])
+        self.assertIn("133,894", panel.metrics[6][1]["text"])
+        self.assertIn("1 of 2", panel.status["text"])
+
     def test_live_panel_updates_changes_and_console_preserves_order(self):
         """Use hidden widgets to count writes and inspect the actual on-screen values."""
         import tkinter as tk

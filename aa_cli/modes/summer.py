@@ -374,6 +374,11 @@ def active(f, r):
     return summer_heading(f, r) and not confirmed_lobby(f, r)
 
 
+def summary_heading(frame, reader):
+    """Read the mode just below Victory or Defeat on a verified summary."""
+    return read_key(reader, frame, (220, 215, 423, 237), 0.55) == "summerhunt"
+
+
 def finished(frame, reader):
     """Recognize an old Summer summary or its replay row when a run is restarted."""
     from aa_cli.vision.results import result_sheet
@@ -381,7 +386,7 @@ def finished(frame, reader):
     # The summary can hide the map title and all replay controls. Only
     # accept this layout when the mode printed under the outcome agrees.
     if result_sheet(frame, reader):
-        return read_key(reader, frame, (220, 215, 423, 237), 0.55) == "summerhunt" or active(frame, reader)
+        return summary_heading(frame, reader) or active(frame, reader)
     return bool(active(frame, reader) and replay_point(frame, reader))
 
 
@@ -668,11 +673,14 @@ def farm(run):
         try:
             return run.play_field()
         except MatchOver as result:
-            from .summer_rewards import collecting
+            from .summer_rewards import check_summary, collecting
 
             with collecting(run):
                 result = complete_match(run, result)
                 run.note(f"Summer | {result}")
+                # A verified summary can already satisfy the pearl target.
+                # Decide before resetting the field or requesting a replay.
+                check_summary(run)
                 run.navigating = True
                 if run.mode == "repeat":
                     run.reset_match()

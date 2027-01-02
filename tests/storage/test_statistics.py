@@ -125,8 +125,25 @@ class FarmingStats(unittest.TestCase):
         overview = report(self.root)
         self.assertEqual(overview.total.pearls, 6700)
         self.assertEqual(overview.total.pearl_receipts, 2)
+        self.assertEqual(overview.total.summer_results, 3)
+        self.assertEqual(overview.total.missing_pearls, 1)
         self.assertEqual(overview.total.pearls_per_hour, 12000)
         self.assertIn("12,000 pearls/h", overview.describe())
+
+    def test_partial_session_does_not_hide_missing_summer_payouts(self):
+        self.append("Victory", pearls=4947)
+        self.append("Victory", pearls=None)
+        self.append("Defeat")
+        self.append("Stopped")
+        self.append("Victory", "Challenge")
+        overview = report(self.root)
+        self.assertIn("4,947 confirmed pearls (1/3 payouts)", overview.describe())
+        overview.export(self.root)
+        with (self.root / "stats-all.csv").open(encoding="utf-8-sig") as stream:
+            rows = {row["Level"]: row for row in csv.DictReader(stream)}
+        self.assertEqual(rows["Summer Hunt"]["Confirmed pearls"], "4947")
+        self.assertEqual(rows["Summer Hunt"]["Unconfirmed pearl payouts"], "2")
+        self.assertEqual(rows["Challenge"]["Unconfirmed pearl payouts"], "")
 
     def test_empty_and_bad_arguments(self):
         self.assertIn("No saved", stats_command(self.root, []))

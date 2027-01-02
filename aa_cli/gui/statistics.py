@@ -10,6 +10,14 @@ from . import theme
 from .appearance import button, font, label
 
 
+def reward_chip(amount):
+    """Fit the exact amount in a 75-pixel counter. Mark any billion-scale estimate explicitly."""
+    if amount >= 1_000_000_000:
+        return f"≈{amount / 1_000_000_000:.3g}B", 13
+    text = f"{amount:,}" if amount else "—"
+    return text, min(20, 110 // len(text))
+
+
 class StatsPanel(tk.Frame):
     """Read on open or period change. Changing the level only selects an in-memory group."""
 
@@ -95,7 +103,7 @@ class StatsPanel(tk.Frame):
             self.chips,
             (colors.text, colors.good, colors.accent if view == "Rewards" else colors.error, colors.muted),
         ):
-            chip.configure(fg=ink)
+            chip.configure(fg=ink, font=font(20, True))
         for widget, text in zip(self.titles, captions):
             widget.configure(text=text)
         self.refresh()
@@ -159,7 +167,9 @@ class StatsPanel(tk.Frame):
             ("Maxed / tracked", f"{total.maxed} / {total.tracked}"),
             ("Highest wave read", total.wave or "—"),
             (
-                f"Pearls · {total.pearl_receipts} rewards" if total.pearl_receipts else "Confirmed pearls",
+                f"Pearls · {total.pearl_receipts}/{total.summer_results} read"
+                if total.summer_results
+                else "Confirmed pearls",
                 (f"{total.pearls:,}" if total.pearl_receipts else "—")
                 + (f" · {total.pearls_per_hour:,}/h" if total.pearls_per_hour else ""),
             ),
@@ -168,6 +178,11 @@ class StatsPanel(tk.Frame):
             title.configure(text=name)
             value.configure(text=number)
         message = "Unknown results and interruptions are excluded from the win rate."
+        if total.missing_pearls:
+            message = (
+                f"Only {total.pearl_receipts} of {total.summer_results} Summer payouts were readable. "
+                "The hourly rate uses only timed matches with confirmed payouts."
+            )
         if not self.summary.levels:
             message = (
                 "No session recorded yet. Try All time for older matches."
@@ -232,14 +247,8 @@ class StatsPanel(tk.Frame):
         colors = theme.current
         chests = total.rare_chests + total.regular_chests
         for chip, amount in zip(self.chips, (total.gems, total.gold, total.pearls, chests)):
-            text = (
-                f"{amount / 1_000_000:.2g}M"
-                if amount >= 1_000_000
-                else f"{amount // 1000}k"
-                if amount >= 10_000
-                else str(amount)
-            )
-            chip.configure(text=text if amount else "—")
+            text, size = reward_chip(amount)
+            chip.configure(text=text, font=font(size, True))
         receipts = total.gem_receipts + total.gold_receipts + total.pearl_receipts
         self.rate.configure(text=f"{receipts} currency rewards    ·    {chests} chests opened")
         palette = {
@@ -255,7 +264,10 @@ class StatsPanel(tk.Frame):
             ("Confirmed gold", f"{total.gold:,}" if total.gold_receipts else "—"),
             ("Confirmed pearls", f"{total.pearls:,}" if total.pearl_receipts else "—"),
             ("Gem / gold payouts", f"{total.gem_receipts} / {total.gold_receipts}"),
-            ("Pearl payouts", total.pearl_receipts),
+            (
+                "Pearl payouts read",
+                f"{total.pearl_receipts} / {total.summer_results}" if total.summer_results else "—",
+            ),
             ("Rare chests opened", total.rare_chests),
             ("Regular chests opened", total.regular_chests),
         ]
@@ -263,6 +275,11 @@ class StatsPanel(tk.Frame):
             title.configure(text=name)
             value.configure(text=number)
         message = "Only confirmed gains and openings count. A dash means no verified amount."
+        if total.missing_pearls:
+            message = (
+                f"Only {total.pearl_receipts} of {total.summer_results} Summer payouts were readable. "
+                "The total includes only confirmed amounts."
+            )
         if self.summary.skipped:
             message = f"Skipped {self.summary.skipped} unreadable local records."
         self.status.configure(text=message, fg=colors.muted)

@@ -22,6 +22,9 @@ class FarmProgress:
     gold: int = 0
     chests: int = 0
     rare_chests: int = 0
+    # The safety guard resets after a good read. Keep a separate count
+    # for the operator so earlier gaps do not disappear from the subtotal.
+    missed_payouts: int = 0
 
     def counts(self, runs):
         """Use the same ordered counts for the GUI, terminal and stop decision."""
@@ -41,11 +44,14 @@ class FarmProgress:
     def earnings(self, level):
         """Fit the selected target or the confirmed resource totals on one live line."""
         target = self.options.resource
+        if target == "pearls" or (not target and level == "Summer Hunt"):
+            limit = f" / {self.options.pearls:,}" if self.options.pearls else ""
+            if self.missed_payouts:
+                return f"Pearls    {self.pearls:,}{limit}  ·  {self.missed_payouts} missed"
+            return f"Confirmed pearls    {self.pearls:,}{limit}"
         if target:
             label = "Rare chests" if target == "rare_chests" else RESOURCES[target]
             return f"{label}    {getattr(self, target):,} / {getattr(self.options, target):,}"
-        if level == "Summer Hunt":
-            return f"Pearls    {self.pearls:,}"
         if level == "Dungeon" and self.chests:
             return f"Opened {self.chests:,} chests   ·   {self.rare_chests:,} rare"
         return "   ·   ".join(
@@ -79,6 +85,7 @@ class FarmProgress:
         """Credit only an agreed amount. An unreadable goal must not farm indefinitely."""
         if amount is None:
             self.missing_rewards += 1
+            self.missed_payouts += 1
         else:
             self.pearls += amount
             self.missing_rewards = 0

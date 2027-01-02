@@ -187,6 +187,10 @@ def complete_match(run, result):
             result = MatchOver("Victory")
     interrupted = None
     run.result_confirmed = True
+    # Repeat resets the field before dismissing the previous summary.
+    # A final match can switch to Play without another field reset. Give
+    # this new result its own Next click, even on Finish or a met goal.
+    run.result_advanced = False
     if getattr(run, "level", None) == "Heaven's Stadium Climb":
         run.last_stadium_floor = getattr(run, "stadium_floor", None)
     run.completed += 1
@@ -219,7 +223,7 @@ def complete_match(run, result):
         run.site_memory.remember(
             run.level, run.coverage, run.manager.towers, run.units, refusals=run.refused_sites
         )
-    # Summer gets its final earnings a screen later. The Daily also
+    # Summer sends its alert after checking the earnings. The Daily also
     # ends automatically on success, so it needs only the end alert.
     if (
         getattr(run, "alerts", None)

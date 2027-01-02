@@ -68,6 +68,7 @@ class Totals:
     wave: int = 0
     pearls: int = 0
     pearl_receipts: int = 0
+    summer_results: int = 0
     pearl_seconds: float = 0
     timed_pearls: int = 0
     gems: int = 0
@@ -88,6 +89,11 @@ class Totals:
     def win_rate(self):
         """Exclude unreadable titles and partial attempts from the denominator."""
         return fraction(self.wins, self.wins + self.defeats)
+
+    @property
+    def missing_pearls(self):
+        """Count Summer results without an amount, including records from older versions."""
+        return self.summer_results - self.pearl_receipts
 
     @property
     def pearls_per_hour(self):
@@ -115,17 +121,16 @@ class Totals:
         self.defeats += outcome == "Defeat"
         seconds = number(row, "seconds")
         self.seconds += seconds
-        if (
-            row.get("level") == "Summer Hunt"
-            and type(row.get("pearls")) is int
-            and 0 < row["pearls"] < 1_000_000
-        ):
-            self.pearls += row["pearls"]
-            self.recent_rewards.append("Pearls")
-            self.pearl_receipts += 1
-            if seconds:
-                self.pearl_seconds += seconds
-                self.timed_pearls += row["pearls"]
+        if row.get("level") == "Summer Hunt":
+            self.summer_results += 1
+            amount = row.get("pearls")
+            if type(amount) is int and 0 < amount < 1_000_000:
+                self.pearls += amount
+                self.recent_rewards.append("Pearls")
+                self.pearl_receipts += 1
+                if seconds:
+                    self.pearl_seconds += seconds
+                    self.timed_pearls += amount
         if row.get("level") in CURRENCY_LEVELS or row.get("level") == "Infinity Mansion":
             for key, receipts in (("gems", "gem_receipts"), ("gold", "gold_receipts")):
                 value = row.get(key)
@@ -143,7 +148,11 @@ class Totals:
             f"{self.completed} results | {self.wins} wins, {self.defeats} losses, {self.unknown} unknown "
             f"| Win rate {self.win_rate} | {self.interrupted} interrupted | {duration(self.seconds)} "
             f"| Max {self.maxed}/{self.tracked} | Placed {self.placements}/{self.attempts} | Best wave {self.wave or '—'}"
-            + (f" | {self.pearls:,} pearls in {self.pearl_receipts} rewards" if self.pearl_receipts else "")
+            + (
+                f" | {self.pearls:,} confirmed pearls ({self.pearl_receipts}/{self.summer_results} payouts)"
+                if self.summer_results
+                else ""
+            )
             + (f" | {self.pearls_per_hour:,} pearls/h" if self.pearls_per_hour else "")
             + (f" | {self.gems:,} gems" if self.gem_receipts else "")
             + (f" | {self.gold:,} gold" if self.gold_receipts else "")
@@ -243,6 +252,7 @@ class Report:
                 "Gold rewards",
                 "Rare chests opened",
                 "Regular chests opened",
+                "Unconfirmed pearl payouts",
             ]
         )
         for name in self.names:
@@ -272,6 +282,7 @@ class Report:
                     t.gold_receipts or "",
                     t.rare_chests or "",
                     t.regular_chests or "",
+                    t.missing_pearls if t.summer_results else "",
                 ]
             )
         path = root / f"stats-{self.period}.csv"

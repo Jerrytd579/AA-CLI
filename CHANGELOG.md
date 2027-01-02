@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.96.5
+
+- Count Summer pearls once from matching numbers beside XP and under Wave. If the summary is unclear, allow up to four views of the same Replay row and require two matching payouts. Keep scenery and gem icons out of the number read.
+- Reset the Next button guard for each completed match. Finish run and a goal reached after a replay can now collect that match’s rewards without requesting another match.
+- Show the exact pearl subtotal and the number of missed payouts during play, in resumed queues, in Stats and in exports. Only verified amounts count. Keep one small local crop of the most recent unreadable Replay amount for diagnosis.
+
 ## 0.96.4
 
 - Double-click `AA-CLI.pyw` to open the companion without a console. Only first launches and updates show a small progress window. Windows reports startup failures in a dialog and stores installation output in `reports/setup.log`.

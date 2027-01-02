@@ -68,6 +68,33 @@ def replay_row(count="0/1", *, center=312, title="Fiend City Summer Hunt"):
     return frame
 
 
+def with_pearls(frame, amount, *, beside_xp=None):
+    """Draw the pink digits and icon used to locate each printed reward on a result."""
+    frame.paste((245, 150, 255), (136, 86, 194, 97))
+    frame.paste((240, 151, 235), (201, 83, 220, 96))
+    frame.info["labels"][132, 80, 197, 99] = amount
+    if beside_xp is not None:
+        frame.info["labels"][132, 80, 197, 106] = amount
+        frame.paste((245, 150, 255), (340, 345, 404, 364))
+        frame.paste((240, 151, 235), (415, 345, 431, 361))
+        frame.info["labels"][336, 337, 410, 370] = beside_xp
+    return frame
+
+
+def summer_summary(mode="Summer Hunt"):
+    """Only the dark panel, green Next, and two labels from the 800 × 600 summary."""
+    frame = screen(
+        {
+            (289, 377, 375, 414): "Next",
+            (567, 125, 740, 164): "XP Progress",
+            (220, 215, 423, 237): mode,
+        }
+    )
+    frame.paste("black", (112, 180, 530, 427))
+    frame.paste("lime", (268, 378, 373, 414))
+    return frame
+
+
 def gem_result(amount="+150", *, wave=15, room=1, button="Next Room"):
     """Draw only the reference-color swatches and result labels needed to test a payout.
 

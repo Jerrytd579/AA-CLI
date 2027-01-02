@@ -9,28 +9,52 @@ from aa_cli.modes import summer
 from aa_cli.navigation.results import advance_results
 from aa_cli.vision.field import HudPending, MatchOver
 from aa_cli.vision.reading import Reader, Word
-from tests.support.events import EventDesktop, replay_row, screen
+from tests.support.events import EventDesktop, replay_row, screen, with_pearls
+from tests.support.events import summer_summary as summary
 from tests.support.files import FIXTURES, REPORTS, gameplay_image
 
 SAVED = REPORTS / "route-repair" / "live"
 LEVEL = "Summer Hunt"
 
 
-def summary(mode="Summer Hunt"):
-    """Only the dark panel, green Next, and two labels from the 800 × 600 summary."""
-    frame = screen(
-        {
-            (289, 377, 375, 414): "Next",
-            (567, 125, 740, 164): "XP Progress",
-            (220, 215, 423, 237): mode,
-        }
-    )
-    frame.paste("black", (112, 180, 530, 427))
-    frame.paste("lime", (268, 378, 373, 414))
-    return frame
-
-
 class SummerRepeat(unittest.TestCase):
+    def test_finish_after_a_replay_advances_the_new_summary_once(self):
+        """The previous Next must not block the payout of the match we finish on."""
+        payout = with_pearls(replay_row(), "+4,947")
+        ui = EventDesktop(LEVEL, summary(), replay_row(), screen(vote="0/1"), payout)
+        run = ui.run
+
+        def finish():
+            run.progress.finish_requested = True
+            ui.current = run.frame = summary()
+            raise MatchOver("Defeat")
+
+        run.play_field = finish
+        self.assertEqual(summer.farm(run), "Defeat")
+        self.assertEqual(ui.presses, [(356, 395), (365, 120), (356, 395)])
+        self.assertEqual(run.completed, 1)
+        self.assertEqual(run.progress.pearls, 4947)
+        self.assertLess(ui.time, 10)
+
+    def test_target_reached_on_summary_cleans_up_and_never_replays(self):
+        # A stale payout at launch must never count toward this match.
+        previous = with_pearls(summary(), "+8888", beside_xp="+8888")
+        final = with_pearls(summary(), "+5,001", beside_xp="+5001")
+        ui = EventDesktop(LEVEL, previous, replay_row(), screen(vote="0/1"), replay_row(), pearls=5000)
+        run = ui.run
+
+        def finish():
+            ui.current = run.frame = final
+            raise MatchOver("Victory")
+
+        run.play_field = finish
+        self.assertEqual(summer.farm(run), "Victory")
+        self.assertEqual(ui.presses, [(356, 395), (365, 120), (356, 395)])
+        self.assertEqual(run.completed, 1)
+        self.assertEqual(run.progress.pearls, 5001)
+        self.assertTrue(run.task_complete)
+        self.assertLess(ui.time, 10)
+
     def test_defeat_retries_next_then_only_solo_replay_in_both_layouts(self):
         for x in (312, 400):
             with self.subTest(center=x):
